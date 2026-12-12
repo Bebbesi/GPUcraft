@@ -37,6 +37,142 @@
 - Startup sound: unregistered client-only sound event (the registry is synced from the server) at full volume.
 - Documentation: INSTALL, SERVER, ITEM_RESTRICTIONS; measured memory requirements.
 
+## Testing pass 2 — 2026-12-12
+
+- Fixed: the dedicated server's watchdog killed it during a login: the first chunks after a start or `/reload` stall
+  the server for 30–80 s (Biolith indexing biome features). `server.properties` now ships `max-tick-time=180000`.
+- Fixed: clients were still kicked with "Timed out" when JEI took 2.2 minutes on join. The core mod's keep-alive grace
+  default and the server's `-Dneoforge.readTimeout` are now 300 s; two clients then stayed connected through 2.3 and
+  2.5-minute builds.
+- Fixed: the client log grew by 20 GLFW "Invalid key -1" errors a second: Effortless Building polls its radial-menu
+  key every tick and the curated defaults left it unbound. It now defaults to Right Ctrl (`scripts/keybinds.py`);
+  0 errors afterwards.
+- Fixed: 867 JEI "broken recipe" errors (Iron's Spellbooks Arcane Anvil): Cataclysm Spellbooks' Technomancy Upgrade
+  Orb points at an upgrade-orb type the mod doesn't ship; added `technomancy_power` in `kubejs/data`. 0 afterwards.
+- Fixed: Open Parties and Claims was set to Argonauts guilds and Prometheus permissions, neither installed, so claims
+  used OPAC's own parties instead of the FTB party; it now uses `ftb_teams` and `permission_api`.
+- Fixed: Hexerei willow vines loot table (old shears condition), the Create Deco placard recipe (invalid ingredient)
+  and Malum's grim talc milling recipe (pre-Create 6 output format), as overrides in `kubejs/data`.
+- Changed: summoning the final boss no longer prints "Summoned new The Singularity" in chat.
+- Added: `/oalgocraft dump` also writes item, block, entity, dimension and biome id lists.
+- Test tools: `scripts/progression_test.py` (all 16 chapters over RCON), `scripts/team_test.py`,
+  `scripts/audit_log.py` (groups log errors and sorts out the harmless ones); `launch_client.py` gives each client a
+  private config copy (two instances sharing `config/` made Quark rewrite its config in a loop), records the real
+  game PID and takes `--game-dir` and `--jvm-arg`; the window helpers only touch the client they launched.
+- Verified in game: Age progression through all 16 chapters, the catalyst ritual and final boss, a new world created
+  from the menu, two players sharing Age in an FTB party with login catch-up, and automation against the lock (see
+  the README).
+
+## Testing pass 3 (second PC) — 2026-12-12
+
+- Rebuilt the pack on a second Windows PC from official downloads only and re-ran the offline checks, the unit tests
+  and every in-game test of pass 2 there; the results match pass 2.
+- Fixed: a player who died after finishing the Age of Singularity chapter could not use the Singularity Catalyst
+  ("Complete the Age of Singularity chapter before using this catalyst.") until they logged out and back in. The
+  unlock flag lived in the player's persistent data, which NeoForge doesn't copy to the respawned player; the core
+  mod now copies it on `PlayerEvent.Clone`. Reproduced before the fix (unlock, die, respawn: refused) and checked
+  after it (same steps: the catalyst goes on to the arena check).
+- Verified: summoning the final boss shows only "The Singularity guardian has awakened." in chat.
+- Fixed: `scripts/package.py` packed the Python bytecode caches (`scripts/__pycache__`) that running the scripts leaves
+  behind; it now skips them.
+
+## Pass 4: content, classes, performance and new mods — 2026-12-12
+
+All in-game checks below ran on the second PC (dedicated server plus the production client).
+
+- Added: the **Codex**, 7,049 optional quests in 162 chapters (one chapter group per Age) generated from the game's
+  registries and recipes by `scripts/gen_codex.py`: crafting chains per mod, resources, a bestiary, an atlas of
+  biomes and landmark structures, all in English and Italian. Verified: the chapter groups sync to the client and
+  render in the quest book (English checked in game, Italian not).
+- Added: **classes**. Six classes with skill trees from Pufferfish's Skills (`scripts/gen_classes.py`, see
+  [CLASSES.md](CLASSES.md)); every finished Age grants 2 class points. Verified: points go 1, 3, 5 ... 33 over the
+  16 chapters, `puffish_skills` admin commands add and reset points, and the skills screen opens with the tree.
+- Added quality-of-life and performance mods: Almanac, Alternate Current, Attributes, Create Smart Bounds,
+  Enchantment Descriptions, Explorer's Compass, Nature's Compass, Leaves Be Gone, Let Me Despawn, Overflowing Bars,
+  Particle Core, Ping Wheel and Pufferfish's Skills.
+- Added: **Chemica** 0.7.1 and **Create: Power Grid** 0.6.2, and replaced Create: The Factory Must Grow 1.2.0 with
+  **TFMG Community Edition** 1.3.3a, its maintained fork (Chemica needs it, as does Create: High Technology).
+  Chemica and Power Grid are Age 9, TFMG stays Age 8. Verified: the server and the client boot, the client joins,
+  and the registry dump has the 352 new items; the recipe and log errors are the same as before the swap except as
+  fixed below.
+- Fixed: Chemica replaces 11 of Create's ore-crushing recipes (iron, gold, copper, redstone, emerald, lead, nickel
+  ...) in the old 1.20 format, which Create 6 can't parse, so those ores could no longer be crushed at all; its
+  caustic soda mixing recipe uses a fluid ingredient type NeoForge 21.1 doesn't have. `scripts/fix_chemica_recipes.py`
+  writes the 12 recipes again in `kubejs/data` (Create's own recipe plus Chemica's by-product). Checked: the 12 parse
+  errors are gone after a restart; the remaining recipe errors are the same 75 as before the new mods.
+- Changed: Power Grid's circuit solver uses its Java backend. The native one ships no Windows library and logged an
+  `UnsatisfiedLinkError` at every start before falling back to Java anyway.
+- Added: **natural spawn gate**. A hostile mob from a mod whose Age is above the highest Age of the players within
+  128 blocks no longer spawns naturally (`gate_natural_monster_spawns` in `ages.json`, on by default; vanilla and
+  unmapped mods count as Age 1). `/oalgocraft spawncheck <entity> <player>` shows the decision. Verified at Age 1
+  and Age 10 with six entity types, and by a census of every natural spawn for 2 minutes at night: at Age 1, 2 of 71
+  hostile spawns were from a later Age, both Born in Chaos mobs that the mod itself spawns as "summoned" (maggots
+  from dying zombies, baby spiders), which the gate leaves alone; at Age 16, 26 of 72 were.
+- Fixed: The Hordes' `pauseEventServer = true` cancelled the whole world tick while no player was online (clock,
+  entities, force-loaded chunks, block entities), not only the day cycle and hordes its description names. It is
+  `false` now; hordes still follow player play time (`hordeEventByPlayerTime`), so nothing attacks an empty server.
+  Verified: with nobody online the world clock runs and a force-loaded chunk ticks its entities (60 ticks of item
+  age in 60 game ticks).
+- Changed, from the mob study: the Age 12 Gatekeeper quest asks for the disc the Gatekeeper drops; the Age 16 kill
+  quest only counts the guardian named "The Singularity" (an unnamed Ender Guardian no longer completes it);
+  Deeper and Darker's Otherside is Age 11; ender pearls are Age 4 and glowstone dust Age 5; new worlds and the test
+  server use `difficulty=normal`. Verified on the server: both quest tasks, and the item Ages with `oalgocraft check`.
+- Performance: the core mod looks Ages up in a flat array and scans inventories every 4 ticks, staggered per player;
+  server JVM profiles, storage settings and the GPU evaluation were measured with `scripts/bench_server.py`,
+  `profile_server.py` and JFR. See [PERFORMANCE.md](PERFORMANCE.md) and [GPU_EVALUATION.md](GPU_EVALUATION.md).
+- Test tools: `scripts/feature_test.py` (lock, classes, spawn gate, force-loading), a scroll op in
+  `click_window.py`, `drop_mods.py` no longer re-resolves every mod (it used `fetch_mods.py resolve`, which picks the
+  newest version of everything) and only unlocks the mods it drops.
+
+## Pass 5: UI, Curios, Mekanism, crash fixes — 2026-12-13
+
+Tested on the second PC (dedicated server + one production client) unless marked otherwise.
+
+- **Look and feel.** Tooltip borders are coloured by the item's Age (Legendary Tooltips frame definitions generated by
+  `scripts/gen_ui_theme.py` from the registry: 34 definitions over 46,129 items); the quest book uses a warm dark/gold
+  FTB Quests theme with a tinted background and dependency colour per Age, and every Age chapter has its own icon.
+  New resource pack `resourcepacks/OalgoCraft-UI` (on by default for new instances): buttons, sliders, text fields and
+  JEI buttons in the title screen's dark/gold style, JEI accent colours, and an OalgoCraft wordmark for the
+  loading screen. The client mod now lets resource packs replace that loading logo (vanilla only reads it from its own
+  jar). Tip titles use the pack's gold. Duplicate tooltip mods are off (Simply Tooltips' renderer, Quark's food and
+  shulker tooltips, Legendary Tooltips' shine). The NeoForge loading window is dark (`FML_EARLY_WINDOW_DARK`).
+  Verified: Age 1 tooltip border colours by pixel; the quest book opens with the theme.
+- **Curios.** The Age lock now also ejects locked items from Curios slots (verified: Engineer's Goggles, Age 8, put in
+  the head slot at Age 1 are dropped on the ground in about 50 ms, the slot is left empty, and a positive control at
+  Age 16 shows the check would catch a duplicate). Backtanks and jetpacks are wearable on the back slot. Added:
+  Charm of Undying, Curious Armor Stands, Refined Storage Curios integration, Mouse Tweaks x Accessories fix,
+  Accessories 1.1.0-beta.54. Artifacts' Accessories compat is off so artifacts are not wearable twice.
+- **Mekanism add-ons** (all native NeoForge 1.21.1; nothing needed porting): KubeJS Mekanism, Just Enough Mekanism
+  Multiblocks, MekaGen JEI, Meka Jade Upgrades, Mekanism Ponders, Refined Storage Mekanism integration, XNet Gases,
+  More Mekanism Processing, Mekanism Ad Astra Ores, Mekanism Curios, Tough As Mekanism, Mekanism Extras. Ages: Extras
+  Age 12, Ad Astra ores Age 11, the rest Age 10; More Mekanism Processing's desh/ostrum/calorite/titanium chains Age 11
+  and draconium Age 14 (matching the mods those metals come from). Tough As Mekanism gets the English and Italian
+  names its jar is missing (it ships `en_US.json`, which 1.21 ignores).
+- **Bridges** (`kubejs/data/oalgocraft/recipe/bridge/`, see [BRIDGE_RECIPES.md](BRIDGE_RECIPES.md)): 7 Rotary
+  Condensentrator recipes take TFMG ethylene and six Chemica fluids into Mekanism, 8 Create mixing recipes turn
+  Mekanism fluids back into TFMG/Chemica ones; all 1:1 and never above the machine's or inputs' Age
+  (`scripts/check_bridge_recipes.py`). They load with no parse errors.
+- **Spelunkery** on 1.21 never applied its overrides (the files are in a folder the 1.21 code doesn't read, 111
+  "No value present" warnings at every boot): its crushing/splashing recipes and the stone-variant zinc ore loot are
+  now real data in `kubejs/data`, merged with Chemica's and Create Crafts & Additions' by-products. Verified on the
+  server: 20 `spelunkery:crushing` recipes load and crushing a diamond ore gives rough diamonds. The warnings still
+  print and are harmless. Not done: Spelunkery's stone-variant iron/coal/zinc ore *generation*, which Let's Do
+  Meadow's and Create's worldgen files override.
+- **Crash fixes:** Species' Springling egg crashed the server when a lower half had no upper half (core mixin).
+  Garnished, Undergarden and Marie's Lib JEI plugins threw on every client start (core client mixins: Garnished
+  registered its categories twice, Undergarden's Infusing category was declared for one of its two recipe classes so
+  it showed no recipes, Marie's Lib registered a ghost-ingredient handler JEI forbids).
+- **Memory:** the server minimum is now `-Xmx8G` (6 GB ran out with four clients joining at once); heap samples showed
+  no leak. The launcher passes the tuned G1 flags to the client. ModernFix dynamic resources is on (verified: the
+  client joins and renders the whole 35,000-block test grid).
+- Quests: the Codex was regenerated for the new mods: **7,446 quests** in total (338 Age + 7,108 Codex in 164
+  chapters), every quest with a task, a valid icon and English and Italian titles.
+- Fixed: `kubejs/data` file names must be lower-case or KubeJS refuses to start; the bridge checker now fails on any.
+- Test tools: `itask.py` scheduled its one-off tasks at 23:59 and leftovers re-fired then, starting extra clients; tasks
+  now start in the past and delete themselves. `feature_test.py` has a Curios check.
+
 ## Not verified in-game
 
-See the README's *Testing status and limits*: survival playthrough, boss balance, catalyst ritual, multi-player teams, creating a singleplayer world from the menu, and machine automation remain untested.
+See the README's *Testing status and limits*: a survival playthrough, boss fights and balance, claiming quest rewards
+from the quest book, Curios slots and AE2/RS autocrafting against the lock, the release archives on a clean PC,
+Chemica and Power Grid machines in play, and the Italian quest text in game.

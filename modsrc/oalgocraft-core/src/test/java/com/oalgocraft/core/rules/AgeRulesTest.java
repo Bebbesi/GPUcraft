@@ -137,4 +137,18 @@ class AgeRulesTest {
         assertEquals(16, pack.ages().size());
         assertEquals(1, pack.dimensionAge("minecraft:overworld"));
     }
+
+    @Test
+    void namespaceAgeForSpawnsTreatsUnmappedModsAsAgeOne() {
+        assertEquals(8, r.namespaceAge("create"));
+        assertEquals(1, r.namespaceAge("minecraft"));
+        assertEquals(1, r.namespaceAge("mob_only_mod"));   // fallback_age (16) is for items only
+    }
+
+    @Test
+    void spawnGateDefaultsOnAndCanBeTurnedOff() {
+        assertTrue(r.gateNaturalMonsterSpawns());
+        assertFalse(AgeRules.parse("{\"gate_natural_monster_spawns\": false}").gateNaturalMonsterSpawns());
+        assertFalse(AgeRules.permissiveDefaults().gateNaturalMonsterSpawns());
+    }
 }

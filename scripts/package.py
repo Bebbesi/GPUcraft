@@ -11,12 +11,22 @@ SERVER_PROPERTIES = (
     "# OalgoCraft defaults. allow-flight must stay true: jetpacks, spells and dimension teleports\n"
     "# otherwise get players kicked with 'Flying is not enabled on this server'.\n"
     "allow-flight=true\nmotd=OalgoCraft 1.21.1\nview-distance=8\nsimulation-distance=6\nspawn-protection=0\n"
+    "# The first chunk generation after a start or /reload blocks the server thread for 30-50 s while Biolith resolves\n"
+    "# the biome feature-order cycles between the worldgen mods; the vanilla 60 s watchdog crashed the test server once.\n"
+    "max-tick-time=180000\n"
+    "# Easy raids stop at wave 3 and never bring an Evoker, the Age 2 boss (Evokers come from wave 5, Normal or Hard).\n"
+    "difficulty=normal\n"
 )
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from jvm_flags import server_args  # noqa: E402
+
 SERVER_JVM_ARGS = (
-    "# OalgoCraft: about 400 mods. 6 GB is the minimum, 8 GB for 5+ players.\n"
-    "-Xms4G\n-Xmx8G\n"
-    "# Joining clients spend 40+ s building JEI on first join; a longer network read timeout avoids spurious kicks.\n"
-    "-Dneoforge.readTimeout=120\n"
+    "# OalgoCraft: about 450 mods. -Xmx 8G is the minimum: the test server ran out of a 6G heap with four players\n"
+    "# joining at once next to a large loaded area (2.4 GB stays live when idle). The heap starts at 2 GB and grows\n"
+    "# only when needed. G1 settings and measurements: documentation/PERFORMANCE.md.\n"
+    "# -Dneoforge.readTimeout=300: joining clients can spend minutes building JEI; it avoids spurious kicks.\n"
+    + "\n".join(server_args("g1", 2, 8)) + "\n"
 )
 RUNTIME_DIRS = ("config", "defaultconfigs", "kubejs", "quests", "scripts", "documentation")
 CUSTOM_JARS = (
@@ -45,6 +55,8 @@ def add_tree(archive: zipfile.ZipFile, source_dir: Path, archive_dir: str) -> in
             continue
         relative = source.relative_to(source_dir).as_posix()
         if f"{archive_dir.rstrip('/')}/{relative}".startswith(RUNTIME_STATE):
+            continue
+        if "__pycache__" in source.parts or source.suffix == ".pyc":   # bytecode left by running the scripts
             continue
         add_file(archive, source, f"{archive_dir.rstrip('/')}/{relative}")
         count += 1

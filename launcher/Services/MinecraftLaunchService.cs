@@ -14,6 +14,19 @@ public sealed class MinecraftLaunchService
     public const string NeoForgeVersion = "21.1.268";
     private const string ProfileId = "neoforge-21.1.268";
 
+    // G1 tuned for the client (scripts/jvm_flags.py client_args); measured with scripts/bench_client.py, see
+    // documentation/PERFORMANCE.md. Together with ModernFix's dynamic resources (config/modernfix-mixins.properties)
+    // the client reached the title screen in 83 s instead of 97 s with 9.5 GB instead of 11.5 GB resident.
+    private static readonly string[] ClientGcFlags =
+    {
+        "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:+UnlockExperimentalVMOptions", "-XX:+DisableExplicitGC",
+        "-XX:G1NewSizePercent=30", "-XX:G1MaxNewSizePercent=40", "-XX:G1HeapRegionSize=8M", "-XX:G1ReservePercent=20",
+        "-XX:G1HeapWastePercent=5", "-XX:G1MixedGCCountTarget=4", "-XX:InitiatingHeapOccupancyPercent=15",
+        "-XX:G1MixedGCLiveThresholdPercent=90", "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32",
+        "-XX:+PerfDisableSharedMem", "-XX:MaxTenuringThreshold=1", "-XX:MaxGCPauseMillis=50",
+        "-XX:+UseStringDeduplication"
+    };
+
     public LauncherPaths Paths { get; }
 
     public MinecraftLaunchService()
@@ -129,6 +142,11 @@ public sealed class MinecraftLaunchService
 
         startInfo.ArgumentList.Add("-Xms1G");
         startInfo.ArgumentList.Add("-Xmx8G");
+        foreach (var flag in ClientGcFlags)
+            startInfo.ArgumentList.Add(flag);
+        // NeoForge's early loading window reads this before Default Options has copied options.txt, so without it the
+        // very first launch shows the red Mojang background instead of the dark one the rest of the pack uses.
+        startInfo.Environment["FML_EARLY_WINDOW_DARK"] = "1";
         AddMetadataArguments(startInfo, baseVersion, "jvm", placeholders);
         AddLoggingArgument(startInfo, baseVersion, assetsDirectory);
         AddMetadataArguments(startInfo, forgeVersion, "jvm", placeholders);
@@ -287,7 +305,7 @@ public sealed class MinecraftLaunchService
         copied += CopyMissingFiles(Path.Combine(Paths.ProjectRoot, "mods"), Path.Combine(Paths.GameDirectory, "mods"),
             onlyJarFiles: true, cancellationToken);
 
-        foreach (var directoryName in new[] { "config", "defaultconfigs", "kubejs" })
+        foreach (var directoryName in new[] { "config", "defaultconfigs", "kubejs", "resourcepacks" })
         {
             cancellationToken.ThrowIfCancellationRequested();
             var source = Path.Combine(Paths.ProjectRoot, directoryName);

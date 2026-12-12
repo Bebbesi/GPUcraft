@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""One place for the pack's JVM flag profiles, used by setup_test_server.py, package.py and the benchmarks.
+
+Profiles (pick with --profile or OALGO_JVM_PROFILE):
+  plain   -Xms/-Xmx only (what the pack used before; JVM-default G1).
+  g1      G1 tuned for a modded server (Aikar's well-known flags, PaperMC docs), heap grows from Xms to Xmx
+          and unused heap is given back to the OS, so idle RAM stays low.
+  g1fixed The same G1 flags with Xms = Xmx and pre-touched memory: steadier under load, highest idle RAM.
+  zgc     Generational ZGC (JDK 21 needs -XX:+ZGenerational): sub-millisecond pauses, more RAM headroom.
+Every profile adds -Dneoforge.readTimeout=300 (slow first chunk on a 400-mod server) and string deduplication
+off/on is left to the GC defaults except where noted. Measured results are in documentation/PERFORMANCE.md.
+"""
+import argparse
+
+G1 = ["-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200", "-XX:+UnlockExperimentalVMOptions",
+      "-XX:+DisableExplicitGC", "-XX:G1NewSizePercent=30", "-XX:G1MaxNewSizePercent=40", "-XX:G1HeapRegionSize=8M",
+      "-XX:G1ReservePercent=20", "-XX:G1HeapWastePercent=5", "-XX:G1MixedGCCountTarget=4",
+      "-XX:InitiatingHeapOccupancyPercent=15", "-XX:G1MixedGCLiveThresholdPercent=90",
+      "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32", "-XX:+PerfDisableSharedMem",
+      "-XX:MaxTenuringThreshold=1"]
+COMMON = ["-Dneoforge.readTimeout=300"]
+
+
+def server_args(profile="g1", xms_gb=4, xmx_gb=8):
+    if profile == "plain":
+        return [f"-Xms{xms_gb}G", f"-Xmx{xmx_gb}G"] + COMMON
+    if profile == "g1":
+        # G1PeriodicGCInterval returns committed-but-unused heap to the OS while the server idles.
+        return [f"-Xms{xms_gb}G", f"-Xmx{xmx_gb}G"] + G1 + ["-XX:G1PeriodicGCInterval=60000",
+                                                           "-XX:+UseStringDeduplication"] + COMMON
+    if profile == "g1fixed":
+        return [f"-Xms{xmx_gb}G", f"-Xmx{xmx_gb}G"] + G1 + ["-XX:+AlwaysPreTouch"] + COMMON
+    if profile == "zgc":
+        return [f"-Xms{xms_gb}G", f"-Xmx{xmx_gb}G", "-XX:+UseZGC", "-XX:+ZGenerational",
+                "-XX:+DisableExplicitGC", "-XX:+PerfDisableSharedMem"] + COMMON
+    raise ValueError("unknown JVM profile " + profile)
+
+
+def client_args():
+    """G1 for the client: the server flags' young-generation sizing, with a shorter pause target so a collection
+    fits inside a frame budget more often. The heap size is set by the launcher."""
+    return [f for f in G1 if not f.startswith("-XX:MaxGCPauseMillis")] + ["-XX:MaxGCPauseMillis=50",
+                                                                            "-XX:+UseStringDeduplication"]
+
+
+def user_jvm_args_text(profile="g1", xms_gb=4, xmx_gb=8):
+    return "\n".join(server_args(profile, xms_gb, xmx_gb)) + "\n"
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--profile", default="g1")
+    ap.add_argument("--xms", type=int, default=4)
+    ap.add_argument("--xmx", type=int, default=8)
+    a = ap.parse_args()
+    print(user_jvm_args_text(a.profile, a.xms, a.xmx), end="")

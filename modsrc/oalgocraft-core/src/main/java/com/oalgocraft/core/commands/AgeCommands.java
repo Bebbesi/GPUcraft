@@ -2,6 +2,7 @@ package com.oalgocraft.core.commands;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.oalgocraft.core.events.SpawnGateEvents;
 import com.oalgocraft.core.progression.AgeState;
 import com.oalgocraft.core.progression.QuestAgeProgression;
 import com.oalgocraft.core.rules.AgeRules;
@@ -14,7 +15,13 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.MobSpawnEvent;
 import net.minecraft.world.item.Item;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -51,6 +58,12 @@ public final class AgeCommands {
                 .then(Commands.literal("check")
                         .then(Commands.argument("item", ResourceLocationArgument.id())
                                 .executes(ctx -> checkItem(ctx.getSource(), ResourceLocationArgument.getId(ctx, "item").toString()))))
+                .then(Commands.literal("spawncheck")
+                        .requires(source -> source.hasPermission(2))
+                        .then(Commands.argument("entity", ResourceLocationArgument.id())
+                                .then(Commands.argument("target", EntityArgument.player())
+                                        .executes(ctx -> spawnCheck(ctx.getSource(), ResourceLocationArgument.getId(ctx, "entity"),
+                                                EntityArgument.getPlayer(ctx, "target"))))))
                 .then(Commands.literal("dump")
                         .requires(source -> source.hasPermission(2))
                         .executes(ctx -> dump(ctx.getSource())))
@@ -59,6 +72,36 @@ public final class AgeCommands {
                                 .requires(source -> source.hasPermission(2))
                                 .then(Commands.argument("targets", EntityArgument.players())
                                         .executes(ctx -> unlockBoss(ctx.getSource(), EntityArgument.getPlayers(ctx, "targets")))))));
+    }
+
+    /**
+     * Asks the spawn rules whether a natural spawn of this mob next to the player would be allowed: posts the same
+     * {@link MobSpawnEvent.PositionCheck} the natural spawner posts (every mod's handler runs, the Age gate included)
+     * for a mob that is never added to the world. Light and space checks are not part of the answer.
+     */
+    private static int spawnCheck(CommandSourceStack source, ResourceLocation id, ServerPlayer player) {
+        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
+        if (type == null) {
+            source.sendFailure(Component.literal("Unknown entity type: " + id));
+            return 0;
+        }
+        ServerLevel level = player.serverLevel();
+        if (!(type.create(level) instanceof Mob mob)) {
+            source.sendFailure(Component.literal(id + " is not a mob"));
+            return 0;
+        }
+        mob.moveTo(player.getX(), player.getY(), player.getZ(), 0.0F, 0.0F);
+        MobSpawnEvent.PositionCheck check = new MobSpawnEvent.PositionCheck(mob, level, MobSpawnType.NATURAL, null);
+        NeoForge.EVENT_BUS.post(check);
+        boolean refused = check.getResult() == MobSpawnEvent.PositionCheck.Result.FAIL;
+        int typeAge = SpawnGateEvents.typeAge(type, RulesManager.server().rules());
+        int nearby = SpawnGateEvents.highestNearbyAge(level, player.getX(), player.getZ());
+        String kind = SpawnGateEvents.isHostile(mob) ? "hostile" : "not hostile";
+        source.sendSuccess(() -> Component.literal(id + " (" + kind + ", Age " + typeAge + ") near "
+                + player.getGameProfile().getName() + " (highest nearby Age " + nearby + "): natural spawn "
+                + (refused ? "refused" : "allowed")), false);
+        mob.discard();
+        return refused ? 0 : 1;
     }
 
     private static int getSelf(CommandSourceStack source) {
@@ -120,6 +163,23 @@ public final class AgeCommands {
         java.nio.file.Path file = source.getServer().getServerDirectory().resolve("oalgocraft_item_ages.tsv");
         try {
             java.nio.file.Files.writeString(file, out.toString());
+            // Registry snapshot for the offline validators (scripts/check_quest_content.py, validate_ages.py).
+            java.nio.file.Path dir = source.getServer().getServerDirectory().resolve("oalgocraft_dump");
+            java.nio.file.Files.createDirectories(dir);
+            java.nio.file.Files.writeString(dir.resolve("item_ages.tsv"), out.toString());
+            writeIds(dir.resolve("items.txt"), BuiltInRegistries.ITEM.keySet());
+            writeIds(dir.resolve("blocks.txt"), BuiltInRegistries.BLOCK.keySet());
+            writeIds(dir.resolve("entities.txt"), BuiltInRegistries.ENTITY_TYPE.keySet());
+            writeIds(dir.resolve("dimensions.txt"), source.getServer().levelKeys().stream().map(k -> k.location()).toList());
+            writeIds(dir.resolve("biomes.txt"), source.getServer().registryAccess()
+                    .registryOrThrow(net.minecraft.core.registries.Registries.BIOME).keySet());
+            writeIds(dir.resolve("structures.txt"), source.getServer().registryAccess()
+                    .registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE).keySet());
+            int recipes = writeRecipes(source, dir.resolve("recipes.tsv"));
+            writeEntities(dir.resolve("entity_types.tsv"));
+            writeItemTags(dir.resolve("item_tags.tsv"));
+            writeDimensionBiomes(source, dir.resolve("dimension_biomes.tsv"));
+            source.sendSuccess(() -> Component.literal("Recipe graph: " + recipes + " recipes -> " + dir.resolve("recipes.tsv")), false);
         } catch (java.io.IOException e) {
             source.sendFailure(Component.literal("Could not write " + file + ": " + e.getMessage()));
             return 0;
@@ -128,6 +188,93 @@ public final class AgeCommands {
         for (int a = 0; a <= 16; a++) summary.append(' ').append(a).append('=').append(perAge[a]);
         source.sendSuccess(() -> Component.literal(summary + " -> " + file.toAbsolutePath()), false);
         return BuiltInRegistries.ITEM.size();
+    }
+
+    /**
+     * Recipe graph for the quest generator: one line per recipe with its type, result and one representative item per
+     * ingredient (the earliest-Age item the ingredient accepts). Recipes whose result can't be computed outside a crafting
+     * context are skipped.
+     */
+    private static int writeRecipes(CommandSourceStack source, java.nio.file.Path path) throws java.io.IOException {
+        var server = source.getServer();
+        com.oalgocraft.core.rules.ItemAges ages = com.oalgocraft.core.rules.RulesManager.server();
+        StringBuilder out = new StringBuilder("recipe\ttype\tresult\tcount\tingredients\n");
+        int n = 0;
+        for (net.minecraft.world.item.crafting.RecipeHolder<?> holder : server.getRecipeManager().getRecipes()) {
+            try {
+                var recipe = holder.value();
+                net.minecraft.world.item.ItemStack result = recipe.getResultItem(server.registryAccess());
+                if (result == null || result.isEmpty()) continue;
+                ResourceLocation type = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
+                StringBuilder ingredients = new StringBuilder();
+                for (net.minecraft.world.item.crafting.Ingredient ingredient : recipe.getIngredients()) {
+                    if (ingredient.isEmpty()) continue;
+                    net.minecraft.world.item.ItemStack[] options = ingredient.getItems();
+                    if (options.length == 0) continue;
+                    if (ingredients.length() > 0) ingredients.append(',');
+                    // A tag ingredient accepts several items: record the one from the earliest Age, i.e. the
+                    // earliest point at which a player can satisfy it.
+                    net.minecraft.world.item.ItemStack best = options[0];
+                    int bestAge = ages.age(best);
+                    for (int o = 1; o < options.length && bestAge > 1; o++) {
+                        int a = ages.age(options[o]);
+                        if (a < bestAge) { best = options[o]; bestAge = a; }
+                    }
+                    ingredients.append(BuiltInRegistries.ITEM.getKey(best.getItem()));
+                }
+                out.append(holder.id()).append('\t').append(type).append('\t')
+                        .append(BuiltInRegistries.ITEM.getKey(result.getItem())).append('\t').append(result.getCount())
+                        .append('\t').append(ingredients).append('\n');
+                n++;
+            } catch (RuntimeException ignored) {
+                // special recipes (map cloning, fireworks, mod dynamic recipes) have no static result
+            }
+        }
+        java.nio.file.Files.writeString(path, out.toString());
+        return n;
+    }
+
+    /** Entity types with their spawn category, so generated kill tasks only target real creatures. */
+    private static void writeEntities(java.nio.file.Path path) throws java.io.IOException {
+        StringBuilder out = new StringBuilder("entity\tcategory\tsummonable\tfire_immune\ttags\n");
+        for (net.minecraft.world.entity.EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            String tags = type.builtInRegistryHolder().tags().map(t -> t.location().toString()).sorted()
+                    .collect(java.util.stream.Collectors.joining(","));
+            out.append(BuiltInRegistries.ENTITY_TYPE.getKey(type)).append('\t').append(type.getCategory().getName())
+                    .append('\t').append(type.canSummon()).append('\t').append(type.fireImmune())
+                    .append('\t').append(tags).append('\n');
+        }
+        java.nio.file.Files.writeString(path, out.toString());
+    }
+
+    /** Item -> tags, used to drop technical items (e.g. c:hidden_from_recipe_viewers) from generated quests. */
+    private static void writeItemTags(java.nio.file.Path path) throws java.io.IOException {
+        StringBuilder out = new StringBuilder("item\ttags\n");
+        for (Item item : BuiltInRegistries.ITEM) {
+            String tags = item.builtInRegistryHolder().tags().map(t -> t.location().toString()).sorted()
+                    .collect(java.util.stream.Collectors.joining(","));
+            out.append(BuiltInRegistries.ITEM.getKey(item)).append('\t').append(tags).append('\n');
+        }
+        java.nio.file.Files.writeString(path, out.toString());
+    }
+
+    /** Biomes each loaded dimension's generator can actually place, so exploration quests never target an unused biome. */
+    private static void writeDimensionBiomes(CommandSourceStack source, java.nio.file.Path path) throws java.io.IOException {
+        StringBuilder out = new StringBuilder("dimension\tbiome\n");
+        for (net.minecraft.server.level.ServerLevel level : source.getServer().getAllLevels()) {
+            String dim = level.dimension().location().toString();
+            java.util.TreeSet<String> biomes = new java.util.TreeSet<>();
+            for (net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> holder
+                    : level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes()) {
+                holder.unwrapKey().ifPresent(k -> biomes.add(k.location().toString()));
+            }
+            for (String b : biomes) out.append(dim).append('\t').append(b).append('\n');
+        }
+        java.nio.file.Files.writeString(path, out.toString());
+    }
+
+    private static void writeIds(java.nio.file.Path path, Collection<ResourceLocation> ids) throws java.io.IOException {
+        java.nio.file.Files.write(path, ids.stream().map(ResourceLocation::toString).sorted().toList());
     }
 
     private static int unlockBoss(CommandSourceStack source, Collection<ServerPlayer> players) {

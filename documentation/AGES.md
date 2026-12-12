@@ -29,7 +29,7 @@ Copper makes tools, fittings, and early electrical experiments possible.
 - Quests: 20 (15 mandatory, 5 optional)
 - Boss: `minecraft:elder_guardian`
 - Dimensions unlocked: —
-- Mods whose items unlock here: botanypots, botanypotstiers, galosphere, hybrid_aquatic, ironfurnaces, itemcollectors, spelunkery, torchmaster, trashcans, upgrade_aquatic
+- Mods whose items unlock here: botanypots, botanypotstiers, galosphere, hybrid_aquatic, ironfurnaces, itemcollectors, naturescompass, spelunkery, torchmaster, trashcans, upgrade_aquatic
 
 ## 4. Bronze Age
 
@@ -47,7 +47,7 @@ Wrought iron brings deep mining, stronger protection, and formal craft.
 - Quests: 22 (15 mandatory, 7 optional)
 - Boss: `aether:slider`, `mowziesmobs:frostmaw`
 - Dimensions unlocked: `aether:the_aether`, `bloxysstructures:adventure_realm`
-- Mods whose items unlock here: aether, artifacts, bloxysstructures, deep_aether, garnished, mowziesmobs
+- Mods whose items unlock here: aether, artifacts, bloxysstructures, deep_aether, explorerscompass, garnished, mowziesmobs
 
 ## 6. Medieval Age
 
@@ -83,34 +83,34 @@ Voltaic alloy carries electricity into storage, motors, and automation.
 - Quests: 21 (15 mandatory, 6 optional)
 - Boss: `legendary_monsters:overgrown_colossus`
 - Dimensions unlocked: `oalgocraft:age09`
-- Mods whose items unlock here: chunkloaders, createaddition, enderio, functionalstorage, merequester, oritech, pipez, powah, refinedstorage, simplemagnets, toms_storage
+- Mods whose items unlock here: chemica, chunkloaders, createaddition, enderio, functionalstorage, merequester, oritech, pipez, powah, powergrid, refinedstorage, simplemagnets, toms_storage
 
 ## 10. Atomic Age
 
 Irradiated alloy and containment systems make atomic engineering possible.
 
-- Quests: 22 (15 mandatory, 7 optional)
+- Quests: 21 (15 mandatory, 6 optional)
 - Boss: `minecraft:ender_dragon`
-- Dimensions unlocked: `deeperdarker:otherside`, `minecraft:the_end`
-- Mods whose items unlock here: born_in_chaos_v1, createnuclear, deeperdarker, endermanoverhaul, enderscape, industrialforegoing, mekanism, mekanismadditions, mekanismgenerators, mekanismtools
+- Dimensions unlocked: `minecraft:the_end`
+- Mods whose items unlock here: born_in_chaos_v1, createnuclear, deeperdarker, endermanoverhaul, enderscape, industrialforegoing, mekanism, mekanismadditions, mekanismgenerators, mekanismtools, moremekanismprocessing, refinedstorage_mekanism_integration, toughasmekanism
 
 ## 11. Futuristic Age
 
 Titanium, computers, and orbital engineering define the Futuristic Age.
 
-- Quests: 23 (15 mandatory, 8 optional)
+- Quests: 24 (15 mandatory, 9 optional)
 - Boss: `minecraft:warden`
-- Dimensions unlocked: `ad_astra:earth_orbit`, `ad_astra:moon`, `ad_astra:moon_orbit`
-- Mods whose items unlock here: ad_astra, advancedperipherals, ae2, ae2wtlib, cccbridge, computercraft, ironjetpacks, sfm
+- Dimensions unlocked: `ad_astra:earth_orbit`, `ad_astra:moon`, `ad_astra:moon_orbit`, `deeperdarker:otherside`
+- Mods whose items unlock here: ad_astra, advancedperipherals, ae2, ae2wtlib, cccbridge, computercraft, ironjetpacks, mekanismaaa, sfm
 
 ## 12. Cosmic Age
 
 Quantum materials and alien worlds push engineering beyond familiar physics.
 
 - Quests: 26 (20 mandatory, 6 optional)
-- Boss: `eternal_starlight:the_gatekeeper`
+- Boss: —
 - Dimensions unlocked: `ad_astra:glacio`, `ad_astra:glacio_orbit`, `ad_astra:mars`, `ad_astra:mars_orbit`, `ad_astra:mercury`, `ad_astra:mercury_orbit`, `ad_astra:venus`, `ad_astra:venus_orbit`, `eternal_starlight:starlight`
-- Mods whose items unlock here: advanced_ae, appmek, bosses_of_mass_destruction, eternal_starlight, extendedae
+- Mods whose items unlock here: advanced_ae, appmek, bosses_of_mass_destruction, eternal_starlight, extendedae, mekanism_extras
 
 ## 13. Divine Age
 
