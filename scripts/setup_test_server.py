@@ -54,5 +54,5 @@ from jvm_flags import user_jvm_args_text
 # OALGO_JVM_PROFILE / OALGO_XMS / OALGO_XMX let the benchmarks compare JVM setups (see scripts/jvm_flags.py).
 profile = os.environ.get("OALGO_JVM_PROFILE", "g1")
 open(os.path.join(S, "user_jvm_args.txt"), "w").write(
-    user_jvm_args_text(profile, int(os.environ.get("OALGO_XMS", "2")), int(os.environ.get("OALGO_XMX", "6"))))
+    user_jvm_args_text(profile, int(os.environ.get("OALGO_XMS", "2")), int(os.environ.get("OALGO_XMX", "8"))))
 print("server prepared:", len(want) + len(extra), "jars, JVM profile", profile)

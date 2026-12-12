@@ -29,7 +29,10 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.scores.Objective;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.capabilities.EntityCapability;
 import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
@@ -215,6 +218,14 @@ public final class CoreEvents {
      * once per slot (each read is a scoreboard lookup), and players at the top Age skip the scan: every rule is
      * clamped to the highest Age when ages.json is parsed, so nothing can be locked for them.
      */
+    /**
+     * Curios' equipment slots, looked up by name so the core mod needs no compile dependency on Curios: NeoForge returns
+     * the same capability for the same name and type (Curios creates "curios:item_handler" as a void IItemHandler
+     * capability, checked in Curios 9.6.1). Without Curios installed, getCapability simply returns null.
+     */
+    private static final EntityCapability<IItemHandler, Void> CURIOS_ITEMS =
+            EntityCapability.createVoid(ResourceLocation.fromNamespaceAndPath("curios", "item_handler"), IItemHandler.class);
+
     private static void ejectLockedInventory(ServerPlayer player) {
         com.oalgocraft.core.rules.ItemAges ages = RulesManager.server();
         AgeRules rules = ages.rules();
@@ -230,6 +241,23 @@ public final class CoreEvents {
             stack.setCount(0);
             dropPreserved(player, preserved);
             found = true;
+        }
+        IItemHandler curios = player.getCapability(CURIOS_ITEMS);
+        if (curios != null) {
+            for (int i = 0; i < curios.getSlots(); i++) {
+                ItemStack stack = curios.getStackInSlot(i);
+                if (stack.isEmpty() || ages.age(stack) <= playerAge) continue;
+                // extractItem lets Curios run its unequip hooks; a slot that refuses (e.g. Curse of Binding) is
+                // cleared directly when the handler allows it, so a sealed item can't stay worn.
+                ItemStack removed = curios.extractItem(i, stack.getCount(), false);
+                if (removed.isEmpty() && curios instanceof IItemHandlerModifiable modifiable) {
+                    removed = stack.copy();
+                    modifiable.setStackInSlot(i, ItemStack.EMPTY);
+                }
+                if (removed.isEmpty()) continue;
+                dropPreserved(player, removed);
+                found = true;
+            }
         }
         if (found) notifyLocked(player);
     }

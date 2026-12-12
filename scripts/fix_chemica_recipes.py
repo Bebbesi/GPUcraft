@@ -15,6 +15,11 @@ the same recipe with "neoforge:single", the type Create 6's own recipes use for 
 Only recipes Create 6 cannot parse are overridden (see broken()); 12 on Chemica 0.7.1, matching the 12 parse
 errors a server logs without these files.
 
+Where Spelunkery also overrides the same Create recipe (rough gems instead of plain gems), the base is Spelunkery's
+recipe: Spelunkery 0.4.5 ships those files in the 1.20 "recipes/" folder, which 1.21 never reads, so without this its
+overrides would be lost. Chemica names a by-product that does not exist (chemica:sulfur_dust); it is replaced by
+TFMG's sulfur dust (SUBSTITUTES), which is the same Age as Create's crusher.
+
 KubeJS loads kubejs/data above every mod's data, so these files win. Rerun after updating Chemica or Create: a
 recipe that a new Chemica fixes itself is then left alone (only files that fail to parse are overridden).
 """
@@ -22,6 +27,7 @@ import glob, json, os, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "kubejs", "data")
+SUBSTITUTES = {"chemica:sulfur_dust": "tfmg:sulfur_dust"}   # Chemica 0.7.1 references an item it never registers
 
 
 def jar(prefix):
@@ -45,7 +51,8 @@ def result(r):
         out["chance"] = r["chance"]
     if r.get("count", 1) != 1:
         out["count"] = r["count"]
-    out["id"] = r.get("id") or r["item"]
+    item = r.get("id") or r["item"]
+    out["id"] = SUBSTITUTES.get(item, item)
     return out
 
 
@@ -59,8 +66,8 @@ def write(ns, path, recipe):
 
 
 def main():
-    chemica, create = jar("chemica-"), jar("create-1.21.1-")
-    create_files = set(create.namelist())
+    chemica, create, spelunkery = jar("chemica-"), jar("create-1.21.1-"), jar("spelunkery-")
+    create_files, spelunkery_files = set(create.namelist()), set(spelunkery.namelist())
     done = []
     for name in sorted(chemica.namelist()):
         if not (name.startswith("data/") and "/recipe/" in name and name.endswith(".json")):
@@ -70,13 +77,19 @@ def main():
         if not (recipe.get("type", "").startswith("create:") and broken(recipe)):
             continue
         if ns == "create" and name in create_files:
-            base = json.loads(create.read(name))
+            legacy = name.replace("/recipe/", "/recipes/", 1)
+            if legacy in spelunkery_files:
+                base = json.loads(spelunkery.read(legacy))
+                base.pop("fabric:load_conditions", None)
+                source = "Spelunkery's"
+            else:
+                base, source = json.loads(create.read(name)), "Create's"
             known = {r.get("id") or r.get("item") for r in base["results"]}
             # only Chemica's own by-products: its deepslate copper copy also adds a stray minecraft:cobblestone
             extra = [result(r) for r in recipe["results"]
                      if (r.get("id") or r.get("item")) not in known and (r.get("id") or r.get("item")).startswith("chemica:")]
             base["results"] = base["results"] + extra
-            done.append(write(ns, path, base) + f" (Create's recipe + {', '.join(e['id'] for e in extra) or 'nothing'})")
+            done.append(write(ns, path, base) + f" ({source} recipe + {', '.join(e['id'] for e in extra) or 'nothing'})")
         else:
             fixed = dict(recipe)
             fixed["ingredients"] = [dict(i, type="neoforge:single") if i.get("type") == "neoforge:fluid" else i

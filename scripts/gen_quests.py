@@ -400,6 +400,9 @@ def emit_chapter(age: int, chapter: dict[str, Any], id_map: dict[str, int], chap
     group = ""
     lines = ["{", f"  id: {snbt_string(code_id(chapter_id))}", f"  group: {snbt_string(group)}",
              f"  order_index: {age - 1}", f"  filename: {snbt_string(f'{age:02d}_{AGE_KEYS[age - 1]}')}",
+             f"  icon: {snbt_item(THEME_ITEMS[age])}",
+             # the quest book theme (kubejs/assets/ftbquests/ftb_quests_theme.txt) styles each Age by this tag
+             f"  tags: [{snbt_string(f'age_{age:02d}')}]",
              "  default_quest_shape: \"\"", "  default_hide_dependency_lines: false", "  quests: ["]
     for qi, q in enumerate(chapter["quests"]):
         if qi:

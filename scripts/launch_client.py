@@ -6,7 +6,7 @@
 Expects `_client/` created by the official installer:
   java -jar _server/neoforge-installer.jar --installClient _client   (needs an empty launcher_profiles.json)
 Missing vanilla libraries are downloaded from Mojang (libraries.minecraft.net) with sha1 checks.
-The game directory `_client/game` gets every jar of `mods/` hard-linked and junctions to config/defaultconfigs/kubejs.
+The game directory `_client/game` gets every jar of `mods/` hard-linked and junctions to defaultconfigs/kubejs, a fresh copy of config/ and resourcepacks/.
 (The ModDevGradle dev client is not usable for the full pack: it recompiles Minecraft, so mixins that target
 lambdas by name fail there although they work in production.)
 """
@@ -115,6 +115,9 @@ def prepare_game(game, fresh_options=False):
         os.rmdir(cfg)  # removes only the junction, never the pack's config/
     shutil.copytree(os.path.join(ROOT, "config"), cfg, dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("search_index", "username-cache.json"))
+    # the pack's resource packs, copied like a real install (the game folder already has its own resourcepacks/)
+    if os.path.isdir(os.path.join(ROOT, "resourcepacks")):
+        shutil.copytree(os.path.join(ROOT, "resourcepacks"), os.path.join(game, "resourcepacks"), dirs_exist_ok=True)
     for name in ("defaultconfigs", "kubejs"):
         dst = os.path.join(game, name)
         if not os.path.exists(dst):

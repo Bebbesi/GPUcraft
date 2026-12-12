@@ -19,7 +19,7 @@ Run [Start OalgoCraft Launcher.bat](<Start OalgoCraft Launcher.bat>) to open the
 
 The player begins in Age 1, Primitive. Each Age has an FTB Quests chapter with mandatory and optional quests. The final quest depends on all mandatory quests for that chapter; completing it advances the player's server-side Age. FTB team progress advances online teammates, and the login check reconciles players who were offline when their team finished. Age 16's chapter unlocks the Singularity encounter, which requires the catalyst, all sixteen relics, and the Age 16 arena.
 
-The 16 Age chapters contain **338 quests**. Next to them, the **Codex** adds 7,049 optional quests in 162 chapters (one chapter group per Age), generated from the game's own registries: crafting quests that follow each mod's recipe tree, resources, a bestiary, an atlas of biomes and landmark structures. See [Quest authoring](documentation/QUESTS.md). Every Age ends with a mandatory boss quest (Ravager, Evoker, Elder Guardian, Yeti, Frostmaw, Wither, Wilden Chimera, Ferrous Wroughtnaut, Overgrown Colossus, Ender Dragon, Warden, Gatekeeper, Night Lich, Chaos Guardian, Ignis) and Age 16 ends with "The Singularity" (a 4000 HP Ender Guardian) summoned by the catalyst. The six custom dimensions are `oalgocraft:age07`, `age09`, `age13`, `age14`, `age15`, and `age16`; other Ages use dimensions supplied by the included mods.
+The 16 Age chapters contain **338 quests**. Next to them, the **Codex** adds 7,108 optional quests in 164 chapters, one chapter group per Age (7,446 quests in all), generated from the game's own registries: crafting quests that follow each mod's recipe tree, resources, a bestiary, an atlas of biomes and landmark structures. See [Quest authoring](documentation/QUESTS.md). Every Age ends with a mandatory boss quest (Ravager, Evoker, Elder Guardian, Yeti, Frostmaw, Wither, Wilden Chimera, Ferrous Wroughtnaut, Overgrown Colossus, Ender Dragon, Warden, Gatekeeper, Night Lich, Chaos Guardian, Ignis) and Age 16 ends with "The Singularity" (a 4000 HP Ender Guardian) summoned by the catalyst. The six custom dimensions are `oalgocraft:age07`, `age09`, `age13`, `age14`, `age15`, and `age16`; other Ages use dimensions supplied by the included mods.
 
 ## Progression systems
 
@@ -103,6 +103,12 @@ results except where noted. Verified in-game:
   Cobblestone and Andesite Casing (Ages 2 and 8) for an Age 1 player. The Age 1 player still couldn't pick the
   Diamond Block up, and a Diamond Chestplate put on them by a dispenser was ejected on the next tick (kept, never
   despawns). See *Known limits* in [ITEM_RESTRICTIONS.md](documentation/ITEM_RESTRICTIONS.md).
+- Fifth pass (second PC, 446 jars): a locked item put in a Curios slot (Engineer's Goggles in the head slot at Age 1)
+  is dropped on the ground and the slot left empty; tooltip borders take the item's Age colour; the quest book opens
+  with the OalgoCraft theme; the Mekanism add-ons, the bridge recipes and the Spelunkery data load with no new
+  errors (20 Spelunkery crushing recipes; crushing a diamond ore gives rough diamonds); JEI loads every plugin with no
+  errors (starting JEI took 20–23 s with one client); the server ran a 35,000-block force-loaded test grid with a
+  player in it at about 28 ms a tick, with a flat live heap of 2.4 GB.
 
 Problems found and fixed while testing: server crash from a core mixin, a fatal KubeJS startup error, quest
 dependencies and translations not loading, JEI re-showing locked items, clients kicked with "Timed out" during the
@@ -115,14 +121,16 @@ loot, Create Deco placard and Malum grim talc milling recipes), and Open Parties
 pointed at two mods that aren't installed). In the third pass, on the second PC: dying after finishing the last
 chapter locked the catalyst ("Complete the Age of Singularity chapter") until the player logged out and back in. In
 the fourth pass: The Hordes froze the whole world while nobody was online, and Chemica broke 11 of Create's
-ore-crushing recipes and one of its own. Details are in [CHANGELOG.md](documentation/CHANGELOG.md).
+ore-crushing recipes and one of its own. In the fifth pass: a server crash from a half-placed Species egg, an
+out-of-memory crash on a 6 GB heap (the minimum is now 8 GB), three JEI plugins failing at every start, and
+Spelunkery's 1.21 port never applying its ore-processing data. Details are in [CHANGELOG.md](documentation/CHANGELOG.md).
 
 Checked and left as they are (log noise, no effect on play): loot tables and recipes of mods that aren't installed or
 of blocks those mods don't register (CTOV's Wares warehouses, Railways tracks for other mods, Cataclysm Spellbooks'
 disabled items); vanilla plank and wooden tool recipes that No Tree Punching removes on purpose (planks come from
-logs with any axe, and the Flint Axe is Age 1); Spelunkery's optional ore-drop overrides, which fail to generate, so
-ores keep their normal drops; Garnished's and Undergarden's JEI plugins, which fail inside JEI (Undergarden's
-infusing recipes don't show in JEI); 14 Dramatic Doors variants with no recipe; and two mixin overwrite conflicts
+logs with any axe, and the Flint Axe is Age 1); Spelunkery's 111 "No value present" warnings (its overrides are now
+shipped as data, see the changelog); ten blocks that EnderIO and Forbidden Arcanus deliberately disable (unfinished
+content behind feature flags); 14 Dramatic Doors variants with no recipe; and two mixin overwrite conflicts
 (Lithium and ModernFix patch the same methods; Amendments and Iron's Spellbooks the same lectern sync).
 
 Known behaviour to expect:
@@ -139,9 +147,11 @@ Known behaviour to expect:
 Not tested: playing through the Ages in survival (the progression test completes the prerequisite quests with the
 admin command, so their tasks weren't played), boss fights other than killing the final boss with a command, and boss
 balance (each 500-damage hit takes about 7 of the guardian's 4,000 HP, so killing it takes minutes of uninterrupted
-hits); claiming quest rewards from the quest book, including the Age 16 catalyst reward; locked items in
-Curios/Accessories slots; AE2 and Refined Storage
-autocrafting and pipes; voice chat with a microphone; the release archives installed on a clean PC or with the
+hits); claiming quest rewards from the quest book, including the Age 16 catalyst reward; locked items in Accessories-only
+slots (Curios slots are tested); AE2 and Refined Storage autocrafting and pipes; Mekanism machines and the bridge
+recipes in play (only loading and registration were checked); the new loading-screen logo (it shows on resource
+reloads, not on the first start, which uses NeoForge's own window); Spelunkery's stone-variant ore generation (Let's
+Do Meadow and Create override it); voice chat with a microphone; the release archives installed on a clean PC or with the
 OalgoCraft Launcher; a dedicated server on another machine or OS; Chemica, Power Grid and TFMG machines in play
 (only their loading and recipes were checked); individual class skills in combat; and the Codex and quest text in
 Italian in game.

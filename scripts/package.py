@@ -22,7 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from jvm_flags import server_args  # noqa: E402
 
 SERVER_JVM_ARGS = (
-    "# OalgoCraft: about 400 mods. -Xmx 6G is the minimum, 8G for 5+ players. The heap starts at 2 GB and grows\n"
+    "# OalgoCraft: about 450 mods. -Xmx 8G is the minimum: the test server ran out of a 6G heap with four players\n"
+    "# joining at once next to a large loaded area (2.4 GB stays live when idle). The heap starts at 2 GB and grows\n"
     "# only when needed. G1 settings and measurements: documentation/PERFORMANCE.md.\n"
     "# -Dneoforge.readTimeout=300: joining clients can spend minutes building JEI; it avoids spurious kicks.\n"
     + "\n".join(server_args("g1", 2, 8)) + "\n"

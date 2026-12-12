@@ -82,6 +82,45 @@ def check_lock(r, player):
         f"; Age 1 item kept: {early == 1}; ejected stack on the ground: {dropped}"
 
 
+def check_curios(r, player):
+    """A later-Age item put straight into a Curios slot (Create's goggles, Age 8, head slot) must be ejected to the
+    ground like one in the inventory."""
+    if player not in r.cmd("list"):
+        return False, f"{player} is not online"
+    m = re.search(r"is in Age (\d+)", r.cmd(f"oalgocraft age get {player}"))
+    age_before = int(m.group(1)) if m else None
+    mode_before = number(r.cmd(f"data get entity {player} playerGameType"))
+    item = "create:goggles"
+    ground = f"execute at {player} if entity @e[type=item,distance=..6,nbt={{Item:{{id:\"{item}\"}}}}]"
+    try:
+        r.cmd(f"oalgocraft age set {player} 1")
+        r.cmd(f"gamemode survival {player}")
+        r.cmd(f"kill @e[type=item,nbt={{Item:{{id:\"{item}\"}}}}]")
+        put = r.cmd(f"curios replace head 0 {player} with {item}")
+        t0, elapsed = time.time(), None
+        while time.time() - t0 < 5:
+            if "Test passed" in r.cmd(ground):
+                elapsed = time.time() - t0
+                break
+            time.sleep(0.05)
+        # duplication check: with the ejected copy removed, force-dropping the head slot must drop nothing
+        r.cmd(f"kill @e[type=item,nbt={{Item:{{id:\"{item}\"}}}}]")
+        r.cmd(f"curios drop {player} head")
+        time.sleep(0.5)
+        still_worn = "Test passed" in r.cmd(ground)
+    finally:
+        r.cmd(f"kill @e[type=item,nbt={{Item:{{id:\"{item}\"}}}}]")
+        r.cmd(f"curios clear {player} head")   # leave the slot empty whatever happened
+        if age_before:
+            r.cmd(f"oalgocraft age set {player} {int(age_before)}")
+        if mode_before is not None:
+            r.cmd(f"gamemode {GAME_MODES.get(int(mode_before), 'survival')} {player}")
+    ok = elapsed is not None and not still_worn
+    return ok, (f"put in the head slot: {put.strip()[:70]!r}; "
+                + (f"ejected to the ground after {elapsed * 1000:.0f} ms" if elapsed is not None
+                   else "not on the ground after 5 s") + f"; still in the slot afterwards (duplicate): {still_worn}")
+
+
 def check_classes(r, player):
     if player not in r.cmd("list"):
         return False, f"{player} is not online"
@@ -164,10 +203,10 @@ def check_forceload(r):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--player", default="Dev")
-    ap.add_argument("--only", default="lock,classes,spawngate,forceload")
+    ap.add_argument("--only", default="lock,curios,classes,spawngate,forceload")
     a = ap.parse_args()
     r = Rcon()
-    checks = {"lock": lambda: check_lock(r, a.player), "classes": lambda: check_classes(r, a.player),
+    checks = {"lock": lambda: check_lock(r, a.player), "curios": lambda: check_curios(r, a.player), "classes": lambda: check_classes(r, a.player),
               "spawngate": lambda: check_spawngate(r, a.player),
               "forceload": lambda: check_forceload(r)}
     failed = 0

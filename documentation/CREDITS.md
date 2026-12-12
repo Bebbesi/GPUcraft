@@ -17,6 +17,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | [Let's Do] Meadow | LicenseRef-custom | https://cdn.modrinth.com/data/ra7o6Sl7 |
 | [Let's Do] Vinery | LicenseRef-custom | https://cdn.modrinth.com/data/1DWmBJVA |
 | [Let's Do] WilderNature | LicenseRef-Custom | https://cdn.modrinth.com/data/AAiRU4aQ |
+| Accessories | MIT | https://cdn.modrinth.com/data/jtmvUHXj |
 | Ace's Spell Utils | MIT | https://cdn.modrinth.com/data/7Jy4rK9m |
 | Ad Astra | LicenseRef-Terrarium-Licence | https://cdn.modrinth.com/data/3ufwT9JF |
 | Additional Structures | LicenseRef-ARR-Expanded | https://cdn.modrinth.com/data/TWsbC6jW |
@@ -80,6 +81,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | CC: Tweaked | LicenseRef-CCPL | https://cdn.modrinth.com/data/gu7yAYhd |
 | CC:C Bridge | Apache-2.0 | https://cdn.modrinth.com/data/fXt291FO |
 | CERBON's API | LGPL-3.0-only | https://cdn.modrinth.com/data/GkIc6rRo |
+| Charm of Undying | LGPL-3.0-or-later | https://cdn.modrinth.com/data/b5GyyYkp |
 | Chat Heads | MPL-2.0 | https://cdn.modrinth.com/data/Wb5oqrBJ |
 | Chef's Delight - Farmer's Delight Villagers | MIT | https://cdn.modrinth.com/data/pvcsfne4 |
 | Chemica | LicenseRef-Custom | https://cdn.modrinth.com/data/E6GusVzz |
@@ -136,6 +138,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Critters and Companions | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/Yd4wb5wZ |
 | Cucumber Library | MIT | https://cdn.modrinth.com/data/Rw1NrDzF |
 | Curios API | LGPL-3.0-or-later | https://cdn.modrinth.com/data/vvuO3ImH |
+| Curious Armor Stands | MIT | https://cdn.modrinth.com/data/jR6HKqHv |
 | Cut Through | MPL-2.0 | https://cdn.modrinth.com/data/Dk6su9JN |
 | Deep Aether | LGPL-3.0-only | https://cdn.modrinth.com/data/gcHIih5B |
 | Deeper and Darker | AGPL-3.0-only | https://cdn.modrinth.com/data/fnAffV0n |
@@ -236,6 +239,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Just Enough Breeding (JEBr) | MIT | https://cdn.modrinth.com/data/9Pk89J3g |
 | Just Enough Effect Descriptions (JEED) | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/EO27GKs1 |
 | Just Enough Items (JEI) | MIT | https://cdn.modrinth.com/data/u6dRKJwZ |
+| Just Enough Mekanism Multiblocks | MIT | https://cdn.modrinth.com/data/kRaE85yQ |
 | Just Enough Professions (JEP) | MIT | https://cdn.modrinth.com/data/kB56GtWA |
 | Just Enough Resources (JER) | LicenseRef-Dont-Be-a-Jerk | https://cdn.modrinth.com/data/uEfK2CXF |
 | Just Hammers | GPL-3.0-only | https://cdn.modrinth.com/data/edU0NbZZ |
@@ -243,6 +247,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Kotlin for Forge | LGPL-2.1-only | https://cdn.modrinth.com/data/ordsPcFz |
 | Ksyxis | MIT | https://cdn.modrinth.com/data/2ecVyZ49 |
 | KubeJS | LGPL-3.0-only | https://cdn.modrinth.com/data/umyGl7zF |
+| KubeJS Mekanism | LGPL-3.0-only | https://cdn.modrinth.com/data/sY2Fy24K |
 | L_Ender's Cataclysm | CC-BY-NC-ND-4.0 | https://cdn.modrinth.com/data/46KJle7n |
 | Leaves Be Gone | MPL-2.0 | https://cdn.modrinth.com/data/AVq17PqV |
 | Legendary Monsters | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/9d9Bkqva |
@@ -278,10 +283,17 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Mechanicals Lib | LGPL-3.0-only | https://cdn.modrinth.com/data/ProvjTA7 |
 | Medieval Buildings [End Edition] | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/bq6nqeOx |
 | Medieval Buildings [Nether Edition] | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/9zKI9xOD |
+| MekaGenJei (Mekanism Generator addon) | LicenseRef-Ora-Et-Labora-License | https://cdn.modrinth.com/data/cud5E6NM |
+| MekaJadeUpgrades (Mekanism addon) | MIT | https://cdn.modrinth.com/data/raKykFMP |
 | Mekanism | MIT | https://cdn.modrinth.com/data/Ce6I4WUE |
 | Mekanism Additions | MIT | https://cdn.modrinth.com/data/a6F3uASn |
+| Mekanism Curios | MIT | https://cdn.modrinth.com/data/uKJX4EfN |
+| Mekanism Extra | MIT | https://cdn.modrinth.com/data/HUZkxNTQ |
 | Mekanism Generators | MIT | https://cdn.modrinth.com/data/OFVYKsAk |
+| Mekanism Pipez Fix | MIT | https://cdn.modrinth.com/data/TXcBL9V3 |
 | Mekanism Tools | MIT | https://cdn.modrinth.com/data/tqQpq1lt |
+| Mekanism: Ad Astra Ores | CC-BY-NC-SA-4.0 | https://cdn.modrinth.com/data/KQwxMOPD |
+| Mekanism: Ponders | LGPL-3.0-only | https://cdn.modrinth.com/data/yriKr10n |
 | MES - Moog's End Structures | LGPL-3.0-only | https://cdn.modrinth.com/data/r4PuRGfV |
 | MezzConfig | MIT | https://cdn.modrinth.com/data/7tEfOcA7 |
 | Miner's Delight | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/qMxbM4BQ |
@@ -292,7 +304,9 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Moog's Structure Lib (moogs_structures) | LGPL-3.0-only | https://cdn.modrinth.com/data/1oUDhxuy |
 | Moonlight Lib | LicenseRef-LGPL-with-additional-dependency-clause | https://cdn.modrinth.com/data/twkfQtEc |
 | More Culling | GPL-3.0-only | https://cdn.modrinth.com/data/51shyZVL |
+| More Mekanism Processing | MIT | https://cdn.modrinth.com/data/fVa04tKz |
 | Mouse Tweaks | BSD-3-Clause | https://cdn.modrinth.com/data/aC3cM3Vq |
+| MouseTweaks x Accessories Fix | MIT | https://cdn.modrinth.com/data/bFBJU91s |
 | Mowzie's Mobs | LicenseRef-Mowzies-Mobs-License | https://cdn.modrinth.com/data/BFbX9xcm |
 | Mutant Monsters | AGPL-3.0-only | https://cdn.modrinth.com/data/derP0ten |
 | MVS - Moog's Voyager Structures | MIT | https://cdn.modrinth.com/data/OQAgZMH1 |
@@ -342,6 +356,8 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Rechiseled | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/B0g2vT6l |
 | Reese's Sodium Options | MIT | https://cdn.modrinth.com/data/Bh37bMuy |
 | Refined Storage | MIT | https://cdn.modrinth.com/data/KDvYkUg3 |
+| Refined Storage - Curios Integration | MIT | https://cdn.modrinth.com/data/s6zjL86N |
+| Refined Storage - Mekanism Integration | MIT | https://cdn.modrinth.com/data/QHMDf0Sd |
 | Relics | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/OCJRPujW |
 | Repurposed Structures - Neoforge/Forge | LGPL-3.0-only | https://cdn.modrinth.com/data/QDNS5oAT |
 | Resourceful Config | MIT | https://cdn.modrinth.com/data/M1953qlQ |
@@ -398,6 +414,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Titanium | MIT | https://cdn.modrinth.com/data/1Ro7m06l |
 | Tom's Simple Storage Mod | MIT | https://cdn.modrinth.com/data/XZNI4Cpy |
 | TorchMaster | MIT | https://cdn.modrinth.com/data/Tl8ESrhX |
+| Tough as Mekanism | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/XQgKOqvL |
 | Tough As Nails | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/ge1sOdFH |
 | Towns and Towers | CC-BY-NC-SA-4.0 | https://cdn.modrinth.com/data/DjLobEOy |
 | Trash Cans | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/4QrnfueM |
@@ -417,6 +434,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Xaero's Minimap & World Map - Waystones Compatibility | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/7mLhyqIY |
 | Xaero's World Map | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/NcUtCpym |
 | XNet | MIT | https://cdn.modrinth.com/data/iu1jkWqa |
+| XNet Gases | MIT | https://cdn.modrinth.com/data/H1x2EwLg |
 | YetAnotherConfigLib (YACL) | LGPL-3.0-or-later | https://cdn.modrinth.com/data/1eAoo2KR |
 | YUNG's API | LGPL-3.0-only | https://cdn.modrinth.com/data/Ua7DFN59 |
 | YUNG's Better Desert Temples | LGPL-3.0-only | https://cdn.modrinth.com/data/XNlO7sBv |

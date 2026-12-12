@@ -80,6 +80,10 @@ NAMESPACE_AGE = {
     "simplemagnets": 9, "chunkloaders": 9,
     "mekanism": 10, "mekanismgenerators": 10, "mekanismtools": 10,
     "mekanismadditions": 10, "createnuclear": 10,
+    # Mekanism addons (pass 5): storage and processing follow Mekanism; the Ad Astra ores need the rockets of Age 11;
+    # Mekanism Extras' Absolute to Infinite tiers sit above Mekanism's Ultimate tier
+    "refinedstorage_mekanism_integration": 10, "moremekanismprocessing": 10, "toughasmekanism": 10,
+    "mekanismaaa": 11, "mekanism_extras": 12,
     "industrialforegoing": 10, "deeperdarker": 10, "enderscape": 10,
     "ad_astra": 11, "computercraft": 11, "advancedperipherals": 11,
     "ae2": 11, "ironjetpacks": 11, "cccbridge": 11,
@@ -154,6 +158,12 @@ SIGNATURE_ITEMS = {
 
 # First match wins. More specific resource families precede broader families.
 VANILLA_PATTERNS = [
+    # More Mekanism Processing's chains for Ad Astra's metals: only useful once those planets are reachable
+    {"pattern": "moremekanismprocessing:*desh*", "age": 11},
+    {"pattern": "moremekanismprocessing:*ostrum*", "age": 11},
+    {"pattern": "moremekanismprocessing:*calorite*", "age": 11},
+    {"pattern": "moremekanismprocessing:*titanium*", "age": 11},     # titanium comes from Ad Astra planets
+    {"pattern": "moremekanismprocessing:*draconium*", "age": 14},    # Draconic Evolution is Age 14
     {"pattern": "minecraft:stone_*", "age": 2},
     {"pattern": "minecraft:cobblestone_*", "age": 2},
     {"pattern": "minecraft:stone", "age": 2},

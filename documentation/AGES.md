@@ -92,7 +92,7 @@ Irradiated alloy and containment systems make atomic engineering possible.
 - Quests: 21 (15 mandatory, 6 optional)
 - Boss: `minecraft:ender_dragon`
 - Dimensions unlocked: `minecraft:the_end`
-- Mods whose items unlock here: born_in_chaos_v1, createnuclear, deeperdarker, endermanoverhaul, enderscape, industrialforegoing, mekanism, mekanismadditions, mekanismgenerators, mekanismtools
+- Mods whose items unlock here: born_in_chaos_v1, createnuclear, deeperdarker, endermanoverhaul, enderscape, industrialforegoing, mekanism, mekanismadditions, mekanismgenerators, mekanismtools, moremekanismprocessing, refinedstorage_mekanism_integration, toughasmekanism
 
 ## 11. Futuristic Age
 
@@ -101,7 +101,7 @@ Titanium, computers, and orbital engineering define the Futuristic Age.
 - Quests: 24 (15 mandatory, 9 optional)
 - Boss: `minecraft:warden`
 - Dimensions unlocked: `ad_astra:earth_orbit`, `ad_astra:moon`, `ad_astra:moon_orbit`, `deeperdarker:otherside`
-- Mods whose items unlock here: ad_astra, advancedperipherals, ae2, ae2wtlib, cccbridge, computercraft, ironjetpacks, sfm
+- Mods whose items unlock here: ad_astra, advancedperipherals, ae2, ae2wtlib, cccbridge, computercraft, ironjetpacks, mekanismaaa, sfm
 
 ## 12. Cosmic Age
 
@@ -110,7 +110,7 @@ Quantum materials and alien worlds push engineering beyond familiar physics.
 - Quests: 26 (20 mandatory, 6 optional)
 - Boss: —
 - Dimensions unlocked: `ad_astra:glacio`, `ad_astra:glacio_orbit`, `ad_astra:mars`, `ad_astra:mars_orbit`, `ad_astra:mercury`, `ad_astra:mercury_orbit`, `ad_astra:venus`, `ad_astra:venus_orbit`, `eternal_starlight:starlight`
-- Mods whose items unlock here: advanced_ae, appmek, bosses_of_mass_destruction, eternal_starlight, extendedae
+- Mods whose items unlock here: advanced_ae, appmek, bosses_of_mass_destruction, eternal_starlight, extendedae, mekanism_extras
 
 ## 13. Divine Age
 

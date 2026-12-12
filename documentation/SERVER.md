@@ -8,8 +8,8 @@
 3. Extract `OalgoCraft-1.21.1-server.zip` into that folder: `mods/` (server-side jars only, client-only mods are
    already left out), `config/`, `defaultconfigs/`, `kubejs/`, plus a default `server.properties` and
    `user_jvm_args.txt`. Let them overwrite the installer's `user_jvm_args.txt`.
-4. `user_jvm_args.txt` ships with `-Xms2G -Xmx8G`, tuned G1 settings and `-Dneoforge.readTimeout=300`. `-Xmx6G` is
-   the minimum. The heap starts at 2 GB and grows only when needed. Keep the `readTimeout` line (see below). The
+4. `user_jvm_args.txt` ships with `-Xms2G -Xmx8G`, tuned G1 settings and `-Dneoforge.readTimeout=300`. `-Xmx8G` is
+   the minimum: 6 GB ran out with several players joining at once. The heap starts at 2 GB and grows only when needed. Keep the `readTimeout` line (see below). The
    measurements behind these values, and when ZGC is worth it, are in [PERFORMANCE.md](PERFORMANCE.md).
 5. `server.properties` ships with `allow-flight=true`. Keep it: jetpacks, flight spells, the Aether and
    dimension teleports otherwise get players kicked with "Flying is not enabled on this server" (seen in testing).

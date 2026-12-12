@@ -11,6 +11,7 @@ user through a one-shot scheduled task ("run only when the user is logged on"), 
 
 Tasks are named OalgoCraftTest_NAME and run in the project folder. A `run` task is deleted by `clean`.
 """
+import datetime
 import os
 import subprocess
 import sys
@@ -34,8 +35,15 @@ def start(name, cmd):
     bat = os.path.join(D, name + ".cmd")
     line = subprocess.list2cmdline(cmd)
     with open(bat, "w", encoding="utf-8") as fh:
-        fh.write(f'@echo off\r\ncd /d "{ROOT}"\r\n{line} > "{out}" 2>&1\r\necho %errorlevel% > "{rc}"\r\n')
-    r = schtasks("/create", "/tn", PREFIX + name, "/tr", f'cmd /c "{bat}"', "/sc", "once", "/st", "23:59",
+        # the task deletes itself when the command ends, so a leftover `run` task can never fire again
+        fh.write(f'@echo off\r\ncd /d "{ROOT}"\r\n{line} > "{out}" 2>&1\r\necho %errorlevel% > "{rc}"\r\n'
+                 f'schtasks /delete /tn "{PREFIX + name}" /f >nul 2>&1\r\n')
+    # schtasks needs a trigger; a one-time trigger already in the past never fires (the task is started with /run).
+    # A fixed 23:59 used to fire at midnight and start every leftover test client again.
+    past = (datetime.datetime.now() - datetime.timedelta(minutes=2)).strftime("%H:%M")
+    if past > datetime.datetime.now().strftime("%H:%M"):   # just after midnight: yesterday's time would be tonight
+        past = "00:00"
+    r = schtasks("/create", "/tn", PREFIX + name, "/tr", f'cmd /c "{bat}"', "/sc", "once", "/st", past,
                  "/it", "/f")
     if r.returncode:
         sys.exit("schtasks /create failed: " + r.stdout + r.stderr)

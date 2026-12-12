@@ -48,7 +48,10 @@ What the numbers say:
   maximum. Use it only on a host with RAM to spare and many players.
 
 **Shipped:** `user_jvm_args.txt` uses the tuned G1 flags with `-Xms2G -Xmx8G`. The heap starts small and grows only
-when needed. `-Xmx6G` is the minimum: generation alone used 4.5 GB of heap with no players online.
+when needed. `-Xmx8G` is the minimum (pass 5, 446 mods): a 6 GB test server ran out of heap
+(`OutOfMemoryError` while saving a chunk) when four clients joined at once next to a 35,000-block force-loaded area.
+Six live-heap samples after full GCs (`GC.class_histogram`), 78 s apart, with one player in that area, read 2.43,
+2.74, 2.41, 2.42, 2.40 and 2.40 GB: flat, so it was load, not a leak (a longer soak was not run).
 
 ## Storage (region files)
 
