@@ -105,10 +105,35 @@ AGE_MILESTONES = {
         "Technology", "research", {"type": "item", "title": "Build a Powah energizing orb", "item": "powah:energizing_orb"}),
     10: ("fission", "Contain a fission system", "Contieni un sistema a fissione",
          "Technology", "research", {"type": "item", "title": "Build a Mekanism fission reactor port", "item": "mekanismgenerators:fission_reactor_port"}),
+    # The Gatekeeper never dies in its duel (it yields, heals and records the defeat), so a kill task could never
+    # complete. Every defeat drops its music disc "Optimized Option", which nothing else in the pack gives.
     12: ("gatekeeper_trial", "Confront the Gatekeeper", "Affronta il Guardiano",
-         "Bosses", "research", {"type": "kill", "title": "Defeat the Eternal Starlight Gatekeeper", "entity": "eternal_starlight:the_gatekeeper", "count": 1}),
+         "Bosses", "research", {"type": "item", "title": "Defeat the Gatekeeper and claim its disc",
+                                "item": "eternal_starlight:music_disc_optimized_option", "boss": True}),
     15: ("ignis_trial", "Survive the Ignis encounter", "Sopravvivi allo scontro con Ignis",
          "Bosses", "frontier", {"type": "kill", "title": "Defeat Ignis in the Oblivion Age", "entity": "cataclysm:ignis", "count": 1}),
+}
+# Where to find or how to reach a boss, added to its quest. Only facts checked in the mods' code and data.
+BOSS_HINTS = {
+    2: (["Evokers join raids from the fifth wave, which only Normal and Hard difficulty have; they also guard woodland "
+         "mansions and illager forts."],
+        ["Gli Evocatori arrivano nei raid dalla quinta ondata, che c'è solo a difficoltà Normale e Difficile; "
+         "sorvegliano anche le magioni e i forti degli illager."]),
+    9: (["The Colossus guards a Mossy Temple in jungles: an Eye of Moss points the way."],
+        ["Il Colosso custodisce un Tempio Muschioso nelle giungle: un Occhio di Muschio indica la strada."]),
+    12: (["The Gatekeeper yields instead of dying: every defeat drops the music disc \"Optimized Option\", the proof of "
+          "victory this quest asks for."],
+         ["Il Guardiano si arrende invece di morire: ogni sconfitta lascia il disco \"Optimized Option\", la prova "
+          "di vittoria che questa missione richiede."]),
+}
+# How to enter a dimension, added to every quest that asks to travel there.
+DIMENSION_HINTS = {
+    "the_bumblezone:the_bumblezone": ("Throw an ender pearl at a bee nest or a beehive.",
+                                      "Lancia una perla di ender contro un nido d'api o un alveare."),
+    "aether:the_aether": ("Build a glowstone frame like a Nether portal and pour a water bucket into it.",
+                          "Costruisci una cornice di pietra luminosa come un portale del Nether e versaci un secchio d'acqua."),
+    "deeperdarker:otherside": ("The portal in an ancient city opens with a Heart of the Deep, which every Warden drops.",
+                               "Il portale di una città antica si apre con un Cuore degli Abissi, che ogni Warden lascia cadere."),
 }
 # Every Age 1-15 ends with a mandatory boss fight (the spec asks for a final boss per Age). Ages whose
 # AGE_MILESTONES entry is already a kill task reuse it (made mandatory); the others get the boss below.
@@ -244,18 +269,22 @@ def quest_templates(age: int) -> list[dict[str, Any]]:
     milestone = AGE_MILESTONES.get(age)
     if milestone:
         slug, en, it, category, dependency, task = milestone
-        is_boss = task.get("type") == "kill" and age not in AGE_BOSSES
+        is_boss = (task.get("type") == "kill" or task.get("boss", False)) and age not in AGE_BOSSES
+        en_hint, it_hint = BOSS_HINTS.get(age, ([], []))
         quests.append(q(slug, en, it, category, is_boss, ["sword", "boots"] if is_boss else [dependency], task,
-                        en_desc=[title, "This optional milestone introduces a signature system of the Age."],
-                        it_desc=[line_it, "Questa tappa facoltativa introduce un sistema caratteristico dell'Età."],
+                        en_desc=[title, "This trial of strength closes the Age." if is_boss
+                                 else "This optional milestone introduces a signature system of the Age."] + en_hint,
+                        it_desc=[line_it, "Questa prova di forza chiude l'Età." if is_boss
+                                 else "Questa tappa facoltativa introduce un sistema caratteristico dell'Età."] + it_hint,
                         position=(15, 3)))
 
     if age in AGE_BOSSES:
         entity, boss_en, boss_it = AGE_BOSSES[age]
+        en_hint, it_hint = BOSS_HINTS.get(age, ([], []))
         quests.append(q("age_boss", f"Defeat {boss_en}", f"Sconfiggi {boss_it}", "Bosses", True, ["sword", "boots"],
                         {"type": "kill", "title": f"Defeat {boss_en}", "entity": entity, "count": 1},
-                        en_desc=[title, f"The {AGE_TITLES[age - 1]} ends with a trial of strength: defeat {boss_en}."],
-                        it_desc=[line_it, f"L'{AGE_TITLES_IT[age - 1]} si chiude con una prova di forza: sconfiggi {boss_it}."],
+                        en_desc=[title, f"The {AGE_TITLES[age - 1]} ends with a trial of strength: defeat {boss_en}."] + en_hint,
+                        it_desc=[line_it, f"L'{AGE_TITLES_IT[age - 1]} si chiude con una prova di forza: sconfiggi {boss_it}."] + it_hint,
                         position=(18, 3)))
 
     configured_dimensions = json.loads(AGES_CONFIG.read_text(encoding="utf-8")).get("dimensions", {})
@@ -288,7 +317,10 @@ def quest_templates(age: int) -> list[dict[str, Any]]:
     if age == 16:
         quests.append(q("boss_victory", "Defeat the Singularity Guardian", "Sconfiggi il Guardiano della Singolarità",
                         "Endgame", False, ["complete"],
-                        {"type": "kill", "title": "Defeat the Ender Guardian in the Singularity", "entity": "cataclysm:ender_guardian", "count": 1},
+                        # custom_name: only the guardian the catalyst summons counts, not an Ender Guardian of a
+                        # Ruined Citadel in the End (reachable from Age 10).
+                        {"type": "kill", "title": "Defeat the Ender Guardian in the Singularity", "entity": "cataclysm:ender_guardian",
+                         "custom_name": "The Singularity", "count": 1},
                         en_desc=["The catalyst has opened the final encounter.", "Return with proof that the guardian fell."],
                         it_desc=["Il catalizzatore ha aperto lo scontro conclusivo.", "Torna con la prova della sconfitta del guardiano."],
                         position=(15, 15)))
@@ -302,6 +334,10 @@ def quest_templates(age: int) -> list[dict[str, Any]]:
     else:
         final_reward.append({"type": "item", "item": "oalgocraft:singularity_catalyst", "count": 1})
         final_reward.append({"type": "command", "command": "/oalgocraft boss unlock @s"})
+    # Every finished Age also grants 2 class points (Pufferfish's Skills, see documentation/CLASSES.md).
+    # Auto-claimed, so the points arrive even if the player never opens the quest book to claim them.
+    final_reward.append({"type": "command", "command": "/puffish_skills points add @s puffish_skills:classes 2",
+                         "auto": "enabled"})
     final = {
         "key": f"a{age:02d}_complete",
         "title": f"Complete the {AGE_TITLES[age - 1]}",
@@ -319,6 +355,12 @@ def quest_templates(age: int) -> list[dict[str, Any]]:
         final["tasks"].extend({"type": "item", "title": f"Bring the {AGE_TITLES[i - 1]} relic", "item": f"oalgocraft:relic_{AGE_KEYS[i - 1]}", "count": 1}
                               for i in range(1, 16))
     quests.append(final)
+    for quest in quests:
+        for entry in quest["tasks"]:
+            hint = DIMENSION_HINTS.get(entry.get("dimension", "")) if entry.get("type") == "dimension" else None
+            if hint and hint[0] not in quest["description"]:
+                quest["description"] = quest["description"] + [hint[0]]
+                quest["description_it"] = quest["description_it"] + [hint[1]]
     return quests
 
 
@@ -397,6 +439,8 @@ def emit_chapter(age: int, chapter: dict[str, Any], id_map: dict[str, int], chap
                 lines.append(f"          dimension: {snbt_string(task['dimension'])}")
             elif task["type"] == "kill":
                 lines.append(f"          entity: {snbt_string(task['entity'])}")
+                if task.get("custom_name"):
+                    lines.append(f"          custom_name: {snbt_string(task['custom_name'])}")
                 lines.append(f"          value: {task.get('count', 1)}L")
             lines.append("        }")
         lines.append("      ]")
@@ -418,6 +462,8 @@ def emit_chapter(age: int, chapter: dict[str, Any], id_map: dict[str, int], chap
                     lines.append(f"          command: {snbt_string(reward['command'])}")
                     lines.append("          elevate_perms: true")
                     lines.append("          silent: true")
+                if reward.get("auto"):
+                    lines.append(f"          auto: {snbt_string(reward['auto'])}")
                 lines.append("        }")
             lines.append("      ]")
         lines.append("    }")
@@ -482,12 +528,23 @@ def main() -> int:
         fname = f"{age:02d}_{AGE_KEYS[age - 1]}.snbt"
         (chapter_dir / fname).write_text(emit_chapter(age, chapter, id_map, chapter_map[age]), encoding="utf-8")
     en, it = emit_lang(chapters)
+    # The Codex (scripts/gen_codex.py, optional quests generated from the game data) shares the lang files and
+    # owns the chapter groups; its chapters depend on this file's aNN_start quests.
+    from gen_codex import emit as emit_codex
+    groups, cx_en, cx_it, cx_count = emit_codex(id_map, chapter_dir)
+    if cx_en:
+        en = en.rstrip().removesuffix("}") + "".join("\t" + l + "\n" for l in cx_en) + "}\n"
+        it = it.rstrip().removesuffix("}") + "".join("\t" + l + "\n" for l in cx_it) + "}\n"
+    (QUESTS / "chapter_groups.snbt").write_text(
+        "{\n\tchapter_groups: [" + "".join(f'\n\t\t{{ id: "{g:016X}" }}' for g in groups) + ("\n\t" if groups else " ") + "]\n}\n",
+        encoding="utf-8")
     (lang_dir / "en_us.snbt").write_text(en, encoding="utf-8")
     (lang_dir / "it_it.snbt").write_text(it, encoding="utf-8")
     unlocks = {str(age): code_id(id_map[f"a{age - 1:02d}_complete"]) for age in range(2, 17)}
     (ROOT / "config" / "oalgocraft" / "age_unlock_quests.json").write_text(
         json.dumps(unlocks, indent=2) + "\n", encoding="utf-8")
     print(f"Generated 16 FTB Quests chapters, {sum(len(c['quests']) for c in chapters)} quests, and {len(unlocks)} Age unlock links.")
+    print(f"Codex: {cx_count} optional quests in {len(groups)} chapter groups.")
     return 0
 
 

@@ -10,12 +10,12 @@ The game directory `_client/game` gets every jar of `mods/` hard-linked and junc
 (The ModDevGradle dev client is not usable for the full pack: it recompiles Minecraft, so mixins that target
 lambdas by name fail there although they work in production.)
 """
-import argparse, hashlib, json, os, subprocess, sys, urllib.request, uuid
+import argparse, hashlib, json, os, shutil, subprocess, sys, urllib.request, uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 C = os.path.join(ROOT, "_client")
 LIB = os.path.join(C, "libraries")
-ASSETS = os.path.expanduser(os.path.join("~", ".gradle", "caches", "neoformruntime", "assets"))
+ASSETS = os.path.join(C, "assets")   # filled from Mojang (piston-meta / resources.download.minecraft.net) on first launch
 
 
 def offline_uuid(name):
@@ -55,6 +55,45 @@ def fetch(art):
     return path
 
 
+def fetch_assets(van):
+    """Download the vanilla asset index and objects (sha1-checked) into _client/assets if they are missing."""
+    idx = van["assetIndex"]
+    ipath = os.path.join(ASSETS, "indexes", idx["id"] + ".json")
+    if not os.path.exists(ipath):
+        os.makedirs(os.path.dirname(ipath), exist_ok=True)
+        data = urllib.request.urlopen(idx["url"], timeout=60).read()
+        if hashlib.sha1(data).hexdigest() != idx["sha1"]:
+            raise SystemExit("sha1 mismatch for asset index")
+        open(ipath, "wb").write(data)
+    objects = json.load(open(ipath, encoding="utf-8"))["objects"]
+    missing = []
+    for obj in objects.values():
+        h = obj["hash"]
+        p = os.path.join(ASSETS, "objects", h[:2], h)
+        if not os.path.exists(p) or os.path.getsize(p) != obj["size"]:
+            missing.append((h, p))
+    if missing:
+        print(f"downloading {len(missing)} vanilla assets", flush=True)
+        from concurrent.futures import ThreadPoolExecutor
+
+        def get(item):
+            h, p = item
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            for attempt in range(5):
+                try:
+                    data = urllib.request.urlopen(f"https://resources.download.minecraft.net/{h[:2]}/{h}", timeout=60).read()
+                    break
+                except OSError:
+                    if attempt == 4:
+                        raise
+            if hashlib.sha1(data).hexdigest() != h:
+                raise SystemExit("sha1 mismatch for asset " + h)
+            open(p, "wb").write(data)
+
+        with ThreadPoolExecutor(8) as ex:
+            list(ex.map(get, missing))
+
+
 def prepare_game(game, fresh_options=False):
     os.makedirs(os.path.join(game, "mods"), exist_ok=True)
     src_mods = os.path.join(ROOT, "mods")
@@ -68,7 +107,15 @@ def prepare_game(game, fresh_options=False):
             os.remove(d)  # locally rebuilt: relink
         if not os.path.exists(d):
             os.link(os.path.join(src_mods, f), d)
-    for name in ("config", "defaultconfigs", "kubejs"):
+    # config/ is a private copy, refreshed from the pack on every launch, like a real install: a shared folder (junction)
+    # lets the test server and client "correct" the same file against each other forever (Quark's quark-common.toml
+    # has a client-only section the server strips), which starved the server thread and triggered its watchdog.
+    cfg = os.path.join(game, "config")
+    if os.path.isjunction(cfg):
+        os.rmdir(cfg)  # removes only the junction, never the pack's config/
+    shutil.copytree(os.path.join(ROOT, "config"), cfg, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("search_index", "username-cache.json"))
+    for name in ("defaultconfigs", "kubejs"):
         dst = os.path.join(game, name)
         if not os.path.exists(dst):
             subprocess.run(["cmd", "/c", "mklink", "/J", dst, os.path.join(ROOT, name)], check=True, stdout=subprocess.DEVNULL)
@@ -82,13 +129,32 @@ def prepare_game(game, fresh_options=False):
     return len(want)
 
 
+def real_java():
+    """The JDK's own java.exe. Oracle's 'javapath' java.exe is a stub that starts the real one as a child process, so
+    the PID we record would not own the game window."""
+    if os.environ.get("JAVA_HOME") and os.path.exists(os.path.join(os.environ["JAVA_HOME"], "bin", "java.exe")):
+        return os.path.join(os.environ["JAVA_HOME"], "bin", "java.exe")
+    out = subprocess.run(["java", "-XshowSettings:properties", "-version"], capture_output=True, text=True).stderr
+    for line in out.splitlines():
+        if line.strip().startswith("java.home = "):
+            exe = os.path.join(line.split("=", 1)[1].strip(), "bin", "java.exe")
+            if os.path.exists(exe):
+                return exe
+    return "java"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--user", default="Dev")
     ap.add_argument("--join")
     ap.add_argument("--world", help="open this singleplayer world from _client/game/saves")
     ap.add_argument("--fresh-options", action="store_true", help="start without options.txt (old one kept as options.txt.bak)")
-    ap.add_argument("--xmx", default="5G")
+    ap.add_argument("--xmx", default="8G", help="8G to join a server, 10G for singleplayer (5G runs out of memory in JEI)")
+    ap.add_argument("--game-dir", help="game directory (default _client/game); use a second one for a second client")
+    ap.add_argument("--jvm-arg", action="append", default=[], help="extra JVM argument (repeatable), e.g. a local debug agent")
+    ap.add_argument("--xms", default="2G", help="initial heap")
+    ap.add_argument("--modernfix", action="append", default=[], metavar="KEY=VALUE",
+                    help="append a ModernFix mixin override to this client's private config copy (benchmarks)")
     a = ap.parse_args()
     neo = json.load(open(os.path.join(C, "versions", "neoforge-21.1.268", "neoforge-21.1.268.json")))
     van = json.load(open(os.path.join(C, "versions", "1.21.1", "1.21.1.json")))
@@ -103,8 +169,12 @@ def main():
                 cp.append(p)
     # The vanilla client jar is not added: FML loads the installer-patched client from libraries/ (the official
     # launcher adds it as neoforge-21.1.268.jar, which -DignoreList then skips).
-    game = os.path.join(C, "game")
+    fetch_assets(van)
+    game = os.path.abspath(a.game_dir) if a.game_dir else os.path.join(C, "game")
     n = prepare_game(game, a.fresh_options)
+    if a.modernfix:
+        with open(os.path.join(game, "config", "modernfix-mixins.properties"), "a", encoding="utf-8") as fh:
+            fh.write("\n" + "\n".join(a.modernfix) + "\n")
     natives = os.path.join(C, "natives")
     os.makedirs(natives, exist_ok=True)
     sub = {
@@ -132,15 +202,25 @@ def main():
                 out.append(v)
         return out
 
-    jvm = [f"-Xmx{a.xmx}", "-Xms2G"] + expand(van["arguments"]["jvm"]) + expand(neo["arguments"]["jvm"])
+    jvm = [f"-Xmx{a.xmx}", f"-Xms{a.xms}"] + a.jvm_arg + expand(van["arguments"]["jvm"]) + expand(neo["arguments"]["jvm"])
     gargs = expand(van["arguments"]["game"]) + expand(neo["arguments"]["game"])
     if a.join:
         gargs += ["--quickPlayMultiplayer", a.join]
     elif a.world:
         gargs += ["--quickPlaySingleplayer", a.world]
-    cmd = ["java"] + jvm + [neo["mainClass"]] + gargs
+    cmd = [real_java()] + jvm + [neo["mainClass"]] + gargs
     print(f"launching production client: {n} mods, user {a.user}, game dir {game}", flush=True)
-    return subprocess.call(cmd, cwd=game)
+    # The PID file lets click_window.py / grab_window.py reach this client's window and nothing else.
+    pidf = os.path.join(ROOT, "_build", f"client-{a.user}.pid")
+    os.makedirs(os.path.dirname(pidf), exist_ok=True)
+    p = subprocess.Popen(cmd, cwd=game)
+    open(pidf, "w").write(str(p.pid))
+    print(f"client pid {p.pid} -> {pidf}", flush=True)
+    try:
+        return p.wait()
+    finally:
+        if os.path.exists(pidf):
+            os.remove(pidf)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 """Resolve + download OalgoCraft mods.
 
   python scripts/fetch_mods.py resolve      # resolve modlist.json -> scripts/modlist.lock.json (no downloads)
+  python scripts/fetch_mods.py add slug[=role] ...   # add mods + missing deps to the list and lock; locked mods keep their versions
   python scripts/fetch_mods.py download     # download every jar in the lock (sha verified) into _build/cache and mods/
 Only hosts used: api.modrinth.com / cdn.modrinth.com (Modrinth) and maven.ftb.dev (FTB's official maven).
 """
@@ -73,6 +74,49 @@ def resolve():
     nonrel = [m["slug"] for m in out.values() if m["channel"] != "release"]
     if nonrel: print("  non-release builds:", ", ".join(nonrel))
 
+def add(slugs_roles):
+    """Append new mods (and their missing required dependencies) to modlist.json and the lock without re-resolving
+    the mods already locked, so tested versions never move. Each argument is slug or slug=role."""
+    cfg = json.load(open(LIST, encoding="utf-8"))
+    lock = json.load(open(LOCK, encoding="utf-8"))
+    locked = {m["slug"] for m in lock["mods"]}
+    listed = {m["slug"] for m in cfg["mods"]}
+    queue = [(s.split("=", 1)[0], s.split("=", 1)[1] if "=" in s else "", True) for s in slugs_roles]
+    added, seen = [], set()
+    while queue:
+        key, role, explicit = queue.pop(0)
+        if key in seen:
+            continue
+        seen.add(key)
+        proj = http_json(f"https://api.modrinth.com/v2/project/{key}")
+        if not proj:
+            raise SystemExit(f"project not found: {key}")
+        if proj["slug"] in locked:
+            continue
+        vs = versions_for(proj["id"], cfg)
+        if not vs:
+            raise SystemExit(f"no {cfg['mc']} {cfg['loader']} version: {proj['slug']}")
+        v = pick(vs)
+        f = next((x for x in v["files"] if x.get("primary")), v["files"][0])
+        entry = {"slug": proj["slug"], "title": proj["title"], "role": role if explicit else "dependency",
+                 "explicit": explicit, "version": v["version_number"], "channel": v["version_type"],
+                 "client_side": proj["client_side"], "server_side": proj["server_side"],
+                 "license": (proj.get("license") or {}).get("id"), "filename": f["filename"], "url": f["url"],
+                 "sha512": f["hashes"]["sha512"], "size": f["size"]}
+        lock["mods"].append(entry); locked.add(proj["slug"]); added.append(entry)
+        if explicit and proj["slug"] not in listed:
+            cfg["mods"].append({"slug": proj["slug"], "role": role}); listed.add(proj["slug"])
+        for d in v["dependencies"]:
+            if d["dependency_type"] == "required" and d.get("project_id"):
+                queue.append((d["project_id"], "", False))
+    lock["mods"].sort(key=lambda x: x["slug"])
+    json.dump(lock, open(LOCK, "w", encoding="utf-8"), indent=1)
+    json.dump(cfg, open(LIST, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+    for e in added:
+        print(f"added {e['slug']} {e['version']} ({e['channel']}) {e['filename']} client={e['client_side']} server={e['server_side']}")
+    if not added:
+        print("nothing new")
+
 def download():
     lock = json.load(open(LOCK, encoding="utf-8"))
     os.makedirs(CACHE, exist_ok=True); os.makedirs(os.path.join(ROOT, "mods"), exist_ok=True)
@@ -94,4 +138,7 @@ def download():
     print("done")
 
 if __name__ == "__main__":
-    {"resolve": resolve, "download": download}[sys.argv[1]]()
+    if sys.argv[1] == "add":
+        add(sys.argv[2:])
+    else:
+        {"resolve": resolve, "download": download}[sys.argv[1]]()

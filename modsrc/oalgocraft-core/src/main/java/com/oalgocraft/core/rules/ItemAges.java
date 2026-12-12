@@ -10,12 +10,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** {@link AgeRules} bound to the item registry, with a per-Item resolution cache (cleared on tag reload). */
+/**
+ * {@link AgeRules} bound to the item registry, with two caches cleared on tag reload: the full resolution per Item
+ * (for commands and tooltips) and a flat byte array indexed by the item's registry id for {@link #age(Item)}, which
+ * runs for every inventory slot of every player and must not hash or allocate.
+ */
 public final class ItemAges {
     private static final AgeRules.Resolution AIR = new AgeRules.Resolution(0, AgeRules.Source.EXEMPT, "minecraft:air");
+    private static final byte UNKNOWN = -1;
 
     private final AgeRules rules;
     private final Map<Item, AgeRules.Resolution> cache = new ConcurrentHashMap<>();
+    /** age + 0, or UNKNOWN; byte writes are atomic, so a race only computes the same value twice. */
+    private volatile byte[] ageById = new byte[0];
 
     public ItemAges(AgeRules rules) {
         this.rules = rules;
@@ -36,7 +43,26 @@ public final class ItemAges {
     }
 
     public int age(Item item) {
-        return resolve(item).age();
+        if (item == null || item == Items.AIR) return 0;
+        int id = BuiltInRegistries.ITEM.getId(item);
+        byte[] table = ageById;
+        if (id < 0) return resolve(item).age();
+        if (id >= table.length) {
+            synchronized (this) {
+                table = ageById;
+                if (id >= table.length) {
+                    byte[] grown = new byte[Math.max(id + 1, BuiltInRegistries.ITEM.size())];
+                    java.util.Arrays.fill(grown, UNKNOWN);
+                    System.arraycopy(table, 0, grown, 0, table.length);
+                    ageById = table = grown;
+                }
+            }
+        }
+        byte cached = table[id];
+        if (cached != UNKNOWN) return cached;
+        int age = resolve(item).age();
+        table[id] = (byte) age;
+        return age;
     }
 
     public int age(ItemStack stack) {
@@ -53,5 +79,6 @@ public final class ItemAges {
 
     public void clearCache() {
         cache.clear();
+        ageById = new byte[0];
     }
 }

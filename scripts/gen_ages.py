@@ -8,6 +8,7 @@ Unknown/new namespaces fail closed to Age 16 until they are reviewed.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,6 +74,7 @@ NAMESPACE_AGE = {
     "createoreexcavation": 8, "createrailwaysnavigator": 8,
     "createsifter": 8, "mechanicals": 8, "immersive_machinery": 8,
     "createaddition": 9, "powah": 9, "enderio": 9,
+    "powergrid": 9, "chemica": 9,   # Create: Power Grid; Chemica (chemistry on top of TFMG's Age 8 oil and steel)
     "refinedstorage": 9, "oritech": 9, "pipez": 9,
     "functionalstorage": 9, "toms_storage": 9, "merequester": 9,
     "simplemagnets": 9, "chunkloaders": 9,
@@ -102,6 +104,41 @@ NAMESPACE_AGE = {
     "endermanoverhaul": 10, "expandeddelight": 2, "friendsandfoes": 2,
     "herbalbrews": 2, "legendary_monsters": 6, "mynethersdelight": 6,
     "sereneseasons": 2, "vinery": 2,
+    # QoL / class / performance mods added in the 2026-12 pass
+    "naturescompass": 3, "explorerscompass": 5, "pingwheel": 1, "puffish_skills": 1,
+    "puffish_attributes": 1, "almanac": 1, "letmedespawn": 1, "particle_core": 1,
+    "smartbounds": 1, "enchdesc": 1, "overflowingbars": 1, "leavesbegone": 1,
+    "alternate_current": 1,
+}
+
+# Backpacks are a core QoL item: the basic one comes early and every tier follows the metal of its Age.
+# Upgrades follow the same ladder (basic -> advanced -> automation). Anything not listed keeps the
+# namespace age (8). The infinity/omega items are creative-only and stay at 16.
+BACKPACK = "sophisticatedbackpacks:"
+BACKPACK_AGES = {
+    2: ["backpack", "upgrade_base", "pickup_upgrade", "filter_upgrade", "crafting_upgrade", "feeding_upgrade",
+        "sleeping_upgrade", "stack_upgrade_starter_tier", "deposit_upgrade", "restock_upgrade", "refill_upgrade",
+        "jukebox_upgrade", "stack_downgrade_tier_1", "stack_downgrade_tier_2", "stack_downgrade_tier_3"],
+    3: ["copper_backpack", "magnet_upgrade", "compacting_upgrade", "void_upgrade", "smelting_upgrade",
+        "smoking_upgrade", "blasting_upgrade", "stack_upgrade_tier_1", "anvil_upgrade", "tool_swapper_upgrade",
+        "stonecutter_upgrade", "chipped/alchemy_bench_upgrade", "chipped/botanist_workbench_upgrade",
+        "chipped/carpenters_table_upgrade", "chipped/glassblower_upgrade", "chipped/loom_table_upgrade",
+        "chipped/mason_table_upgrade", "chipped/tinkering_table_upgrade",
+        "stack_upgrade_starter_tier_to_tier_1_conversion"],
+    5: ["iron_backpack", "stack_upgrade_tier_2", "advanced_pickup_upgrade", "advanced_filter_upgrade",
+        "advanced_magnet_upgrade", "advanced_feeding_upgrade", "advanced_compacting_upgrade", "advanced_void_upgrade",
+        "advanced_refill_upgrade", "advanced_restock_upgrade", "advanced_deposit_upgrade",
+        "advanced_tool_swapper_upgrade", "advanced_jukebox_upgrade", "auto_smelting_upgrade", "auto_smoking_upgrade",
+        "auto_blasting_upgrade", "pump_upgrade", "alchemy_upgrade", "smithing_upgrade", "tank_upgrade",
+        "stack_upgrade_tier_1_to_tier_2_conversion", "stack_upgrade_starter_tier_to_tier_2_conversion"],
+    6: ["gold_backpack", "stack_upgrade_tier_3", "advanced_pump_upgrade", "advanced_alchemy_upgrade",
+        "mob_catcher_upgrade", "xp_pump_upgrade", "stack_upgrade_tier_2_to_tier_3_conversion",
+        "stack_upgrade_starter_tier_to_tier_3_conversion"],
+    7: ["diamond_backpack", "stack_upgrade_tier_4", "inception_upgrade", "everlasting_upgrade",
+        "advanced_mob_catcher_upgrade", "stack_upgrade_tier_3_to_tier_4_conversion",
+        "stack_upgrade_starter_tier_to_tier_4_conversion"],
+    9: ["netherite_backpack"],
+    16: ["infinity_upgrade", "stack_upgrade_omega_tier", "survival_infinity_upgrade"],
 }
 
 SIGNATURE_ITEMS = {
@@ -140,9 +177,14 @@ VANILLA_PATTERNS = [
     {"pattern": "minecraft:blaze_*", "age": 6},
     {"pattern": "minecraft:nether_wart", "age": 6},
     {"pattern": "minecraft:quartz", "age": 6},
+    # Age 5's Aether portal is a glowstone frame: the dust (from witches, or a cleric's glowstone) must be usable then.
+    {"pattern": "minecraft:glowstone_dust", "age": 5},
     {"pattern": "minecraft:glowstone_*", "age": 6},
     {"pattern": "minecraft:amethyst_*", "age": 7},
     {"pattern": "minecraft:enchanted_book", "age": 7},
+    # The Bumblezone (Age 4) is entered by throwing an ender pearl at a bee nest; endermen roam from Age 1.
+    # Eyes, chests and the End stay at Age 10.
+    {"pattern": "minecraft:ender_pearl", "age": 4},
     {"pattern": "minecraft:ender_*", "age": 10},
     {"pattern": "minecraft:echo_shard", "age": 10},
     {"pattern": "minecraft:sculk_*", "age": 10},
@@ -166,6 +208,43 @@ def item_ids() -> set[str]:
         ids.add(f"oalgocraft:attunement_age{age:02d}")
     ids.update({"oalgocraft:age_guide", "oalgocraft:singularity_catalyst"})
     return ids
+
+
+DUMP = ROOT / "_build" / "registry"
+
+
+def compat_variant_ages() -> dict[str, int]:
+    """Compat variants such as `suppsquared:goety/item_shelf_windswept` or `dramaticdoors:tall_create_..._door` are
+    built from another mod's materials, and their own namespace would unlock them Ages too early (they show up in
+    JEI long before they can be made). When an item's id names another mod as a path segment and every recipe for it
+    needs that mod's items, the item takes the Age of its cheapest recipe. Ages come from the ingredients only, so
+    the result does not change when this rule's own output is dumped again. Needs `/oalgocraft dump` output."""
+    ages_tsv, recipes_tsv = DUMP / "item_ages.tsv", DUMP / "recipes.tsv"
+    if not (ages_tsv.is_file() and recipes_tsv.is_file()):
+        print("compat variants skipped: no dump in _build/registry")
+        return {}
+
+    def rows(path):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        head = lines[0].split("\t")
+        return [dict(zip(head, line.split("\t"))) for line in lines[1:] if line]
+
+    age = {r["item"]: int(r["age"]) for r in rows(ages_tsv)}
+    recipes: dict[str, list[list[str]]] = {}
+    for r in rows(recipes_tsv):
+        recipes.setdefault(r["result"], []).append([i for i in r.get("ingredients", "").split(",") if i])
+    out = {}
+    for item, rs in recipes.items():
+        ns, path = item.split(":", 1)
+        named = {seg for seg in re.split(r"[/_]", path) if seg in NAMESPACE_AGE and seg != ns}
+        named |= {n for n in NAMESPACE_AGE if n != ns and "_" in n and re.search(rf"(^|[/_]){re.escape(n)}([/_]|$)", path)}
+        rs = [ing for ing in rs if ing]
+        if not named or not rs or not all(any(i.split(":", 1)[0] in named for i in ing) for ing in rs):
+            continue
+        craft = min(max([0] + [age.get(i, 16) for i in ing if i.split(":", 1)[0] != ns]) for ing in rs)
+        if craft > NAMESPACE_AGE.get(ns, 16):
+            out[item] = craft
+    return out
 
 
 def main() -> None:
@@ -192,6 +271,13 @@ def main() -> None:
         "draconicevolution:awakened_draconium_ingot": 14,
         "avaritia:infinity_ingot": 16,
     })
+    for age, names in BACKPACK_AGES.items():
+        for name in names:
+            if BACKPACK + name in registered:   # ids that do not exist in this version are skipped
+                config["items"][BACKPACK + name] = age
+    compat = {i: a for i, a in compat_variant_ages().items() if i not in config["items"]}
+    config["items"].update(compat)
+    print(f"compat variants raised to their craft Age: {len(compat)}")
     config["patterns"] = VANILLA_PATTERNS
     config["tags"] = {
         "c:ingots/copper": 3, "c:ingots/bronze": 4, "c:ingots/iron": 5,

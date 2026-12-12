@@ -68,13 +68,14 @@ public final class AgeRules {
     private final List<TagRule> tags;
     private final Map<String, Integer> namespaces;
     private final Map<String, Integer> dimensions;
+    private final boolean gateNaturalMonsterSpawns;
     private final List<String> warnings;
     private final String rawJson;
 
     private AgeRules(List<AgeInfo> ages, int fallbackAge, boolean exemptCreative, Set<String> exemptIds,
                      List<GlobRule> exemptGlobs, Map<String, Integer> items, List<GlobRule> patterns,
                      List<TagRule> tags, Map<String, Integer> namespaces, Map<String, Integer> dimensions,
-                     List<String> warnings, String rawJson) {
+                     boolean gateNaturalMonsterSpawns, List<String> warnings, String rawJson) {
         this.ages = List.copyOf(ages);
         this.maxAge = ages.isEmpty() ? DEFAULT_MAX_AGE : ages.stream().mapToInt(AgeInfo::id).max().orElse(DEFAULT_MAX_AGE);
         this.fallbackAge = fallbackAge;
@@ -86,6 +87,7 @@ public final class AgeRules {
         this.tags = List.copyOf(tags);
         this.namespaces = Map.copyOf(namespaces);
         this.dimensions = Map.copyOf(dimensions);
+        this.gateNaturalMonsterSpawns = gateNaturalMonsterSpawns;
         this.warnings = List.copyOf(warnings);
         this.rawJson = rawJson;
     }
@@ -95,7 +97,7 @@ public final class AgeRules {
     /** Rules used when no (valid) ages.json exists: the 16 default ages, nothing locked. */
     public static AgeRules permissiveDefaults() {
         return new AgeRules(defaultAges(), 1, true, Set.of(), List.of(), Map.of(), List.of(), List.of(), Map.of(),
-                Map.of(), List.of("ages.json missing or invalid - nothing is locked"), "{}");
+                Map.of(), false, List.of("ages.json missing or invalid - nothing is locked"), "{}");
     }
 
     public static AgeRules parse(String json) {
@@ -173,8 +175,10 @@ public final class AgeRules {
             dims.put(normalizeId(en.getKey()), en.getValue());
         }
 
+        boolean gateSpawns = !o.has("gate_natural_monster_spawns") || o.get("gate_natural_monster_spawns").getAsBoolean();
+
         return new AgeRules(ages, fallback, exemptCreative, exemptIds, exemptGlobs, items, patterns, tags, namespaces,
-                dims, warnings, json);
+                dims, gateSpawns, warnings, json);
     }
 
     /**
@@ -337,6 +341,20 @@ public final class AgeRules {
         Integer nsAge = namespaces.get(ns);
         if (nsAge != null) return new Resolution(nsAge, Source.NAMESPACE, ns);
         return new Resolution(fallbackAge, Source.FALLBACK, null);
+    }
+
+    /**
+     * Age of a mod by its namespace, as used for natural monster spawns. A namespace with no rule gives 1: mods that add
+     * only mobs (no items) are never mapped, and fallback_age (16) would keep their monsters away until the last Age.
+     */
+    public int namespaceAge(String namespace) {
+        Integer age = namespaces.get(namespace);
+        return age != null ? age : 1;
+    }
+
+    /** ages.json "gate_natural_monster_spawns" (default true): see SpawnGateEvents. */
+    public boolean gateNaturalMonsterSpawns() {
+        return gateNaturalMonsterSpawns;
     }
 
     public boolean usesTags() {

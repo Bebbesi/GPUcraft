@@ -64,6 +64,9 @@ OVERRIDES = {
     "key_keybind.ironjetpacks.increment_throttle": "key.keyboard.period:ALT",
     # keypad + : Xaero instant waypoint keeps it
     "key_key.effortlessbuilding.open_modifiers_screen": "key.keyboard.keypad.multiply",
+    # Effortless Building polls the radial-menu key every client tick; left unbound (-1) it logs a GLFW
+    # "Invalid key -1" error 20 times a second. Right Ctrl was the only free key that is easy to hold.
+    "key_key.effortlessbuilding.open_radial_menu": "key.keyboard.right.control",
     # ] : Xaero settings move so the [ ] destination keys stay a pair
     "key_gui.xaero_open_settings": "key.keyboard.right.bracket:ALT",
     # F1 is vanilla "hide HUD" (hard-coded, not a key mapping)

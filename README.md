@@ -19,7 +19,7 @@ Run [Start OalgoCraft Launcher.bat](<Start OalgoCraft Launcher.bat>) to open the
 
 The player begins in Age 1, Primitive. Each Age has an FTB Quests chapter with mandatory and optional quests. The final quest depends on all mandatory quests for that chapter; completing it advances the player's server-side Age. FTB team progress advances online teammates, and the login check reconciles players who were offline when their team finished. Age 16's chapter unlocks the Singularity encounter, which requires the catalyst, all sixteen relics, and the Age 16 arena.
 
-The current chapters contain **338 quests** total. Every Age ends with a mandatory boss quest (Ravager, Evoker, Elder Guardian, Yeti, Frostmaw, Wither, Wilden Chimera, Ferrous Wroughtnaut, Overgrown Colossus, Ender Dragon, Warden, Gatekeeper, Night Lich, Chaos Guardian, Ignis) and Age 16 ends with "The Singularity" (a 4000 HP Ender Guardian) summoned by the catalyst. The six custom dimensions are `oalgocraft:age07`, `age09`, `age13`, `age14`, `age15`, and `age16`; other Ages use dimensions supplied by the included mods.
+The 16 Age chapters contain **338 quests**. Next to them, the **Codex** adds 7,049 optional quests in 162 chapters (one chapter group per Age), generated from the game's own registries: crafting quests that follow each mod's recipe tree, resources, a bestiary, an atlas of biomes and landmark structures. See [Quest authoring](documentation/QUESTS.md). Every Age ends with a mandatory boss quest (Ravager, Evoker, Elder Guardian, Yeti, Frostmaw, Wither, Wilden Chimera, Ferrous Wroughtnaut, Overgrown Colossus, Ender Dragon, Warden, Gatekeeper, Night Lich, Chaos Guardian, Ignis) and Age 16 ends with "The Singularity" (a 4000 HP Ender Guardian) summoned by the catalyst. The six custom dimensions are `oalgocraft:age07`, `age09`, `age13`, `age14`, `age15`, and `age16`; other Ages use dimensions supplied by the included mods.
 
 ## Progression systems
 
@@ -27,6 +27,7 @@ The current chapters contain **338 quests** total. Every Age ends with a mandato
 - The core mod stores player Age in the server scoreboard objective `oalgo_age`, syncs it to the client, gates pickup/use/attack/block breaking/dimension travel, checks crafting output, blocks direct container clicks on locked stacks, ejects locked inventory stacks, masks names and tooltips, and hides future-age items in JEI.
 - KubeJS adds 224 tools, weapons, and armor pieces, material items, Age relics, attunements, a guide, and the final catalyst. Textures are original pixel art generated from local templates.
 - ComputerCraft is assigned to Age 11. Nourished is included with its nutrition HUD and five food groups enabled. Xaero's maps, Gravestone, and Nyf's Spiders are also in the mod selection.
+- Classes: six classes (Warrior, Ranger, Mage, Rogue, Cleric, Artisan) with skill trees from Pufferfish's Skills; every finished Age grants 2 class points. See [CLASSES.md](documentation/CLASSES.md).
 - The client mod draws the OalgoCraft title screen and plays the supplied `PEGI18.mp3` audio after conversion to Minecraft's supported Ogg format, once per client process.
 
 ## Maintaining the pack
@@ -36,12 +37,17 @@ The current chapters contain **338 quests** total. Every Age ends with a mandato
 - [GEAR.md](documentation/GEAR.md) records item counts, tier design, and the KubeJS API checks.
 - [CHANGELOG.md](documentation/CHANGELOG.md) records the current implementation.
 - Run `python scripts/validate_ages.py`, `python scripts/check_gear.py`, `python scripts/check_quest_content.py`, `python scripts/check_dimensions.py`, and `python scripts/check_deps.py mods` for offline checks.
+- `python scripts/fetch_mods.py download` fetches and hash-checks every jar in `scripts/modlist.lock.json`. On a fresh
+  Windows install Python can fail with `CERTIFICATE_VERIFY_FAILED` for `cdn.modrinth.com` until Windows has fetched
+  that site's intermediate CA once; opening the site once (browser or `Invoke-WebRequest`) fixes it.
 - Build the Java modules from `modsrc/oalgocraft-core` and `modsrc/oalgocraft-client`. `python scripts/package.py` assembles a fresh install archive without writing to the source `mods/` folder.
 
 ## Testing status and limits
 
 Tested on 2026-12-12 with a dedicated server (offline mode, RCON) and the production NeoForge client from the official
-installer, 411 jars, joining over the network. Verified in-game:
+installer, 411 jars, joining over the network. The whole setup was then rebuilt on a second Windows PC from official
+downloads only (mods, NeoForge, Gradle, Minecraft) and the in-game tests below were run again there, with the same
+results except where noted. Verified in-game:
 
 - Server and client boot without KubeJS or OalgoCraft errors; 16 Ages, 267 item rules, 33 patterns, 8 tags, 205
   namespaces and 27 dimensions load, and the client receives the rules from the server.
@@ -69,14 +75,73 @@ installer, 411 jars, joining over the network. Verified in-game:
 - Keybinds: on a fresh instance Default Options applied all 124 curated defaults and no two in-world actions share a
   key (`scripts/keybinds.py check`); in-game messages show the new keys ("Press ALT + V").
 - Singleplayer: with 10 GB the integrated server opened the test world, JEI built in 30 s, and the player's Age was
-  restored ("You have entered the Iron Age").
+  restored ("You have entered the Iron Age"). A new world made from the menu (Create World screen, Survival, Normal)
+  was created in about 2 minutes and spawned the player in a forest with the starting quest book, the nutrition,
+  thirst and mana HUDs and the minimap; the Age rules and quest unlocks loaded and JEI hid the 44,991 items locked at
+  Age 1. The first chunks stall the integrated server for about 80 s (see below). On the second PC the same steps
+  took about 30 s, with a 12 s stall.
+- All 16 Ages in order (`scripts/progression_test.py`): every quest of every chapter was completed in dependency
+  order, with the final quest of each chapter completed the way a player does it, by carrying its relic. The Age was
+  checked after each of the 338 quests: it rose exactly once per chapter, at the final quest, from 1 to 16.
+- Final ritual: the Singularity Catalyst is refused outside the Singularity arena and in the arena with 0 or 15
+  relics; with all 16 it consumes the catalyst and the relics and summons the guardian (4,000 HP). Killed, it dropped
+  a Singularity Core that never despawns, and the team's boss-victory quest completed. The player sees only "The
+  Singularity guardian has awakened." A player who dies after finishing the last chapter can still use the catalyst
+  after respawning (this was broken until the third pass; see below).
+- Two players in one FTB party (dedicated server, two clients): the party was created from chat and the second
+  player invited. When one member handed in the Primitive relic, both went from Age 1 to 2 at once, each with the
+  "You have entered the Stone Age" message. With the second member logged out, the first finished the next chapter
+  (Age 3) while the absent member's stored Age stayed 2; on logging back in the absent member was raised to the
+  team's highest completed chapter.
+- Fourth pass (second PC, `scripts/feature_test.py` with a client online): class points are added and reset and the
+  skills screen opens; the natural spawn gate refuses later-Age hostile mobs near an Age 1 player and lets them spawn
+  near a player of their Age; a force-loaded chunk ticks its entities with the player online and, since The Hordes'
+  pause was turned off, also with nobody online. The Codex chapter groups and the 16 Age chapters render in the quest
+  book, and every chapter grants 2 class points (1 to 33 over the progression test). Chemica, Power Grid and TFMG
+  Community Edition boot on the server and the client, which joins.
+- Automation: a vanilla Crafter (Age 1) crafted a Diamond Block (Age 5), and Create Deployers (Age 8) placed
+  Cobblestone and Andesite Casing (Ages 2 and 8) for an Age 1 player. The Age 1 player still couldn't pick the
+  Diamond Block up, and a Diamond Chestplate put on them by a dispenser was ejected on the next tick (kept, never
+  despawns). See *Known limits* in [ITEM_RESTRICTIONS.md](documentation/ITEM_RESTRICTIONS.md).
 
 Problems found and fixed while testing: server crash from a core mixin, a fatal KubeJS startup error, quest
 dependencies and translations not loading, JEI re-showing locked items, clients kicked with "Timed out" during the
 first JEI build and with "Flying is not enabled", the sigil dropping players into the void, 14 keybind collisions,
-missing biome names, and the title layout.
+missing biome names, and the title layout. In the second pass: a server watchdog crash during a login (first-chunk
+stall plus `/reload`; `max-tick-time` is now 180 s), clients still kicked when JEI took over 2 minutes (the grace is
+now 300 s), a client log growing by 20 errors a second (Effortless Building's unbound radial-menu key, now Right
+Ctrl), 867 broken JEI recipes (a missing Technomancy upgrade-orb type), three broken data files (Hexerei willow vines
+loot, Create Deco placard and Malum grim talc milling recipes), and Open Parties and Claims ignoring FTB parties (it
+pointed at two mods that aren't installed). In the third pass, on the second PC: dying after finishing the last
+chapter locked the catalyst ("Complete the Age of Singularity chapter") until the player logged out and back in. In
+the fourth pass: The Hordes froze the whole world while nobody was online, and Chemica broke 11 of Create's
+ore-crushing recipes and one of its own. Details are in [CHANGELOG.md](documentation/CHANGELOG.md).
 
-Not tested: playing through the Ages in survival, actual boss fights and their balance, the final catalyst ritual
-(the summon command itself was tested), two or more players in one FTB team, creating a singleplayer world from the menu (new worlds were
-generated by the dedicated server), and automation. The lock covers player actions and container clicks, but not every third-party machine
-recipe or automated transfer (pipes, AE2/RS autocrafting); treat machine automation as a possible bypass.
+Checked and left as they are (log noise, no effect on play): loot tables and recipes of mods that aren't installed or
+of blocks those mods don't register (CTOV's Wares warehouses, Railways tracks for other mods, Cataclysm Spellbooks'
+disabled items); vanilla plank and wooden tool recipes that No Tree Punching removes on purpose (planks come from
+logs with any axe, and the Flint Axe is Age 1); Spelunkery's optional ore-drop overrides, which fail to generate, so
+ores keep their normal drops; Garnished's and Undergarden's JEI plugins, which fail inside JEI (Undergarden's
+infusing recipes don't show in JEI); 14 Dramatic Doors variants with no recipe; and two mixin overwrite conflicts
+(Lithium and ModernFix patch the same methods; Amendments and Iron's Spellbooks the same lectern sync).
+
+Known behaviour to expect:
+- The first chunks generated after a start or `/reload` block the server for 30–80 s (Biolith indexing the biome
+  features of this many worldgen mods). The dedicated server ships `max-tick-time=180000`; singleplayer only logs it.
+- On joining, the client builds JEI for 30 s to over 2 minutes and is frozen meanwhile. The player is still in the
+  world: in testing a player who joined at night was killed by a zombie before JEI finished.
+- Quests completed with FTB Quests' admin command `change_progress` don't raise the Age right away; it is applied at
+  the member's next login. Quests completed in play raise it immediately.
+- The spawn gate only stops natural spawns. Mobs that a mod spawns itself as "summoned" still appear at any Age:
+  Born in Chaos's maggots from dying zombies and its baby spiders were seen near an Age 1 player (gamerules
+  `maggotsAppearance` and `babySpiderSpawn` turn them off). Spawners, structures and events are not gated either.
+
+Not tested: playing through the Ages in survival (the progression test completes the prerequisite quests with the
+admin command, so their tasks weren't played), boss fights other than killing the final boss with a command, and boss
+balance (each 500-damage hit takes about 7 of the guardian's 4,000 HP, so killing it takes minutes of uninterrupted
+hits); claiming quest rewards from the quest book, including the Age 16 catalyst reward; locked items in
+Curios/Accessories slots; AE2 and Refined Storage
+autocrafting and pipes; voice chat with a microphone; the release archives installed on a clean PC or with the
+OalgoCraft Launcher; a dedicated server on another machine or OS; Chemica, Power Grid and TFMG machines in play
+(only their loading and recipes were checked); individual class skills in combat; and the Codex and quest text in
+Italian in game.

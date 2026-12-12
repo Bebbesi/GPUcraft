@@ -4,15 +4,9 @@ import ctypes, sys, struct, zlib
 from ctypes import wintypes
 u, g = ctypes.windll.user32, ctypes.windll.gdi32
 u.SetProcessDPIAware()
-found = []
-def cb(h, _):
-    n = u.GetWindowTextLengthW(h)
-    if n and u.IsWindowVisible(h):
-        b = ctypes.create_unicode_buffer(n + 1); u.GetWindowTextW(h, b, n + 1)
-        if b.value.startswith("Minecraft"): found.append((h, b.value))
-    return True
-u.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)(cb), 0)
-if not found: sys.exit("no Minecraft window")
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+from mcwindow import find_window
+found = [find_window()]   # only the window of the client launch_client.py started
 h = found[0][0]
 r = wintypes.RECT(); u.GetClientRect(h, ctypes.byref(r)); w, hh = r.right, r.bottom
 dc = u.GetDC(h); mdc = g.CreateCompatibleDC(dc); bmp = g.CreateCompatibleBitmap(dc, w, hh); g.SelectObject(mdc, bmp)

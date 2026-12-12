@@ -83,6 +83,14 @@ public final class CoreEvents {
         AgeState.sync(player);
     }
 
+    /** NeoForge copies only the PlayerPersisted sub-tag to the new player entity, so carry the boss flag over death. */
+    @SubscribeEvent
+    public static void onClone(PlayerEvent.Clone event) {
+        if (event.getOriginal().getPersistentData().getBoolean("oalgocraft_boss_unlocked")) {
+            event.getEntity().getPersistentData().putBoolean("oalgocraft_boss_unlocked", true);
+        }
+    }
+
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) AgeState.sync(player);
@@ -91,6 +99,10 @@ public final class CoreEvents {
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        // Using, placing, attacking, picking up and crafting locked items are refused by their own events; this
+        // scan only catches items that arrive some other way (containers, commands, other mods), so every
+        // 4 ticks is enough. Players are staggered by entity id so they are not all scanned on the same tick.
+        if (((player.tickCount + player.getId()) & 3) != 0) return;
         ejectLockedInventory(player);
     }
 
@@ -198,12 +210,22 @@ public final class CoreEvents {
         if (dropped != null) dropped.setUnlimitedLifetime();
     }
 
+    /**
+     * Runs every 4 ticks for every player (see onPlayerTick), so the player's Age and creative exemption are read once per call instead of
+     * once per slot (each read is a scoreboard lookup), and players at the top Age skip the scan: every rule is
+     * clamped to the highest Age when ages.json is parsed, so nothing can be locked for them.
+     */
     private static void ejectLockedInventory(ServerPlayer player) {
+        com.oalgocraft.core.rules.ItemAges ages = RulesManager.server();
+        AgeRules rules = ages.rules();
+        if (player.isCreative() && rules.exemptCreative()) return;
+        int playerAge = AgeState.getAge(player);
+        if (playerAge >= rules.maxAge()) return;
         Inventory inventory = player.getInventory();
         boolean found = false;
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
-            if (stack.isEmpty() || !AgeLock.isLocked(player, stack)) continue;
+            if (stack.isEmpty() || ages.age(stack) <= playerAge) continue;
             ItemStack preserved = stack.copy();
             stack.setCount(0);
             dropPreserved(player, preserved);
@@ -290,7 +312,8 @@ public final class CoreEvents {
             player.sendSystemMessage(Component.literal("The catalyst needs all sixteen Age relics in your inventory."));
             return;
         }
-        CommandSourceStack source = player.createCommandSourceStack().withPermission(4);
+        // Suppressed: the player should only see the guardian awakening, not the internal "Summoned new ..." feedback.
+        CommandSourceStack source = player.createCommandSourceStack().withPermission(4).withSuppressedOutput();
         int result;
         try {
             result = player.getServer().getCommands().getDispatcher()

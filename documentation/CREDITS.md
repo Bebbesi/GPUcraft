@@ -28,6 +28,8 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Aether Villages | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/3P2XnNW6 |
 | AI Improvements: Performance Tuning | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/DSVgwcji |
 | Alex's Mobs Continued | GPL-3.0-only | https://cdn.modrinth.com/data/kYIaHHfw |
+| Almanac | LGPL-3.0-only | https://cdn.modrinth.com/data/Gi02250Z |
+| Alternate Current | MIT | https://cdn.modrinth.com/data/r0v8vy1s |
 | AmbientSounds | LGPL-3.0-only | https://cdn.modrinth.com/data/fM515JnW |
 | Amendments | LicenseRef-Supplementaries-Team-License-1.1 | https://cdn.modrinth.com/data/6iTJugQR |
 | Another Furniture | LicenseRef-Custom | https://cdn.modrinth.com/data/ulloLmqG |
@@ -80,6 +82,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | CERBON's API | LGPL-3.0-only | https://cdn.modrinth.com/data/GkIc6rRo |
 | Chat Heads | MPL-2.0 | https://cdn.modrinth.com/data/Wb5oqrBJ |
 | Chef's Delight - Farmer's Delight Villagers | MIT | https://cdn.modrinth.com/data/pvcsfne4 |
+| Chemica | LicenseRef-Custom | https://cdn.modrinth.com/data/E6GusVzz |
 | Chipped | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/BAscRYKm |
 | ChoiceTheorem's Overhauled Village | CC-BY-NC-ND-4.0 | https://cdn.modrinth.com/data/fgmhI8kH |
 | Chunk Loaders | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/t1VgucWo |
@@ -110,6 +113,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Create Ore Excavation | MIT | https://cdn.modrinth.com/data/ResbpANg |
 | Create Railways Navigator | LGPL-3.0-or-later | https://cdn.modrinth.com/data/Dq3STxps |
 | Create Sifting | LGPL-3.0-only | https://cdn.modrinth.com/data/r018adCw |
+| Create Smart Bounds | MIT | https://cdn.modrinth.com/data/kSok4DxT |
 | Create Train Parts | MIT | https://cdn.modrinth.com/data/h0bu4oDk |
 | Create: Bells & Whistles | GPL-3.0-or-later | https://cdn.modrinth.com/data/gJ5afkVv |
 | Create: Central Kitchen | LGPL-3.0-or-later | https://cdn.modrinth.com/data/btq68HMO |
@@ -123,8 +127,9 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Create: Garnished | MIT | https://cdn.modrinth.com/data/6e2SlzR4 |
 | Create: Interiors | GPL-3.0-or-later | https://cdn.modrinth.com/data/r4Knci2k |
 | Create: Misc and Things | CC-BY-ND-4.0 | https://cdn.modrinth.com/data/uWrs8XlB |
+| Create: Power Grid | Apache-2.0 | https://cdn.modrinth.com/data/eWiBLJ9R |
 | Create: Power Loader | MIT | https://cdn.modrinth.com/data/wPQ6GgFE |
-| Create: The Factory Must Grow | LicenseRef-MIT-NON-AI-License | https://cdn.modrinth.com/data/USgVjXsk |
+| Create: TFMG Community Edition | LicenseRef-MIT-NON-AI | https://cdn.modrinth.com/data/hC1xYvnS |
 | CreativeCore | LGPL-3.0-only | https://cdn.modrinth.com/data/OsZiaDHq |
 | Creeper Overhaul | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/MI1LWe93 |
 | Cristel Lib | CC-BY-NC-ND-4.0 | https://cdn.modrinth.com/data/cl223EMc |
@@ -151,6 +156,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Ecologics | LicenseRef-Multiple | https://cdn.modrinth.com/data/NCKpPR0Z |
 | Effortless Building | LGPL-3.0-only | https://cdn.modrinth.com/data/DYtfQEYj |
 | Eidolon:Repraised | GPL-3.0-only | https://cdn.modrinth.com/data/eWX2m1eM |
+| Enchantment Descriptions | LGPL-2.1-only | https://cdn.modrinth.com/data/UVtY3ZAC |
 | End's Delight | MIT | https://cdn.modrinth.com/data/yHN0njMr |
 | Ender IO | Unlicense | https://cdn.modrinth.com/data/49ZofO4f |
 | Enderman Overhaul | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/Lq6ojcWv |
@@ -161,6 +167,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Eternal Starlight | MIT | https://cdn.modrinth.com/data/XvcfUGfB |
 | Expanded Delight | MIT | https://cdn.modrinth.com/data/e9V6wFcR |
 | Explore Ruins: The Aether - Dungeons & Structures | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/spwhkPqk |
+| Explorer's Compass | CC-BY-NC-SA-4.0 | https://cdn.modrinth.com/data/RV1qfVQ8 |
 | Explorify | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/HSfsxuTo |
 | Extended AE | LGPL-3.0-or-later | https://cdn.modrinth.com/data/JiOqfoFM |
 | Falling Leaves (NeoForge/Forge) | LGPL-3.0-only | https://cdn.modrinth.com/data/2JAUNCL4 |
@@ -237,8 +244,10 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Ksyxis | MIT | https://cdn.modrinth.com/data/2ecVyZ49 |
 | KubeJS | LGPL-3.0-only | https://cdn.modrinth.com/data/umyGl7zF |
 | L_Ender's Cataclysm | CC-BY-NC-ND-4.0 | https://cdn.modrinth.com/data/46KJle7n |
+| Leaves Be Gone | MPL-2.0 | https://cdn.modrinth.com/data/AVq17PqV |
 | Legendary Monsters | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/9d9Bkqva |
 | Legendary Tooltips | CC-BY-NC-ND-4.0 | https://cdn.modrinth.com/data/atHH8NyV |
+| Let Me Despawn | LGPL-3.0-only | https://cdn.modrinth.com/data/vE2FN5qn |
 | libIPN | AGPL-3.0-or-later | https://cdn.modrinth.com/data/onSQdWhM |
 | Library Ferret | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/DOB2l4oJ |
 | Lionfish-API | LGPL-3.0-only | https://cdn.modrinth.com/data/FoVacERa |
@@ -292,6 +301,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Mystical Agradditions | MIT | https://cdn.modrinth.com/data/pl0jGXIx |
 | Mystical Agriculture | MIT | https://cdn.modrinth.com/data/C95ReXie |
 | Naturalist | LicenseRef-Custom | https://cdn.modrinth.com/data/F8BQNPWX |
+| Nature's Compass | CC-BY-NC-SA-4.0 | https://cdn.modrinth.com/data/fPetb5Kh |
 | Neapolitan | LicenseRef-Abnormals-License | https://cdn.modrinth.com/data/InYMuiQt |
 | NetherPortalFix | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/nPZr02ET |
 | No Chat Reports | WTFPL | https://cdn.modrinth.com/data/qQyHxfxd |
@@ -305,11 +315,14 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Ocean's Delight | MIT | https://cdn.modrinth.com/data/DGiq4ZSW |
 | Open Parties and Claims | LGPL-3.0-only | https://cdn.modrinth.com/data/gF3BGWvG |
 | Oritech | CC-BY-4.0 | https://cdn.modrinth.com/data/4sYI62kA |
+| Overflowing Bars | MPL-2.0 | https://cdn.modrinth.com/data/XD7XOrAF |
 | oωo (owo-lib) | MIT | https://cdn.modrinth.com/data/ccKDOlHs |
 | Packet Fixer | MIT | https://cdn.modrinth.com/data/c7m1mi73 |
+| Particle Core | MIT | https://cdn.modrinth.com/data/RSeLon5O |
 | Patchouli | CC-BY-NC-SA-3.0 | https://cdn.modrinth.com/data/nU0bVIaL |
 | Philips Ruins | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/KdJhOYVV |
 | Pick Up Notifier | MPL-2.0 | https://cdn.modrinth.com/data/ZX66K16c |
+| Ping Wheel | MIT | https://cdn.modrinth.com/data/QQXAdCzh |
 | Pipez | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/iRmWy6ga |
 | Placebo | MIT | https://cdn.modrinth.com/data/tCkE8p2N |
 | Platform | LGPL-3.0-only | https://cdn.modrinth.com/data/i6fiqm5y |
@@ -321,6 +334,8 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Primity | LicenseRef-Tonis-MMC-License | https://cdn.modrinth.com/data/5D3aYhtU |
 | Prism | CC-BY-NC-ND-4.0 | https://cdn.modrinth.com/data/1OE8wbN0 |
 | Productive Bees | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/jH6iiqkd |
+| Pufferfish's Attributes | LGPL-3.0-only | https://cdn.modrinth.com/data/FCFcFw09 |
+| Pufferfish's Skills | LicenseRef-Custom | https://cdn.modrinth.com/data/hqQqvaa4 |
 | Puzzles Lib | MPL-2.0 | https://cdn.modrinth.com/data/QAGBst4M |
 | Quark | CC-BY-NC-SA-3.0 | https://cdn.modrinth.com/data/qnQsVE2z |
 | Re:Avaritia | MIT | https://cdn.modrinth.com/data/QeB3NRC5 |
