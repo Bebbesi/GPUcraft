@@ -1,0 +1,115 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.150'
+}
+
+version = mod_version
+group = 'com.oalgocraft'
+
+base {
+    archivesName = 'oalgocraft-core'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// Jars of the optional integrations are taken straight from the pack's mods folder (compileOnly, never shipped).
+def packMods = file('../../mods')
+def packJar = { String prefix ->
+    def f = packMods.listFiles()?.find { it.name.startsWith(prefix) && it.name.endsWith('.jar') }
+    if (f == null) throw new GradleException("Required compile-only jar '${prefix}*' not found in ${packMods}")
+    return files(f)
+}
+
+configurations {
+    localRuntime
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+repositories {
+    maven {
+        name = 'BlameJared (JEI)'
+        url = 'https://maven.blamejared.com'
+        content { includeGroup 'mezz.jei' }
+    }
+}
+
+neoForge {
+    version = neo_version
+
+    runs {
+        configureEach {
+            logLevel = org.slf4j.event.Level.INFO
+            jvmArgument '-Xmx3G'
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+        client {
+            client()
+            gameDirectory = file('run/client')
+        }
+        server {
+            server()
+            gameDirectory = file('run/server')
+            programArgument '--nogui'
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = file('run/gametest')
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    // JEI: API only at compile time, full mod only in the dev client run (optional at runtime).
+    compileOnly "mezz.jei:jei-1.21.1-common-api:${jei_version}"
+    compileOnly "mezz.jei:jei-1.21.1-neoforge-api:${jei_version}"
+    localRuntime "mezz.jei:jei-1.21.1-neoforge:${jei_version}"
+
+    // FTB Quests / Teams / Library + Architectury and Curios (soft dependencies).
+    compileOnly packJar('ftb-quests-neoforge-')
+    compileOnly packJar('ftb-library-neoforge-')
+    compileOnly packJar('ftb-teams-neoforge-')
+    compileOnly packJar('architectury-')
+    compileOnly packJar('curios-neoforge-')
+
+    // Pure-Java unit tests of the age resolution logic.
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'com.google.code.gson:gson:2.11.0'
+}
+
+test {
+    useJUnitPlatform()
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+        exceptionFormat = 'full'
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+processResources {
+    def props = [mod_id: mod_id, mod_version: mod_version, neo_version: neo_version, minecraft_version: minecraft_version]
+    inputs.properties props
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand props
+    }
+}
+
+jar {
+    manifest {
+        attributes(
+                'Specification-Title': 'OalgoCraft Core',
+                'Implementation-Title': 'oalgocraft-core',
+                'Implementation-Version': mod_version
+        )
+    }
+}

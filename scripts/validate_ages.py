@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Validate complete Age config coverage against the current item registry."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+AGES_FILE = ROOT / "config" / "oalgocraft" / "ages.json"
+REGISTRY_FILE = ROOT / "_build" / "registry" / "items.txt"
+GEAR_FILE = ROOT / "scripts" / "gear_spec.json"
+
+
+def main() -> int:
+    config = json.loads(AGES_FILE.read_text(encoding="utf-8"))
+    ids = {line.strip() for line in REGISTRY_FILE.read_text(encoding="utf-8").splitlines()
+           if line.strip() and ":" in line}
+    gear = json.loads(GEAR_FILE.read_text(encoding="utf-8"))
+    errors = []
+    ages = config.get("ages", [])
+    if [a.get("id") for a in ages] != list(range(1, 17)):
+        errors.append("ages must contain ids 1 through 16 in order")
+    if config.get("fallback_age") != 16:
+        errors.append("fallback_age must be 16 (unknown items fail closed)")
+    ns = config.get("namespaces", {})
+    missing_ns = sorted({item.split(":", 1)[0] for item in ids} - set(ns))
+    if missing_ns:
+        errors.append("registry namespaces without explicit mapping: " + ", ".join(missing_ns))
+    item_map = config.get("items", {})
+    for item, data in gear.items():
+        if item_map.get(item) != data["age"]:
+            errors.append(f"{item}: expected exact item age {data['age']}, got {item_map.get(item)!r}")
+    for group in (item_map, ns, config.get("tags", {})):
+        for key, age in group.items():
+            if not isinstance(age, int) or not 1 <= age <= 16:
+                errors.append(f"{key}: invalid age {age!r}")
+    for rule in config.get("patterns", []):
+        if not isinstance(rule, dict) or not isinstance(rule.get("pattern"), str) or not 1 <= rule.get("age", 0) <= 16:
+            errors.append(f"invalid pattern rule: {rule!r}")
+    if errors:
+        print(f"FAILED with {len(errors)} error(s):")
+        for error in errors[:80]:
+            print(f" - {error}")
+        return 1
+    print(f"PASS: {len(ages)} Ages, {len(ids)} registry items covered by {len(ns)} namespace rules, {len(item_map)} exact item rules, {len(config.get('patterns', []))} ordered patterns, {len(config.get('tags', {}))} tag rules.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

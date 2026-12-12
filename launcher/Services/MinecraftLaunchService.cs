@@ -1,0 +1,398 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using OalgoCraft.Launcher.Models;
+
+namespace OalgoCraft.Launcher.Services;
+
+public sealed class MinecraftLaunchService
+{
+    public const string MinecraftVersion = "1.21.1";
+    public const string NeoForgeVersion = "21.1.268";
+    private const string ProfileId = "neoforge-21.1.268";
+
+    public LauncherPaths Paths { get; }
+
+    public MinecraftLaunchService()
+    {
+        Paths = LauncherPaths.FindProjectRoot();
+    }
+
+    public string VerifyPack()
+    {
+        RequireFile(Paths.NeoForgeVersionJson, "NeoForge profile");
+        RequireFile(Paths.MinecraftVersionJson, "Minecraft profile");
+        RequireDirectory(Paths.GameDirectory, "Minecraft game folder");
+        RequireDirectory(Path.Combine(Paths.GameDirectory, "mods"), "Mod folder");
+        RequireDirectory(Path.Combine(Paths.GameDirectory, "config"), "Config folder");
+        RequireDirectory(Path.Combine(Paths.GameDirectory, "kubejs"), "KubeJS folder");
+
+        var modCount = Directory.EnumerateFiles(Path.Combine(Paths.GameDirectory, "mods"), "*.jar").Count();
+        if (modCount == 0)
+            throw new InvalidOperationException("No mod jars were found in the installed client.");
+
+        return $"LOCAL PACK READY  ·  {modCount} MODS";
+    }
+
+    public Task<int> RepairPackAsync(CancellationToken cancellationToken = default) =>
+        Task.Run(() => RepairPack(cancellationToken), cancellationToken);
+
+    public Process StartGame(GameSession session)
+    {
+        var startInfo = CreateStartInfo(session);
+        var logDirectory = Path.Combine(Paths.GameDirectory, "logs");
+        Directory.CreateDirectory(logDirectory);
+        var logPath = Path.Combine(logDirectory, "oalgocraft-launcher.log");
+        var writerLock = new object();
+        var writer = new StreamWriter(new FileStream(logPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)) { AutoFlush = true };
+
+        var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+        process.OutputDataReceived += (_, eventArgs) => WriteLogLine(writer, writerLock, eventArgs.Data);
+        process.ErrorDataReceived += (_, eventArgs) => WriteLogLine(writer, writerLock, eventArgs.Data);
+        process.Exited += (_, _) =>
+        {
+            lock (writerLock)
+                writer.Dispose();
+        };
+
+        if (!process.Start())
+        {
+            writer.Dispose();
+            throw new InvalidOperationException("Java could not start the Minecraft process.");
+        }
+
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        return process;
+    }
+
+    private ProcessStartInfo CreateStartInfo(GameSession session)
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("This launcher currently starts the prepared Windows client.");
+
+        var javaPath = FindJavaExecutable();
+        var gameDirectory = Paths.GameDirectory;
+        var libraryDirectory = Path.Combine(Paths.ClientRoot, "libraries");
+        var assetsDirectory = Path.Combine(Paths.ClientRoot, "assets");
+        var nativesDirectory = Path.Combine(Paths.ClientRoot, "natives");
+
+        using var baseDocument = JsonDocument.Parse(File.ReadAllText(Paths.MinecraftVersionJson));
+        using var forgeDocument = JsonDocument.Parse(File.ReadAllText(Paths.NeoForgeVersionJson));
+        var baseVersion = baseDocument.RootElement;
+        var forgeVersion = forgeDocument.RootElement;
+        var assetIndex = baseVersion.GetProperty("assetIndex").GetProperty("id").GetString() ?? "19";
+        var versionName = forgeVersion.GetProperty("id").GetString() ?? ProfileId;
+        var placeholders = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["${auth_player_name}"] = session.Name,
+            ["${version_name}"] = versionName,
+            ["${game_directory}"] = gameDirectory,
+            ["${assets_root}"] = assetsDirectory,
+            ["${assets_index_name}"] = assetIndex,
+            ["${auth_uuid}"] = session.Uuid,
+            ["${auth_access_token}"] = session.AccessToken,
+            ["${clientid}"] = "",
+            ["${auth_xuid}"] = session.Xuid,
+            ["${user_type}"] = session.UserType,
+            ["${version_type}"] = "OalgoCraft",
+            ["${natives_directory}"] = nativesDirectory,
+            ["${launcher_name}"] = "OalgoCraft",
+            ["${launcher_version}"] = "1.0",
+            ["${library_directory}"] = libraryDirectory,
+            ["${classpath_separator}"] = Path.PathSeparator.ToString(),
+            ["${resolution_width}"] = "1280",
+            ["${resolution_height}"] = "720"
+        };
+
+        var classpathEntries = ResolveLibraries(baseVersion, forgeVersion, libraryDirectory);
+        var clientJar = Path.Combine(Paths.ClientRoot, "versions", MinecraftVersion, $"{MinecraftVersion}.jar");
+        RequireFile(clientJar, "Minecraft client jar");
+        classpathEntries.Add(clientJar);
+        placeholders["${classpath}"] = string.Join(Path.PathSeparator, classpathEntries.Distinct(StringComparer.OrdinalIgnoreCase));
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = javaPath,
+            WorkingDirectory = gameDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
+        };
+
+        startInfo.ArgumentList.Add("-Xms1G");
+        startInfo.ArgumentList.Add("-Xmx8G");
+        AddMetadataArguments(startInfo, baseVersion, "jvm", placeholders);
+        AddLoggingArgument(startInfo, baseVersion, assetsDirectory);
+        AddMetadataArguments(startInfo, forgeVersion, "jvm", placeholders);
+
+        var mainClass = forgeVersion.GetProperty("mainClass").GetString();
+        if (string.IsNullOrWhiteSpace(mainClass))
+            throw new InvalidOperationException("The NeoForge profile has no main class.");
+        startInfo.ArgumentList.Add(mainClass);
+        AddMetadataArguments(startInfo, baseVersion, "game", placeholders);
+        AddMetadataArguments(startInfo, forgeVersion, "game", placeholders);
+
+        var javaDirectory = Path.GetDirectoryName(javaPath)!;
+        var existingPath = Environment.GetEnvironmentVariable("PATH") ?? "";
+        startInfo.Environment["PATH"] = string.Join(Path.PathSeparator,
+            new[] { javaDirectory, nativesDirectory, existingPath }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        return startInfo;
+    }
+
+    private static List<string> ResolveLibraries(JsonElement baseVersion, JsonElement forgeVersion, string libraryDirectory)
+    {
+        var paths = new List<string>();
+        foreach (var version in new[] { baseVersion, forgeVersion })
+        {
+            if (!version.TryGetProperty("libraries", out var libraries) || libraries.ValueKind != JsonValueKind.Array)
+                continue;
+
+            foreach (var library in libraries.EnumerateArray())
+            {
+                if (!RulesAllow(library))
+                    continue;
+                if (!library.TryGetProperty("downloads", out var downloads) ||
+                    !downloads.TryGetProperty("artifact", out var artifact) ||
+                    !artifact.TryGetProperty("path", out var pathElement))
+                    continue;
+
+                var relativePath = pathElement.GetString();
+                if (string.IsNullOrWhiteSpace(relativePath))
+                    continue;
+                var fullPath = Path.GetFullPath(Path.Combine(libraryDirectory,
+                    relativePath.Replace('/', Path.DirectorySeparatorChar)));
+                if (File.Exists(fullPath))
+                    paths.Add(fullPath);
+            }
+        }
+        return paths;
+    }
+
+    private static bool RulesAllow(JsonElement item)
+    {
+        if (!item.TryGetProperty("rules", out var rules) || rules.ValueKind != JsonValueKind.Array)
+            return true;
+
+        var allowed = false;
+        foreach (var rule in rules.EnumerateArray())
+        {
+            if (!RuleMatches(rule))
+                continue;
+            var action = rule.TryGetProperty("action", out var actionElement) ? actionElement.GetString() : "allow";
+            allowed = string.Equals(action, "allow", StringComparison.OrdinalIgnoreCase);
+        }
+        return allowed;
+    }
+
+    private static bool RuleMatches(JsonElement rule)
+    {
+        if (rule.TryGetProperty("os", out var os))
+        {
+            if (os.TryGetProperty("name", out var name) &&
+                !string.Equals(name.GetString(), "windows", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (os.TryGetProperty("arch", out var architecture))
+            {
+                var processArch = RuntimeInformation.ProcessArchitecture switch
+                {
+                    Architecture.X86 => "x86",
+                    Architecture.X64 => "x86_64",
+                    Architecture.Arm64 => "aarch64",
+                    _ => RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()
+                };
+                if (!Regex.IsMatch(processArch, architecture.GetString() ?? "", RegexOptions.IgnoreCase))
+                    return false;
+            }
+
+            if (os.TryGetProperty("version", out var version) &&
+                !Regex.IsMatch(Environment.OSVersion.Version.ToString(), version.GetString() ?? "", RegexOptions.IgnoreCase))
+                return false;
+        }
+
+        if (rule.TryGetProperty("features", out var features))
+        {
+            foreach (var feature in features.EnumerateObject())
+            {
+                if (feature.Value.ValueKind == JsonValueKind.True)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    private static void AddMetadataArguments(ProcessStartInfo startInfo, JsonElement version,
+        string groupName, IReadOnlyDictionary<string, string> placeholders)
+    {
+        if (!version.TryGetProperty("arguments", out var arguments) ||
+            !arguments.TryGetProperty(groupName, out var group) || group.ValueKind != JsonValueKind.Array)
+            return;
+
+        foreach (var item in group.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String)
+            {
+                startInfo.ArgumentList.Add(ReplacePlaceholders(item.GetString() ?? "", placeholders));
+                continue;
+            }
+
+            if (item.ValueKind != JsonValueKind.Object || !RulesAllow(item) ||
+                !item.TryGetProperty("value", out var values))
+                continue;
+
+            if (values.ValueKind == JsonValueKind.String)
+                startInfo.ArgumentList.Add(ReplacePlaceholders(values.GetString() ?? "", placeholders));
+            else if (values.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var value in values.EnumerateArray())
+                {
+                    if (value.ValueKind == JsonValueKind.String)
+                        startInfo.ArgumentList.Add(ReplacePlaceholders(value.GetString() ?? "", placeholders));
+                }
+            }
+        }
+    }
+
+    private static string ReplacePlaceholders(string value, IReadOnlyDictionary<string, string> placeholders)
+    {
+        foreach (var (placeholder, replacement) in placeholders)
+            value = value.Replace(placeholder, replacement, StringComparison.Ordinal);
+        return value;
+    }
+
+    private static void AddLoggingArgument(ProcessStartInfo startInfo, JsonElement version, string assetsDirectory)
+    {
+        if (!version.TryGetProperty("logging", out var logging) ||
+            !logging.TryGetProperty("client", out var client) ||
+            !client.TryGetProperty("argument", out var argument) ||
+            !client.TryGetProperty("file", out var file) ||
+            !file.TryGetProperty("id", out var id))
+            return;
+
+        var configurationPath = Path.Combine(assetsDirectory, "log_configs", id.GetString() ?? "");
+        startInfo.ArgumentList.Add((argument.GetString() ?? "").Replace("${path}", configurationPath, StringComparison.Ordinal));
+    }
+
+    private int RepairPack(CancellationToken cancellationToken)
+    {
+        var copied = 0;
+        copied += CopyMissingFiles(Path.Combine(Paths.ProjectRoot, "mods"), Path.Combine(Paths.GameDirectory, "mods"),
+            onlyJarFiles: true, cancellationToken);
+
+        foreach (var directoryName in new[] { "config", "defaultconfigs", "kubejs" })
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var source = Path.Combine(Paths.ProjectRoot, directoryName);
+            var destination = Path.Combine(Paths.GameDirectory, directoryName);
+            if (!Directory.Exists(source) || Directory.Exists(destination))
+                continue;
+            copied += CopyMissingFiles(source, destination, onlyJarFiles: false, cancellationToken);
+        }
+
+        _ = VerifyPack();
+        return copied;
+    }
+
+    private static int CopyMissingFiles(string sourceDirectory, string destinationDirectory,
+        bool onlyJarFiles, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(sourceDirectory))
+            return 0;
+
+        Directory.CreateDirectory(destinationDirectory);
+        var copied = 0;
+        var searchPattern = onlyJarFiles ? "*.jar" : "*";
+        foreach (var sourcePath in Directory.EnumerateFiles(sourceDirectory, searchPattern, SearchOption.AllDirectories))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var relativePath = Path.GetRelativePath(sourceDirectory, sourcePath);
+            var destinationPath = Path.Combine(destinationDirectory, relativePath);
+            if (File.Exists(destinationPath) && new FileInfo(sourcePath).Length == new FileInfo(destinationPath).Length)
+                continue;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+            File.Copy(sourcePath, destinationPath, overwrite: true);
+            copied++;
+        }
+        return copied;
+    }
+
+    private static string FindJavaExecutable()
+    {
+        var candidates = new List<string>();
+        var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
+        if (!string.IsNullOrWhiteSpace(javaHome))
+        {
+            candidates.Add(Path.Combine(javaHome, "bin", "java.exe"));
+            candidates.Add(Path.Combine(javaHome, "bin", "javaw.exe"));
+        }
+
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            candidates.Add(Path.Combine(directory, "java.exe"));
+            candidates.Add(Path.Combine(directory, "javaw.exe"));
+        }
+
+        return candidates.FirstOrDefault(File.Exists)
+            ?? throw new FileNotFoundException("Java 21 was not found. Install Java 21 and try again.");
+    }
+
+    private static void WriteLogLine(StreamWriter writer, object writerLock, string? line)
+    {
+        if (line is null)
+            return;
+        lock (writerLock)
+        {
+            try { writer.WriteLine(line); }
+            catch (ObjectDisposedException) { }
+        }
+    }
+
+    private static void RequireFile(string path, string label)
+    {
+        if (!File.Exists(path))
+            throw new FileNotFoundException($"The {label} is missing from this project.", path);
+    }
+
+    private static void RequireDirectory(string path, string label)
+    {
+        if (!Directory.Exists(path))
+            throw new DirectoryNotFoundException($"The {label} is missing from this project: {path}");
+    }
+}
+
+public sealed class LauncherPaths
+{
+    public string ProjectRoot { get; }
+    public string ClientRoot => Path.Combine(ProjectRoot, "_client");
+    public string GameDirectory => Path.Combine(ClientRoot, "game");
+    public string NeoForgeVersionJson => Path.Combine(ClientRoot, "versions", "neoforge-21.1.268", "neoforge-21.1.268.json");
+    public string MinecraftVersionJson => Path.Combine(ClientRoot, "versions", "1.21.1", "1.21.1.json");
+
+    private LauncherPaths(string projectRoot)
+    {
+        ProjectRoot = projectRoot;
+    }
+
+    public static LauncherPaths FindProjectRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            var clientRoot = Path.Combine(directory.FullName, "_client");
+            var profile = Path.Combine(clientRoot, "versions", "neoforge-21.1.268", "neoforge-21.1.268.json");
+            if (File.Exists(profile) && Directory.Exists(Path.Combine(clientRoot, "game")))
+                return new LauncherPaths(directory.FullName);
+        }
+
+        throw new DirectoryNotFoundException("The OalgoCraft client could not be found beside the launcher. Keep the launcher in the project folder.");
+    }
+}

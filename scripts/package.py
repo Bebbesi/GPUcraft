@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Assemble an installable OalgoCraft instance archive without changing mods/."""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import zipfile
+
+ROOT = Path(__file__).resolve().parent.parent
+SERVER_PROPERTIES = (
+    "# OalgoCraft defaults. allow-flight must stay true: jetpacks, spells and dimension teleports\n"
+    "# otherwise get players kicked with 'Flying is not enabled on this server'.\n"
+    "allow-flight=true\nmotd=OalgoCraft 1.21.1\nview-distance=8\nsimulation-distance=6\nspawn-protection=0\n"
+)
+SERVER_JVM_ARGS = (
+    "# OalgoCraft: about 400 mods. 6 GB is the minimum, 8 GB for 5+ players.\n"
+    "-Xms4G\n-Xmx8G\n"
+    "# Joining clients spend 40+ s building JEI on first join; a longer network read timeout avoids spurious kicks.\n"
+    "-Dneoforge.readTimeout=120\n"
+)
+RUNTIME_DIRS = ("config", "defaultconfigs", "kubejs", "quests", "scripts", "documentation")
+CUSTOM_JARS = (
+    ROOT / "modsrc" / "oalgocraft-core" / "build" / "libs" / "oalgocraft-core-1.0.0.jar",
+    ROOT / "modsrc" / "oalgocraft-client" / "build" / "libs" / "oalgocraft-client-1.0.0.jar",
+)
+
+
+def add_file(archive: zipfile.ZipFile, source: Path, name: str) -> None:
+    compression = zipfile.ZIP_STORED if source.suffix.lower() == ".jar" else zipfile.ZIP_DEFLATED
+    archive.write(source, name, compress_type=compression)
+
+
+# Runtime state that test instances write into the shared config/ folder: never part of a release.
+RUNTIME_STATE = ("config/jei/world/", "config/ars_nouveau/search_index/", "config/voicechat/username-cache.json",
+                 "config/voicechat/player-volumes.properties", "config/voicechat/category-volumes.properties")
+
+
+def add_tree(archive: zipfile.ZipFile, source_dir: Path, archive_dir: str) -> int:
+    count = 0
+    if not source_dir.is_dir():
+        return count
+    archive.writestr(archive_dir.rstrip("/") + "/", "")
+    for source in sorted(source_dir.rglob("*")):
+        if not source.is_file() or source.is_symlink():
+            continue
+        relative = source.relative_to(source_dir).as_posix()
+        if f"{archive_dir.rstrip('/')}/{relative}".startswith(RUNTIME_STATE):
+            continue
+        add_file(archive, source, f"{archive_dir.rstrip('/')}/{relative}")
+        count += 1
+    return count
+
+
+def main() -> int:
+    """Builds the client instance archive and the dedicated-server archive (server-side jars only)."""
+    import json
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--outdir", type=Path, default=ROOT / "_build" / "release")
+    args = parser.parse_args()
+    outdir = (args.outdir if args.outdir.is_absolute() else ROOT / args.outdir).resolve()
+    mods_dir = (ROOT / "mods").resolve()
+    if outdir == mods_dir or mods_dir in outdir.parents:
+        parser.error("archive output must not be inside mods/")
+    # The custom jars must be current: copy the fresh build output into mods/ first.
+    for jar in CUSTOM_JARS:
+        if not jar.is_file():
+            parser.error(f"build the custom mods first; missing {jar.relative_to(ROOT)}")
+        installed = mods_dir / jar.name
+        if not installed.is_file() or installed.read_bytes() != jar.read_bytes():
+            installed.write_bytes(jar.read_bytes())
+    lock = json.loads((ROOT / "scripts" / "modlist.lock.json").read_text(encoding="utf-8"))
+    locked = {m["filename"]: m for m in lock["mods"]}
+    mod_jars = sorted(mods_dir.glob("*.jar"))
+    missing = [name for name in locked if not (mods_dir / name).is_file()]
+    if missing:
+        parser.error("mods/ is missing locked jars (run fetch_mods.py download): " + ", ".join(missing[:10]))
+
+    def server_side(jar: Path) -> bool:
+        if jar.name.startswith("oalgocraft-client"):
+            return False
+        m = locked.get(jar.name)
+        return m is None or m.get("server_side") != "unsupported"
+
+    outdir.mkdir(parents=True, exist_ok=True)
+    for kind, jars in (("client", mod_jars), ("server", [j for j in mod_jars if server_side(j)])):
+        output = outdir / f"OalgoCraft-1.21.1-{kind}.zip"
+        count = 0
+        with zipfile.ZipFile(output, "w", allowZip64=True) as archive:
+            for source in jars:
+                add_file(archive, source, f"mods/{source.name}")
+                count += 1
+            for dirname in RUNTIME_DIRS:
+                count += add_tree(archive, ROOT / dirname, dirname)
+            count += add_tree(archive, ROOT / "resourcepacks", "resourcepacks")
+            add_file(archive, ROOT / "README.md", "README.md")
+            count += 1
+            if kind == "server":
+                # Defaults for a fresh dedicated server; an existing server.properties is never overwritten by unzipping into a new folder.
+                archive.writestr("server.properties", SERVER_PROPERTIES)
+                archive.writestr("user_jvm_args.txt", SERVER_JVM_ARGS)
+                count += 2
+        print(f"Created {output} ({output.stat().st_size:,} bytes): {len(jars)} mod jars, {count} files")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

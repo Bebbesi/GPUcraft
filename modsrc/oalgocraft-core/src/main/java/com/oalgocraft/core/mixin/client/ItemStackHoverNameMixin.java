@@ -1,0 +1,23 @@
+package com.oalgocraft.core.mixin.client;
+
+import com.oalgocraft.core.rules.AgeLock;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(ItemStack.class)
+public abstract class ItemStackHoverNameMixin {
+    @Inject(method = "getHoverName", at = @At("HEAD"), cancellable = true)
+    private void oalgocraft$hideLockedName(CallbackInfoReturnable<Component> cir) {
+        // Only the render thread: in singleplayer the integrated server also calls getHoverName (anvils, chat, death messages).
+        if (!Minecraft.getInstance().isSameThread()) return;
+        var player = Minecraft.getInstance().player;
+        if (player != null && AgeLock.isLocked(player, (ItemStack) (Object) this)) {
+            cir.setReturnValue(Component.literal("???"));
+        }
+    }
+}
