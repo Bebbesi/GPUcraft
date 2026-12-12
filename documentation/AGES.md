@@ -38,7 +38,7 @@ Bronze joins the first guilds and turns the frontier into a trade route.
 - Quests: 20 (15 mandatory, 5 optional)
 - Boss: `block_factorys_bosses:yeti`
 - Dimensions unlocked: `the_bumblezone:the_bumblezone`
-- Mods whose items unlock here: atmospheric, biomesoplenty, block_factorys_bosses, dragonlib, productivebees, productivelib, the_bumblezone
+- Mods whose items unlock here: atmospheric, biomesoplenty, block_factorys_bosses, bronze, dragonlib, productivebees, productivelib, the_bumblezone
 
 ## 5. Iron Age
 
@@ -101,7 +101,7 @@ Titanium, computers, and orbital engineering define the Futuristic Age.
 - Quests: 24 (15 mandatory, 9 optional)
 - Boss: `minecraft:warden`
 - Dimensions unlocked: `ad_astra:earth_orbit`, `ad_astra:moon`, `ad_astra:moon_orbit`, `deeperdarker:otherside`
-- Mods whose items unlock here: ad_astra, advancedperipherals, ae2, ae2wtlib, cccbridge, computercraft, ironjetpacks, mekanismaaa, sfm
+- Mods whose items unlock here: ad_astra, advancedperipherals, ae2, ae2wtlib, cccbridge, computercraft, createbionics, ironjetpacks, mekanismaaa, sfm
 
 ## 12. Cosmic Age
 
@@ -119,7 +119,7 @@ Celestial gold binds divine relics, sacred gardens, and powerful magic.
 - Quests: 20 (15 mandatory, 5 optional)
 - Boss: `bosses_of_mass_destruction:lich`
 - Dimensions unlocked: `oalgocraft:age13`
-- Mods whose items unlock here: mysticalagradditions, mysticalagriculture, occultism, relics, summoningrituals
+- Mods whose items unlock here: mysticalagradditions, mysticalagriculture, naturesaura, occultism, relics, summoningrituals
 
 ## 14. Dimensional Age
 

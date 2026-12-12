@@ -1,7 +1,7 @@
 # Graph Report - bebbe  (2026-12-13)
 
 ## Corpus Check
-- 114 files · ~83,930 words
+- 114 files · ~84,113 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 28 file(s) not represented in the graph (top: .mcmeta 15, .properties 4, .bat 3)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `31aed709`
+- Built from commit: `26a65998`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -62,23 +62,23 @@
 3. `MinecraftLaunchService` - 22 edges
 4. `AgeCommands` - 17 edges
 5. `AgeRulesTest` - 17 edges
-6. `MainWindow` - 17 edges
-7. `Rcon` - 17 edges
+6. `Rcon` - 17 edges
+7. `MainWindow` - 17 edges
 8. `AccountStore` - 16 edges
 9. `Window` - 16 edges
 10. `RulesManager` - 15 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `MainWindow` --references--> `MinecraftLaunchService`  [EXTRACTED]
-  launcher/MainWindow.xaml.cs → launcher/Services/MinecraftLaunchService.cs
-- `grad()` --calls--> `mix()`  [EXTRACTED]
-  modsrc/oalgocraft-client/art/gen_ui_pack.py → modsrc/oalgocraft-client/art/gen_art.py
-- `main()` --calls--> `Rcon`  [EXTRACTED]
-  scripts/feature_test.py → scripts/rcon.py
 - `SpawnGateEvents` --references--> `AgeRules`  [EXTRACTED]
   modsrc/oalgocraft-core/src/main/java/com/oalgocraft/core/events/SpawnGateEvents.java → modsrc/oalgocraft-core/src/main/java/com/oalgocraft/core/rules/AgeRules.java
-- `Window` --references--> `MainWindow`  [EXTRACTED]
-  launcher/MainWindow.xaml → launcher/MainWindow.xaml.cs
+- `AuthenticatedMinecraft` --references--> `GameSession`  [EXTRACTED]
+  launcher/Services/MicrosoftAuthService.cs → launcher/Models/LauncherAccount.cs
+- `MainWindow` --references--> `MicrosoftAuthService`  [EXTRACTED]
+  launcher/MainWindow.xaml.cs → launcher/Services/MicrosoftAuthService.cs
+- `MicrosoftSignInWindow` --references--> `MicrosoftAuthService`  [EXTRACTED]
+  launcher/MicrosoftSignInWindow.xaml.cs → launcher/Services/MicrosoftAuthService.cs
+- `MainWindow` --references--> `LauncherAccount`  [EXTRACTED]
+  launcher/MainWindow.xaml.cs → launcher/Models/LauncherAccount.cs
 
 ## Import Cycles
 - None detected.
@@ -186,7 +186,7 @@ Cohesion: 0.47
 Nodes (3): conflicts(), main(), parse()
 
 ## Knowledge Gaps
-- **27 isolated node(s):** `Paths`, `ProjectRoot`, `ClientRoot`, `GameDirectory`, `NeoForgeVersionJson` (+22 more)
+- **27 isolated node(s):** `EXEMPT`, `FALLBACK`, `ITEM`, `NAMESPACE`, `PATTERN` (+22 more)
   These have ≤1 connection - possible missing edges. (Counts symbols only; 300 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **28 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -194,16 +194,16 @@ Nodes (3): conflicts(), main(), parse()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `MinecraftLaunchService` connect `MinecraftLaunchService` to `MainWindow`, `Launcher app and journey map`?**
-  _High betweenness centrality (0.138) - this node is a cross-community bridge._
-- **What connects `Paths`, `ProjectRoot`, `ClientRoot` to the rest of the system?**
+  _High betweenness centrality (0.151) - this node is a cross-community bridge._
+- **What connects `EXEMPT`, `FALLBACK`, `ITEM` to the rest of the system?**
   _27 weakly-connected nodes found - possible missing edges._
 - **Should `Age rules and item lock` be split into smaller, more focused modules?**
   _Cohesion score 0.062342342342342344 - nodes in this community are weakly interconnected._
-- **Why does `AgeRules` connect `Age rules and item lock` to `.isLocked`, `net.minecraft.server.level.ServerPlayer`, `Quest-to-Age bridge`, `AgeCommands.java`?**
-  _High betweenness centrality (0.088) - this node is a cross-community bridge._
+- **Why does `MainWindow` connect `MainWindow` to `MicrosoftAuthService`, `LoginMethodWindow`, `Launcher app and journey map`, `Launcher account storage`, `MinecraftLaunchService`, `Window`?**
+  _High betweenness centrality (0.085) - this node is a cross-community bridge._
 - **Should `LoginMethodWindow` be split into smaller, more focused modules?**
   _Cohesion score 0.12987012987012986 - nodes in this community are weakly interconnected._
-- **Why does `MainWindow` connect `MainWindow` to `MicrosoftAuthService`, `LoginMethodWindow`, `Launcher app and journey map`, `Launcher account storage`, `MinecraftLaunchService`, `Window`?**
-  _High betweenness centrality (0.069) - this node is a cross-community bridge._
+- **Why does `AgeRules` connect `Age rules and item lock` to `.isLocked`, `net.minecraft.server.level.ServerPlayer`, `Quest-to-Age bridge`, `AgeCommands.java`?**
+  _High betweenness centrality (0.076) - this node is a cross-community bridge._
 - **Should `Core and client mixins` be split into smaller, more focused modules?**
   _Cohesion score 0.05450372920252438 - nodes in this community are weakly interconnected._
