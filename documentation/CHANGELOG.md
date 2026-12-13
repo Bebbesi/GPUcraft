@@ -198,6 +198,54 @@ Tested on the second PC (dedicated server + one production client) unless marked
 - Test tools: `itask.py` scheduled its one-off tasks at 23:59 and leftovers re-fired then, starting extra clients; tasks
   now start in the past and delete themselves. `feature_test.py` has a Curios check.
 
+## Structure Age gate — 2026-12-13
+
+Structures now open with the Ages, per player, so a Stone Age player no longer runs into pirate ships.
+
+- **Map.** `config/oalgocraft/ages.json` has a new `structures` section (ids, glob patterns, tags, namespaces,
+  `fallback_age`, and three switches). It covers all 1,552 structures in the pack (none fall back to the default):
+  76 namespace rules, 67 ids and 40 patterns. A structure's effective Age is the later of its own Age and the Age of
+  the dimension it generates in. Ages, by effective Age: vanilla Overworld structures (villages, outposts, temples,
+  ocean ruins, mineshafts), wells, ruins and most scenery mods 1; woodland mansions and YUNG's dungeons and temples
+  2; ocean monuments and trial chambers 3; most DungeonsArise 4; Aether and Mowzie's 5; every ship (Seven Seas
+  and any `*pirate*`/`*ship*`/`*galleon*`… id), strongholds and the Nether 6; magic towers 7; the End and its mods
+  10; ancient cities, the Deeper Darker and the Moon 11; the other Ad Astra planets and Eternal Starlight 12;
+  Cataclysm and Goety 15. Each Age's line in [AGES.md](AGES.md) lists what opens there. Boss structures stay open at their boss's Age (21 anchors, checked by the validator).
+- **Enforced in `oalgocraft-core`**, for players in survival or adventure (creative players and spectators are
+  exempt). (1) `/locate`, eyes of ender, explorer and treasure maps, cartographer trades and dolphins can't find a
+  structure from a later Age than the nearest player within 24 blocks; Explorer's Compass leaves those structures
+  out of its list and its search. (2) A player inside a piece of a locked structure is moved back to their last safe
+  spot, or just outside the structure, with "This place is sealed until the *Age*". (3) Opening, breaking or placing
+  blocks and using entities (item frames, armor stands, minecarts) inside a locked structure is refused. Structures
+  still generate as before, so nothing changes in chunks that already exist, and Lootr keeps each player's loot until
+  they can open it.
+- New commands: `/oalgocraft structure check <id>`; `structure here <player>` and `structure inspect <player>` (op).
+  `/oalgocraft dump` also writes `structure_ages.tsv` (structure, Age, rule, dimensions).
+- Tooling: `scripts/structure_ages.py` mirrors the resolver. `validate_ages.py` now also fails on uncovered structure
+  namespaces, boss structures locked past their boss Age, ships below Age 3, and Codex landmark quests set before
+  their structure opens. `gen_codex.py --reage-landmarks` moved 602 of 871 landmark quests to the Age their structure
+  opens (the Codex had Seven Seas ships at Age 2). Chapters, quest lang files and AGES.md were regenerated.
+- **Verified** on the dedicated server with one production client (player Dev, survival), on
+  `dungeons_arise_seven_seas:small_yacht` (Age 6):
+  - `/locate` run as Dev at Age 1 finds nothing, while villages are still found. At Age 6 it gives the yacht at
+    -4208, 240. The yeti hideout (a boss anchor, Age 4) is not found at Age 1 and is found at Age 4. From the
+    console, with no player near, the yacht, a frigate and the yeti hideout are all found. The pirate ships `dungeons_arise_seven_seas:pirate_junk`
+    and `aquamirae:pirate_ship` (both Age 6) are not found at Age 1 and are found at Age 6.
+  - Dev inside the yacht at Age 6 stays put. Set to Age 1 while inside, Dev is moved 2 blocks outside within a
+    second; teleported onto the deck at Age 1, Dev is moved back out within 2 s.
+  - Right-clicking a chest inside a yacht piece, from outside it, at Age 1: the chest does not open, the chat shows
+    the sealed message, its contents are untouched, and the server's open-chest statistic stays at 0. Same click at
+    Age 6: the chest opens and the statistic goes to 1.
+  - The server log reports the section loaded (`structures: 67 ids, 40 patterns, 0 tags, 76 namespaces`), with no
+    mixin warnings. `StructureRulesTest` (5 tests, including one on the shipped config) passes.
+- **Not verified:** the Explorer's Compass list and search (its hook can't be seen in the test client), eyes of
+  ender, maps, trades, dolphins (same code path as `/locate`, not clicked through), and breaking or placing blocks
+  and using entities inside a locked structure (same check as opening a chest).
+- **Limits:** explosions, pistons, hoppers and mobs can still reach into a locked structure; mobs that wander out
+  are not stopped. A structure search with no player within 24 blocks is not filtered. Other mods' own structure
+  finders are not covered. Some structures are registered but never placed (DungeonsArise illager forts and ships,
+  `minecraft:end_city`); the Age 2 Evoker quest still mentions illager forts.
+
 ## Pass 6: crash triage — 2026-12-13
 
 All 11 crash reports of the two test PCs were re-read. Already fixed or caused by old server settings: the Species
@@ -256,7 +304,7 @@ New in this pass:
   so the new core mixin `SfmTestBarrelTankBlockMixin` gives that block no block entity. Second run: the client
   crossed all four layers with no crash, and `setblock`/`data get` on the block work.
 - `BlockEntityTypeFixes` can no longer stop the game from loading: a block NeoForge refuses is logged and skipped.
-- OalgoCraft Launcher: `-Xmx10G` on a PC with 20 GB of RAM or more, otherwise `-Xmx8G` (was always 8G). Built, not run.
+- OalgoCraft Launcher: the automatic 8/10 GB rule was replaced by the memory slider from the main branch (8 GB default).
 
 ## Pass 8: Create addons and RAM — 2026-12-13
 

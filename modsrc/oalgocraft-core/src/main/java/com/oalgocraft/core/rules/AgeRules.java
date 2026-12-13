@@ -30,7 +30,7 @@ public final class AgeRules {
     public record AgeInfo(int id, String key, String name, int color) {
     }
 
-    public enum Source { EXEMPT, ITEM, PATTERN, TAG, NAMESPACE, FALLBACK }
+    public enum Source { EXEMPT, ITEM, ID, PATTERN, TAG, NAMESPACE, FALLBACK }
 
     /** Result of resolving one item id. {@code age == 0} means "never locked". */
     public record Resolution(int age, Source source, String rule) {
@@ -38,6 +38,7 @@ public final class AgeRules {
             return switch (source) {
                 case EXEMPT -> "exempt_items (" + rule + ")";
                 case ITEM -> "items";
+                case ID -> "ids";
                 case PATTERN -> "pattern " + rule;
                 case TAG -> "tag #" + rule;
                 case NAMESPACE -> "namespace " + rule;
@@ -69,13 +70,14 @@ public final class AgeRules {
     private final Map<String, Integer> namespaces;
     private final Map<String, Integer> dimensions;
     private final boolean gateNaturalMonsterSpawns;
+    private final StructureRules structures;
     private final List<String> warnings;
     private final String rawJson;
 
     private AgeRules(List<AgeInfo> ages, int fallbackAge, boolean exemptCreative, Set<String> exemptIds,
                      List<GlobRule> exemptGlobs, Map<String, Integer> items, List<GlobRule> patterns,
                      List<TagRule> tags, Map<String, Integer> namespaces, Map<String, Integer> dimensions,
-                     boolean gateNaturalMonsterSpawns, List<String> warnings, String rawJson) {
+                     boolean gateNaturalMonsterSpawns, StructureRules structures, List<String> warnings, String rawJson) {
         this.ages = List.copyOf(ages);
         this.maxAge = ages.isEmpty() ? DEFAULT_MAX_AGE : ages.stream().mapToInt(AgeInfo::id).max().orElse(DEFAULT_MAX_AGE);
         this.fallbackAge = fallbackAge;
@@ -88,6 +90,7 @@ public final class AgeRules {
         this.namespaces = Map.copyOf(namespaces);
         this.dimensions = Map.copyOf(dimensions);
         this.gateNaturalMonsterSpawns = gateNaturalMonsterSpawns;
+        this.structures = structures;
         this.warnings = List.copyOf(warnings);
         this.rawJson = rawJson;
     }
@@ -97,7 +100,7 @@ public final class AgeRules {
     /** Rules used when no (valid) ages.json exists: the 16 default ages, nothing locked. */
     public static AgeRules permissiveDefaults() {
         return new AgeRules(defaultAges(), 1, true, Set.of(), List.of(), Map.of(), List.of(), List.of(), Map.of(),
-                Map.of(), false, List.of("ages.json missing or invalid - nothing is locked"), "{}");
+                Map.of(), false, StructureRules.none(), List.of("ages.json missing or invalid - nothing is locked"), "{}");
     }
 
     public static AgeRules parse(String json) {
@@ -177,15 +180,17 @@ public final class AgeRules {
 
         boolean gateSpawns = !o.has("gate_natural_monster_spawns") || o.get("gate_natural_monster_spawns").getAsBoolean();
 
+        StructureRules structures = StructureRules.parse(o.get("structures"), max, warnings);
+
         return new AgeRules(ages, fallback, exemptCreative, exemptIds, exemptGlobs, items, patterns, tags, namespaces,
-                dims, gateSpawns, warnings, json);
+                dims, gateSpawns, structures, warnings, json);
     }
 
     /**
      * Reads either an object {"key": age, ...} (file order preserved) or an array of
      * {"pattern"/"glob"/"tag"/"id"/"match": key, "age": n} objects or [key, age] pairs.
      */
-    private static LinkedHashMap<String, Integer> readAgeMap(JsonElement el, int max, List<String> warnings, String what) {
+    static LinkedHashMap<String, Integer> readAgeMap(JsonElement el, int max, List<String> warnings, String what) {
         LinkedHashMap<String, Integer> out = new LinkedHashMap<>();
         if (el == null || el.isJsonNull()) return out;
         if (el.isJsonObject()) {
@@ -284,7 +289,7 @@ public final class AgeRules {
         return s.indexOf(':') < 0 ? "minecraft:" + s : s;
     }
 
-    private static String normalizeGlob(String g) {
+    static String normalizeGlob(String g) {
         String s = g.trim().toLowerCase(Locale.ROOT);
         // a glob without a namespace part matches in every namespace ("*_pickaxe" -> "*:*_pickaxe")
         return s.indexOf(':') < 0 && !s.startsWith("*") ? "*:" + s : s;
@@ -361,6 +366,11 @@ public final class AgeRules {
         return !tags.isEmpty();
     }
 
+    /** The "structures" section: which Age a structure belongs to (see StructureRules, StructureGate). */
+    public StructureRules structures() {
+        return structures;
+    }
+
     /** Minimum age to enter a dimension; unlisted dimensions use fallback_age. */
     public int dimensionAge(String dimensionId) {
         Integer a = dimensions.get(normalizeId(dimensionId));
@@ -413,6 +423,6 @@ public final class AgeRules {
     public String summary() {
         return String.format(Locale.ROOT, "%d ages, fallback_age=%d, %d exempt, %d items, %d patterns, %d tags, %d namespaces, %d dimensions",
                 ages.size(), fallbackAge, exemptIds.size() + exemptGlobs.size(), items.size(), patterns.size(), tags.size(),
-                namespaces.size(), dimensions.size());
+                namespaces.size(), dimensions.size()) + "; " + structures.summary();
     }
 }

@@ -9,10 +9,12 @@ namespace OalgoCraft.Launcher.Services;
 
 public sealed class MicrosoftAuthService
 {
+    // Minecraft Java title client on the Microsoft Live (consumer) endpoints. Title clients use the
+    // MBI_SSL scope and send their ticket to Xbox Live with a "t=" prefix, not the "d=" used by Azure apps.
     private const string ClientId = "00000000402b5328";
-    private const string DeviceCodeEndpoint = "https://login.live.com/oauth20_devicecode.srf";
+    private const string DeviceCodeEndpoint = "https://login.live.com/oauth20_connect.srf";
     private const string TokenEndpoint = "https://login.live.com/oauth20_token.srf";
-    private const string LoginScope = "XboxLive.signin offline_access";
+    private const string LoginScope = "service::user.auth.xboxlive.com::MBI_SSL";
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
 
@@ -22,7 +24,8 @@ public sealed class MicrosoftAuthService
             new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 ["client_id"] = ClientId,
-                ["scope"] = LoginScope
+                ["scope"] = LoginScope,
+                ["response_type"] = "device_code"
             }), cancellationToken);
 
         using var document = await ReadJsonAsync(response, cancellationToken);
@@ -124,7 +127,7 @@ public sealed class MicrosoftAuthService
             {
                 AuthMethod = "RPS",
                 SiteName = "user.auth.xboxlive.com",
-                RpsTicket = "d=" + microsoftAccessToken
+                RpsTicket = "t=" + microsoftAccessToken
             },
             RelyingParty = "http://auth.xboxlive.com",
             TokenType = "JWT"
@@ -154,14 +157,21 @@ public sealed class MicrosoftAuthService
         }, cancellationToken);
         var minecraftToken = RequiredString(minecraftDocument.RootElement, "access_token");
 
-        using var entitlementDocument = await GetMinecraftJsonAsync(
-            "https://api.minecraftservices.com/entitlements/mcstore", minecraftToken, cancellationToken);
-        var entitlementRoot = entitlementDocument.RootElement;
-        if (!entitlementRoot.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array || items.GetArrayLength() == 0)
-            throw new InvalidOperationException("This Microsoft account does not have a Minecraft Java Edition entitlement.");
-
-        using var profileDocument = await GetMinecraftJsonAsync(
-            "https://api.minecraftservices.com/minecraft/profile", minecraftToken, cancellationToken);
+        // The profile lookup is the ownership check: it returns 404 when the account has no Java Edition
+        // profile. The store entitlement list is skipped because it can be empty for Game Pass accounts.
+        JsonDocument profileDocument;
+        try
+        {
+            profileDocument = await GetMinecraftJsonAsync(
+                "https://api.minecraftservices.com/minecraft/profile", minecraftToken, cancellationToken);
+        }
+        catch (SignInServiceException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
+        {
+            throw new InvalidOperationException(
+                "This Microsoft account does not own Minecraft Java Edition, or has not picked a player name yet. " +
+                "Open minecraft.net, sign in, and set a profile name, then try again.");
+        }
+        using var _ = profileDocument;
         var profile = profileDocument.RootElement;
         var name = RequiredString(profile, "name");
         var uuid = RequiredString(profile, "id").Replace("-", "", StringComparison.Ordinal);
@@ -183,6 +193,9 @@ public sealed class MicrosoftAuthService
         {
             Content = new StringContent(json, Encoding.UTF8, "application/json")
         };
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        if (url.Contains("xboxlive.com", StringComparison.Ordinal))
+            request.Headers.Add("x-xbl-contract-version", "1");
         using var response = await Http.SendAsync(request, cancellationToken);
         return await ReadJsonAsync(response, cancellationToken);
     }
@@ -199,32 +212,48 @@ public sealed class MicrosoftAuthService
     private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
-        JsonDocument document;
+        JsonDocument? document = null;
         try
         {
-            document = JsonDocument.Parse(body);
+            if (!string.IsNullOrWhiteSpace(body))
+                document = JsonDocument.Parse(body);
         }
         catch (JsonException)
         {
-            response.EnsureSuccessStatusCode();
-            throw new InvalidOperationException("The sign-in service returned an unreadable response.");
         }
 
         if (response.IsSuccessStatusCode)
-            return document;
+            return document ?? throw new InvalidOperationException("The sign-in service returned an unreadable response.");
 
         using (document)
         {
-            var root = document.RootElement;
-            var detail = GetString(root, "Message") ?? GetString(root, "error_description") ??
-                         GetString(root, "error") ?? GetString(root, "path");
-            if (response.StatusCode == HttpStatusCode.Unauthorized || response.StatusCode == HttpStatusCode.Forbidden)
-                throw new InvalidOperationException("Minecraft or Xbox sign-in was refused. Check the Microsoft account, then try again.");
-            throw new HttpRequestException(detail is null
-                ? $"The sign-in service returned HTTP {(int)response.StatusCode}."
-                : $"The sign-in service returned HTTP {(int)response.StatusCode}: {detail}");
+            var host = response.RequestMessage?.RequestUri?.Host ?? "the sign-in service";
+            string? detail = null;
+            if (document is not null && document.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                var root = document.RootElement;
+                if (root.TryGetProperty("XErr", out var xErr) && xErr.TryGetInt64(out var xErrCode))
+                    throw new InvalidOperationException(DescribeXboxError(xErrCode));
+                detail = GetString(root, "errorMessage") ?? GetString(root, "Message") ??
+                         GetString(root, "error_description") ?? GetString(root, "error");
+            }
+
+            var message = detail is null
+                ? $"{host} returned HTTP {(int)response.StatusCode}."
+                : $"{host} returned HTTP {(int)response.StatusCode}: {detail}";
+            throw new SignInServiceException(response.StatusCode, message);
         }
     }
+
+    private static string DescribeXboxError(long code) => code switch
+    {
+        2148916227 => "This Microsoft account is banned from Xbox Live.",
+        2148916233 => "This Microsoft account has no Xbox profile yet. Sign in once at xbox.com to create one, then try again.",
+        2148916235 => "Xbox Live is not available in this account's country or region.",
+        2148916236 or 2148916237 => "This account needs adult verification on xbox.com before it can sign in (South Korea).",
+        2148916238 => "This is a child account. An adult must add it to a Microsoft family group before it can play.",
+        _ => $"Xbox Live refused the sign-in (error {code}). Check the account at xbox.com, then try again."
+    };
 
     private static string RequiredString(JsonElement element, string propertyName) =>
         GetString(element, propertyName) ?? throw new InvalidOperationException($"The sign-in response is missing {propertyName}.");
@@ -238,3 +267,7 @@ public sealed class MicrosoftAuthService
 public sealed record DeviceCodeInfo(string Code, string UserCode, string VerificationUri, int ExpiresIn, int Interval);
 public sealed record OAuthToken(string AccessToken, string RefreshToken);
 public sealed record AuthenticatedMinecraft(GameSession Session, string Name, string Uuid, string RefreshToken);
+public sealed class SignInServiceException(HttpStatusCode statusCode, string message) : HttpRequestException(message)
+{
+    public new HttpStatusCode StatusCode { get; } = statusCode;
+}

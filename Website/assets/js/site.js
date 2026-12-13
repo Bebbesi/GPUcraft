@@ -1,0 +1,240 @@
+/* OalgoCraft — shared page code: navigation, item chips, crafting grids. No dependencies. */
+(function () {
+  "use strict";
+
+  // ---------------------------------------------------------------- mobile navigation
+  var toggle = document.querySelector(".nav-toggle");
+  var nav = document.getElementById("nav");
+  if (toggle && nav) {
+    toggle.addEventListener("click", function () {
+      var open = nav.classList.toggle("open");
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && nav.classList.contains("open")) {
+        nav.classList.remove("open");
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.focus();
+      }
+    });
+  }
+
+  var D = window.OALGO;
+  if (!D) return;
+
+  // ---------------------------------------------------------------- helpers
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      for (var k in attrs) {
+        if (!Object.prototype.hasOwnProperty.call(attrs, k) || attrs[k] == null || attrs[k] === false) continue;
+        if (k === "text") node.textContent = attrs[k];
+        else if (k === "html") node.innerHTML = attrs[k];
+        else if (k === "class") node.className = attrs[k];
+        else if (k === "style") node.setAttribute("style", attrs[k]);
+        else node.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+      }
+    }
+    if (children != null) append(node, children);
+    return node;
+  }
+
+  function append(node, children) {
+    if (!Array.isArray(children)) children = [children];
+    children.forEach(function (c) {
+      if (c == null || c === false) return;
+      if (Array.isArray(c)) append(node, c);
+      else node.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+    });
+    return node;
+  }
+
+  function fmt(n, digits) {
+    if (typeof n !== "number") return String(n);
+    var s = digits == null ? String(n) : n.toFixed(digits);
+    return s.replace(".", ",");
+  }
+
+  function num(n) {
+    // thousands with a dot, decimals with a comma (Italian)
+    var parts = String(n).split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return parts.join(",");
+  }
+
+  var ageByN = {};
+  D.ages.forEach(function (a) { ageByN[a.n] = a; });
+
+  function age(n) { return ageByN[n]; }
+
+  function swatch(n) {
+    var a = age(n);
+    return el("span", {class: "swatch", style: "--c:" + (a ? a.color : "#777"), "aria-hidden": "true"});
+  }
+
+  function agePill(n, link) {
+    var a = age(n);
+    if (!a) return el("span", {class: "muted", text: "—"});
+    var inner = [swatch(n), el("span", {text: n + " · " + a.name})];
+    return link === false
+      ? el("span", {class: "agepill"}, inner)
+      : el("a", {class: "agepill", href: "eta.html#eta-" + n}, inner);
+  }
+
+  function item(id) {
+    return D.items[id] || {it: id, en: id};
+  }
+
+  function itemName(id) { return item(id).it; }
+
+  function icon(id, size) {
+    var it = item(id);
+    if (!it.icon) return null;
+    return el("img", {class: "ico", src: it.icon, alt: "", width: size || 18, height: size || 18, loading: "lazy", decoding: "async"});
+  }
+
+  function chip(id, count) {
+    var it = item(id);
+    var title = it.en && it.en !== it.it ? it.en + " · " + id : id;
+    return el("span", {class: "chip" + (it.icon ? "" : " plain"), title: title}, [
+      icon(id),
+      el("span", {text: it.it}),
+      count && count > 1 ? el("span", {class: "count", text: "×" + count}) : null
+    ]);
+  }
+
+  function entityName(id) {
+    var e = D.entities[id];
+    return e ? e.it : id;
+  }
+
+  function dimension(id) {
+    for (var i = 0; i < D.dimensions.length; i++) if (D.dimensions[i].id === id) return D.dimensions[i];
+    return {id: id, name: id, age: null, mod: ""};
+  }
+
+  // "dimensioni.html#dim-ad-astra-moon" for "ad_astra:moon"
+  function dimAnchor(id) { return "dim-" + id.replace(/[^a-z0-9]+/g, "-"); }
+
+  function dimLink(id) {
+    var d = dimension(id);
+    return el("a", {href: "dimensioni.html#" + dimAnchor(id), title: id}, d.name);
+  }
+
+  // "Età della Pietra" -> "Pietra"
+  function shortAge(name) { return name.replace(/^Età (del |della |dell'|delle |dei )?/, ""); }
+
+  function modTitle(ns) { return D.namespaces[ns] || ns; }
+
+  // ---------------------------------------------------------------- crafting grid
+  // A recipe from data.js: {output, pattern:[rows], key:{letter: id}} or {output, ingredients:[ids]}.
+
+  function slot(content, big) {
+    return el("span", {class: "slot" + (big ? " big" : "")}, content);
+  }
+
+  function slotContent(id, letter) {
+    var it = item(id);
+    if (it.icon) return el("img", {src: it.icon, alt: it.it, title: it.it, width: 32, height: 32, loading: "lazy", decoding: "async"});
+    return el("span", {class: "key", title: it.it, text: letter});
+  }
+
+  function recipeGrid(recipe) {
+    var cells = [];
+    var legend = [];
+    if (recipe.pattern) {
+      var rows = recipe.pattern.slice();
+      var width = Math.max.apply(null, rows.map(function (r) { return r.length; }));
+      // centre narrow patterns in the 3x3 grid the way they read in a crafting table
+      var offX = width < 3 ? Math.floor((3 - width) / 2) : 0;
+      var offY = rows.length < 3 ? Math.floor((3 - rows.length) / 2) : 0;
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+          var row = rows[y - offY];
+          var ch = row && x - offX >= 0 ? row.charAt(x - offX) : " ";
+          if (!ch || ch === " ") cells.push(slot(null));
+          else cells.push(slot(slotContent(recipe.key[ch], ch)));
+        }
+      }
+      Object.keys(recipe.key).sort().forEach(function (k) {
+        legend.push(el("li", null, [el("span", {class: "k", text: k}), chip(recipe.key[k])]));
+      });
+    } else {
+      var letters = "ABCDEFGHI";
+      var seen = {};
+      for (var i = 0; i < 9; i++) {
+        var id = recipe.ingredients[i];
+        if (!id) { cells.push(slot(null)); continue; }
+        cells.push(slot(slotContent(id, letters[i])));
+        if (!seen[id]) {
+          seen[id] = true;
+          legend.push(el("li", null, [el("span", {class: "k", text: letters[i]}), chip(id)]));
+        }
+      }
+    }
+    var out = item(recipe.output);
+    var box = el("div", {class: "recipe", role: "img",
+      "aria-label": "Ricetta: " + out.it}, [
+      el("div", {class: "grid3"}, cells),
+      el("span", {class: "arrow", "aria-hidden": "true"}),
+      slot(out.icon ? el("img", {src: out.icon, alt: "", width: 32, height: 32}) : el("span", {class: "key", text: "?"}), true)
+    ]);
+    return {grid: box, legend: el("ul", {class: "legend"}, legend)};
+  }
+
+  function overlapFor(id) {
+    return D.overlaps.filter(function (o) { return o.a === id || o.b === id; });
+  }
+
+  // Marks the side-nav link of the section currently at the top of the viewport.
+  // links: <a href="#id"> elements inside the side nav.
+  function sideNav(links) {
+    if (!("IntersectionObserver" in window) || !links.length) return;
+    var byId = {};
+    links.forEach(function (a) { byId[a.getAttribute("href").slice(1)] = a; });
+    var visible = {};
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { visible[e.target.id] = e.isIntersecting; });
+      var current = null;
+      for (var i = 0; i < links.length; i++) {
+        var id = links[i].getAttribute("href").slice(1);
+        if (visible[id]) { current = id; break; }
+      }
+      if (!current) return;
+      links.forEach(function (a) { a.removeAttribute("aria-current"); });
+      byId[current].setAttribute("aria-current", "true");
+    }, {rootMargin: "-80px 0px -55% 0px"});
+    Object.keys(byId).forEach(function (id) {
+      var target = document.getElementById(id);
+      if (target) io.observe(target);
+    });
+  }
+
+  // highlight the item referenced by #hash after the page renders
+  function revealHash() {
+    if (!location.hash) return;
+    var target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (target) {
+      target.scrollIntoView();
+      if (target.classList.contains("quest")) {
+        var d = target.querySelector("details");
+        if (d) d.open = true;
+        target.classList.add("flash");
+      }
+    }
+  }
+
+  // pack figures written into the page: <span data-meta="quests"></span>
+  document.querySelectorAll("[data-meta]").forEach(function (node) {
+    var v = D.meta[node.getAttribute("data-meta")];
+    node.textContent = typeof v === "number" ? num(v) : v;
+  });
+
+  window.OC = {
+    D: D, el: el, append: append, fmt: fmt, num: num, age: age, swatch: swatch, agePill: agePill,
+    item: item, itemName: itemName, icon: icon, chip: chip, entityName: entityName, dimension: dimension,
+    dimAnchor: dimAnchor, dimLink: dimLink, shortAge: shortAge, modTitle: modTitle,
+    recipeGrid: recipeGrid, overlapFor: overlapFor, revealHash: revealHash, sideNav: sideNav
+  };
+})();

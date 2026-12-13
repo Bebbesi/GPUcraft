@@ -2,6 +2,7 @@
 """Generate the OalgoCraft Codex: thousands of optional FTB quests built from the live game data.
 
   python scripts/gen_codex.py            # build quests/codex/*.json (readable source) and validate it
+  python scripts/gen_codex.py --reage-landmarks   # only move Landmarks quests to their ages.json structure Age
   (gen_quests.py then emits the Codex chapters, chapter groups and EN/IT text together with the Age chapters)
 
 Inputs (all produced by the game itself, never hand-written):
@@ -39,6 +40,7 @@ OUT = ROOT / "quests" / "codex"
 AGES_JSON = ROOT / "config" / "oalgocraft" / "ages.json"
 sys.path.insert(0, str(ROOT / "scripts"))
 from gen_quests import AGE_KEYS, AGE_TITLES, AGE_TITLES_IT  # noqa: E402
+import structure_ages  # noqa: E402
 
 COLORS = ["light_blue", "light_gray", "white", "orange", "magenta", "yellow", "lime", "pink", "gray", "cyan",
           "purple", "blue", "brown", "green", "red", "black"]
@@ -94,6 +96,8 @@ class Data:
         for r in tsv("dimension_biomes.tsv"):
             self.dim_biomes[r["dimension"]].add(r["biome"])
         self.structures = [l.strip() for l in (REG / "structures.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
+        self.structure_dims = structure_ages.load_registry() or {}
+        self.structure_rules = structure_ages.StructureRules()
         self.en = json.loads((REG / "names_en_us.json").read_text(encoding="utf-8"))
         self.it = json.loads((REG / "names_it_it.json").read_text(encoding="utf-8"))
         cfg = json.loads(AGES_JSON.read_text(encoding="utf-8"))
@@ -231,6 +235,23 @@ def landmark_family(s: str) -> str:
     q = LANDMARK_NOISE.sub("", p)
     q = re.sub(r"_+", "_", q).strip("_")
     return ns + ":" + (q or p)
+
+
+def landmark_age(s: str, rules, dims, dim_age) -> int:
+    """A Landmarks quest sits in the Age the player can first locate and enter the structure: its Age in ages.json
+    "structures" (enforced in game by the core mod's StructureGate), and no earlier than the dimension it generates
+    in. Without a registry dump of the dimensions, the dimension is guessed from the id."""
+    if dims is None or not dims:
+        ns, path = s.split(":", 1)
+        dims = []
+        if re.search(r"nether|bastion|fortress|crimson|warped|basalt", path):
+            dims.append("minecraft:the_nether")
+        elif re.search(r"(^|_|/)end(_|/|$)|end_city", path):
+            dims.append("minecraft:the_end")
+        else:
+            own = [dm for dm in dim_age if dm.split(":")[0] == ns]
+            dims = own or ["minecraft:overworld"]
+    return min(rules.effective_age(s, dims), 16)
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -390,22 +411,7 @@ def build(d: Data):
         if lkey in seen_landmark:
             continue
         seen_landmark.add(lkey)
-        if ns == "minecraft":
-            age = 1
-        elif ns in d.ns_age and int(d.ns_age[ns]) < 16:
-            age = int(d.ns_age[ns])
-        else:
-            # structure-only mods have no Age of their own: an overworld landmark is an early exploration goal,
-            # a dungeon a mid-game one; mod dimensions and the Nether/End raise it below
-            age = 4 if DUNGEON_WORDS.search(path) else 2
-        age = max(age, d.ns_dim_age.get(ns, 0))
-        if re.search(r"nether|bastion|fortress", path):
-            age = max(age, d.dim_age.get("minecraft:the_nether", 6))
-        if re.search(r"(^|_|/)end(_|/|$)|end_city", path):
-            age = max(age, d.dim_age.get("minecraft:the_end", 10))
-        if "ancient_city" in path:
-            age = max(age, 11)
-        age = min(age, 16)
+        age = landmark_age(s, d.structure_rules, d.structure_dims.get(s), d.dim_age)
         words = lkey.split(":", 1)[1].split("_")
         en = clean(" ".join(w for i, w in enumerate(words) if i == 0 or w != words[i - 1]).title())
         mod = d.mod_names.get(ns, ns)
@@ -456,39 +462,55 @@ def organise(quests, d: Data):
             n = part // WORKSHOP_CHAPTER + 1
             chapters.append({"slug": f"w_misc_{n}", "title": f"Workshop: Miscellany {n}", "title_it": f"Officina: Varie {n}",
                              "icon": chunk[0]["item"], "quests": chunk})
-        for kind, en, it, icon in (("resources", "Resources", "Risorse", "minecraft:raw_iron"),
-                                   ("bestiary", "Bestiary", "Bestiario", "minecraft:iron_sword"),
-                                   ("atlas", "Atlas", "Atlante", "minecraft:compass"),
-                                   ("landmarks", "Landmarks", "Luoghi notevoli", "minecraft:map")):
-            lst = sorted([q for q in qs if q["kind"] == kind], key=lambda q: (q["ns"], q["key"]))
-            for part in range(0, len(lst), WORKSHOP_CHAPTER):
-                chunk = lst[part:part + WORKSHOP_CHAPTER]
-                suffix = f" {part // WORKSHOP_CHAPTER + 1}" if len(lst) > WORKSHOP_CHAPTER else ""
-                chapters.append({"slug": f"{kind}_{part // WORKSHOP_CHAPTER}", "title": en + suffix, "title_it": it + suffix,
-                                 "icon": icon, "quests": chunk})
+        for kind in KIND_CHAPTERS:
+            chapters += kind_chapters(kind, [q for q in qs if q["kind"] == kind])
         for ch in chapters:
-            root_key = f"cx_a{age:02d}_{ch['slug']}_entry"
-            root = {"kind": "entry", "key": root_key, "age": age, "title": f"{ch['title']}",
-                    "title_it": ch["title_it"], "description": [f"{AGE_TITLES[age - 1]} Codex: {ch['title']}.",
-                                                                "Every quest here is optional and gives experience."],
-                    "description_it": [f"Codice dell'{AGE_TITLES_IT[age - 1]}: {ch['title_it']}.",
-                                       "Ogni missione qui è facoltativa e dà esperienza."],
-                    "tasks": [{"type": "checkmark"}], "rewards": [], "depends_on": [f"a{age:02d}_start"],
-                    "icon": ch["icon"], "depth": -1}
-            in_chapter = {q["key"] for q in ch["quests"]}
-            for q in ch["quests"]:
-                deps = []
-                for i in q.get("ingredients", []):
-                    dq = by_item.get(i)
-                    if dq and dq["age"] <= age and dq["key"] != q["key"] and dq["depth"] < q["depth"] and dq["key"] not in deps:
-                        deps.append(dq["key"])
-                deps = sorted(deps, key=lambda k: (k not in in_chapter, k))[:MAX_DEPS]
-                q["depends_on"] = deps or [root_key]
-                q["icon"] = q.get("item") or {"bestiary": "minecraft:iron_sword", "atlas": "minecraft:compass",
-                                              "landmarks": "minecraft:map"}.get(q["kind"], "minecraft:book")
-            ch["quests"] = [root] + ch["quests"]
+            wire(age, ch, by_item)
         out[age] = chapters
     return out
+
+
+KIND_CHAPTERS = {"resources": ("Resources", "Risorse", "minecraft:raw_iron"),
+                 "bestiary": ("Bestiary", "Bestiario", "minecraft:iron_sword"),
+                 "atlas": ("Atlas", "Atlante", "minecraft:compass"),
+                 "landmarks": ("Landmarks", "Luoghi notevoli", "minecraft:map")}
+
+
+def kind_chapters(kind, quests):
+    """One Age's Resources/Bestiary/Atlas/Landmarks quests in chapters of at most WORKSHOP_CHAPTER."""
+    en, it, icon = KIND_CHAPTERS[kind]
+    lst = sorted(quests, key=lambda q: (q["ns"], q["key"]))
+    chapters = []
+    for part in range(0, len(lst), WORKSHOP_CHAPTER):
+        chunk = lst[part:part + WORKSHOP_CHAPTER]
+        suffix = f" {part // WORKSHOP_CHAPTER + 1}" if len(lst) > WORKSHOP_CHAPTER else ""
+        chapters.append({"slug": f"{kind}_{part // WORKSHOP_CHAPTER}", "title": en + suffix, "title_it": it + suffix,
+                         "icon": icon, "quests": chunk})
+    return chapters
+
+
+def wire(age, ch, by_item):
+    """Add the chapter's entry quest and every quest's dependencies (ingredients, else the entry)."""
+    root_key = f"cx_a{age:02d}_{ch['slug']}_entry"
+    root = {"kind": "entry", "key": root_key, "age": age, "title": f"{ch['title']}",
+            "title_it": ch["title_it"], "description": [f"{AGE_TITLES[age - 1]} Codex: {ch['title']}.",
+                                                        "Every quest here is optional and gives experience."],
+            "description_it": [f"Codice dell'{AGE_TITLES_IT[age - 1]}: {ch['title_it']}.",
+                               "Ogni missione qui è facoltativa e dà esperienza."],
+            "tasks": [{"type": "checkmark"}], "rewards": [], "depends_on": [f"a{age:02d}_start"],
+            "icon": ch["icon"], "depth": -1}
+    in_chapter = {q["key"] for q in ch["quests"]}
+    for q in ch["quests"]:
+        deps = []
+        for i in q.get("ingredients", []):
+            dq = by_item.get(i)
+            if dq and dq["age"] <= age and dq["key"] != q["key"] and dq["depth"] < q["depth"] and dq["key"] not in deps:
+                deps.append(dq["key"])
+        deps = sorted(deps, key=lambda k: (k not in in_chapter, k))[:MAX_DEPS]
+        q["depends_on"] = deps or [root_key]
+        q["icon"] = q.get("item") or {"bestiary": "minecraft:iron_sword", "atlas": "minecraft:compass",
+                                      "landmarks": "minecraft:map"}.get(q["kind"], "minecraft:book")
+    ch["quests"] = [root] + ch["quests"]
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -654,7 +676,53 @@ def validate(codex, d: Data):
     return errors, deepest
 
 
+def write_codex(codex):
+    OUT.mkdir(parents=True, exist_ok=True)
+    for old in OUT.glob("codex_*.json"):
+        old.unlink()
+    for age, chapters in sorted(codex.items()):
+        (OUT / f"codex_{age:02d}.json").write_text(json.dumps({"age": age, "chapters": chapters}, indent=1,
+                                                              ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def reage_landmarks():
+    """Move the Landmarks quests of the existing Codex to the Age ages.json "structures" now gives them, without the
+    full registry dump a rebuild needs. Quest keys (and so FTB quest ids and saved progress) stay the same."""
+    rules = structure_ages.StructureRules()
+    dims = structure_ages.load_registry() or {}
+    dim_age = dict(rules.dim_age)
+    dim_age.setdefault("minecraft:overworld", 1)
+    codex = load_codex()
+    landmarks = []
+    for age, chapters in codex.items():
+        landmarks += [q for ch in chapters if ch["slug"].startswith("landmarks_") for q in ch["quests"]
+                      if q["kind"] == "landmarks"]
+        codex[age] = [ch for ch in chapters if not ch["slug"].startswith("landmarks_")]
+    moved = collections.Counter()
+    for q in landmarks:
+        new = landmark_age(q["structure"], rules, dims.get(q["structure"]), dim_age)
+        if new != q["age"]:
+            moved[(q["age"], new)] += 1
+        q["age"] = new
+        q["rewards"] = [{"type": "xp", "amount": 25 + 4 * new}]
+    for age in range(1, 17):
+        chapters = kind_chapters("landmarks", [q for q in landmarks if q["age"] == age])
+        for ch in chapters:
+            wire(age, ch, {})
+        codex.setdefault(age, []).extend(chapters)
+    write_codex(codex)
+    print(f"Landmarks: {len(landmarks)} quests, {sum(moved.values())} moved to another Age"
+          + (" (" + ", ".join(f"{a}->{b}: {n}" for (a, b), n in sorted(moved.items())) + ")" if moved else ""))
+    for age in range(1, 17):
+        n = sum(1 for q in landmarks if q["age"] == age)
+        if n:
+            print(f"  Age {age:2d}: {n} landmarks")
+    return 0
+
+
 def main():
+    if "--reage-landmarks" in sys.argv[1:]:
+        return reage_landmarks()
     d = Data()
     quests = build(d)
     codex = organise(quests, d)
@@ -663,14 +731,10 @@ def main():
         print("Codex validation failed:")
         print("\n".join(" - " + e for e in errors[:80]))
         return 1
-    OUT.mkdir(parents=True, exist_ok=True)
-    for old in OUT.glob("codex_*.json"):
-        old.unlink()
+    write_codex(codex)
     total = 0
     kinds = collections.Counter()
     for age, chapters in codex.items():
-        (OUT / f"codex_{age:02d}.json").write_text(json.dumps({"age": age, "chapters": chapters}, indent=1,
-                                                              ensure_ascii=False) + "\n", encoding="utf-8")
         for ch in chapters:
             total += len(ch["quests"])
             kinds.update(q["kind"] for q in ch["quests"])

@@ -1,0 +1,453 @@
+#!/usr/bin/env python3
+"""OalgoCraft dedicated server loader: installs or updates a server from this repository, then starts it.
+
+  python scripts/server_loader.py                       # install/update into _dedicated/ and start
+  python scripts/server_loader.py --dir D:/mc/oalgo --xmx 10 --accept-eula
+  python scripts/server_loader.py --update              # git pull this clone first, then install and start
+  python scripts/server_loader.py --no-start            # install/update only
+  python scripts/server_loader.py --start-only          # skip the install checks and just start
+
+What it does, in order (every step is skipped when already up to date):
+  1. checks Java 21+ (and with --update runs `git pull --ff-only` on this clone);
+  2. installs the NeoForge server version named in scripts/modlist.lock.json;
+  3. puts the server-side mods of the lock into <dir>/mods (sha-verified; reuses _build/cache and mods/,
+     downloads the rest from Modrinth / maven.ftb.dev) plus oalgocraft-core, built from modsrc/ when needed;
+     jars it installed earlier that left the lock are removed, jars you added yourself are left alone;
+  4. copies config/, defaultconfigs/ and kubejs/: new files and files the pack changed (the server's old copy is
+     backed up first); files the pack didn't change keep your edits and what mods wrote into them;
+  5. writes server.properties (only if missing) and user_jvm_args.txt (only if missing, or with --xms/--xmx);
+  6. asks you to accept the Minecraft EULA once, then starts the server (with --restart it restarts after a crash).
+The world, server.properties, ops/whitelist/bans and your own files are never touched.
+"""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import glob
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+from typing import NoReturn
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from jvm_flags import server_args  # noqa: E402
+from package import RUNTIME_STATE, SERVER_PROPERTIES  # noqa: E402
+
+LOCK = ROOT / "scripts" / "modlist.lock.json"
+CACHE = ROOT / "_build" / "cache"
+PACK_MODS = ROOT / "mods"
+CORE_SRC = ROOT / "modsrc" / "oalgocraft-core"
+CORE_JAR = CORE_SRC / "build" / "libs" / "oalgocraft-core-1.0.0.jar"
+PACK_DIRS = ("config", "defaultconfigs", "kubejs")
+STATE_FILE = ".oalgocraft-loader.json"
+JVM_HEADER = "# Managed by the OalgoCraft server loader (scripts/server_loader.py). Change the heap with --xms/--xmx."
+UA = {"User-Agent": "oalgocraft-server-loader/1.0"}
+EULA_URL = "https://aka.ms/MinecraftEULA"
+IS_WINDOWS = os.name == "nt"
+
+
+def log(msg: str) -> None:
+    print(f"[loader] {msg}", flush=True)
+
+
+def fail(msg: str) -> NoReturn:
+    print(f"[loader] ERROR: {msg}", file=sys.stderr, flush=True)
+    raise SystemExit(1)
+
+
+# ---------------------------------------------------------------- java / git
+
+def java_info(java: str) -> tuple[int, str]:
+    """Returns (major version, java.home) of the given java executable."""
+    try:
+        out = subprocess.run([java, "-XshowSettings:properties", "-version"], capture_output=True, text=True,
+                             timeout=60).stderr
+    except FileNotFoundError:
+        fail(f"Java not found ('{java}'). Install Java 21 (e.g. Microsoft OpenJDK 21) or pass --java <path>.")
+    spec = re.search(r"java\.specification\.version = (\S+)", out)
+    home = re.search(r"java\.home = (.+)", out)
+    if not spec:
+        fail(f"could not read the version of '{java}':\n{out[:500]}")
+    major = int(spec.group(1).split(".")[-1] if spec.group(1).startswith("1.") else spec.group(1).split(".")[0])
+    return major, home.group(1).strip() if home else ""
+
+
+def git_pull() -> None:
+    if not (ROOT / ".git").exists():
+        log("--update: this folder is not a git clone, skipping git pull")
+        return
+    log("updating the pack: git pull --ff-only")
+    if subprocess.run(["git", "-C", str(ROOT), "pull", "--ff-only"]).returncode != 0:
+        fail("git pull failed (local changes or diverged branch?). Fix it by hand, or run without --update.")
+
+
+# ---------------------------------------------------------------- hashing / state
+
+def file_hash(path: Path, algo: str) -> str:
+    h = hashlib.new(algo)
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def entry_hash(entry: dict) -> tuple[str, str]:
+    return ("sha512", entry["sha512"]) if "sha512" in entry else ("sha1", entry["sha1"])
+
+
+def jar_ok(path: Path, entry: dict) -> bool:
+    if not path.is_file():
+        return False
+    algo, digest = entry_hash(entry)
+    return file_hash(path, algo) == digest
+
+
+def load_state(target: Path) -> dict:
+    p = target / STATE_FILE
+    if p.is_file():
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except ValueError:
+            log(f"{STATE_FILE} is unreadable, starting a fresh one")
+    return {"mods": {}, "files": {}}
+
+
+def save_state(target: Path, state: dict) -> None:
+    tmp = target / (STATE_FILE + ".tmp")
+    tmp.write_text(json.dumps(state, indent=1, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, target / STATE_FILE)
+
+
+def link_or_copy(src: Path, dst: Path) -> None:
+    """Hard link when possible (no second copy on disk; jars are never written to), copy otherwise."""
+    if dst.exists() or dst.is_symlink():
+        dst.unlink()
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+
+# ---------------------------------------------------------------- downloads
+
+def fetch_jar(entry: dict) -> Path:
+    """Returns a sha-verified copy of a locked jar in _build/cache, from mods/ or the network if needed."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    cached = CACHE / entry["filename"]
+    if jar_ok(cached, entry):
+        return cached
+    local = PACK_MODS / entry["filename"]
+    if jar_ok(local, entry):
+        link_or_copy(local, cached)
+        return cached
+    part = cached.with_name(cached.name + ".part")
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(entry["url"], headers=UA)
+            with urllib.request.urlopen(req, timeout=300) as r, open(part, "wb") as w:
+                shutil.copyfileobj(r, w)
+            if jar_ok(part, entry):
+                os.replace(part, cached)
+                return cached
+            err = "hash mismatch"
+        except Exception as e:  # network errors: retry
+            err = str(e)
+        time.sleep(2 * (attempt + 1))
+    part.unlink(missing_ok=True)
+    raise RuntimeError(f"{entry['filename']}: download failed ({err}) from {entry['url']}")
+
+
+def download(url: str, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    part = dst.with_name(dst.name + ".part")
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=300) as r, open(part, "wb") as w:
+        shutil.copyfileobj(r, w)
+    os.replace(part, dst)
+
+
+# ---------------------------------------------------------------- install steps
+
+def neoforge_args_file(target: Path, version: str) -> Path:
+    return target / "libraries" / "net" / "neoforged" / "neoforge" / version / ("win_args.txt" if IS_WINDOWS else "unix_args.txt")
+
+
+def install_neoforge(target: Path, version: str, java: str) -> None:
+    if neoforge_args_file(target, version).is_file():
+        log(f"NeoForge {version}: already installed")
+        return
+    installer = CACHE / f"neoforge-{version}-installer.jar"
+    if not installer.is_file():
+        url = f"https://maven.neoforged.net/releases/net/neoforged/neoforge/{version}/neoforge-{version}-installer.jar"
+        log(f"NeoForge {version}: downloading the installer")
+        download(url, installer)
+    log(f"NeoForge {version}: installing the server (downloads Minecraft and its libraries, about a minute)")
+    res = subprocess.run([java, "-jar", str(installer), "--installServer", str(target)], cwd=target,
+                         capture_output=True, text=True, errors="replace")
+    if res.returncode != 0 or not neoforge_args_file(target, version).is_file():
+        print(res.stdout[-3000:], res.stderr[-3000:], sep="\n")
+        fail("the NeoForge installer failed (output above)")
+    for leftover in target.glob("*installer.jar.log"):
+        leftover.unlink(missing_ok=True)
+
+
+def core_is_stale() -> bool:
+    if not CORE_JAR.is_file():
+        return True
+    built = CORE_JAR.stat().st_mtime
+    sources = [p for p in (CORE_SRC / "src").rglob("*") if p.is_file()]
+    sources += [CORE_SRC / n for n in ("build.gradle", "gradle.properties", "settings.gradle")]
+    return any(p.stat().st_mtime > built for p in sources if p.exists())
+
+
+def build_core(lock: dict, java_home: str, force: bool) -> Path:
+    if not force and not core_is_stale():
+        log("oalgocraft-core: build is up to date")
+        return CORE_JAR
+    # The build compiles against a few pack jars it reads from mods/ (packJar(...) in build.gradle).
+    prefixes = re.findall(r"packJar\('([^']+)'\)", (CORE_SRC / "build.gradle").read_text(encoding="utf-8"))
+    PACK_MODS.mkdir(exist_ok=True)
+    for prefix in prefixes:
+        entry = next((m for m in lock["mods"] if m["filename"].startswith(prefix)), None)
+        if entry is None:
+            fail(f"oalgocraft-core needs a '{prefix}*' jar that is not in the lock")
+        if not (PACK_MODS / entry["filename"]).is_file():
+            link_or_copy(fetch_jar(entry), PACK_MODS / entry["filename"])
+    log("oalgocraft-core: building with Gradle (first build downloads Gradle and NeoForge dev files, a few minutes)")
+    gradlew = CORE_SRC / ("gradlew.bat" if IS_WINDOWS else "gradlew")
+    env = dict(os.environ, JAVA_HOME=java_home)
+    # -Dorg.gradle.java.home beats a JDK pinned in ~/.gradle/gradle.properties (see modsrc/oalgocraft-core/gw.cmd).
+    cmd = [str(gradlew), f"-Dorg.gradle.java.home={java_home}", "jar", "--console=plain"]
+    if not IS_WINDOWS:
+        cmd = ["sh"] + cmd
+    if subprocess.run(cmd, cwd=CORE_SRC, env=env).returncode != 0 or not CORE_JAR.is_file():
+        fail("building oalgocraft-core failed (Gradle output above). It needs a full JDK 21, not a JRE.")
+    return CORE_JAR
+
+
+def sync_mods(target: Path, lock: dict, core_jar: Path, state: dict, workers: int) -> None:
+    mods_dir = target / "mods"
+    mods_dir.mkdir(exist_ok=True)
+    wanted = {m["filename"]: m for m in lock["mods"] if m.get("server_side") != "unsupported"}
+    installed: dict = state.setdefault("mods", {})
+
+    # Jars this loader installed that are no longer in the lock (updated or removed mods).
+    for name in list(installed):
+        if name not in wanted and name != core_jar.name:
+            (mods_dir / name).unlink(missing_ok=True)
+            del installed[name]
+            log(f"mods: removed {name} (no longer in the pack)")
+
+    def current(name: str) -> bool:
+        p = mods_dir / name
+        rec = installed.get(name)
+        if not p.is_file() or not rec:
+            return False
+        st = p.stat()
+        return rec.get("size") == st.st_size and rec.get("mtime") == int(st.st_mtime)
+
+    todo = [m for name, m in wanted.items() if not current(name) and not jar_ok(mods_dir / name, m)]
+    todo_names = {m["filename"] for m in todo}
+    for name in wanted:   # jars already right but not yet recorded (e.g. first run over a manual install)
+        if name not in todo_names and not current(name):
+            st = (mods_dir / name).stat()
+            installed[name] = {"size": st.st_size, "mtime": int(st.st_mtime)}
+    if todo:
+        log(f"mods: {len(todo)} of {len(wanted)} jars to fetch")
+        errors = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {pool.submit(fetch_jar, m): m for m in todo}
+            for i, fut in enumerate(concurrent.futures.as_completed(futures), 1):
+                m = futures[fut]
+                try:
+                    link_or_copy(fut.result(), mods_dir / m["filename"])
+                    st = (mods_dir / m["filename"]).stat()
+                    installed[m["filename"]] = {"size": st.st_size, "mtime": int(st.st_mtime)}
+                    if i % 25 == 0 or i == len(todo):
+                        log(f"mods: {i}/{len(todo)}")
+                except RuntimeError as e:
+                    errors.append(str(e))
+        if errors:
+            fail("some mods could not be downloaded:\n  " + "\n  ".join(errors))
+    core_dst = mods_dir / core_jar.name
+    if not core_dst.is_file() or file_hash(core_dst, "sha1") != file_hash(core_jar, "sha1"):
+        shutil.copy2(core_jar, core_dst)
+        log("mods: installed oalgocraft-core")
+    st = core_dst.stat()
+    installed[core_jar.name] = {"size": st.st_size, "mtime": int(st.st_mtime)}
+    extra = sorted(f.name for f in mods_dir.glob("*.jar") if f.name not in installed)
+    if extra:
+        log(f"mods: leaving {len(extra)} jar(s) you added yourself: {', '.join(extra[:8])}{' ...' if len(extra) > 8 else ''}")
+    client_only = [n for n in extra if n.startswith("oalgocraft-client")]
+    if client_only:
+        log("mods: WARNING oalgocraft-client is a client-only mod and must not be on the server")
+    log(f"mods: {len(wanted) + 1} pack jars in place")
+
+
+def sync_pack_files(target: Path, state: dict) -> None:
+    """Copies the pack's config/defaultconfigs/kubejs. A file is (re)written only when it is missing on the server or
+    the pack changed it since the last install; otherwise the server's copy stays as it is. That keeps your edits and
+    the files mods rewrite themselves (FTB Quests saves its chapters, many mods reformat their configs), and still
+    delivers every file the pack updates. A server copy that differed from a file being updated is saved first under
+    .oalgocraft-loader-backup/<date>/. state["files"] records the pack's hash of each file at the last install."""
+    files: dict = state.setdefault("files", {})
+    backup_root = target / ".oalgocraft-loader-backup" / time.strftime("%Y%m%d-%H%M%S")
+    copied = backed_up = 0
+    for dirname in PACK_DIRS:
+        src_dir = ROOT / dirname
+        if not src_dir.is_dir():
+            continue
+        for src in src_dir.rglob("*"):
+            if not src.is_file() or src.is_symlink() or "__pycache__" in src.parts:
+                continue
+            rel = src.relative_to(ROOT).as_posix()
+            if rel.startswith(RUNTIME_STATE):
+                continue
+            dst = target / rel
+            pack_digest = file_hash(src, "sha1")
+            if dst.is_file():
+                if files.get(rel) == pack_digest:   # the pack hasn't changed this file since the last install
+                    continue
+                if file_hash(dst, "sha1") == pack_digest:
+                    files[rel] = pack_digest
+                    continue
+                saved = backup_root / rel   # the pack changed it and the server's copy differs: keep a copy
+                saved.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(dst, saved)
+                backed_up += 1
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+            files[rel] = pack_digest
+            copied += 1
+    log(f"pack files: {copied} copied/updated")
+    if backed_up:
+        log(f"pack files: the server's previous copy of {backed_up} updated file(s) is in {backup_root}")
+
+
+def write_server_files(target: Path, xms: int | None, xmx: int | None) -> None:
+    props = target / "server.properties"
+    if not props.is_file():
+        props.write_text(SERVER_PROPERTIES, encoding="utf-8")
+        log("server.properties: written with the pack defaults (edit it freely, the loader won't overwrite it)")
+    jvm = target / "user_jvm_args.txt"
+    text = jvm.read_text(encoding="utf-8", errors="replace") if jvm.is_file() else ""
+    managed = text.startswith(JVM_HEADER)
+    has_heap = re.search(r"(?m)^\s*-Xmx", text) is not None
+    if xms is None and xmx is None and (managed or has_heap):
+        return
+    old_xms = re.search(r"(?m)^-Xms(\d+)G", text)
+    old_xmx = re.search(r"(?m)^-Xmx(\d+)G", text)
+    new_xmx = xmx if xmx is not None else (int(old_xmx.group(1)) if managed and old_xmx else 8)
+    new_xms = xms if xms is not None else (int(old_xms.group(1)) if managed and old_xms else 2)
+    if new_xmx < 8:
+        log(f"user_jvm_args.txt: WARNING -Xmx{new_xmx}G is below the tested minimum of 8G (documentation/SERVER.md)")
+    new_xms = min(new_xms, new_xmx)
+    jvm.write_text(JVM_HEADER + "\n" + "\n".join(server_args("g1", new_xms, new_xmx)) + "\n", encoding="utf-8")
+    log(f"user_jvm_args.txt: -Xms{new_xms}G -Xmx{new_xmx}G, G1 and readTimeout settings from scripts/jvm_flags.py")
+
+
+def ensure_eula(target: Path, accept: bool) -> None:
+    eula = target / "eula.txt"
+    if eula.is_file() and re.search(r"(?m)^eula\s*=\s*true", eula.read_text(errors="replace")):
+        return
+    if not accept:
+        if not sys.stdin.isatty():
+            fail(f"the Minecraft EULA ({EULA_URL}) is not accepted yet: run again with --accept-eula")
+        answer = input(f"[loader] Do you accept the Minecraft EULA ({EULA_URL})? [y/N] ").strip().lower()
+        if answer not in ("y", "yes", "s", "si", "sì"):
+            fail("the server cannot start without accepting the EULA")
+    eula.write_text(f"# Accepted through the OalgoCraft server loader. See {EULA_URL}\neula=true\n", encoding="utf-8")
+
+
+# ---------------------------------------------------------------- run
+
+def run_server(target: Path, version: str, java: str, restart: bool, extra: list[str]) -> int:
+    args_file = neoforge_args_file(target, version)
+    if not args_file.is_file():
+        fail(f"NeoForge {version} is not installed in {target}: run without --start-only first")
+    cmd = [java, "@user_jvm_args.txt", "@" + args_file.relative_to(target).as_posix(), "nogui", *extra]
+    log(f"starting the server in {target} (first start takes 2-3 minutes; ready at 'Done (...)! For help')")
+    log("type 'stop' in this console to stop it cleanly")
+    while True:
+        started = time.time()
+        proc = subprocess.Popen(cmd, cwd=target)
+        interrupted = False
+        while True:
+            try:
+                code = proc.wait()
+                break
+            except KeyboardInterrupt:   # the server gets the Ctrl+C too: let it save the world and stop on its own
+                interrupted = True
+                log("Ctrl+C: waiting for the server to save and stop")
+        if interrupted or not restart or code == 0:
+            return code
+        if time.time() - started < 60:
+            log(f"the server exited with code {code} within a minute of starting: not restarting (see logs/latest.log)")
+            return code
+        log(f"the server exited with code {code}: restarting in 10 s (Ctrl+C to cancel)")
+        try:
+            time.sleep(10)
+        except KeyboardInterrupt:
+            return code
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dir", type=Path, default=ROOT / "_dedicated", help="server folder (default: _dedicated/ in this clone)")
+    ap.add_argument("--java", default="java", help="java executable to use (default: java on PATH)")
+    ap.add_argument("--xms", type=int, help="initial heap in GB (default 2)")
+    ap.add_argument("--xmx", type=int, help="maximum heap in GB (default 8, the tested minimum)")
+    ap.add_argument("--update", action="store_true", help="git pull --ff-only this clone before installing")
+    ap.add_argument("--accept-eula", action="store_true", help=f"accept the Minecraft EULA ({EULA_URL}) without asking")
+    ap.add_argument("--no-start", action="store_true", help="install/update only, don't start the server")
+    ap.add_argument("--start-only", action="store_true", help="skip the install/update checks and start the server")
+    ap.add_argument("--restart", action="store_true", help="restart the server automatically after a crash")
+    ap.add_argument("--rebuild-core", action="store_true", help="rebuild oalgocraft-core even if the build looks current")
+    ap.add_argument("--workers", type=int, default=6, help="parallel downloads (default 6)")
+    ap.add_argument("server_args", nargs="*", help="extra arguments passed to the server after 'nogui'")
+    a = ap.parse_args()
+
+    target = (a.dir if a.dir.is_absolute() else Path.cwd() / a.dir).resolve()
+    if target == ROOT or ROOT in target.parents and target.relative_to(ROOT).parts[0] in ("mods", *PACK_DIRS, "_server"):
+        ap.error(f"--dir must not be the repository itself, its pack folders or the _server test instance: {target}")
+    major, java_home = java_info(a.java)
+    if major < 21:
+        fail(f"'{a.java}' is Java {major}; OalgoCraft (Minecraft 1.21.1) needs Java 21 or newer")
+    log(f"Java {major} ({java_home})")
+    if a.update:
+        git_pull()
+    lock = json.loads(LOCK.read_text(encoding="utf-8"))
+    version = lock["neoforge"]
+    target.mkdir(parents=True, exist_ok=True)
+
+    if not a.start_only:
+        log(f"installing/updating OalgoCraft (Minecraft {lock['mc']}, NeoForge {version}) into {target}")
+        state = load_state(target)
+        try:
+            install_neoforge(target, version, a.java)
+            core = build_core(lock, java_home, a.rebuild_core)
+            sync_mods(target, lock, core, state, max(1, a.workers))
+            sync_pack_files(target, state)
+        finally:
+            state["neoforge"] = version
+            state["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            save_state(target, state)
+        write_server_files(target, a.xms, a.xmx)
+        log("install/update done")
+    elif a.xms is not None or a.xmx is not None:
+        write_server_files(target, a.xms, a.xmx)
+    if a.no_start:
+        return 0
+    ensure_eula(target, a.accept_eula)
+    return run_server(target, version, a.java, a.restart, a.server_args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

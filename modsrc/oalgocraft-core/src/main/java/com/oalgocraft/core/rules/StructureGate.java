@@ -1,0 +1,176 @@
+package com.oalgocraft.core.rules;
+
+import com.oalgocraft.core.progression.AgeState;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.Registry;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Server-side structure Age gate: {@link StructureRules} bound to the structure registry, plus the per-player checks
+ * used by StructureGateEvents (entering, using and breaking blocks), the {@code /locate} family (ChunkGeneratorLocateMixin)
+ * and Explorer's Compass (ExplorersCompass*Mixin).
+ * <p>
+ * Structures are generated for the whole world, so the gate is per player: a structure whose Age is above the
+ * player's own Age can't be located, entered or looted by that player, while a teammate who has reached it can.
+ */
+public final class StructureGate {
+    /** How close a player must be to the origin of a structure search (/locate, eye of ender, map loot or trade). */
+    private static final double LOCATOR_RADIUS_SQ = 24.0 * 24.0;
+
+    /** Age per structure; cleared when the rules object or the registry changes (reload, server restart). */
+    private static final Map<Structure, AgeRules.Resolution> CACHE = new ConcurrentHashMap<>();
+    private static volatile AgeRules cacheRules;
+    private static volatile Registry<Structure> cacheRegistry;
+
+    public record Locked(StructureStart start, ResourceLocation id, int age) {
+    }
+
+    private StructureGate() {
+    }
+
+    public static StructureRules rules() {
+        return RulesManager.server().rules().structures();
+    }
+
+    public static void clearCache() {
+        CACHE.clear();
+        cacheRules = null;
+        cacheRegistry = null;
+    }
+
+    // ------------------------------------------------------------------ resolution
+
+    public static AgeRules.Resolution resolve(RegistryAccess access, Structure structure) {
+        Registry<Structure> registry = access.registryOrThrow(Registries.STRUCTURE);
+        AgeRules rules = RulesManager.server().rules();
+        if (cacheRules != rules || cacheRegistry != registry) {
+            synchronized (StructureGate.class) {
+                if (cacheRules != rules || cacheRegistry != registry) {
+                    CACHE.clear();
+                    cacheRules = rules;
+                    cacheRegistry = registry;
+                }
+            }
+        }
+        AgeRules.Resolution r = CACHE.get(structure);
+        if (r != null) return r;
+        ResourceLocation id = registry.getKey(structure);
+        if (id == null) {
+            r = new AgeRules.Resolution(rules.structures().fallbackAge(), AgeRules.Source.FALLBACK, null);
+        } else {
+            Collection<String> tags = rules.structures().usesTags()
+                    ? registry.getHolder(registry.getId(structure)).map(h -> h.tags().map(t -> t.location().toString()).toList()).orElse(List.of())
+                    : List.of();
+            r = rules.structures().resolve(id.toString(), tags);
+        }
+        CACHE.put(structure, r);
+        return r;
+    }
+
+    public static int age(RegistryAccess access, Structure structure) {
+        return resolve(access, structure).age();
+    }
+
+    public static ResourceLocation id(RegistryAccess access, Structure structure) {
+        return access.registryOrThrow(Registries.STRUCTURE).getKey(structure);
+    }
+
+    // ------------------------------------------------------------------ players
+
+    /** Spectators, and creative players while ages.json exempts creative, are never refused. */
+    public static boolean exempt(Player player) {
+        return player.isSpectator() || (player.isCreative() && RulesManager.server().rules().exemptCreative());
+    }
+
+    /** The Age the gate compares with: the player's Age, or "everything" for exempt players. */
+    public static int gateAge(ServerPlayer player) {
+        return exempt(player) ? Integer.MAX_VALUE : AgeState.getAge(player);
+    }
+
+    /** Whether some structure could still be refused to a player of this Age (cheap early-out for the checks). */
+    public static boolean anyLockedFor(int age) {
+        return age < rules().highestAge();
+    }
+
+    /**
+     * The first structure with a piece at {@code pos} whose Age is above {@code age}, or null. Only the chunk at
+     * {@code pos} is read (its structure references), so this is cheap enough for every interaction.
+     */
+    public static Locked lockedAt(ServerLevel level, BlockPos pos, int age) {
+        if (!anyLockedFor(age)) return null;
+        Map<Structure, LongSet> refs = level.structureManager().getAllStructuresAt(pos);
+        if (refs.isEmpty()) return null;
+        RegistryAccess access = level.registryAccess();
+        for (Structure structure : refs.keySet()) {
+            int structureAge = age(access, structure);
+            if (structureAge <= age) continue;
+            StructureStart start = level.structureManager().getStructureWithPieceAt(pos, structure);
+            if (start.isValid()) return new Locked(start, id(access, structure), structureAge);
+        }
+        return null;
+    }
+
+    public static Locked lockedAt(ServerPlayer player, BlockPos pos) {
+        return lockedAt(player.serverLevel(), pos, gateAge(player));
+    }
+
+    // ------------------------------------------------------------------ locating
+
+    /**
+     * Age used to filter a structure search that starts at {@code origin}: that of the player nearest to it (within 24
+     * blocks), who is the one using /locate, an eye of ender, a map from a chest or a cartographer. -1 when no player is
+     * near, e.g. the server console or a dolphin: such searches are not filtered.
+     */
+    public static int locatorAge(ServerLevel level, BlockPos origin) {
+        ServerPlayer nearest = null;
+        double best = LOCATOR_RADIUS_SQ;
+        for (ServerPlayer player : level.players()) {
+            double d = player.distanceToSqr(origin.getX() + 0.5, origin.getY() + 0.5, origin.getZ() + 0.5);
+            if (d <= best) {
+                best = d;
+                nearest = player;
+            }
+        }
+        return nearest == null ? -1 : gateAge(nearest);
+    }
+
+    /** The structures of {@code set} a player of this Age may locate; the same set when nothing is removed. */
+    public static HolderSet<Structure> filter(RegistryAccess access, HolderSet<Structure> set, int age) {
+        if (!rules().blockLocate() || !anyLockedFor(age)) return set;
+        List<Holder<Structure>> kept = new ArrayList<>(set.size());
+        for (Holder<Structure> holder : set) {
+            if (age(access, holder.value()) <= age) kept.add(holder);
+        }
+        return kept.size() == set.size() ? set : HolderSet.direct(kept);
+    }
+
+    public static <T> List<T> filterStructures(ServerLevel level, Player player, List<T> structures,
+                                               java.util.function.Function<T, Structure> toStructure) {
+        if (!(player instanceof ServerPlayer serverPlayer) || !rules().blockLocate()) return structures;
+        int age = gateAge(serverPlayer);
+        if (!anyLockedFor(age)) return structures;
+        RegistryAccess access = level.registryAccess();
+        List<T> kept = new ArrayList<>(structures.size());
+        for (T t : structures) {
+            Structure s = toStructure.apply(t);
+            if (s == null || age(access, s) <= age) kept.add(t);
+        }
+        return kept.size() == structures.size() ? structures : kept;
+    }
+}
