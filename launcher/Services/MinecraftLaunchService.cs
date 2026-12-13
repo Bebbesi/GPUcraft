@@ -152,7 +152,7 @@ public sealed class MinecraftLaunchService
         };
 
         startInfo.ArgumentList.Add("-Xms1G");
-        startInfo.ArgumentList.Add("-Xmx8G");
+        startInfo.ArgumentList.Add($"-Xmx{LauncherSettings.MemoryGb}G"); // chosen in the launcher, 8 GB by default
         foreach (var flag in ClientGcFlags)
             startInfo.ArgumentList.Add(flag);
         // NeoForge's early loading window reads this before Default Options has copied options.txt, so without it the

@@ -43,6 +43,12 @@ public partial class MainWindow : Window
             AgeStrip.Visibility = Visibility.Collapsed;
         }
 
+        MemorySlider.Minimum = LauncherSettings.MinMemoryGb;
+        MemorySlider.Maximum = LauncherSettings.MaxMemoryGb;
+        MemorySlider.Value = LauncherSettings.MemoryGb;
+        ShowMemory();
+        _memoryReady = true;
+
         _account = AccountStore.Load();
         UpdateAccountUi();
         CheckPack();
@@ -309,6 +315,20 @@ public partial class MainWindow : Window
             SetStatus($"The game closed with error {exitCode}. Its log is in the game folder, under logs.", error: true);
     }
 
+    // ------------------------------------------------------------------ memory
+
+    private bool _memoryReady;
+
+    private void MemorySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!_memoryReady)
+            return;
+        LauncherSettings.MemoryGb = (int)MemorySlider.Value;
+        ShowMemory();
+    }
+
+    private void ShowMemory() => MemorySlider.Tag = $"Memory: {(int)MemorySlider.Value} GB";
+
     // ------------------------------------------------------------------ state
 
     private void CheckPack()
@@ -349,6 +369,7 @@ public partial class MainWindow : Window
         var idle = !_busy && _gameProcess is null;
         PlayButton.IsEnabled = idle;
         RepairButton.IsEnabled = idle;
+        MemorySlider.IsEnabled = idle;
         AccountActionButton.IsEnabled = idle;
     }
 
