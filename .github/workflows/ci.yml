@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    name: Pack file checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/ci_checks.py
+
+  mods:
+    name: Build oalgocraft-core and oalgocraft-client
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # gradle-wrapper.jar is not in git (*.jar is ignored), so use Gradle itself at the wrapper's version.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Download the compile-only pack jars
+        run: python scripts/ci_compile_jars.py
+      - name: Build core
+        working-directory: modsrc/oalgocraft-core
+        run: gradle build --no-daemon
+      - name: Build client
+        working-directory: modsrc/oalgocraft-client
+        run: gradle build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oalgocraft-mods
+          path: modsrc/*/build/libs/*.jar
+
+  launchers:
+    name: Build the launchers
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet build launcher/OalgoCraft.Launcher.csproj -c Release
+      - if: hashFiles('serverlauncher/NeoForgeServerManager.csproj') != ''
+        run: dotnet build serverlauncher/NeoForgeServerManager.csproj -c Release

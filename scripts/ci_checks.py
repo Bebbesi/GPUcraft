@@ -1,0 +1,50 @@
+"""Static checks of the pack files, run by CI: every Python script compiles, every JSON file parses, every TOML config
+parses, and the mod lock has a unique, complete entry per mod. Usage: python scripts/ci_checks.py"""
+import glob, json, os, sys, tomllib
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+errors = []
+
+
+def files(*patterns):
+    for p in patterns:
+        yield from glob.glob(os.path.join(ROOT, p), recursive=True)
+
+
+for f in files("scripts/*.py"):
+    try:
+        compile(open(f, encoding="utf-8").read(), f, "exec")
+    except SyntaxError as e:
+        errors.append(f"python: {os.path.relpath(f, ROOT)}:{e.lineno}: {e.msg}")
+
+for f in files("scripts/*.json", "kubejs/**/*.json", "config/**/*.json", "defaultconfigs/**/*.json",
+               "resourcepacks/**/*.json", "resourcepacks/**/*.mcmeta"):
+    try:
+        text = open(f, encoding="utf-8-sig").read()
+        # Mod configs such as tectonic.json allow // comment lines (JSON5); drop them before parsing.
+        json.loads("\n".join("" if l.lstrip().startswith("//") else l for l in text.splitlines()))
+    except ValueError as e:
+        errors.append(f"json: {os.path.relpath(f, ROOT)}: {e}")
+
+for f in files("config/**/*.toml", "defaultconfigs/**/*.toml"):
+    try:
+        tomllib.load(open(f, "rb"))
+    except tomllib.TOMLDecodeError as e:
+        errors.append(f"toml: {os.path.relpath(f, ROOT)}: {e}")
+
+lock = json.load(open(os.path.join(ROOT, "scripts", "modlist.lock.json"), encoding="utf-8"))
+seen = set()
+for m in lock["mods"]:
+    for key in ("slug", "filename", "url"):
+        if not m.get(key):
+            errors.append(f"lock: {m.get('slug', '?')} has no {key}")
+    if not (m.get("sha512") or m.get("sha1")):
+        errors.append(f"lock: {m.get('slug', '?')} has no hash")
+    if m.get("slug") in seen:
+        errors.append(f"lock: {m['slug']} appears twice")
+    seen.add(m.get("slug"))
+
+for e in errors:
+    print(e)
+print(f"{len(errors)} problem(s)")
+sys.exit(1 if errors else 0)
