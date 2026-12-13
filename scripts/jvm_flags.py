@@ -45,7 +45,8 @@ def client_args():
     """G1 for the client: the server flags' young-generation sizing, with a shorter pause target so a collection
     fits inside a frame budget more often. The heap size is set by the launcher."""
     return [f for f in G1 if not f.startswith("-XX:MaxGCPauseMillis")] + ["-XX:MaxGCPauseMillis=50",
-                                                                            "-XX:+UseStringDeduplication"] + SHRINK
+                                                                            "-XX:+UseStringDeduplication",
+                                                                            "-XX:G1PeriodicGCInterval=60000"] + SHRINK
 
 
 def user_jvm_args_text(profile="g1", xms_gb=4, xmx_gb=8):

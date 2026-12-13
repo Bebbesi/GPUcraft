@@ -336,6 +336,14 @@ Create addons (exact versions locked with the new `fetch_mods.py pin`; all from 
 - Not tested: building an airship by hand (physics assembler, steering), reactors and generators in use, recipes of
   the new mods.
 
+RAM pass 2 (after the Create addons; applied, NOT yet measured on the test PC):
+- Blocks atlas: 309 Train Utilities / Tracksta platform-sign textures downscaled to 64x64 (kubejs/assets) and 7 more
+  filter rules for sprites only code loads; simulated result 16384x8192 -> 8192x8192.
+- Client JVM: -XX:G1PeriodicGCInterval=60000 so idle heap goes back to Windows in menus (launcher and test scripts);
+  launch_client.py now uses the players' GC flags (--plain-jvm for the old behaviour), -Xms 1G like the launcher.
+- Sable ship tracking range 320 -> 160 blocks, Electro Energetics wire sync 16 -> 8 chunks, Power Grid full sync every
+  400 ticks instead of 100, without doubles.
+
 Create addons, second batch (58 mods: trains, logistics, food, Big Cannons addons, performance):
 - Trains: Blocks & Bogies, Train Utilities, Station Essentials, Train Lights, Create Configured, Realism, Security,
   Ender Gateway, More Seats, Hypertubes, Train Perspective and Xaero Train Map (client), Threaded Trains and Track
