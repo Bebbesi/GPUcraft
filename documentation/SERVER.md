@@ -1,6 +1,52 @@
 # Dedicated server
 
-## Setup
+## OalgoCraft Server app (from a clone of the repository)
+
+`Start OalgoCraft Server.bat` opens **OalgoCraft Server** (`serverlauncher/`), the [GPUcraft](https://github.com/Bebbesi/GPUcraft)
+server manager adapted to this pack. It needs the .NET 8 Desktop Runtime (the SDK for the first build), Java 21 (a full JDK:
+it builds `oalgocraft-core` from `modsrc/`) and Python 3.9+. The GitHub repository is private, so it works from a clone
+(`git clone https://github.com/Bebbesi/oalgocraft.git`), not from a download link.
+
+On the **Server** page, **Install / update OalgoCraft** sets up the server folder (default `_dedicated/`), then you
+accept the EULA and press **Start server**. The app has a console for commands, a graceful stop, a dashboard with CPU,
+RAM, players and GPU telemetry, the mods list, world selection and backups. Its differences from GPUcraft are listed in
+[serverlauncher/README.md](../serverlauncher/README.md).
+
+### The installer underneath: `scripts/server_loader.py`
+
+The app's install button runs `python scripts/server_loader.py --dir <folder> --no-start`. The script also works on
+its own, headless or on Linux (`./start-server.sh`), and then starts the server in the terminal as well. Every step is
+skipped when it is already up to date (about 15 s of checks):
+
+1. checks Java 21; with `--update` it runs `git pull --ff-only` on the clone first;
+2. installs NeoForge (the version in `scripts/modlist.lock.json`, now 21.1.268);
+3. puts the server-side mods of the lock into `mods/`, checked against their sha hashes. It reuses `_build/cache` and
+   `mods/` and downloads the rest from Modrinth and maven.ftb.dev. Jars it installed that left the lock are removed;
+   jars you added yourself stay. `oalgocraft-core` is rebuilt with Gradle when its sources changed;
+4. copies `config/`, `defaultconfigs/` and `kubejs/`: new files, and files the pack changed since the last install.
+   Files the pack didn't change keep your edits and what mods rewrote themselves (FTB Quests saves its chapters, many
+   mods reformat their configs). When the pack updates a file whose server copy differs, the server copy is saved
+   first under `.oalgocraft-loader-backup/<date>/`. On the first run in a folder the loader did not install, every
+   pack file counts as changed;
+5. writes `server.properties` (only if missing) and `user_jvm_args.txt` (only if missing, or with `--xms`/`--xmx`);
+6. without `--no-start`: asks once to accept the [Minecraft EULA](https://aka.ms/MinecraftEULA) (`--accept-eula`
+   skips the question), then starts the server in the console. Type `stop` there to stop it.
+
+The world, `server.properties`, ops, whitelist and bans are never touched. Options (all of them:
+`python scripts/server_loader.py --help`):
+
+| Option | Effect |
+|---|---|
+| `--dir <folder>` | install somewhere else than `_dedicated/` |
+| `--update` | `git pull` the clone before installing |
+| `--xmx 10` / `--xms 4` | heap in GB (default 2/8; 8 is the tested minimum) |
+| `--restart` | restart after a crash (not after `stop`, nor after a crash within the first minute) |
+| `--no-start` / `--start-only` | only install or update / only start |
+| `--rebuild-core` | rebuild `oalgocraft-core` even when it looks current |
+
+The loader's `server.properties` is the release one (online mode on, no RCON), not the test server's below.
+
+## Setup (from the server zip)
 
 1. Install Java 21.
 2. Download the **NeoForge 21.1.268** installer from https://neoforged.net and run
@@ -44,8 +90,9 @@ The first start takes 2–3 minutes (about 370 mods). The server is ready when t
 
 ## Using GPUcraft
 
-[GPUcraft](https://github.com/Bebbesi/GPUcraft) can host this server. Its zip import only takes packs that contain a
-`run.bat`, and the OalgoCraft server zip has none, so:
+OalgoCraft Server (above) is GPUcraft with the pack install built in; use it rather than stock GPUcraft. Stock GPUcraft
+can still host the pack: its zip import only takes packs that contain a `run.bat`, and the OalgoCraft server zip has
+none, so:
 1. Install the server with GPUcraft, using NeoForge **21.1.268**.
 2. Stop the server.
 3. Extract `OalgoCraft-1.21.1-server.zip` over the server folder.
