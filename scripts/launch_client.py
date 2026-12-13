@@ -12,6 +12,9 @@ lambdas by name fail there although they work in production.)
 """
 import argparse, hashlib, json, os, shutil, subprocess, sys, urllib.request, uuid
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from jvm_flags import client_args  # the GC flags the OalgoCraft Launcher gives players
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 C = os.path.join(ROOT, "_client")
 LIB = os.path.join(C, "libraries")
@@ -155,7 +158,8 @@ def main():
     ap.add_argument("--xmx", default="8G", help="8G to join a server, 10G for singleplayer (5G runs out of memory in JEI)")
     ap.add_argument("--game-dir", help="game directory (default _client/game); use a second one for a second client")
     ap.add_argument("--jvm-arg", action="append", default=[], help="extra JVM argument (repeatable), e.g. a local debug agent")
-    ap.add_argument("--xms", default="2G", help="initial heap")
+    ap.add_argument("--xms", default="1G", help="initial heap (the launcher uses 1G)")
+    ap.add_argument("--plain-jvm", action="store_true", help="omit the pack's client GC flags (benchmark baseline)")
     ap.add_argument("--modernfix", action="append", default=[], metavar="KEY=VALUE",
                     help="append a ModernFix mixin override to this client's private config copy (benchmarks)")
     a = ap.parse_args()
@@ -205,7 +209,7 @@ def main():
                 out.append(v)
         return out
 
-    jvm = [f"-Xmx{a.xmx}", f"-Xms{a.xms}"] + a.jvm_arg + expand(van["arguments"]["jvm"]) + expand(neo["arguments"]["jvm"])
+    jvm = [f"-Xmx{a.xmx}", f"-Xms{a.xms}"] + ([] if a.plain_jvm else client_args()) + a.jvm_arg + expand(van["arguments"]["jvm"]) + expand(neo["arguments"]["jvm"])
     gargs = expand(van["arguments"]["game"]) + expand(neo["arguments"]["game"])
     if a.join:
         gargs += ["--quickPlayMultiplayer", a.join]

@@ -5,6 +5,9 @@
 - Minecraft Java Edition 1.21.1, **NeoForge 21.1.268**, Java 21 (the official launcher and Prism/CurseForge/Modrinth App include it).
 - Memory (measured on the test build, about 410 mods): **8 GB** (`-Xmx8G`) to join a server, **10 GB** (`-Xmx10G`) for
   singleplayer (the world runs in the same process). With 5 GB the game ran out of memory while JEI built its index.
+  The PC needs about 2 GB of RAM more than the heap: about 10 GB for `-Xmx8G`, 12 GB for `-Xmx10G`.
+- The OalgoCraft Launcher has a memory slider, 8 GB by default, from 4 GB up to the PC's RAM minus 2 GB. Set it to 10 GB
+  for singleplayer.
 - About 2 GB of disk space for the instance.
 
 ## Client: Prism Launcher / MultiMC (recommended)

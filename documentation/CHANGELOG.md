@@ -286,6 +286,97 @@ New in this pass:
 - New terrain generated with Chunky on the same server, no crash: 5,929 chunks in the Overworld, and 1,521 each in
   the Nether, the End and the Aether. Other dimensions and the planets were not swept.
 
+## Pass 7: remaining checks — 2026-12-13
+
+- Rotary bridges: the 7 Mekanism Rotary Condensentrator recipes (Chemica brine, chlorine, hydrofluoric acid, liquid
+  hydrogen, oxygen and steam, TFMG ethylene, each into the Mekanism chemical) were run on the test server with the
+  new `scripts/bridge_rotary_test.py`: 7/7 converted fluid into the chemical (about 120 mB in 6 s each). Mekanism's
+  own tag-based recipes could match the same fluids, so this proves the conversion works in the pack, not that our
+  JSON was the recipe used.
+- Accessories cosmetic slots: an Age 5 Aether Iron Ring in the cosmetic ring slot of an Age 1 survival player was
+  removed on join and dropped at the player's feet; the inventory stayed empty. (In creative it stays, as designed.)
+- New terrain without crashes in 16 more dimensions (729 chunks each with Chunky): Undergarden, Otherside,
+  Eternal Starlight, Bumblezone, Adventure Realm, the Moon, Mars, Venus, Mercury, Glacio and the six OalgoCraft Age
+  dimensions.
+- A client flew over every layer of the every-block grid. First run: the client crashed on Super Factory Manager's
+  `sfm:test_barrel_tank`, a developer block with no item that SFM registers with the wrong block entity type
+  ("Invalid block entity"; commands on it failed on the server too). NeoForge refuses to add the block to that type,
+  so the new core mixin `SfmTestBarrelTankBlockMixin` gives that block no block entity. Second run: the client
+  crossed all four layers with no crash, and `setblock`/`data get` on the block work.
+- `BlockEntityTypeFixes` can no longer stop the game from loading: a block NeoForge refuses is logged and skipped.
+- OalgoCraft Launcher: the automatic 8/10 GB rule was replaced by the memory slider from the main branch (8 GB default).
+
+## Pass 8: Create addons and RAM — 2026-12-13
+
+Create addons (exact versions locked with the new `fetch_mods.py pin`; all from Modrinth, hashes checked):
+- Create Aeronautics 1.3.3 with Sable 2.0.6, 15 compat jars and 18 Aeronautics addons (Propulsion, Aeroworks,
+  Flight Control, Gadgets and Gizmos, ropes, toolgun, gantry, linear bearing, ...).
+- Energy and nuclear: Create Atomic 1.3.2 (reactor, steam turbine), New Age 1.2.0, Electro Energetics 1.1.4,
+  CROWNS 2.2.5 (beta), Solarpunk, Solar Powered, Photomovement, Pantographs & Wires (beta). Turbines 1.3.233.
+  Engines: Steam Powered 3.2.1, Better Motors 4.0.0.
+- Decoration: Design n' Decor, Create Framed, Create Encased + Connected Encased, Bits 'n' Bobs, More Girder,
+  Rechiseled: Create, Mixed Casing, Copycat Casing, Prismatic Shine, Pretty In Pink, Extended Wrenches.
+- Sodium 0.8.15 -> 0.8.13, Sodium Extra 0.9.7 -> 0.9.5, Reese's Sodium Options 2.2.9 -> 2.2.6: Sodium 0.8.15
+  refuses the Veil 4.3.2 that Sable bundles (game does not start; sable issue #1709).
+- Not added: TransFE 1.2.0 (crashes when its converter ticks: TFMG Community Edition lacks the method it calls),
+  Ars Sable compat (a required dependency does not resolve on Modrinth).
+- Tested on the test server and a client: both start; all 4,206 new block ids placed next to a client and ticked
+  3 minutes with no crash.
+- Fixed: the server hung for good on `stop` ("Saving worlds") with a Create Propulsion RCS thruster loaded (it
+  reloaded chunks while they were unloading). New core mixin `PropulsionRcsThrusterUnloadMixin`; with thrusters
+  loaded `stop` now takes 17 s.
+- Airship test (structures assembled with `/sable assemble connected`, watched from a client): an oak platform falls
+  and floats on the sea, a levitite platform stays at y 150, a platform with a creative motor and an andesite
+  propeller climbs from y 150 to about y 301 and hovers there (motor at -256 RPM; at +256 RPM it pushes the ship down).
+- Fixed: a client that teleported away from TFMG engines crashed ("Cannot set property engine_state ... void_air",
+  tfmg:turbine_engine; an existing TFMG bug). New core mixin `TfmgEngineBlockStatesMixin`; three round trips between
+  the engines and the airship afterwards, no crash.
+- The Crash Assistant warning about missing AzureLib classes is a false alarm: three mixin WARN lines for optional
+  AzureLib classes, no error.
+- Not tested: building an airship by hand (physics assembler, steering), reactors and generators in use, recipes of
+  the new mods.
+
+RAM pass 2 (after the Create addons; applied, NOT yet measured on the test PC):
+- Blocks atlas: 309 Train Utilities / Tracksta platform-sign textures downscaled to 64x64 (kubejs/assets) and 7 more
+  filter rules for sprites only code loads; simulated result 16384x8192 -> 8192x8192.
+- Client JVM: -XX:G1PeriodicGCInterval=60000 so idle heap goes back to Windows in menus (launcher and test scripts);
+  launch_client.py now uses the players' GC flags (--plain-jvm for the old behaviour), -Xms 1G like the launcher.
+- Sable ship tracking range 320 -> 160 blocks, Electro Energetics wire sync 16 -> 8 chunks, Power Grid full sync every
+  400 ticks instead of 100, without doubles.
+
+Create addons, second batch (58 mods: trains, logistics, food, Big Cannons addons, performance):
+- Trains: Blocks & Bogies, Train Utilities, Station Essentials, Train Lights, Create Configured, Realism, Security,
+  Ender Gateway, More Seats, Hypertubes, Train Perspective and Xaero Train Map (client), Threaded Trains and Track
+  Map (server).
+- Logistics: Additional Logistics, Mobile Packages, Package Couriers, FluidLogistics, Extra Gauges, Factory
+  Controller, Access Denied, Remote Terminal, Direct Chute, Stock Bridge, Contraption Terminals, Meta Logistics,
+  Ender Transmission, Sophisticated Storage/Backpacks integration, Compatible Storage, Ultimate Factory, Trading
+  Floor, Mechanical Spawner and Chicken, Cobblestone, Vintage, Metallurgy, Shuffle Filter, Filters Anywhere,
+  Redstone Link GUI, Tweaked Controllers, Stuff 'N Additions, Utilities, Numismatics. KubeJS Create added (Vintage
+  needs it).
+- Food: Slice & Dice, Ratatouille, Integrated Farming, Create Food, Garnished Additions, Mechanical Botany.
+- Big Cannons and weapons: Create Radars, Going Ballistic, Steel Armor Blocks, Gunsmithing. Performance:
+  CreateLazyTick, CreateBetterFps 1.1.5 (1.1.6 needs Sodium 0.8.14+, which Sable cannot use).
+- Not added: Tramways (its Railways Navigator version check fails), CBC Firepower Components (declared incompatible
+  by Radars), Create Factory Logistics (mixin conflict with FluidLogistics), CBC Advanced Technologies (needs a
+  separate crash-fix mod).
+- Tested: server and client start; all 2,979 new block ids placed next to a client and ticked 3 minutes, no crash.
+- Seen once, not explained yet: one client start took 1,110 s (other starts with the same mods: about 220 s).
+
+RAM (plan from a 6-analyst team; measured on the test server at the shipped 8 GB):
+- New core mixin `PalettedContainerPackCapMixin`: a chunk section that uses the global palette (22 bits with this
+  mod set) no longer allocates a 2^22-entry temporary palette on every save. This allocation caused the 8 GB
+  OutOfMemoryError of 2026-12-13 19:51. Flying over the 35,632-block grid: peak heap 6.8 GB (was 7.9 of 8.0 GB, and
+  one run ran out of memory), no humongous allocations in gc.log, no crash.
+- G1 gives memory back: `MinHeapFreeRatio=20`, `MaxHeapFreeRatio=40` (server profile, client flags, launcher). Idle
+  after the flight the server shrank its heap 58 times. The server writes `gc.log`.
+- Client: blocks atlas filter (16384x16384 -> 16384x8192 even with the 66 new mods), boss music streamed instead of
+  kept decoded in memory, JEI tooltip search off (ingredient filter 6.2 s -> 0.7 s; `#tooltip` search is gone),
+  default render/simulation distance 8/6 for new installs, Xaero map region cache 150, KubeJS web server off.
+  Client memory in the world 12.3 GB vs 13.0 GB before (one sample each, same mods).
+- Server: spark background profiler off, ModernFix climate parameter deduplication on.
+- Not measured: the boss music saving, the Xaero cache, the climate deduplication.
+
 ## Not verified in-game
 
 See the README's *Testing status and limits*: a survival playthrough, boss fights and balance, claiming quest rewards

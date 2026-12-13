@@ -19,6 +19,11 @@ G1 = ["-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200",
       "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32", "-XX:+PerfDisableSharedMem",
       "-XX:MaxTenuringThreshold=1"]
 COMMON = ["-Dneoforge.readTimeout=300"]
+# G1 shrinks the committed heap at Remark only down to occupancy / (1 - MaxHeapFreeRatio); the default 70 means
+# it practically never shrinks a modded heap. 40 lets idle heap go back to the OS (Xmx is unchanged).
+SHRINK = ["-XX:MinHeapFreeRatio=20", "-XX:MaxHeapFreeRatio=40"]
+# Server only. Must stay in the working directory: the JVM refuses to start if the log's directory is missing.
+GC_LOG = "-Xlog:gc*,gc+ergo+heap=debug:file=gc.log:time,uptime,level,tags:filecount=5,filesize=20M"
 
 
 def server_args(profile="g1", xms_gb=4, xmx_gb=8):
@@ -27,7 +32,7 @@ def server_args(profile="g1", xms_gb=4, xmx_gb=8):
     if profile == "g1":
         # G1PeriodicGCInterval returns committed-but-unused heap to the OS while the server idles.
         return [f"-Xms{xms_gb}G", f"-Xmx{xmx_gb}G"] + G1 + ["-XX:G1PeriodicGCInterval=60000",
-                                                           "-XX:+UseStringDeduplication"] + COMMON
+                                                           "-XX:+UseStringDeduplication"] + SHRINK + [GC_LOG] + COMMON
     if profile == "g1fixed":
         return [f"-Xms{xmx_gb}G", f"-Xmx{xmx_gb}G"] + G1 + ["-XX:+AlwaysPreTouch"] + COMMON
     if profile == "zgc":
@@ -40,7 +45,8 @@ def client_args():
     """G1 for the client: the server flags' young-generation sizing, with a shorter pause target so a collection
     fits inside a frame budget more often. The heap size is set by the launcher."""
     return [f for f in G1 if not f.startswith("-XX:MaxGCPauseMillis")] + ["-XX:MaxGCPauseMillis=50",
-                                                                            "-XX:+UseStringDeduplication"]
+                                                                            "-XX:+UseStringDeduplication",
+                                                                            "-XX:G1PeriodicGCInterval=60000"] + SHRINK
 
 
 def user_jvm_args_text(profile="g1", xms_gb=4, xmx_gb=8):

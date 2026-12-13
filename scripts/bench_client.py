@@ -53,7 +53,7 @@ def run(name, v, a):
     if os.path.exists(log):
         os.remove(log)
     cmd = [sys.executable, os.path.join(ROOT, "scripts", "launch_client.py"), "--user", "Bench", "--game-dir", game,
-           "--xmx", a.xmx, "--xms", a.xms]
+           "--xmx", a.xmx, "--xms", a.xms, "--plain-jvm"]
     for j in v["jvm"]:
         cmd += ["--jvm-arg=" + j]
     for m in v["mf"]:
