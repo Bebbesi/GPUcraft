@@ -232,6 +232,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Iron Jetpacks | MIT | https://cdn.modrinth.com/data/DWIEOniQ |
 | Iron's Lib | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/9nfaJPtX |
 | Iron's Spells 'n Spellbooks | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/s4OWxYQQ |
+| Iron's Spells: Incantation | MIT | https://cdn.modrinth.com/data/BNABZrPW |
 | Item Borders | CC-BY-NC-ND-4.0 | https://cdn.modrinth.com/data/b1fMg6sH |
 | Item Collectors | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/y9vDr4Th |
 | Item Highlighter | CC-BY-NC-ND-4.0 | https://cdn.modrinth.com/data/cVNW5lr6 |

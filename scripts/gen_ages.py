@@ -58,7 +58,7 @@ NAMESPACE_AGE = {
     "immersive_armors": 6, "armoroftheages": 6, "undergarden": 6,
     "bloxysstructures": 5, "battletowers": 5,
     "ars_nouveau": 7, "ars_additions": 7, "ars_ocultas": 7,
-    "arseng": 7, "irons_spellbooks": 7, "eidolon_repraised": 7,
+    "arseng": 7, "irons_spellbooks": 7, "voicespells": 7, "eidolon_repraised": 7,
     "hexerei": 7, "forbidden_arcanus": 7, "malum": 7,
     "wands": 7, "occultism": 13, "goety": 15,
     "create": 8, "railways": 8, "createbigcannons": 8,

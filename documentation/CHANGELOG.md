@@ -173,6 +173,15 @@ Tested on the second PC (dedicated server + one production client) unless marked
   performance mods (ServerCore, Alternate Current, C2ME), since no profile showed the problems they address. The five
   progression blockers the report lists (Evoker on Easy, Gatekeeper quest, Bumblezone pearl, Otherside key, Aether
   glowstone) were already fixed in pass 4; their current Ages were rechecked.
+- Added **Iron's Spells: Incantation** (voice casting for Iron's Spells, Age 7). Its speech library failed to load
+  on Windows (`UnsatisfiedLinkError: libvosk`): the library is packed inside a nested jar where the native loader
+  can't find it. The OalgoCraft client mod now unpacks it to `natives/vosk/` at start and points the loader there.
+  Verified: the client logs "Vosk natives for win32-x86-64 ready" and "Vosk model loaded". Italian translation of
+  its 491 interface strings; the spoken spell words stay English, because only an English speech model exists for it.
+- Nourished: the food-group panel on screen was too large. It is now 60% of the size, its bars are narrower, and a
+  group only shows while it is below 35% (Nourished warns at 30%). The Diet screen keeps its size, since a smaller
+  scale cut off its text.
+- The loading screen shows the OalgoCraft logo again after a resource reload (F3+T), not only at start.
 - Quests: the Codex was regenerated for the new mods: **7,517 quests** in total (338 Age + 7,179 Codex), every quest
   with a task, a valid icon and English and Italian titles. Verified: the server loads 17 chapter groups, 181
   chapters and 7,517 quests.
