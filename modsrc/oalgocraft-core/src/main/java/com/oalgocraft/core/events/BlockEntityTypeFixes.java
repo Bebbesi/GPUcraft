@@ -2,6 +2,7 @@ package com.oalgocraft.core.events;
 
 import com.oalgocraft.core.OalgoCraft;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BrushableBlock;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -26,6 +27,9 @@ public final class BlockEntityTypeFixes {
 
     @SubscribeEvent
     public static void onAddBlocks(BlockEntityTypeAddBlocksEvent event) {
+        addIfMissing(event, "create", "copycat", "copycats", "wrapped_copycat");
+        // Copycats+ then migrates that block entity to its own type, which does not list the block either.
+        addIfMissing(event, "copycats", "copycat", "copycats", "wrapped_copycat");
         List<Block> missing = new ArrayList<>();
         for (Block block : BuiltInRegistries.BLOCK) {
             if (block instanceof BrushableBlock && !BlockEntityType.BRUSHABLE_BLOCK.isValid(block.defaultBlockState())) {
@@ -36,5 +40,22 @@ public final class BlockEntityTypeFixes {
         event.modify(BlockEntityType.BRUSHABLE_BLOCK, missing.toArray(Block[]::new));
         OalgoCraft.LOG.info("[oalgocraft] made {} modded brushable blocks valid for minecraft:brushable_block: {}",
                 missing.size(), missing.stream().map(b -> BuiltInRegistries.BLOCK.getKey(b).toString()).toList());
+    }
+
+    /**
+     * Copycats+ 3.0.11 registers {@code copycats:wrapped_copycat} as a Create copycat block but never adds it to the valid
+     * blocks of {@code create:copycat}, so every access to its block entity throws "Invalid block entity create:copycat":
+     * an Oritech reactor explosion touching one crashed the test server, and on a placed one /data get and even
+     * /setblock air fail. Looked up by id, so the core mod needs neither mod at compile time.
+     */
+    private static void addIfMissing(BlockEntityTypeAddBlocksEvent event, String typeNamespace, String typePath,
+                                     String blockNamespace, String blockPath) {
+        BlockEntityType<?> type = BuiltInRegistries.BLOCK_ENTITY_TYPE
+                .getOptional(ResourceLocation.fromNamespaceAndPath(typeNamespace, typePath)).orElse(null);
+        Block block = BuiltInRegistries.BLOCK
+                .getOptional(ResourceLocation.fromNamespaceAndPath(blockNamespace, blockPath)).orElse(null);
+        if (type == null || block == null || type.isValid(block.defaultBlockState())) return;
+        event.modify(type, block);
+        OalgoCraft.LOG.info("[oalgocraft] made {}:{} valid for block entity {}:{}", blockNamespace, blockPath, typeNamespace, typePath);
     }
 }

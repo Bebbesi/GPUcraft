@@ -136,9 +136,9 @@ content behind feature flags); 14 Dramatic Doors variants with no recipe; and tw
 Known behaviour to expect:
 - The first chunks generated after a start or `/reload` block the server for 30–80 s (Biolith indexing the biome
   features of this many worldgen mods). The dedicated server ships `max-tick-time=180000`; singleplayer only logs it.
-- The client crashes while loading if its window has no size (minimised, or the PC's screen is locked or
-  disconnected): Malum creates a render target for the 0x0 window ("Window 0x0 size out of bounds"). Seen once, on
-  a PC with no active screen; keep the window open until the title screen.
+- The client used to crash while loading if its window had no size (minimised, or the PC's screen locked or
+  disconnected). The client mod now prevents the "Window 0x0 size out of bounds" error; on the PC where it happened
+  the game reaches the title screen. Playing after such a start is untested.
 - On joining, the client builds JEI for 30 s to over 2 minutes and is frozen meanwhile. The player is still in the
   world: in testing a player who joined at night was killed by a zombie before JEI finished.
 - Quests completed with FTB Quests' admin command `change_progress` don't raise the Age right away; it is applied at

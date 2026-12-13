@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Launch a *production* NeoForge 21.1.268 client with the full pack (offline user), like the official launcher.
 
-  python scripts/launch_client.py [--user Dev] [--join localhost:25565] [--xmx 5G]
+  python scripts/launch_client.py [--user Dev] [--join localhost:25565] [--xmx 8G]
 
 Expects `_client/` created by the official installer:
   java -jar _server/neoforge-installer.jar --installClient _client   (needs an empty launcher_profiles.json)

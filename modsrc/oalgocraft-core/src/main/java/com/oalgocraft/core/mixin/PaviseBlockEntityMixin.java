@@ -24,7 +24,7 @@ public abstract class PaviseBlockEntityMixin {
     @Shadow
     String shieldId;
 
-    @Inject(method = "saveAdditional", at = @At("HEAD"))
+    @Inject(method = "saveAdditional", at = @At("HEAD"), require = 0)
     private void oalgocraft$defaultShieldId(CompoundTag tag, HolderLookup.Provider registries, CallbackInfo ci) {
         if (shieldId == null) shieldId = "";
     }

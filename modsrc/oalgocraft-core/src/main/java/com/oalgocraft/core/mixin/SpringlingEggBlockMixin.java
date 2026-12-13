@@ -22,7 +22,7 @@ public abstract class SpringlingEggBlockMixin {
     @Shadow @Final
     public static IntegerProperty HATCH;
 
-    @Inject(method = "getHatchLevel", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "getHatchLevel", at = @At("HEAD"), cancellable = true, require = 0)
     private void oalgocraft$missingHalf(BlockState state, CallbackInfoReturnable<Integer> cir) {
         if (!state.hasProperty(HATCH)) cir.setReturnValue(0);
     }
