@@ -277,7 +277,16 @@ Create addons (exact versions locked with the new `fetch_mods.py pin`; all from 
 - Fixed: the server hung for good on `stop` ("Saving worlds") with a Create Propulsion RCS thruster loaded (it
   reloaded chunks while they were unloading). New core mixin `PropulsionRcsThrusterUnloadMixin`; with thrusters
   loaded `stop` now takes 17 s.
-- Not tested: building or flying an airship, the reactors and generators in use, recipes of the new mods.
+- Airship test (structures assembled with `/sable assemble connected`, watched from a client): an oak platform falls
+  and floats on the sea, a levitite platform stays at y 150, a platform with a creative motor and an andesite
+  propeller climbs from y 150 to about y 301 and hovers there (motor at -256 RPM; at +256 RPM it pushes the ship down).
+- Fixed: a client that teleported away from TFMG engines crashed ("Cannot set property engine_state ... void_air",
+  tfmg:turbine_engine; an existing TFMG bug). New core mixin `TfmgEngineBlockStatesMixin`; three round trips between
+  the engines and the airship afterwards, no crash.
+- The Crash Assistant warning about missing AzureLib classes is a false alarm: three mixin WARN lines for optional
+  AzureLib classes, no error.
+- Not tested: building an airship by hand (physics assembler, steering), reactors and generators in use, recipes of
+  the new mods.
 
 RAM (plan from a 6-analyst team; measured on the test server at the shipped 8 GB):
 - New core mixin `PalettedContainerPackCapMixin`: a chunk section that uses the global palette (22 bits with this
