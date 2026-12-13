@@ -288,6 +288,25 @@ Create addons (exact versions locked with the new `fetch_mods.py pin`; all from 
 - Not tested: building an airship by hand (physics assembler, steering), reactors and generators in use, recipes of
   the new mods.
 
+Create addons, second batch (58 mods: trains, logistics, food, Big Cannons addons, performance):
+- Trains: Blocks & Bogies, Train Utilities, Station Essentials, Train Lights, Create Configured, Realism, Security,
+  Ender Gateway, More Seats, Hypertubes, Train Perspective and Xaero Train Map (client), Threaded Trains and Track
+  Map (server).
+- Logistics: Additional Logistics, Mobile Packages, Package Couriers, FluidLogistics, Extra Gauges, Factory
+  Controller, Access Denied, Remote Terminal, Direct Chute, Stock Bridge, Contraption Terminals, Meta Logistics,
+  Ender Transmission, Sophisticated Storage/Backpacks integration, Compatible Storage, Ultimate Factory, Trading
+  Floor, Mechanical Spawner and Chicken, Cobblestone, Vintage, Metallurgy, Shuffle Filter, Filters Anywhere,
+  Redstone Link GUI, Tweaked Controllers, Stuff 'N Additions, Utilities, Numismatics. KubeJS Create added (Vintage
+  needs it).
+- Food: Slice & Dice, Ratatouille, Integrated Farming, Create Food, Garnished Additions, Mechanical Botany.
+- Big Cannons and weapons: Create Radars, Going Ballistic, Steel Armor Blocks, Gunsmithing. Performance:
+  CreateLazyTick, CreateBetterFps 1.1.5 (1.1.6 needs Sodium 0.8.14+, which Sable cannot use).
+- Not added: Tramways (its Railways Navigator version check fails), CBC Firepower Components (declared incompatible
+  by Radars), Create Factory Logistics (mixin conflict with FluidLogistics), CBC Advanced Technologies (needs a
+  separate crash-fix mod).
+- Tested: server and client start; all 2,979 new block ids placed next to a client and ticked 3 minutes, no crash.
+- Seen once, not explained yet: one client start took 1,110 s (other starts with the same mods: about 220 s).
+
 RAM (plan from a 6-analyst team; measured on the test server at the shipped 8 GB):
 - New core mixin `PalettedContainerPackCapMixin`: a chunk section that uses the global palette (22 bits with this
   mod set) no longer allocates a 2^22-entry temporary palette on every save. This allocation caused the 8 GB
