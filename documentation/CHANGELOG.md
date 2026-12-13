@@ -258,6 +258,41 @@ New in this pass:
 - `BlockEntityTypeFixes` can no longer stop the game from loading: a block NeoForge refuses is logged and skipped.
 - OalgoCraft Launcher: `-Xmx10G` on a PC with 20 GB of RAM or more, otherwise `-Xmx8G` (was always 8G). Built, not run.
 
+## Pass 8: Create addons and RAM — 2026-12-13
+
+Create addons (exact versions locked with the new `fetch_mods.py pin`; all from Modrinth, hashes checked):
+- Create Aeronautics 1.3.3 with Sable 2.0.6, 15 compat jars and 18 Aeronautics addons (Propulsion, Aeroworks,
+  Flight Control, Gadgets and Gizmos, ropes, toolgun, gantry, linear bearing, ...).
+- Energy and nuclear: Create Atomic 1.3.2 (reactor, steam turbine), New Age 1.2.0, Electro Energetics 1.1.4,
+  CROWNS 2.2.5 (beta), Solarpunk, Solar Powered, Photomovement, Pantographs & Wires (beta). Turbines 1.3.233.
+  Engines: Steam Powered 3.2.1, Better Motors 4.0.0.
+- Decoration: Design n' Decor, Create Framed, Create Encased + Connected Encased, Bits 'n' Bobs, More Girder,
+  Rechiseled: Create, Mixed Casing, Copycat Casing, Prismatic Shine, Pretty In Pink, Extended Wrenches.
+- Sodium 0.8.15 -> 0.8.13, Sodium Extra 0.9.7 -> 0.9.5, Reese's Sodium Options 2.2.9 -> 2.2.6: Sodium 0.8.15
+  refuses the Veil 4.3.2 that Sable bundles (game does not start; sable issue #1709).
+- Not added: TransFE 1.2.0 (crashes when its converter ticks: TFMG Community Edition lacks the method it calls),
+  Ars Sable compat (a required dependency does not resolve on Modrinth).
+- Tested on the test server and a client: both start; all 4,206 new block ids placed next to a client and ticked
+  3 minutes with no crash.
+- Fixed: the server hung for good on `stop` ("Saving worlds") with a Create Propulsion RCS thruster loaded (it
+  reloaded chunks while they were unloading). New core mixin `PropulsionRcsThrusterUnloadMixin`; with thrusters
+  loaded `stop` now takes 17 s.
+- Not tested: building or flying an airship, the reactors and generators in use, recipes of the new mods.
+
+RAM (plan from a 6-analyst team; measured on the test server at the shipped 8 GB):
+- New core mixin `PalettedContainerPackCapMixin`: a chunk section that uses the global palette (22 bits with this
+  mod set) no longer allocates a 2^22-entry temporary palette on every save. This allocation caused the 8 GB
+  OutOfMemoryError of 2026-12-13 19:51. Flying over the 35,632-block grid: peak heap 6.8 GB (was 7.9 of 8.0 GB, and
+  one run ran out of memory), no humongous allocations in gc.log, no crash.
+- G1 gives memory back: `MinHeapFreeRatio=20`, `MaxHeapFreeRatio=40` (server profile, client flags, launcher). Idle
+  after the flight the server shrank its heap 58 times. The server writes `gc.log`.
+- Client: blocks atlas filter (16384x16384 -> 16384x8192 even with the 66 new mods), boss music streamed instead of
+  kept decoded in memory, JEI tooltip search off (ingredient filter 6.2 s -> 0.7 s; `#tooltip` search is gone),
+  default render/simulation distance 8/6 for new installs, Xaero map region cache 150, KubeJS web server off.
+  Client memory in the world 12.3 GB vs 13.0 GB before (one sample each, same mods).
+- Server: spark background profiler off, ModernFix climate parameter deduplication on.
+- Not measured: the boss music saving, the Xaero cache, the climate deduplication.
+
 ## Not verified in-game
 
 See the README's *Testing status and limits*: a survival playthrough, boss fights and balance, claiming quest rewards

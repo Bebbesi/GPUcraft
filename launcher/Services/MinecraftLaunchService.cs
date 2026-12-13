@@ -24,7 +24,7 @@ public sealed class MinecraftLaunchService
         "-XX:G1HeapWastePercent=5", "-XX:G1MixedGCCountTarget=4", "-XX:InitiatingHeapOccupancyPercent=15",
         "-XX:G1MixedGCLiveThresholdPercent=90", "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32",
         "-XX:+PerfDisableSharedMem", "-XX:MaxTenuringThreshold=1", "-XX:MaxGCPauseMillis=50",
-        "-XX:+UseStringDeduplication"
+        "-XX:+UseStringDeduplication", "-XX:MinHeapFreeRatio=20", "-XX:MaxHeapFreeRatio=40"
     };
 
     public LauncherPaths Paths { get; }

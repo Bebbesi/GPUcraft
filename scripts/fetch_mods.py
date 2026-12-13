@@ -3,7 +3,8 @@
 
   python scripts/fetch_mods.py resolve      # resolve modlist.json -> scripts/modlist.lock.json (no downloads)
   python scripts/fetch_mods.py add slug[=role] ...   # add mods + missing deps to the list and lock; locked mods keep their versions
-  python scripts/fetch_mods.py download     # download every jar in the lock (sha verified) into _build/cache and mods/
+  python scripts/fetch_mods.py pin version_id[=role] ...   # lock an exact Modrinth version (new mod, upgrade or downgrade)
+  python scripts/fetch_mods.py download    # download every jar in the lock (sha verified) into _build/cache and mods/
 Only hosts used: api.modrinth.com / cdn.modrinth.com (Modrinth) and maven.ftb.dev (FTB's official maven).
 """
 import hashlib, json, os, sys, urllib.parse, urllib.request, shutil
@@ -117,6 +118,42 @@ def add(slugs_roles):
     if not added:
         print("nothing new")
 
+def pin(args):
+    """Lock exact Modrinth versions: each argument is version_id or version_id=role. A mod already in the lock is
+    switched to that version (its old jar leaves mods/; it stays in _build/cache). New explicit mods join modlist.json.
+    Dependencies are not added: name them too, or check with `python scripts/check_deps.py`."""
+    cfg = json.load(open(LIST, encoding="utf-8"))
+    lock = json.load(open(LOCK, encoding="utf-8"))
+    listed = {m["slug"] for m in cfg["mods"]}
+    for a in args:
+        vid, role = (a.split("=", 1) + [""])[:2]
+        v = http_json(f"https://api.modrinth.com/v2/version/{vid}")
+        if not v:
+            raise SystemExit(f"version not found: {vid}")
+        if cfg["mc"] not in v["game_versions"] or cfg["loader"] not in v["loaders"]:
+            raise SystemExit(f"{vid} is not a {cfg['mc']} {cfg['loader']} build")
+        proj = http_json(f"https://api.modrinth.com/v2/project/{v['project_id']}")
+        f = next((x for x in v["files"] if x.get("primary")), v["files"][0])
+        old = next((m for m in lock["mods"] if m["slug"] == proj["slug"]), None)
+        entry = {"slug": proj["slug"], "title": proj["title"], "role": role or (old or {}).get("role") or "dependency",
+                 "explicit": True if role else (old or {}).get("explicit", False), "version": v["version_number"],
+                 "channel": v["version_type"], "client_side": proj["client_side"], "server_side": proj["server_side"],
+                 "license": (proj.get("license") or {}).get("id"), "filename": f["filename"], "url": f["url"],
+                 "sha512": f["hashes"]["sha512"], "size": f["size"]}
+        if old:
+            lock["mods"].remove(old)
+            if old["filename"] != entry["filename"] and os.path.exists(os.path.join(ROOT, "mods", old["filename"])):
+                os.remove(os.path.join(ROOT, "mods", old["filename"]))
+            print(f"pinned {proj['slug']} {old['version']} -> {entry['version']} ({entry['channel']})")
+        else:
+            print(f"added {proj['slug']} {entry['version']} ({entry['channel']}) client={entry['client_side']} server={entry['server_side']}")
+        lock["mods"].append(entry)
+        if role and proj["slug"] not in listed:
+            cfg["mods"].append({"slug": proj["slug"], "role": role}); listed.add(proj["slug"])
+    lock["mods"].sort(key=lambda x: x["slug"])
+    json.dump(lock, open(LOCK, "w", encoding="utf-8"), indent=1)
+    json.dump(cfg, open(LIST, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+
 def download():
     lock = json.load(open(LOCK, encoding="utf-8"))
     os.makedirs(CACHE, exist_ok=True); os.makedirs(os.path.join(ROOT, "mods"), exist_ok=True)
@@ -140,5 +177,7 @@ def download():
 if __name__ == "__main__":
     if sys.argv[1] == "add":
         add(sys.argv[2:])
+    elif sys.argv[1] == "pin":
+        pin(sys.argv[2:])
     else:
         {"resolve": resolve, "download": download}[sys.argv[1]]()
