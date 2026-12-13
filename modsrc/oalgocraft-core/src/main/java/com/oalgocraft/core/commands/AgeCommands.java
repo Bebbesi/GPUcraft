@@ -8,6 +8,7 @@ import com.oalgocraft.core.progression.QuestAgeProgression;
 import com.oalgocraft.core.rules.AgeRules;
 import com.oalgocraft.core.rules.ItemAges;
 import com.oalgocraft.core.rules.RulesManager;
+import com.oalgocraft.core.rules.StructureGate;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
@@ -64,6 +65,18 @@ public final class AgeCommands {
                                 .then(Commands.argument("target", EntityArgument.player())
                                         .executes(ctx -> spawnCheck(ctx.getSource(), ResourceLocationArgument.getId(ctx, "entity"),
                                                 EntityArgument.getPlayer(ctx, "target"))))))
+                .then(Commands.literal("structure")
+                        .then(Commands.literal("check")
+                                .then(Commands.argument("structure", ResourceLocationArgument.id())
+                                        .executes(ctx -> checkStructure(ctx.getSource(), ResourceLocationArgument.getId(ctx, "structure")))))
+                        .then(Commands.literal("here")
+                                .requires(source -> source.hasPermission(2))
+                                .then(Commands.argument("target", EntityArgument.player())
+                                        .executes(ctx -> structuresHere(ctx.getSource(), EntityArgument.getPlayer(ctx, "target")))))
+                        .then(Commands.literal("inspect")
+                                .requires(source -> source.hasPermission(2))
+                                .then(Commands.argument("target", EntityArgument.player())
+                                        .executes(ctx -> inspectStructures(ctx.getSource(), EntityArgument.getPlayer(ctx, "target"))))))
                 .then(Commands.literal("dump")
                         .requires(source -> source.hasPermission(2))
                         .executes(ctx -> dump(ctx.getSource())))
@@ -179,6 +192,7 @@ public final class AgeCommands {
             writeEntities(dir.resolve("entity_types.tsv"));
             writeItemTags(dir.resolve("item_tags.tsv"));
             writeDimensionBiomes(source, dir.resolve("dimension_biomes.tsv"));
+            writeStructureAges(source, dir.resolve("structure_ages.tsv"));
             source.sendSuccess(() -> Component.literal("Recipe graph: " + recipes + " recipes -> " + dir.resolve("recipes.tsv")), false);
         } catch (java.io.IOException e) {
             source.sendFailure(Component.literal("Could not write " + file + ": " + e.getMessage()));
@@ -259,6 +273,102 @@ public final class AgeCommands {
     }
 
     /** Biomes each loaded dimension's generator can actually place, so exploration quests never target an unused biome. */
+    /** {@code /oalgocraft structure check <id>}: the Age a structure needs and the ages.json rule that gives it. */
+    private static int checkStructure(CommandSourceStack source, ResourceLocation id) {
+        var registry = source.getServer().registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        net.minecraft.world.level.levelgen.structure.Structure structure = registry.get(id);
+        if (structure == null) {
+            source.sendFailure(Component.literal("Unknown structure: " + id));
+            return 0;
+        }
+        AgeRules.Resolution r = StructureGate.resolve(source.getServer().registryAccess(), structure);
+        source.sendSuccess(() -> Component.literal(id + " belongs to Age " + r.age() + " (" + r.describe() + ")"
+                + (StructureGate.rules().enabled() ? "" : "; structure gating is off")), false);
+        return r.age();
+    }
+
+    /** {@code /oalgocraft structure here <player>}: structures with a piece where the player stands, and whether each is open to them. */
+    private static int structuresHere(CommandSourceStack source, ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+        net.minecraft.core.BlockPos pos = player.blockPosition();
+        int age = StructureGate.gateAge(player);
+        StringBuilder out = new StringBuilder();
+        int n = 0;
+        for (var structure : level.structureManager().getAllStructuresAt(pos).keySet()) {
+            if (!level.structureManager().getStructureWithPieceAt(pos, structure).isValid()) continue;
+            int sAge = StructureGate.age(level.registryAccess(), structure);
+            out.append(n++ == 0 ? "" : ", ").append(StructureGate.id(level.registryAccess(), structure))
+                    .append(" (Age ").append(sAge).append(sAge > age ? ", locked" : ", open").append(')');
+        }
+        String name = player.getGameProfile().getName();
+        String text = n == 0 ? name + " is not inside any structure piece at " + pos.toShortString()
+                : name + " at " + pos.toShortString() + " is inside: " + out;
+        source.sendSuccess(() -> Component.literal(text), false);
+        return n;
+    }
+
+    /**
+     * {@code /oalgocraft structure inspect <player>}: every structure referenced by the player's chunk, with its Age,
+     * whether it is locked for the player, its bounding box, and up to five containers inside its pieces (where the
+     * loot is). For admins and for testing the gate.
+     */
+    private static int inspectStructures(CommandSourceStack source, ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+        int age = StructureGate.gateAge(player);
+        var manager = level.structureManager();
+        int n = 0;
+        for (var structure : manager.getAllStructuresAt(player.blockPosition()).keySet()) {
+            for (var start : manager.startsForStructure(net.minecraft.core.SectionPos.of(player.blockPosition()), structure)) {
+                var box = start.getBoundingBox();
+                java.util.List<String> containers = new java.util.ArrayList<>();
+                for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4 && containers.size() < 5; cx++) {
+                    for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4 && containers.size() < 5; cz++) {
+                        if (!level.hasChunk(cx, cz)) continue;
+                        for (var be : level.getChunk(cx, cz).getBlockEntities().values()) {
+                            if (!(be instanceof net.minecraft.world.Container) || !manager.structureHasPieceAt(be.getBlockPos(), start)) continue;
+                            containers.add(be.getBlockPos().toShortString() + " "
+                                    + BuiltInRegistries.BLOCK.getKey(be.getBlockState().getBlock()).getPath());
+                            if (containers.size() >= 5) break;
+                        }
+                    }
+                }
+                int sAge = StructureGate.age(level.registryAccess(), structure);
+                String text = StructureGate.id(level.registryAccess(), structure) + " Age " + sAge
+                        + (sAge > age ? " (locked for " : " (open for ") + player.getGameProfile().getName() + "), box "
+                        + box.minX() + " " + box.minY() + " " + box.minZ() + " -> " + box.maxX() + " " + box.maxY() + " " + box.maxZ()
+                        + ", " + start.getPieces().size() + " pieces, containers: " + (containers.isEmpty() ? "none loaded" : String.join("; ", containers));
+                source.sendSuccess(() -> Component.literal(text), false);
+                n++;
+            }
+        }
+        if (n == 0) source.sendSuccess(() -> Component.literal("No structure is referenced by the chunk at " + player.blockPosition().toShortString()), false);
+        return n;
+    }
+
+    /**
+     * Every registered structure with its Age, the rule that gives it, and the dimensions whose generator can place it
+     * (a structure set with a placement for it there). Read by validate_ages.py and gen_codex.py.
+     */
+    private static void writeStructureAges(CommandSourceStack source, java.nio.file.Path path) throws java.io.IOException {
+        var server = source.getServer();
+        var registry = server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        java.util.TreeMap<String, String> rows = new java.util.TreeMap<>();
+        for (var entry : registry.entrySet()) {
+            var holder = registry.wrapAsHolder(entry.getValue());
+            java.util.TreeSet<String> dims = new java.util.TreeSet<>();
+            for (ServerLevel level : server.getAllLevels()) {
+                if (!level.getChunkSource().getGeneratorState().getPlacementsForStructure(holder).isEmpty()) {
+                    dims.add(level.dimension().location().toString());
+                }
+            }
+            AgeRules.Resolution r = StructureGate.resolve(server.registryAccess(), entry.getValue());
+            rows.put(entry.getKey().location().toString(), r.age() + "\t" + r.describe() + "\t" + String.join(",", dims));
+        }
+        StringBuilder out = new StringBuilder("structure\tage\tsource\tdimensions\n");
+        rows.forEach((id, row) -> out.append(id).append('\t').append(row).append('\n'));
+        java.nio.file.Files.writeString(path, out.toString());
+    }
+
     private static void writeDimensionBiomes(CommandSourceStack source, java.nio.file.Path path) throws java.io.IOException {
         StringBuilder out = new StringBuilder("dimension\tbiome\n");
         for (net.minecraft.server.level.ServerLevel level : source.getServer().getAllLevels()) {

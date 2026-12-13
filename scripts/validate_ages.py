@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate complete Age config coverage against the current item registry."""
+"""Validate complete Age config coverage against the current item and structure registries."""
 from __future__ import annotations
 
 import json
@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 AGES_FILE = ROOT / "config" / "oalgocraft" / "ages.json"
 REGISTRY_FILE = ROOT / "_build" / "registry" / "items.txt"
 GEAR_FILE = ROOT / "scripts" / "gear_spec.json"
+sys.path.insert(0, str(ROOT / "scripts"))
+import structure_ages  # noqa: E402
 
 
 def main() -> int:
@@ -38,12 +40,25 @@ def main() -> int:
     for rule in config.get("patterns", []):
         if not isinstance(rule, dict) or not isinstance(rule.get("pattern"), str) or not 1 <= rule.get("age", 0) <= 16:
             errors.append(f"invalid pattern rule: {rule!r}")
+    # Structures: every structure namespace mapped, boss structures open by their boss's Age, pirates not early.
+    rules = structure_ages.StructureRules(config)
+    registry = structure_ages.load_registry()
+    if registry is None:
+        registry = {sid: [] for sid in structure_ages.jar_structures()}
+        print("note: no _build/registry/structure_ages.tsv (run /oalgocraft dump); structures checked against the mod jars only")
+    s_errors, s_warnings = structure_ages.check(rules, registry)
+    s_errors += structure_ages.codex_landmark_errors(rules, registry)
+    errors += s_errors
+    for w in s_warnings:
+        print(f"warning: {w}")
     if errors:
         print(f"FAILED with {len(errors)} error(s):")
         for error in errors[:80]:
             print(f" - {error}")
         return 1
-    print(f"PASS: {len(ages)} Ages, {len(ids)} registry items covered by {len(ns)} namespace rules, {len(item_map)} exact item rules, {len(config.get('patterns', []))} ordered patterns, {len(config.get('tags', {}))} tag rules.")
+    print(f"PASS: {len(ages)} Ages, {len(ids)} registry items covered by {len(ns)} namespace rules, {len(item_map)} exact item rules, {len(config.get('patterns', []))} ordered patterns, {len(config.get('tags', {}))} tag rules; "
+          f"{len(registry)} structures covered by {len(rules.namespaces)} structure namespace rules, "
+          f"{len(rules.ids)} ids, {len(rules.patterns)} patterns, {len(structure_ages.BOSS_STRUCTURES)} boss anchors held.")
     return 0
 
 

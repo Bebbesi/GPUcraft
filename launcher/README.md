@@ -6,7 +6,9 @@ This Windows launcher starts the prepared Minecraft **1.21.1 / NeoForge 21.1.268
 
 Run `Start OalgoCraft Launcher.bat` from the project folder. If a compiled launcher is present, the batch file opens it. Otherwise it builds and runs the WPF app with the .NET 8 SDK. The compiled launcher needs the .NET 8 Desktop Runtime.
 
-The computer needs Java 21 to run Minecraft. Microsoft login also needs an internet connection. The app opens Microsoft's one-time device sign-in page; passwords are entered in the browser. The saved refresh token is protected with Windows DPAPI for the signed-in Windows user.
+The computer needs Java 21 to run Minecraft. Microsoft login also needs an internet connection. The launcher shows a one-time code; **Open sign-in page** copies it and opens microsoft.com/link, where you enter it and sign in. Passwords are entered only on Microsoft's page. The saved refresh token is protected with Windows DPAPI for the signed-in Windows user.
+
+Sign-in uses the Minecraft Java title client on Microsoft's consumer endpoints (`login.live.com/oauth20_connect.srf`, scope `service::user.auth.xboxlive.com::MBI_SSL`), so the Xbox Live ticket is sent with the `t=` prefix.
 
 ## Accounts
 

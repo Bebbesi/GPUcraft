@@ -91,7 +91,6 @@ public sealed class MinecraftLaunchService
         var javaPath = FindJavaExecutable();
         var gameDirectory = Paths.GameDirectory;
         var libraryDirectory = Path.Combine(Paths.ClientRoot, "libraries");
-        var assetsDirectory = Path.Combine(Paths.ClientRoot, "assets");
         var nativesDirectory = Path.Combine(Paths.ClientRoot, "natives");
 
         using var baseDocument = JsonDocument.Parse(File.ReadAllText(Paths.MinecraftVersionJson));
@@ -99,6 +98,7 @@ public sealed class MinecraftLaunchService
         var baseVersion = baseDocument.RootElement;
         var forgeVersion = forgeDocument.RootElement;
         var assetIndex = baseVersion.GetProperty("assetIndex").GetProperty("id").GetString() ?? "19";
+        var assetsDirectory = FindAssetsDirectory(assetIndex);
         var versionName = forgeVersion.GetProperty("id").GetString() ?? ProfileId;
         var placeholders = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -123,8 +123,19 @@ public sealed class MinecraftLaunchService
         };
 
         var classpathEntries = ResolveLibraries(baseVersion, forgeVersion, libraryDirectory);
-        var clientJar = Path.Combine(Paths.ClientRoot, "versions", MinecraftVersion, $"{MinecraftVersion}.jar");
-        RequireFile(clientJar, "Minecraft client jar");
+        // Like the official launcher, put the vanilla jar on the classpath under the NeoForge profile's own name:
+        // NeoForge's -DignoreList skips "${version_name}.jar". Under its vanilla name (1.21.1.jar) it would become an
+        // automatic module "_1._21._1" exporting net.minecraft.* next to NeoForge's "minecraft" module, and the game
+        // stops at "Error while resolving modules" before the loading screen finishes.
+        var vanillaJar = Path.Combine(Paths.ClientRoot, "versions", MinecraftVersion, $"{MinecraftVersion}.jar");
+        var clientJar = Path.Combine(Paths.ClientRoot, "versions", versionName, $"{versionName}.jar");
+        if (!File.Exists(clientJar) ||
+            (File.Exists(vanillaJar) && new FileInfo(clientJar).Length != new FileInfo(vanillaJar).Length))
+        {
+            RequireFile(vanillaJar, "Minecraft client jar");
+            Directory.CreateDirectory(Path.GetDirectoryName(clientJar)!);
+            File.Copy(vanillaJar, clientJar, overwrite: true);
+        }
         classpathEntries.Add(clientJar);
         placeholders["${classpath}"] = string.Join(Path.PathSeparator, classpathEntries.Distinct(StringComparer.OrdinalIgnoreCase));
 
@@ -141,7 +152,7 @@ public sealed class MinecraftLaunchService
         };
 
         startInfo.ArgumentList.Add("-Xms1G");
-        startInfo.ArgumentList.Add("-Xmx8G");
+        startInfo.ArgumentList.Add($"-Xmx{LauncherSettings.MemoryGb}G"); // chosen in the launcher, 8 GB by default
         foreach (var flag in ClientGcFlags)
             startInfo.ArgumentList.Add(flag);
         // NeoForge's early loading window reads this before Default Options has copied options.txt, so without it the
@@ -286,7 +297,7 @@ public sealed class MinecraftLaunchService
         return value;
     }
 
-    private static void AddLoggingArgument(ProcessStartInfo startInfo, JsonElement version, string assetsDirectory)
+    private void AddLoggingArgument(ProcessStartInfo startInfo, JsonElement version, string assetsDirectory)
     {
         if (!version.TryGetProperty("logging", out var logging) ||
             !logging.TryGetProperty("client", out var client) ||
@@ -295,7 +306,14 @@ public sealed class MinecraftLaunchService
             !file.TryGetProperty("id", out var id))
             return;
 
-        var configurationPath = Path.Combine(assetsDirectory, "log_configs", id.GetString() ?? "");
+        // Not every asset folder carries log_configs (the Gradle cache does not); pointing log4j at a missing file only
+        // makes it print "Reconfiguration failed", so fall back to the other asset folders and otherwise skip it.
+        var configurationPath = AssetsDirectoryCandidates()
+            .Prepend(assetsDirectory)
+            .Select(directory => Path.Combine(directory, "log_configs", id.GetString() ?? ""))
+            .FirstOrDefault(File.Exists);
+        if (configurationPath is null)
+            return;
         startInfo.ArgumentList.Add((argument.GetString() ?? "").Replace("${path}", configurationPath, StringComparison.Ordinal));
     }
 
@@ -341,6 +359,29 @@ public sealed class MinecraftLaunchService
             copied++;
         }
         return copied;
+    }
+
+    // The pack ships no copy of Minecraft's assets (sounds, languages, ~1.2 GB). Minecraft exits at once if --assetsDir
+    // does not exist, so use the first folder that holds the index this version needs: the pack's own _client/assets,
+    // then the official launcher's, then the one NeoForge's Gradle dev runs download.
+    private string FindAssetsDirectory(string assetIndex)
+    {
+        var candidates = AssetsDirectoryCandidates();
+        return candidates.FirstOrDefault(directory =>
+                   File.Exists(Path.Combine(directory, "indexes", assetIndex + ".json")) &&
+                   Directory.Exists(Path.Combine(directory, "objects")))
+               ?? throw new DirectoryNotFoundException(
+                   $"Minecraft's assets (index {assetIndex}) were not found. Start Minecraft {MinecraftVersion} once from the " +
+                   "official Minecraft Launcher to download them, or copy an assets folder to " +
+                   Path.Combine(Paths.ClientRoot, "assets") + ".");
+    }
+
+    private IEnumerable<string> AssetsDirectoryCandidates()
+    {
+        yield return Path.Combine(Paths.ClientRoot, "assets");
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft", "assets");
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".gradle", "caches",
+            "neoformruntime", "assets");
     }
 
     private static string FindJavaExecutable()

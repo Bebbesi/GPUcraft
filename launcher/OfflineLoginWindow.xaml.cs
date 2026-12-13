@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
 using OalgoCraft.Launcher.Services;
 
 namespace OalgoCraft.Launcher;
@@ -12,11 +14,7 @@ public partial class OfflineLoginWindow : Window
     {
         InitializeComponent();
         Loaded += (_, _) => UsernameTextBox.Focus();
-        UsernameTextBox.KeyDown += (_, args) =>
-        {
-            if (args.Key == System.Windows.Input.Key.Enter)
-                ContinueButton_Click(this, new RoutedEventArgs());
-        };
+        UsernameTextBox.TextChanged += (_, _) => ShowHint(error: false);
     }
 
     private void ContinueButton_Click(object sender, RoutedEventArgs e)
@@ -24,8 +22,8 @@ public partial class OfflineLoginWindow : Window
         var username = UsernameTextBox.Text.Trim();
         if (!UsernamePattern.IsMatch(username))
         {
-            ErrorText.Text = "Use 3–16 letters, numbers, or underscores.";
-            ErrorText.Foreground = (System.Windows.Media.Brush)FindResource("Danger");
+            ShowHint(error: true);
+            UsernameTextBox.Focus();
             return;
         }
 
@@ -33,5 +31,20 @@ public partial class OfflineLoginWindow : Window
         DialogResult = true;
     }
 
+    private void ShowHint(bool error)
+    {
+        ErrorText.Text = error
+            ? "Use 3 to 16 letters, numbers or underscores, with no spaces."
+            : "3 to 16 letters, numbers or underscores.";
+        ErrorText.Foreground = (Brush)FindResource(error ? "Danger" : "Muted");
+        NameFrame.BorderBrush = (Brush)FindResource(error ? "Danger" : "Edge");
+    }
+
     private void CancelButton_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is not System.Windows.Controls.TextBox)
+            DragMove();
+    }
 }
