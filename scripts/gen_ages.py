@@ -58,7 +58,7 @@ NAMESPACE_AGE = {
     "immersive_armors": 6, "armoroftheages": 6, "undergarden": 6,
     "bloxysstructures": 5, "battletowers": 5,
     "ars_nouveau": 7, "ars_additions": 7, "ars_ocultas": 7,
-    "arseng": 7, "irons_spellbooks": 7, "eidolon_repraised": 7,
+    "arseng": 7, "irons_spellbooks": 7, "voicespells": 7, "eidolon_repraised": 7,
     "hexerei": 7, "forbidden_arcanus": 7, "malum": 7,
     "wands": 7, "occultism": 13, "goety": 15,
     "create": 8, "railways": 8, "createbigcannons": 8,
@@ -84,6 +84,9 @@ NAMESPACE_AGE = {
     # Mekanism Extras' Absolute to Infinite tiers sit above Mekanism's Ultimate tier
     "refinedstorage_mekanism_integration": 10, "moremekanismprocessing": 10, "toughasmekanism": 10,
     "mekanismaaa": 11, "mekanism_extras": 12,
+    # pass 5 (from the mod research): Bronze is the Bronze Age's own bronze, Create: Bionics are Create-built robots
+    # of the Futuristic Age, Nature's Aura is the Divine Age's nature magic
+    "bronze": 4, "createbionics": 11, "naturesaura": 13,
     "industrialforegoing": 10, "deeperdarker": 10, "enderscape": 10,
     "ad_astra": 11, "computercraft": 11, "advancedperipherals": 11,
     "ae2": 11, "ironjetpacks": 11, "cccbridge": 11,
@@ -164,6 +167,7 @@ VANILLA_PATTERNS = [
     {"pattern": "moremekanismprocessing:*calorite*", "age": 11},
     {"pattern": "moremekanismprocessing:*titanium*", "age": 11},     # titanium comes from Ad Astra planets
     {"pattern": "moremekanismprocessing:*draconium*", "age": 14},    # Draconic Evolution is Age 14
+    {"pattern": "bronze:*tin*", "age": 3},   # tin is mined in the Copper Age so bronze can be made on entering Age 4
     {"pattern": "minecraft:stone_*", "age": 2},
     {"pattern": "minecraft:cobblestone_*", "age": 2},
     {"pattern": "minecraft:stone", "age": 2},

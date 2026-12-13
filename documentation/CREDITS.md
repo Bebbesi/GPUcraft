@@ -75,6 +75,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Botany Trees | LGPL-2.1-only | https://cdn.modrinth.com/data/mvs7RoIW |
 | Brandons Core | LicenseRef-CoFH-Dont-Be-a-Jerk-License | https://cdn.modrinth.com/data/iFDWVIFV |
 | Brewin' And Chewin' | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/hIu9KJTT |
+| Bronze | GPL-3.0-only | https://cdn.modrinth.com/data/6pVlXMty |
 | Building Wands | Apache-2.0 | https://cdn.modrinth.com/data/XkisZUfp |
 | Buzzier Bees | LicenseRef-Abnormals-License | https://cdn.modrinth.com/data/b7vOFSIp |
 | Cataclysm: Spellbooks | LGPL-2.1-only | https://cdn.modrinth.com/data/3FEg0A8D |
@@ -118,6 +119,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Create Smart Bounds | MIT | https://cdn.modrinth.com/data/kSok4DxT |
 | Create Train Parts | MIT | https://cdn.modrinth.com/data/h0bu4oDk |
 | Create: Bells & Whistles | GPL-3.0-or-later | https://cdn.modrinth.com/data/gJ5afkVv |
+| Create: Bionics | MIT | https://cdn.modrinth.com/data/lCwu0vBo |
 | Create: Central Kitchen | LGPL-3.0-or-later | https://cdn.modrinth.com/data/btq68HMO |
 | Create: Connected | AGPL-3.0-or-later | https://cdn.modrinth.com/data/Vg5TIO6d |
 | Create: Copycats+ | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/UT2M39wf |
@@ -230,6 +232,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Iron Jetpacks | MIT | https://cdn.modrinth.com/data/DWIEOniQ |
 | Iron's Lib | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/9nfaJPtX |
 | Iron's Spells 'n Spellbooks | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/s4OWxYQQ |
+| Iron's Spells: Incantation | MIT | https://cdn.modrinth.com/data/BNABZrPW |
 | Item Borders | CC-BY-NC-ND-4.0 | https://cdn.modrinth.com/data/b1fMg6sH |
 | Item Collectors | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/y9vDr4Th |
 | Item Highlighter | CC-BY-NC-ND-4.0 | https://cdn.modrinth.com/data/cVNW5lr6 |
@@ -315,6 +318,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Mystical Agradditions | MIT | https://cdn.modrinth.com/data/pl0jGXIx |
 | Mystical Agriculture | MIT | https://cdn.modrinth.com/data/C95ReXie |
 | Naturalist | LicenseRef-Custom | https://cdn.modrinth.com/data/F8BQNPWX |
+| Nature's Aura | MIT | https://cdn.modrinth.com/data/4cJkN3aF |
 | Nature's Compass | CC-BY-NC-SA-4.0 | https://cdn.modrinth.com/data/fPetb5Kh |
 | Neapolitan | LicenseRef-Abnormals-License | https://cdn.modrinth.com/data/InYMuiQt |
 | NetherPortalFix | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/nPZr02ET |

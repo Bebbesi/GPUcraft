@@ -16,5 +16,6 @@ public final class OalgoCraftClient {
             ResourceLocation.fromNamespaceAndPath(MOD_ID, "pegi18"));
 
     public OalgoCraftClient(IEventBus modBus) {
+        VoskNatives.prepare();   // before Iron's Spells: Incantation loads its speech engine
     }
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test helper: post input to the test client's window (title starting with "Minecraft").
-Usage: click_window.py right|left [count] [x y]  |  key <scancode hex, e.g. 12 for E, 01 for Esc>  |  type "text"
+Usage: click_window.py right|left [count] [x y]  |  key <scancode hex, e.g. 12 for E, 01 for Esc>  | chord <held> <pressed>  |  type "text"
        | scroll <notches, negative = down> x y
 Set OALGO_MC_USER to pick one of several launched clients."""
 import ctypes, sys, time
@@ -26,6 +26,13 @@ if sys.argv[1] == "type":   # type "text": characters for an open chat or text f
     for ch in sys.argv[2]:
         u.PostMessageW(h, 0x0102, ord(ch), 1); time.sleep(0.02)
     print("typed", len(sys.argv[2]), "chars on", hex(h)); sys.exit(0)
+if sys.argv[1] == "chord":   # chord <held sc> <pressed sc>, e.g. 3D 14 for F3+T (reload resource packs)
+    hold, press = int(sys.argv[2], 16), int(sys.argv[3], 16)
+    u.PostMessageW(h, 0x0100, 0, 1 | (hold << 16)); time.sleep(0.15)
+    u.PostMessageW(h, 0x0100, 0, 1 | (press << 16)); time.sleep(0.1)
+    u.PostMessageW(h, 0x0101, 0, 1 | (press << 16) | 0xC0000000); time.sleep(0.15)
+    u.PostMessageW(h, 0x0101, 0, 1 | (hold << 16) | 0xC0000000)
+    print("chord", sys.argv[2], sys.argv[3], "on", hex(h)); sys.exit(0)
 if sys.argv[1] == "key":
     sc = int(sys.argv[2], 16)
     u.PostMessageW(h, 0x0100, 0, 1 | (sc << 16)); time.sleep(0.1); u.PostMessageW(h, 0x0101, 0, 1 | (sc << 16) | 0xC0000000)

@@ -165,8 +165,26 @@ Tested on the second PC (dedicated server + one production client) unless marked
 - **Memory:** the server minimum is now `-Xmx8G` (6 GB ran out with four clients joining at once); heap samples showed
   no leak. The launcher passes the tuned G1 flags to the client. ModernFix dynamic resources is on (verified: the
   client joins and renders the whole 35,000-block test grid).
-- Quests: the Codex was regenerated for the new mods: **7,446 quests** in total (338 Age + 7,108 Codex in 164
-  chapters), every quest with a task, a valid icon and English and Italian titles.
+- **From the mod research** (`RICERCA_MOD_PERFORMANCE_ETA`): added **Bronze** (tin ore and bronze; tin is Age 3 and
+  the rest Age 4, so the Bronze Age gear, made from `#c:ingots/bronze`, now has a mined source instead of only
+  Mekanism's Age 10 machines), **Create: Bionics** (Create-built robots, Age 11) and **Nature's Aura** (nature magic,
+  Age 13); all three boot with no new errors and their Ages are verified in the server's dump. Not added:
+  MineColonies (its 1.21.1 NeoForge files are on CurseForge only, not on Modrinth), and the report's conditional
+  performance mods (ServerCore, Alternate Current, C2ME), since no profile showed the problems they address. The five
+  progression blockers the report lists (Evoker on Easy, Gatekeeper quest, Bumblezone pearl, Otherside key, Aether
+  glowstone) were already fixed in pass 4; their current Ages were rechecked.
+- Added **Iron's Spells: Incantation** (voice casting for Iron's Spells, Age 7). Its speech library failed to load
+  on Windows (`UnsatisfiedLinkError: libvosk`): the library is packed inside a nested jar where the native loader
+  can't find it. The OalgoCraft client mod now unpacks it to `natives/vosk/` at start and points the loader there.
+  Verified: the client logs "Vosk natives for win32-x86-64 ready" and "Vosk model loaded". Italian translation of
+  its 491 interface strings; the spoken spell words stay English, because only an English speech model exists for it.
+- Nourished: the food-group panel on screen was too large. It is now 60% of the size, its bars are narrower, and a
+  group only shows while it is below 35% (Nourished warns at 30%). The Diet screen keeps its size, since a smaller
+  scale cut off its text.
+- The loading screen shows the OalgoCraft logo again after a resource reload (F3+T), not only at start.
+- Quests: the Codex was regenerated for the new mods: **7,517 quests** in total (338 Age + 7,179 Codex), every quest
+  with a task, a valid icon and English and Italian titles. Verified: the server loads 17 chapter groups, 181
+  chapters and 7,517 quests.
 - Fixed: `kubejs/data` file names must be lower-case or KubeJS refuses to start; the bridge checker now fails on any.
 - Test tools: `itask.py` scheduled its one-off tasks at 23:59 and leftovers re-fired then, starting extra clients; tasks
   now start in the past and delete themselves. `feature_test.py` has a Curios check.
