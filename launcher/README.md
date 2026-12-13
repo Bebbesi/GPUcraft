@@ -8,6 +8,8 @@ Run `Start OalgoCraft Launcher.bat` from the project folder. If a compiled launc
 
 The computer needs Java 21 to run Minecraft. Microsoft login also needs an internet connection. The app opens Microsoft's one-time device sign-in page; passwords are entered in the browser. The saved refresh token is protected with Windows DPAPI for the signed-in Windows user.
 
+The launcher starts Minecraft with `-Xms1G` and `-Xmx10G` when the computer has 20 GB of RAM or more, otherwise `-Xmx8G`. 8 GB is enough to join a server; singleplayer needs 10 GB ([INSTALL.md](../documentation/INSTALL.md)). Minecraft uses about 2 GB of RAM more than the heap.
+
 ## Accounts
 
 The launcher stores one active account. Sign out before choosing another account. Offline login creates a local player name and works in singleplayer or on servers configured for offline accounts. It does not authenticate ownership or allow access to online-mode servers.

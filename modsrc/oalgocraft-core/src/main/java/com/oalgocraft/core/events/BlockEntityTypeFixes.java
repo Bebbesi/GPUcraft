@@ -55,7 +55,14 @@ public final class BlockEntityTypeFixes {
         Block block = BuiltInRegistries.BLOCK
                 .getOptional(ResourceLocation.fromNamespaceAndPath(blockNamespace, blockPath)).orElse(null);
         if (type == null || block == null || type.isValid(block.defaultBlockState())) return;
-        event.modify(type, block);
+        try {
+            event.modify(type, block);
+        } catch (IllegalArgumentException e) {
+            // NeoForge refuses a block that does not share the class of the type's other blocks; never stop loading.
+            OalgoCraft.LOG.warn("[oalgocraft] could not make {}:{} valid for {}:{}: {}", blockNamespace, blockPath,
+                    typeNamespace, typePath, e.getMessage());
+            return;
+        }
         OalgoCraft.LOG.info("[oalgocraft] made {}:{} valid for block entity {}:{}", blockNamespace, blockPath, typeNamespace, typePath);
     }
 }

@@ -238,6 +238,26 @@ New in this pass:
 - New terrain generated with Chunky on the same server, no crash: 5,929 chunks in the Overworld, and 1,521 each in
   the Nether, the End and the Aether. Other dimensions and the planets were not swept.
 
+## Pass 7: remaining checks — 2026-12-13
+
+- Rotary bridges: the 7 Mekanism Rotary Condensentrator recipes (Chemica brine, chlorine, hydrofluoric acid, liquid
+  hydrogen, oxygen and steam, TFMG ethylene, each into the Mekanism chemical) were run on the test server with the
+  new `scripts/bridge_rotary_test.py`: 7/7 converted fluid into the chemical (about 120 mB in 6 s each). Mekanism's
+  own tag-based recipes could match the same fluids, so this proves the conversion works in the pack, not that our
+  JSON was the recipe used.
+- Accessories cosmetic slots: an Age 5 Aether Iron Ring in the cosmetic ring slot of an Age 1 survival player was
+  removed on join and dropped at the player's feet; the inventory stayed empty. (In creative it stays, as designed.)
+- New terrain without crashes in 16 more dimensions (729 chunks each with Chunky): Undergarden, Otherside,
+  Eternal Starlight, Bumblezone, Adventure Realm, the Moon, Mars, Venus, Mercury, Glacio and the six OalgoCraft Age
+  dimensions.
+- A client flew over every layer of the every-block grid. First run: the client crashed on Super Factory Manager's
+  `sfm:test_barrel_tank`, a developer block with no item that SFM registers with the wrong block entity type
+  ("Invalid block entity"; commands on it failed on the server too). NeoForge refuses to add the block to that type,
+  so the new core mixin `SfmTestBarrelTankBlockMixin` gives that block no block entity. Second run: the client
+  crossed all four layers with no crash, and `setblock`/`data get` on the block work.
+- `BlockEntityTypeFixes` can no longer stop the game from loading: a block NeoForge refuses is logged and skipped.
+- OalgoCraft Launcher: `-Xmx10G` on a PC with 20 GB of RAM or more, otherwise `-Xmx8G` (was always 8G). Built, not run.
+
 ## Not verified in-game
 
 See the README's *Testing status and limits*: a survival playthrough, boss fights and balance, claiming quest rewards

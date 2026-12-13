@@ -141,7 +141,10 @@ public sealed class MinecraftLaunchService
         };
 
         startInfo.ArgumentList.Add("-Xms1G");
-        startInfo.ArgumentList.Add("-Xmx8G");
+        // 8 GB is enough to join a server; singleplayer runs the world in the same process and needs 10 GB
+        // (documentation/INSTALL.md). A 10 GB heap uses about 12 GB of RAM, so only machines with 20 GB or more get it.
+        var totalRamGb = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024.0 * 1024 * 1024);
+        startInfo.ArgumentList.Add(totalRamGb >= 20 ? "-Xmx10G" : "-Xmx8G");
         foreach (var flag in ClientGcFlags)
             startInfo.ArgumentList.Add(flag);
         // NeoForge's early loading window reads this before Default Options has copied options.txt, so without it the
