@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using OalgoCraft.Launcher.Models;
 using OalgoCraft.Launcher.Services;
 
@@ -11,29 +13,107 @@ public partial class MainWindow : Window
 {
     private readonly MicrosoftAuthService _authService = new();
     private readonly MinecraftLaunchService _launchService;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly Storyboard _progressAnimation;
     private LauncherAccount? _account;
     private Process? _gameProcess;
     private bool _busy;
+    private bool _panoramaRunning;
+    private string _readyText = "";
+
+    // Layer widths in source pixels and drift speeds, as the game's title screen (TitleScreenMixin) draws them.
+    private readonly (Image Image, double Width, double Parallax)[] _layers;
+    private double _scale = 1;
 
     public MainWindow()
     {
         InitializeComponent();
-        _launchService = new MinecraftLaunchService();
-        AgeGroups.ItemsSource = AgeJourneyMap.Load(
-            Path.Combine(_launchService.Paths.ProjectRoot, "config", "oalgocraft", "ages.json"));
-        _account = AccountStore.Load();
-        UpdateAccountUi();
+        _layers = [(SkyLayer, 1920, 0), (FarLayer, 2880, 0.18), (NearLayer, 3840, 0.32)];
+        Tagline.Text = string.Join(" ", Tagline.Text.ToCharArray()); // letter-spaced, like the website
+        _progressAnimation = BuildProgressAnimation();
 
+        _launchService = new MinecraftLaunchService();
         try
         {
-            StatusText.Text = _launchService.VerifyPack();
+            AgeStrip.ItemsSource = AgeJourneyMap.Load(
+                Path.Combine(_launchService.Paths.ProjectRoot, "config", "oalgocraft", "ages.json"));
         }
-        catch (Exception exception)
+        catch
         {
-            StatusText.Text = "PACK FILES NEED ATTENTION";
-            System.Windows.Controls.ToolTipService.SetToolTip(StatusText, exception.Message);
+            AgeStrip.Visibility = Visibility.Collapsed;
+        }
+
+        _account = AccountStore.Load();
+        UpdateAccountUi();
+        CheckPack();
+
+        Panorama.SizeChanged += (_, _) => LayoutPanorama();
+        StateChanged += (_, _) => OnWindowStateChanged();
+        Loaded += (_, _) => SetPanoramaRunning(true);
+        Closed += (_, _) => SetPanoramaRunning(false);
+    }
+
+    // ------------------------------------------------------------------ panorama
+
+    private void LayoutPanorama()
+    {
+        var width = Panorama.ActualWidth;
+        var height = Panorama.ActualHeight;
+        if (width <= 0 || height <= 0)
+            return;
+
+        _scale = Math.Max(width / 1920, height / 1080);
+        foreach (var (image, sourceWidth, _) in _layers)
+        {
+            image.Width = Math.Round(sourceWidth * _scale);
+            image.Height = Math.Round(1080 * _scale);
+            Canvas.SetTop(image, Math.Round(height - image.Height)); // keep the ground on the bottom edge
+        }
+
+        DrawPanorama();
+    }
+
+    private void DrawPanorama()
+    {
+        var width = Panorama.ActualWidth;
+        var t = _clock.Elapsed.TotalMilliseconds;
+        foreach (var (image, _, parallax) in _layers)
+        {
+            var overflow = Math.Max(0, image.Width - width);
+            var offset = parallax > 0
+                ? (0.5 - Math.Cos(t * 0.000035 * parallax % (Math.PI * 2)) * 0.5) * overflow
+                : overflow / 2;
+            Canvas.SetLeft(image, -Math.Round(offset));
         }
     }
+
+    private void Panorama_Rendering(object? sender, EventArgs e) => DrawPanorama();
+
+    // The drift stops while the game runs or the window is minimised, so it costs nothing next to Minecraft.
+    private void SetPanoramaRunning(bool run)
+    {
+        run = run && WindowState != WindowState.Minimized && _gameProcess is null && IsLoaded;
+        if (run == _panoramaRunning)
+            return;
+        _panoramaRunning = run;
+        if (run)
+            CompositionTarget.Rendering += Panorama_Rendering;
+        else
+            CompositionTarget.Rendering -= Panorama_Rendering;
+    }
+
+    private void OnWindowStateChanged()
+    {
+        // A borderless window maximises a few pixels past the screen edge; pull the content back in.
+        Root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+        SetPanoramaRunning(true);
+    }
+
+    private void MinimizeButton_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+
+    // ------------------------------------------------------------------ account
 
     private void AccountActionButton_Click(object sender, RoutedEventArgs e)
     {
@@ -43,50 +123,108 @@ public partial class MainWindow : Window
         if (_account is not null)
         {
             var answer = MessageBox.Show(this,
-                $"Sign out {_account.Name}? You can sign in with a different account afterward.",
+                $"Sign out {_account.Name}? You can sign in with another account afterwards.",
                 "Sign out", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes)
                 return;
 
             AccountStore.SignOut();
             _account = null;
-            StatusText.Text = "READY TO BEGIN YOUR JOURNEY";
             UpdateAccountUi();
+            SetStatus(_readyText);
             return;
         }
 
-        var loginWindow = new LoginMethodWindow { Owner = this };
-        if (loginWindow.ShowDialog() == true)
-        {
-            _account = AccountStore.Load();
-            UpdateAccountUi();
-            StatusText.Text = "ACCOUNT READY  ·  CLICK PLAY WHEN YOU ARE READY";
-        }
+        ShowLogin();
     }
+
+    private bool ShowLogin()
+    {
+        if (!LoginMethodWindow.Run(this))
+            return false;
+
+        _account = AccountStore.Load();
+        UpdateAccountUi();
+        SetStatus(_account is null ? _readyText : $"Welcome, {_account.Name}.");
+        return _account is not null;
+    }
+
+    private void UpdateAccountUi()
+    {
+        SkinFaceImage.Source = null;
+        SkinHatImage.Source = null;
+
+        if (_account is null)
+        {
+            AccountNameText.Text = "Not signed in";
+            AccountStatusText.Text = "Microsoft or offline";
+            AccountAvatarText.Text = "?";
+            AccountActionButton.Content = "Sign in";
+            PlayButton.Content = "Sign in to play";
+        }
+        else
+        {
+            AccountNameText.Text = _account.Name;
+            AccountStatusText.Text = _account.Mode == AccountMode.Microsoft ? "Microsoft account" : "Offline account";
+            AccountAvatarText.Text = _account.Name[..1].ToUpperInvariant();
+            AccountActionButton.Content = "Sign out";
+            PlayButton.Content = "Play";
+            if (_account.Mode == AccountMode.Microsoft)
+                _ = LoadSkinAsync(_account);
+        }
+
+        UpdateButtons();
+    }
+
+    private async Task LoadSkinAsync(LauncherAccount account)
+    {
+        var face = await SkinService.LoadFaceAsync(account.Uuid);
+        if (face is null || !ReferenceEquals(account, _account))
+            return;
+        SkinFaceImage.Source = face.Face;
+        SkinHatImage.Source = face.Hat;
+        AccountAvatarText.Text = "";
+    }
+
+    // ------------------------------------------------------------------ actions
 
     private async void PlayButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_account is null || _busy)
+        if (_busy || _gameProcess is not null)
             return;
+        if (_account is null && !ShowLogin())
+            return;
+        var account = _account!;
 
         SetBusy(true);
         try
         {
             GameSession session;
-            if (_account.Mode == AccountMode.Microsoft)
+            if (account.Mode == AccountMode.Microsoft)
             {
-                StatusText.Text = "REFRESHING MICROSOFT SIGN-IN...";
-                var refreshed = await _authService.RefreshAccountAsync(_account, CancellationToken.None);
+                SetStatus("Checking your Microsoft sign-in…");
+                AuthenticatedMinecraft refreshed;
+                try
+                {
+                    refreshed = await _authService.RefreshAccountAsync(account, CancellationToken.None);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    throw new InvalidOperationException(
+                        $"Your Microsoft sign-in could not be renewed. Sign out, then sign in again.\n\n{exception.Message}");
+                }
+
                 _account = AccountStore.SaveMicrosoft(refreshed.Name, refreshed.Uuid, refreshed.RefreshToken);
                 session = refreshed.Session;
-                UpdateAccountUi();
+                if (_account.Name != account.Name)
+                    UpdateAccountUi();
             }
             else
             {
-                session = new GameSession(_account.Name, _account.Uuid, "0", "legacy", "");
+                session = new GameSession(account.Name, account.Uuid, "0", "legacy", "");
             }
 
-            StatusText.Text = "STARTING OALGOCRAFT...";
+            SetStatus("Starting OalgoCraft…");
             _gameProcess = await Task.Run(() => _launchService.StartGame(session));
             _gameProcess.Exited += GameProcess_Exited;
             if (_gameProcess.HasExited)
@@ -95,14 +233,17 @@ public partial class MainWindow : Window
                 return;
             }
 
-            StatusText.Text = "OALGOCRAFT IS RUNNING  ·  HAVE A GOOD JOURNEY";
+            SetPanoramaRunning(false);
+            ShowProgress(false);
+            SetStatus("OalgoCraft is running. Have a good journey.");
+            UpdateButtons();
         }
         catch (Exception exception)
         {
-            StatusText.Text = "COULD NOT START THE GAME";
+            SetStatus("The game could not start.", error: true);
             MessageBox.Show(this,
-                $"The game could not start.\n\n{exception.Message}\n\nIf the game closed during startup, see _client\\game\\logs\\oalgocraft-launcher.log.",
-                "OalgoCraft Launcher", MessageBoxButton.OK, MessageBoxImage.Error);
+                $"{exception.Message}\n\nIf the game closed while starting, see _client\\game\\logs\\oalgocraft-launcher.log.",
+                "OalgoCraft could not start", MessageBoxButton.OK, MessageBoxImage.Error);
             SetBusy(false);
         }
     }
@@ -113,21 +254,18 @@ public partial class MainWindow : Window
             return;
 
         SetBusy(true);
-        StatusText.Text = "CHECKING LOCAL PACK FILES...";
+        SetStatus("Checking pack files…");
         try
         {
             var copied = await _launchService.RepairPackAsync();
-            var result = _launchService.VerifyPack();
-            StatusText.Text = result;
-            MessageBox.Show(this,
-                copied == 0
-                    ? "The installed client and local modpack files are ready. No files needed repair."
-                    : $"Restored {copied} missing or mismatched pack file(s). The local client is ready.",
-                "OalgoCraft files", MessageBoxButton.OK, MessageBoxImage.Information);
+            CheckPack();
+            SetStatus(copied == 0
+                ? "Every pack file is in place. Nothing needed repair."
+                : $"Restored {copied} missing or damaged file{(copied == 1 ? "" : "s")}.");
         }
         catch (Exception exception)
         {
-            StatusText.Text = "PACK FILES NEED ATTENTION";
+            SetStatus("Some pack files need attention.", error: true);
             MessageBox.Show(this, exception.Message, "Could not repair pack files",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -148,7 +286,7 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            MessageBox.Show(this, exception.Message, "Could not open game files",
+            MessageBox.Show(this, exception.Message, "Could not open the game folder",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -164,58 +302,72 @@ public partial class MainWindow : Window
         _gameProcess?.Dispose();
         _gameProcess = null;
         SetBusy(false);
+        SetPanoramaRunning(true);
         if (exitCode == 0)
-        {
-            StatusText.Text = "GAME CLOSED  ·  READY WHEN YOU ARE";
-            return;
-        }
+            SetStatus("Game closed. Ready when you are.");
+        else
+            SetStatus($"The game closed with error {exitCode}. Its log is in the game folder, under logs.", error: true);
+    }
 
-        StatusText.Text = $"GAME CLOSED WITH ERROR {exitCode}  ·  CHECK THE GAME LOG";
+    // ------------------------------------------------------------------ state
+
+    private void CheckPack()
+    {
+        try
+        {
+            _launchService.VerifyPack();
+            var mods = Directory.EnumerateFiles(Path.Combine(_launchService.Paths.GameDirectory, "mods"), "*.jar").Count();
+            PackText.Text = $"{mods} mods · local pack";
+            _readyText = "";
+            SetStatus(_readyText);
+        }
+        catch (Exception exception)
+        {
+            PackText.Text = "local pack";
+            _readyText = "Pack files need attention. Try Repair files.";
+            SetStatus(_readyText, error: true);
+            StatusText.ToolTip = exception.Message;
+        }
+    }
+
+    private void SetStatus(string text, bool error = false)
+    {
+        StatusText.Text = text;
+        StatusText.Foreground = (Brush)FindResource(error ? "Danger" : "Ink2");
+        StatusText.ToolTip = null;
     }
 
     private void SetBusy(bool busy)
     {
         _busy = busy;
-        PlayButton.IsEnabled = !busy && _account is not null && _gameProcess is null;
-        AccountActionButton.IsEnabled = !busy && _gameProcess is null;
-        foreach (var button in FindVisualChildren<System.Windows.Controls.Button>(this))
-        {
-            if (button != PlayButton && button != AccountActionButton)
-                button.IsEnabled = !busy && _gameProcess is null;
-        }
+        ShowProgress(busy);
+        UpdateButtons();
     }
 
-    private void UpdateAccountUi()
+    private void UpdateButtons()
     {
-        if (_account is null)
-        {
-            AccountStatusText.Text = "NOT LOGGED IN";
-            AccountNameText.Text = "Choose a login method";
-            AccountAvatarText.Text = "OC";
-            AccountActionButton.Content = "LOG IN";
-            AccountActionButton.Foreground = (Brush)FindResource("GoldLight");
-        }
+        var idle = !_busy && _gameProcess is null;
+        PlayButton.IsEnabled = idle;
+        RepairButton.IsEnabled = idle;
+        AccountActionButton.IsEnabled = idle;
+    }
+
+    private void ShowProgress(bool show)
+    {
+        ProgressTrack.Visibility = show ? Visibility.Visible : Visibility.Hidden;
+        if (show)
+            _progressAnimation.Begin(this, true);
         else
-        {
-            AccountStatusText.Text = _account.Mode == AccountMode.Microsoft ? "MICROSOFT ACCOUNT" : "OFFLINE ACCOUNT";
-            AccountNameText.Text = _account.Name;
-            AccountAvatarText.Text = _account.Name[..1].ToUpperInvariant();
-            AccountActionButton.Content = "SIGN OUT";
-            AccountActionButton.Foreground = (Brush)FindResource("Danger");
-        }
-
-        PlayButton.IsEnabled = !_busy && _account is not null && _gameProcess is null;
+            _progressAnimation.Stop(this);
     }
 
-    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject parent) where T : DependencyObject
+    private Storyboard BuildProgressAnimation()
     {
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, index);
-            if (child is T typedChild)
-                yield return typedChild;
-            foreach (var descendant in FindVisualChildren<T>(child))
-                yield return descendant;
-        }
+        var slide = new DoubleAnimation(-72, 400, TimeSpan.FromSeconds(1.3)) { RepeatBehavior = RepeatBehavior.Forever };
+        Storyboard.SetTargetName(slide, nameof(ProgressShift));
+        Storyboard.SetTargetProperty(slide, new PropertyPath(TranslateTransform.XProperty));
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(slide);
+        return storyboard;
     }
 }
