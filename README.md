@@ -136,6 +136,9 @@ content behind feature flags); 14 Dramatic Doors variants with no recipe; and tw
 Known behaviour to expect:
 - The first chunks generated after a start or `/reload` block the server for 30–80 s (Biolith indexing the biome
   features of this many worldgen mods). The dedicated server ships `max-tick-time=180000`; singleplayer only logs it.
+- The client crashes while loading if its window has no size (minimised, or the PC's screen is locked or
+  disconnected): Malum creates a render target for the 0x0 window ("Window 0x0 size out of bounds"). Seen once, on
+  a PC with no active screen; keep the window open until the title screen.
 - On joining, the client builds JEI for 30 s to over 2 minutes and is frozen meanwhile. The player is still in the
   world: in testing a player who joined at night was killed by a zombie before JEI finished.
 - Quests completed with FTB Quests' admin command `change_progress` don't raise the Age right away; it is applied at
@@ -147,10 +150,11 @@ Known behaviour to expect:
 Not tested: playing through the Ages in survival (the progression test completes the prerequisite quests with the
 admin command, so their tasks weren't played), boss fights other than killing the final boss with a command, and boss
 balance (each 500-damage hit takes about 7 of the guardian's 4,000 HP, so killing it takes minutes of uninterrupted
-hits); claiming quest rewards from the quest book, including the Age 16 catalyst reward; locked items in Accessories-only
-slots (Curios slots are tested); AE2 and Refined Storage autocrafting and pipes; Mekanism machines and the bridge
-recipes in play (only loading and registration were checked; a Create mixer test rig built with commands did not
-run even a stock Create recipe, so it proved nothing); Spelunkery's stone-variant ore generation (Let's
+hits); claiming quest rewards from the quest book, including the Age 16 catalyst reward; locked items in Accessories'
+cosmetic slots (its normal slots and Curios slots are tested); AE2 and Refined Storage autocrafting and pipes;
+Mekanism machines in play, and the 7 bridge recipes into Mekanism through its Rotary Condensentrator (the 8 Create
+mixer bridges out of Mekanism ran on the test server, in a rig built with commands, not with pipes and machines a
+player built); Spelunkery's stone-variant ore generation (Let's
 Do Meadow and Create override it); voice chat and Incantation's voice casting with a microphone; the release archives installed on a clean PC or with the
 OalgoCraft Launcher; a dedicated server on another machine or OS; Chemica, Power Grid and TFMG machines in play
 (only their loading and recipes were checked); individual class skills in combat; and the Codex and quest text in

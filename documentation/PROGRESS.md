@@ -41,7 +41,7 @@ GPU_EVALUATION.md).
 
 - A survival playthrough (quest tasks other than the relic hand-ins were completed with the admin command), boss
   fights and balance (the final guardian takes ~7 HP per 500-damage hit).
-- Claiming quest rewards from the quest book, Curios/Accessories slots against the lock, AE2/RS autocrafting.
+- Claiming quest rewards from the quest book, AE2/RS autocrafting.
 - The release archives on a clean PC and through the OalgoCraft Launcher.
 - Chemica, Power Grid and TFMG machines in play; individual class skills; Italian quest text in game.
 - Born in Chaos still spawns its maggots and baby spiders at any Age (they are "summoned", not natural spawns).

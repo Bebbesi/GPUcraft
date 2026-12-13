@@ -55,7 +55,9 @@ On a dedicated server with a real client (see the README's *Testing status and l
   dispenser put on them was ejected on the next tick and kept on the ground.
 
 Not tested: right-click/attack/block-breaking cancellation (a locked item can't stay in the hand, so it is a second
-line of defence), machine blocks of a later Age, Curios/Accessories slots, and AE2/Refined Storage autocrafting.
+line of defence), machine blocks of a later Age, and AE2/Refined Storage autocrafting. Accessories slots are
+scanned like Curios slots and were tested with an Aether ring in `aether:ring_slot`; the cosmetic slots use the same
+code but were not tested.
 
 ## Choosing the Age of an item
 

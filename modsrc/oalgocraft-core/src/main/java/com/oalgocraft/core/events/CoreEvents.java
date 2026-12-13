@@ -226,6 +226,9 @@ public final class CoreEvents {
     private static final EntityCapability<IItemHandler, Void> CURIOS_ITEMS =
             EntityCapability.createVoid(ResourceLocation.fromNamespaceAndPath("curios", "item_handler"), IItemHandler.class);
 
+    /** Accessories has its own slots next to Curios'; its API is only touched when the mod is present. */
+    private static final boolean ACCESSORIES_LOADED = net.neoforged.fml.ModList.get().isLoaded("accessories");
+
     private static void ejectLockedInventory(ServerPlayer player) {
         com.oalgocraft.core.rules.ItemAges ages = RulesManager.server();
         AgeRules rules = ages.rules();
@@ -258,6 +261,11 @@ public final class CoreEvents {
                 dropPreserved(player, removed);
                 found = true;
             }
+        }
+        if (ACCESSORIES_LOADED) {
+            final int age = playerAge;
+            found |= com.oalgocraft.core.compat.AccessoriesCompat.eject(player, stack -> ages.age(stack) > age,
+                    stack -> dropPreserved(player, stack));
         }
         if (found) notifyLocked(player);
     }

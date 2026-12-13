@@ -182,6 +182,15 @@ Tested on the second PC (dedicated server + one production client) unless marked
   group only shows while it is below 35% (Nourished warns at 30%). The Diet screen keeps its size, since a smaller
   scale cut off its text.
 - The loading screen shows the OalgoCraft logo again after a resource reload (F3+T), not only at start.
+- Age lock: Accessories has its own equipment slots next to Curios' (Aether rings, pendants, gloves and capes,
+  Artifacts, the backpack slot) and the lock did not scan them. It does now. Verified in play: an Age 1 player
+  wearing an Aether Iron Ring (Age 5) in `aether:ring_slot` had it removed and dropped at their feet, with the
+  "sealed by your Age" message, and could not pick it up again.
+- Bridge recipes: the 8 Create mixer bridges out of Mekanism (brine, chlorine, ethene, hydrofluoric acid, hydrogen,
+  oxygen, steam, sulfuric acid) were run on the test server with `scripts/bridge_mixer_test.py`. Each converted
+  250 mB at a time, 1:1, into the TFMG or Chemica fluid. The earlier test rig failed because its motor ran at
+  16 RPM: a Mechanical Mixer needs about 30 RPM or more.
+- Release archives rebuilt: 450 mod jars for the client, 402 for the server.
 - Quests: the Codex was regenerated for the new mods: **7,517 quests** in total (338 Age + 7,179 Codex), every quest
   with a task, a valid icon and English and Italian titles. Verified: the server loads 17 chapter groups, 181
   chapters and 7,517 quests.
