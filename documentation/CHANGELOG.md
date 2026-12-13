@@ -246,6 +246,46 @@ Structures now open with the Ages, per player, so a Stone Age player no longer r
   finders are not covered. Some structures are registered but never placed (DungeonsArise illager forts and ships,
   `minecraft:end_city`); the Age 2 Evoker quest still mentions illager forts.
 
+## Pass 6: crash triage — 2026-12-13
+
+All 11 crash reports of the two test PCs were re-read. Already fixed or caused by old server settings: the Species
+egg, the KubeJS startup error, the two out-of-memory/watchdog reports (servers started with 4-6 GB and the 60 s
+watchdog; the archives ship 8 GB and 180 s). Recorded here for the first time:
+
+- Epic Knights pavise: a pavise placed without its item (`/setblock`, structures, other mods) has no shield id and
+  saving it threw a NullPointerException in the server tick. Core mixin `PaviseBlockEntityMixin` saves an empty id.
+- Let's Do hanging signs (Blooming Nature, Vinery, Meadow, Beachparty) under Lithium: Lithium asks a block entity
+  for its type inside the constructor, before these signs have set it. `config/lithium.properties` turns
+  `mixin.minimal_nonvanilla.world.block_entity_ticking.support_cache` off. Re-tested: a baobab hanging sign with an
+  item entity inside it no longer crashes the server.
+- Hybrid Aquatic suspicious sand and gravel were not valid for `minecraft:brushable_block` ("Invalid block entity").
+  `BlockEntityTypeFixes` adds them.
+
+New in this pass:
+
+- Copycats+ `copycats:wrapped_copycat` (an internal block with no item) crashed the server as soon as anything
+  looked at its block entity: first "Invalid block entity create:copycat", then a NullPointerException in Copycats+'
+  own migration code, then "Invalid block entity copycats:copycat". `BlockEntityTypeFixes` now makes the block valid
+  for both types and the new mixin `CopycatsMigrationManagerMixin` gives the block entity its level before the
+  migration reads it. Verified on the test server: a world saved with that block and a hopper under it (which
+  crashed the server twice) now loads and ticks, and the block can be placed, read and removed by command.
+- The client crashed while loading when its window had no size ("Window 0x0 size out of bounds", from Malum's
+  render target). The client mod's new `RenderTargetMixin` clamps render targets to 1x1. Verified only this far: on
+  the PC where it crashed, the client now reaches the title screen. The window size at that moment was not
+  measured, and the game was not played afterwards on that PC.
+- The pavise and Springling egg mixins no longer stop the game from loading if a mod update renames the method they
+  hook (`require = 0`). Not tested against a renamed method.
+- `scripts/block_grid_sweep.py`: places every block id of the pack in a grid on the test server and stops when the
+  server stops answering or writes a crash report. This is the sweep that found the crashes above; it was only a
+  temporary file before.
+- Sweep re-run with all of the above on the second PC: 35,632 block ids placed, this time including the 1,700 or so
+  blocks that have no item (the earlier run skipped them). The server kept answering through every save, wrote no
+  crash report, and ran at 20 TPS (about 17 ms per tick) with the grid loaded. 11 ids were refused: 10 are blocks
+  two mods disable (EnderIO, Forbidden Arcanus), and `sfm:test_barrel_tank` (a Super Factory Manager test block
+  with no item) answers with a command error without harming the server.
+- New terrain generated with Chunky on the same server, no crash: 5,929 chunks in the Overworld, and 1,521 each in
+  the Nether, the End and the Aether. Other dimensions and the planets were not swept.
+
 ## Not verified in-game
 
 See the README's *Testing status and limits*: a survival playthrough, boss fights and balance, claiming quest rewards
