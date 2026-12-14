@@ -165,6 +165,12 @@ def download():
             with open(p, "rb") as fh:
                 for b in iter(lambda: fh.read(1 << 20), b""): h.update(b)
             return h.hexdigest() == m.get("sha512", m.get("sha1"))
+        if not ok(dst) and m.get("manual"):
+            # Manual jars (not on Modrinth, e.g. CurseForge-only) are placed in mods/ by hand; keep a cached copy.
+            src = os.path.join(ROOT, "mods", m["filename"])
+            if not ok(src):
+                raise SystemExit(f"MANUAL JAR MISSING {m['filename']}: download it from {m['url']} into mods/")
+            shutil.copy2(src, dst)
         if not ok(dst):
             print("downloading", m["filename"])
             req = urllib.request.Request(m["url"], headers=UA)

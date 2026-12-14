@@ -41,6 +41,9 @@ The 16 Age chapters contain **338 quests**. Next to them, the **Codex** adds 7,1
 - `python scripts/fetch_mods.py download` fetches and hash-checks every jar in `scripts/modlist.lock.json`. On a fresh
   Windows install Python can fail with `CERTIFICATE_VERIFY_FAILED` for `cdn.modrinth.com` until Windows has fetched
   that site's intermediate CA once; opening the site once (browser or `Invoke-WebRequest`) fixes it.
+  Lock entries marked `"manual": true` are not on Modrinth and are never downloaded: put the jar into `mods/` by hand
+  (the hash is still checked). Today that is only **Antique Atlas 8.0.1** (`Antique Atlas-1.21.1-8.0.1-NeoForge.jar`,
+  from its CurseForge page); `fetch_mods.py download` stops with `MANUAL JAR MISSING` until it is there.
 - Build the Java modules from `modsrc/oalgocraft-core` and `modsrc/oalgocraft-client`. `python scripts/package.py` assembles a fresh install archive without writing to the source `mods/` folder.
 
 ## Testing status and limits

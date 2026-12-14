@@ -148,6 +148,9 @@ def fetch_jar(entry: dict) -> Path:
     if jar_ok(local, entry):
         link_or_copy(local, cached)
         return cached
+    if entry.get("manual"):  # not on a CDN we can download from (e.g. a CurseForge-only jar): it must be placed by hand
+        raise RuntimeError(f"{entry['filename']} is a manual jar: download it from {entry['url']} and put it in "
+                           f"{PACK_MODS} (sha512 {entry['sha512'][:16]}...)")
     part = cached.with_name(cached.name + ".part")
     for attempt in range(3):
         try:

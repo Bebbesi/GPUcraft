@@ -377,6 +377,27 @@ RAM (plan from a 6-analyst team; measured on the test server at the shipped 8 GB
 - Server: spark background profiler off, ModernFix climate parameter deduplication on.
 - Not measured: the boss music saving, the Xaero cache, the climate deduplication.
 
+## Pass 9: Pipez out, Antique Atlas in, RAM pass 3 — 2026-12-14
+
+- Removed Pipez and Mekanism Pipez Fix: dropped from the lock and both mod folders, Age rule removed, and 11 Codex
+  quests (Pipez items) taken out of `quests/codex` with their dependency links.
+- Mekanism unchanged: 10.7.19.85 with Generators, Tools, Additions and its add-ons.
+- Added Antique Atlas 8.0.1 for NeoForge (a native NeoForge jar from CurseForge) with UnionLib 12.0.18 from Modrinth.
+  - Atlas items are Age 1.
+  - The jar is not on Modrinth. It is a `"manual": true` lock entry: `fetch_mods.py download` and
+    `server_loader.py` check its hash and ask for it instead of downloading it. See the README.
+  - The Modrinth "Antique Atlas 4" needs Sinytra Connector and Forgified Fabric API on NeoForge, so it was not used.
+- Old Sodium 0.8.15 / Sodium Extra 0.9.7 / Reese's Sodium Options 2.2.9 jars were still in `mods/` after the
+  downgrade. Two Sodium versions stop the game ("Error while resolving modules"). Moved to `_build/removed-mods`.
+- RAM pass 3 (client, measured in a world under load; table in PERFORMANCE.md):
+  - New flag `-XX:SoftRefLRUPolicyMSPerMB=10` in the launcher and `launch_client.py`: live heap 7.76 -> 6.91 GB.
+  - At the 8 GB launcher default the process uses 12.5 GB, with no OutOfMemoryError.
+  - ModernFix `deduplicate_location`, `clear_mixin_classinfo` and `dynamic_entity_renderers`, plus FerriteCore
+    `compactFastMap` and `useSmallThreadingDetector`, were tried and not kept: −110 MB for about 3 minutes of extra
+    startup.
+  - Halving the client's RAM is not possible with this mod set. The floor is about 11 GB (6.6 GB live heap plus 4.4 GB
+    native), so only removing mods can lower it further.
+
 ## Not verified in-game
 
 See the README's *Testing status and limits*: a survival playthrough, boss fights and balance, claiming quest rewards

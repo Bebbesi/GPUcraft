@@ -46,7 +46,12 @@ def client_args():
     fits inside a frame budget more often. The heap size is set by the launcher."""
     return [f for f in G1 if not f.startswith("-XX:MaxGCPauseMillis")] + ["-XX:MaxGCPauseMillis=50",
                                                                             "-XX:+UseStringDeduplication",
-                                                                            "-XX:G1PeriodicGCInterval=60000"] + SHRINK
+                                                                            "-XX:G1PeriodicGCInterval=60000",
+                                                                            # Clear soft caches (ModernFix ingredient
+                                                                            # stacks, 1.3M soft refs) after ~10 s per
+                                                                            # free GB instead of ~17 min: live heap in a
+                                                                            # world 7.76 -> 6.91 GB (RAM pass 3).
+                                                                            "-XX:SoftRefLRUPolicyMSPerMB=10"] + SHRINK
 
 
 def user_jvm_args_text(profile="g1", xms_gb=4, xmx_gb=8):

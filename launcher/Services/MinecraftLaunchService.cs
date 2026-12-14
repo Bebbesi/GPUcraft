@@ -25,7 +25,10 @@ public sealed class MinecraftLaunchService
         "-XX:G1MixedGCLiveThresholdPercent=90", "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32",
         "-XX:+PerfDisableSharedMem", "-XX:MaxTenuringThreshold=1", "-XX:MaxGCPauseMillis=50",
         "-XX:+UseStringDeduplication", "-XX:MinHeapFreeRatio=20", "-XX:MaxHeapFreeRatio=40",
-        "-XX:G1PeriodicGCInterval=60000" // give idle heap back to Windows in menus
+        "-XX:G1PeriodicGCInterval=60000", // give idle heap back to Windows in menus
+        // Clear soft caches (ModernFix keeps recipe ingredient stacks behind 1.3M soft references) after ~10 s per free
+        // GB instead of ~17 min; documentation/PERFORMANCE.md, RAM pass 3.
+        "-XX:SoftRefLRUPolicyMSPerMB=10"
     };
 
     public LauncherPaths Paths { get; }

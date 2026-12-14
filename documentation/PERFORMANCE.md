@@ -88,7 +88,37 @@ that its level ticks.
 
 ## Client
 
-Fill-in pending: `scripts/bench_client.py`.
+RAM pass 3, 2026-12-14. Pack at 569 locked mods plus the two OalgoCraft jars. Singleplayer copy of `OalgoTest` with
+cheats on, render distance 10. Load before each sample: two 3,000-block teleports (new chunks) and the inventory
+with JEI. RSS is the process working set. The live heap is measured after `jcmd GC.run`. One sample per row.
+
+| Run | -Xmx | Start | Peak RSS | RSS | Live heap | Notes |
+|---|---|---|---|---|---|---|
+| baseline | 10G | 406 s | 14,900 MB | 14,726 MB | 7,868 MB | metaspace 938 MB, classes and symbols 579 MB |
+| ModernFix `deduplicate_location`, `clear_mixin_classinfo`, `dynamic_entity_renderers`; FerriteCore `compactFastMap`, `useSmallThreadingDetector` | 10G | 599 s | 14,675 MB | 13,655 MB | 7,758 MB | −110 MB live heap, about 3 min slower start: not kept |
+| same + `SoftRefLRUPolicyMSPerMB=1` | 10G | 642 s | 14,689 MB | 14,755 MB | 6,912 MB | soft caches cleared: −850 MB live heap |
+| same + `SoftRefLRUPolicyMSPerMB=10` | 7G | 654 s | 11,558 MB | 11,511 MB | 6,526 MB | no OutOfMemoryError, but the heap is 93 % full: too tight to ship |
+| **shipped**: pack config + `SoftRefLRUPolicyMSPerMB=10` | 8G | 390 s | 12,827 MB | 12,540 MB | 6,584 MB | launcher default, no OutOfMemoryError |
+
+Findings:
+- G1 grows the heap to `-Xmx` under load, so RSS is about `-Xmx` plus 4.4 GB. Native memory: metaspace and class data
+  about 1.5 GB, GC structures 0.3 GB, code 0.15 GB and about 2.3 GB outside Native Memory Tracking (OpenGL driver,
+  LWJGL buffers, textures).
+- The default soft-reference policy keeps soft caches for 1 s per free MB, which is about 40 minutes with a 10 GB
+  heap. ModernFix keeps the item stacks of recipe ingredients behind about 1.3M soft references. At
+  `SoftRefLRUPolicyMSPerMB=10`, a soft cache lives about 10 s per free GB. The launcher and `launch_client.py` now use
+  that value.
+- Where the live heap goes:
+  - 4.7M `ItemStack`s and their component maps, about 1.2 GB with owo's `DerivedComponentMap`. Holders: recipe
+    ingredients and JEI's indexes.
+  - Iron's Spellbooks attaches a `SpellContainer` to 1.35M stacks, about 130 MB.
+  - 2.45M block states with their shapes and caches, about 0.8 GB. The largest contributors: Train Utilities 232k,
+    Quark 145k, Simple Storage Network 115k, Rechiseled 105k, Dramatic Doors 103k, Amendments 93k, Framed Blocks
+    75k, Botany Pots Tiers 70k, Create Food 68k, Handcrafted 61k and Chipped 60k.
+  - Baked models (`BakedQuad`, `int[]`), about 0.55 GB.
+  - 10.5M strings, about 0.25 GB.
+- Floor with this mod set: about 6.6 GB of live heap plus about 4.4 GB native, so about 11 GB. Halving the 14.7 GB
+  baseline (to about 7.4 GB) needs the live heap below about 3 GB, which only removing mods can do.
 
 ## What runs in the pack for performance
 
