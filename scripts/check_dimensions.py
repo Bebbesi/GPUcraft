@@ -34,13 +34,13 @@ VALID_DIMENSION_EFFECTS = {
 }
 NS_ID_RE = re.compile(r"^#?([a-z0-9_.-]+):([a-z0-9_./-]+)$")
 
+# scripts/vanilla_reports.py writes the vanilla 1.21.1 data reports here; --reports or MC_DATA_REPORTS override it.
 DEFAULT_REPORT_CANDIDATES = [
-    Path(
-        r"C:\Users\User\.gemini\antigravity\brain"
-        r"\ef2b3229-0537-47f2-9c7d-6640fd18bf59\scratch\mc1211\generated"
-    ),
     ROOT / "_build" / "vanilla_generated",
 ]
+# The dimension datapack. recipe/ holds the bridge recipes, which name other mods' items by design
+# (checked by check_bridge_recipes.py).
+DIMENSION_FOLDERS = ("dimension", "dimension_type", "worldgen")
 
 
 def find_generated_dir(explicit: str | None) -> Path:
@@ -59,7 +59,7 @@ def find_generated_dir(explicit: str | None) -> Path:
 
     raise FileNotFoundError(
         "Could not locate vanilla 1.21.1 reports/registries.json. "
-        "Pass --reports <generated_dir> or set MC_DATA_REPORTS."
+        "Run python scripts/vanilla_reports.py, pass --reports <generated_dir> or set MC_DATA_REPORTS."
     )
 
 
@@ -117,6 +117,8 @@ def load_oalgocraft_index() -> tuple[dict[str, set[str]], list[tuple[Path, Any]]
 
     for json_path in sorted(DATA_DIR.rglob("*.json")):
         rel = json_path.relative_to(DATA_DIR)
+        if rel.parts[0] not in DIMENSION_FOLDERS:
+            continue
         try:
             content = json.loads(json_path.read_text(encoding="utf-8"))
         except Exception as exc:
