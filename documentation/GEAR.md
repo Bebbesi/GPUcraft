@@ -14,7 +14,7 @@
 
 Harvest level, durability, mining speed, damage, armor, toughness, and enchantability rise by Age. Age 16 reaches 3,500 tool uses and 3,040 armor durability, with 13.0 mining speed, 35 enchantability, and 4.0 armor toughness. These are finite endgame values.
 
-KubeJS 2101's Minecraft 1.21.1 `MutableToolTier` API does not expose a numeric harvest-level setter; the tier's drop gate is `incorrectBlocksForDropsTag`. The item spec records a monotonic 0–4 harvest level for the age-lock importer, and startup maps it to five vanilla drop-gate bands. Other stats progress at each Age.
+KubeJS 2101's `MutableToolTier` API does not expose a numeric harvest-level setter; the tier's drop gate is `incorrectBlocksForDropsTag`. The item spec records a monotonic 0–4 harvest level for the age-lock importer, and startup maps it to five vanilla drop-gate bands. Other stats progress at each Age.
 
 The KubeJS API was verified against the installed `kubejs-neoforge-2101.7.2-build.381.jar` and upstream KubeJS branch `2101` source:
 
@@ -23,7 +23,7 @@ The KubeJS API was verified against the installed `kubejs-neoforge-2101.7.2-buil
 - [ArmorMaterialBuilder.java](https://raw.githubusercontent.com/KubeJS-Mods/KubeJS/2101/src/main/java/dev/latvian/mods/kubejs/item/ArmorMaterialBuilder.java)
 - [ArmorItemBuilder.java](https://raw.githubusercontent.com/KubeJS-Mods/KubeJS/2101/src/main/java/dev/latvian/mods/kubejs/item/custom/ArmorItemBuilder.java)
 
-Armor texture paths follow Minecraft 1.21.1's `textures/models/armor` layout.
+Armor textures are in the `textures/models/armor` layout; Minecraft 26.4 reads armor from equipment assets, so they move there during the port.
 
 ## Verification limits
 

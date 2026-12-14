@@ -1,6 +1,6 @@
 # OalgoCraft Custom Dimensions
 
-All custom dimensions live under the `oalgocraft` namespace in `kubejs/data/oalgocraft/` (datapack format `48` for Minecraft 1.21.1 NeoForge) and are validated with [`scripts/check_dimensions.py`](file:///D:/oalgoCraft/scripts/check_dimensions.py).
+All custom dimensions live under the `oalgocraft` namespace in `kubejs/data/oalgocraft/` (Minecraft 26.4 NeoForge; the files still declare datapack format `48` and move to the 26.4 format during the port) and are validated with [`scripts/check_dimensions.py`](file:///D:/oalgoCraft/scripts/check_dimensions.py).
 
 ## Quick Reference (Age-Lock & Core Mod Integration)
 
