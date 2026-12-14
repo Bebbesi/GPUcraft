@@ -763,3 +763,16 @@ La pack 1.21.1 resta completamente invariata.
   - Bundle costruiti in `_build/port-26-merged/`: `Mekanism-Bundle-26.4.jar` (4→1), `Moogs-Bundle-26.4.jar` (3→1), `Xaero-Bundle-26.4.jar` (2→1, **−14.0%**).
   - Benchmark 7 jar → 2 bundle: `EarlyServiceDiscovery` `74 → 69`, MC `Done` **`1.835s → 0.954s` (−48.0%)**, wall **`44.317s → 36.781s` (−17.0%)**, RSS **`1413.6 MB → 1182.3 MB` (−231.3 MB / −16.4%)**, 5.267 advancement identici.
 - **QA (`port/REVIEW_SCASSABALLE_W5.md`)**: riesportate le 3 patch appiattite (`skills`, `hybrid-api`, `almostunified`) con newline reali e normalizzati gli EOL di `torchmaster`/`cerbons-api`.
+
+### Risultati Wave 6 + Liste Extra 1 & 2 (2026-12-14)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **178 jar** (**52** propri/portati in `_build/port-26-jars/` + **108** `BUMP` base + **18** nuovi `BUMP` in `_build/port-26-extra-bump/`).
+- **Filtro Liste Extra (`port/extra-pack/`)**:
+  - Lista 1 (`INPUT_MODLIST.txt`, 469 jar 1.21.1) + Lista 2 (`INPUT_MODLIST_2_1201.txt`, 324 jar 1.20.1 Forge) → **545 mod unici puliti** (`clean_mods.json`, `FILTERED_TRIAGE.md`, `LIST2_TRIAGE.md`).
+  - Rimossi **55** mod horror / zombie / gore / infezioni / parassiti / abbandonati / `lost_city` / fallout / post-apocalittici + **14** duplicati / shim OpenGL obsoleti (`iris`, `oculus`, `embeddium`, ecc.).
+- **Età 1–16 & Quest FTB (`port/extra-pack/`)**: **544/544** namespace mappati (`ages_26_4_overrides.json`, **0 unmapped**), **29** quest opzionali EN/IT (`quests_26_4_additions.json`, `AGES_AND_QUESTS_PLAN.md`, 0 soft-lock).
+- **Nuovi jar Wave 6 compilati (0 GL/GLFW)**: `puzzleslib` (`26.4.1`), `cutthrough`, `leavesbegone`, `overflowingbars`, `ae2wtlib`, `AI-Improvements`, `appleskin`, `BetterAdvancements`, `BetterF3`, `Aquaculture`, `immersive_aircraft`, `improved-village-placement`, `sparsestructures`, `ct-overhaul-village`, `naturescompass`, `explorerscompass`, `Powah`, `visuality`, `fallingleaves`, `battle-towers`, `alternate_current`, `modular-routers`, `carryon`, `sophisticatedcore` (871 classi).
+- **Fix & Test JDK 26 (`port/INTEGRATION_TEST_W6.md`)**:
+  - Test server 96 jar su JDK 26 (`26.0.2.1+1`): **92/96 PASS** (`Done (26.155s)!`), fixati `puffish_attributes` e `justenoughbreeding`.
+  - Successivamente fixati e verificati live su JDK 26 (`Done (3.717s)!`, `rc=0`) tutti e 4 i bloccanti Wave 5: `ftb-library`, `ftb-teams`, `puffish_skills`, `almostunified`.
+- **11 Bundle JAR per categoria** (`_build/port-26-merged/`, `split_packages: 0`): `AE2-Suite`, `Compass-Suite`, `Darkhax-Suite`, `FTB-Core-Suite`, `Fuzs-Suite`, `Mekanism-Suite`, `Moogs-Suite`, `Performance-Bundle`, `Puffish-Suite`, `QoL-Bundle`, `Xaero-Suite`.
+- **QA Patch**: **77/77** `changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF puliti, percorsi relativi.

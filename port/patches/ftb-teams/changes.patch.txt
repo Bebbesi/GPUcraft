@@ -226,11 +226,14 @@ index a949f90..be5319a 100644
      }
  }
 diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/TeamPropertyArgument.java b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/TeamPropertyArgument.java
-index 49b6834..ce54f83 100644
+index 49b6834..2cba4c1 100644
 --- a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/TeamPropertyArgument.java
 +++ b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/TeamPropertyArgument.java
-@@ -10,15 +10,12 @@ import com.mojang.brigadier.suggestion.Suggestions;
+@@ -8,25 +8,36 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+ import com.mojang.brigadier.suggestion.Suggestions;
  import com.mojang.brigadier.suggestion.SuggestionsBuilder;
++import com.mojang.serialization.MapCodec;
  import dev.ftb.mods.ftblibrary.platform.event.NativeEventPosting;
  import dev.ftb.mods.ftbteams.api.event.CollectTeamPropertiesEvent;
 -import net.minecraft.commands.CommandBuildContext;
@@ -238,7 +241,11 @@ index 49b6834..ce54f83 100644
 -import net.minecraft.commands.SharedSuggestionProvider;
 -import net.minecraft.commands.synchronization.ArgumentTypeInfo;
 -import net.minecraft.network.FriendlyByteBuf;
++import net.minecraft.commands.arguments.SerializableArgument;
++import net.minecraft.commands.suggestions.SuggestionContext;
++import net.minecraft.network.RegistryFriendlyByteBuf;
  import net.minecraft.network.chat.Component;
++import net.minecraft.network.codec.StreamCodec;
  import net.minecraft.resources.Identifier;
  
  import java.util.LinkedHashMap;
@@ -246,7 +253,32 @@ index 49b6834..ce54f83 100644
  import java.util.Map;
  import java.util.concurrent.CompletableFuture;
  
-@@ -55,43 +52,15 @@ public class TeamPropertyArgument implements ArgumentType<TeamProperty<?>> {
+-public class TeamPropertyArgument implements ArgumentType<TeamProperty<?>> {
++public class TeamPropertyArgument implements SerializableArgument.ContextFree<TeamProperty<?>> {
++	private static final TeamPropertyArgument INSTANCE = new TeamPropertyArgument();
++	public static final MapCodec<TeamPropertyArgument> CODEC = MapCodec.unit(INSTANCE);
++	public static final StreamCodec<RegistryFriendlyByteBuf, TeamPropertyArgument> STREAM_CODEC = StreamCodec.unit(INSTANCE);
++	public static final SerializableArgument.Type<TeamPropertyArgument> TYPE = new SerializableArgument.Type<>(CODEC, STREAM_CODEC);
+ 	private static final SimpleCommandExceptionType PROPERTY_NOT_FOUND = new SimpleCommandExceptionType(Component.translatable("ftbteams.property_not_found"));
+ 
+-	public static TeamPropertyArgument create() {
+-		return new TeamPropertyArgument();
++	public static ArgumentType<TeamProperty<?>> create() {
++		return INSTANCE.toBrigadier();
++	}
++
++	@Override
++	public SerializableArgument.Type<TeamPropertyArgument> type() {
++		return TYPE;
+ 	}
+ 
+ 	public static TeamProperty<?> get(CommandContext<CommandSourceStack> context, String name) {
+@@ -51,47 +62,19 @@ public class TeamPropertyArgument implements ArgumentType<TeamProperty<?>> {
+ 	}
+ 
+ 	@Override
+-	public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
++	public CompletableFuture<Suggestions> listSuggestions(CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) {
  		try {
  			Map<String, TeamProperty<?>> map = new LinkedHashMap<>();
  			NativeEventPosting.INSTANCE.postEvent(new CollectTeamPropertiesEvent.Data(property -> map.put(property.id.toString(), property)));
@@ -297,26 +329,395 @@ index 49b6834..ce54f83 100644
 -		}
 -	}
  }
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/command/AddFakePlayerCommand.java b/common/src/main/java/dev/ftb/mods/ftbteams/command/AddFakePlayerCommand.java
+index 5abb0d2..dd95a62 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/command/AddFakePlayerCommand.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/command/AddFakePlayerCommand.java
+@@ -7,6 +7,7 @@ import dev.ftb.mods.ftbteams.data.TeamManagerImpl;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.GameProfileArgument;
++import net.minecraft.server.permissions.PermissionCheck;
+ import net.minecraft.server.permissions.Permissions;
+ import net.minecraft.server.players.NameAndId;
+ 
+@@ -15,9 +16,9 @@ import java.util.Collection;
+ public class AddFakePlayerCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
+         return Commands.literal("add_fake_player")
+-                .requires(cs -> Platform.get().isDev() && cs.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
++                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                 .then(Commands.argument("profile", GameProfileArgument.gameProfile())
+-                        .executes(ctx -> addFakePlayer(GameProfileArgument.getGameProfiles(ctx, "profile")))
++                        .executes(ctx -> Platform.get().isDev() ? addFakePlayer(GameProfileArgument.getGameProfiles(ctx, "profile")) : 0)
+                 );
+     }
+ 
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/command/FTBTeamsCommands.java b/common/src/main/java/dev/ftb/mods/ftbteams/command/FTBTeamsCommands.java
+index 332e79a..f2b7891 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/command/FTBTeamsCommands.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/command/FTBTeamsCommands.java
+@@ -1,7 +1,6 @@
+ package dev.ftb.mods.ftbteams.command;
+ 
+ import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.StringArgumentType;
+ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+@@ -13,6 +12,7 @@ import dev.ftb.mods.ftbteams.data.ServerTeam;
+ import dev.ftb.mods.ftbteams.data.TeamType;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.commands.arguments.StringArgument;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.server.permissions.Permissions;
+ import org.jspecify.annotations.Nullable;
+@@ -59,7 +59,7 @@ public class FTBTeamsCommands {
+ 	}
+ 
+ 	static String string(CommandContext<?> context, String name) {
+-		return StringArgumentType.getString(context, name);
++		return StringArgument.getString(context, name);
+ 	}
+ 
+ 	static boolean hasNoParty(CommandSourceStack source) {
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/command/ForceCommand.java b/common/src/main/java/dev/ftb/mods/ftbteams/command/ForceCommand.java
+index d66b216..136d9ef 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/command/ForceCommand.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/command/ForceCommand.java
+@@ -9,6 +9,7 @@ import dev.ftb.mods.ftbteams.data.TeamType;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.GameProfileArgument;
++import net.minecraft.server.permissions.PermissionCheck;
+ import net.minecraft.server.permissions.Permissions;
+ import net.minecraft.server.players.NameAndId;
+ 
+@@ -17,9 +18,9 @@ import static dev.ftb.mods.ftbteams.command.FTBTeamsCommands.*;
+ public class ForceCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
+         return Commands.literal("force")
+-                .requires(FTBTeamsCommands::sourceHasAdminPrivs)
++                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                 .then(Commands.literal("disband")
+-                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
++                        .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                         .then(createTeamArg(TeamType.PARTY)
+                                 .executes(ctx -> partyTeamArg(ctx, TeamRank.NONE).forceDisband(ctx.getSource()))
+                         )
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/command/MessageCommand.java b/common/src/main/java/dev/ftb/mods/ftbteams/command/MessageCommand.java
+index c527eec..9adae5e 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/command/MessageCommand.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/command/MessageCommand.java
+@@ -1,17 +1,17 @@
+ package dev.ftb.mods.ftbteams.command;
+ 
+ import com.mojang.brigadier.Command;
+-import com.mojang.brigadier.arguments.StringArgumentType;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.commands.arguments.StringArgument;
+ 
+ public class MessageCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
+         return Commands.literal("msg")
+-                .then(Commands.argument("text", StringArgumentType.greedyString())
++                .then(Commands.argument("text", StringArgument.greedyString())
+                         .executes(ctx -> {
+-                            FTBTeamsCommands.getTeam(ctx).sendMessage(ctx.getSource().getPlayerOrException().getUUID(), StringArgumentType.getString(ctx, "text"));
++                            FTBTeamsCommands.getTeam(ctx).sendMessage(ctx.getSource().getPlayerOrException().getUUID(), StringArgument.getString(ctx, "text"));
+                             return Command.SINGLE_SUCCESS;
+                         })
+                 );
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/command/NbtEditCommand.java b/common/src/main/java/dev/ftb/mods/ftbteams/command/NbtEditCommand.java
+index d2f1195..9faa409 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/command/NbtEditCommand.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/command/NbtEditCommand.java
+@@ -12,6 +12,8 @@ import dev.ftb.mods.ftbteams.api.Team;
+ import dev.ftb.mods.ftbteams.data.AbstractTeam;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.server.permissions.PermissionCheck;
++import net.minecraft.server.permissions.Permissions;
+ import net.minecraft.core.UUIDUtil;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.nbt.NbtOps;
+@@ -24,7 +26,7 @@ import static dev.ftb.mods.ftbteams.command.FTBTeamsCommands.*;
+ public class NbtEditCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
+         return Commands.literal("nbtedit")
+-                .requires(FTBTeamsCommands::sourceHasAdminPrivs)
++                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                 .executes(NbtEditCommand::editPlayerTeamNBT)
+                 .then(createTeamArg()
+                         .executes(NbtEditCommand::editTeamNBT)
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/command/PartyTeamCommand.java b/common/src/main/java/dev/ftb/mods/ftbteams/command/PartyTeamCommand.java
+index 2e0645b..9105e5f 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/command/PartyTeamCommand.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/command/PartyTeamCommand.java
+@@ -1,7 +1,6 @@
+ package dev.ftb.mods.ftbteams.command;
+ 
+ import com.mojang.brigadier.Command;
+-import com.mojang.brigadier.arguments.StringArgumentType;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import dev.ftb.mods.ftbteams.FTBTeamsAPIImpl;
+@@ -12,7 +11,10 @@ import net.minecraft.ChatFormatting;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.GameProfileArgument;
++import net.minecraft.commands.arguments.StringArgument;
+ import net.minecraft.server.level.ServerPlayer;
++import net.minecraft.server.permissions.PermissionCheck;
++import net.minecraft.server.permissions.Permissions;
+ 
+ import static dev.ftb.mods.ftbteams.command.FTBTeamsCommands.*;
+ 
+@@ -20,48 +22,41 @@ public class PartyTeamCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
+         return Commands.literal("party")
+                 .then(Commands.literal("create")
+-                        .requires(FTBTeamsCommands::hasNoParty)
+-                        .then(Commands.argument("name", StringArgumentType.greedyString())
+-                                .executes(ctx -> tryCreateParty(ctx.getSource(), StringArgumentType.getString(ctx, "name")))
++                        .then(Commands.argument("name", StringArgument.greedyString())
++                                .executes(ctx -> tryCreateParty(ctx.getSource(), StringArgument.getString(ctx, "name")))
+                         )
+                         .executes(ctx -> tryCreateParty(ctx.getSource(), ""))
+                 )
+                 .then(Commands.literal("join")
+-                        .requires(FTBTeamsCommands::hasNoParty)
+                         .then(createTeamArg(TeamType.PARTY)
+                                 .executes(ctx -> partyTeamArg(ctx, TeamRank.INVITED).join(ctx.getSource().getPlayerOrException()))
+                         )
+                 )
+                 .then(Commands.literal("decline")
+-                        .requires(FTBTeamsCommands::hasNoParty)
+                         .then(createTeamArg(TeamType.PARTY)
+                                 .executes(ctx -> partyTeamArg(ctx, TeamRank.INVITED).declineInvitation(ctx.getSource()))
+                         )
+                 )
+                 .then(Commands.literal("leave")
+-                        .requires(source -> hasParty(source, TeamRank.MEMBER))
+                         .executes(ctx -> getPartyTeam(ctx, TeamRank.MEMBER).leave(ctx.getSource().getPlayerOrException().getUUID()))
+                 )
+                 .then(Commands.literal("invite")
+-                        .requires(source -> hasParty(source, TeamRank.OFFICER))
+                         .then(Commands.argument("players", GameProfileArgument.gameProfile())
+                                 .executes(ctx -> getPartyTeam(ctx, TeamRank.OFFICER).invite(ctx.getSource().getPlayerOrException(), GameProfileArgument.getGameProfiles(ctx, "players")))
+                         )
+                 )
+                 .then(Commands.literal("kick")
+-                        .requires(source -> hasParty(source, TeamRank.OFFICER))
+                         .then(Commands.argument("players", GameProfileArgument.gameProfile())
+                                 .executes(ctx -> getPartyTeam(ctx, TeamRank.OFFICER).kick(ctx.getSource(), GameProfileArgument.getGameProfiles(ctx, "players")))
+                         )
+                 )
+                 .then(Commands.literal("transfer_ownership")
+-                        .requires(source -> hasParty(source, TeamRank.OWNER))
+                         .then(Commands.argument("player_id", GameProfileArgument.gameProfile())
+                                 .executes(ctx -> getPartyTeam(ctx, TeamRank.OWNER).transferOwnership(ctx.getSource(), GameProfileArgument.getGameProfiles(ctx, "player_id")))
+                         )
+                 )
+                 .then(Commands.literal("transfer_ownership_for")
+-                        .requires(FTBTeamsCommands::sourceHasAdminPrivs)
++                        .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                         .then(createTeamArg(TeamType.PARTY)
+                                 .then(Commands.argument("player_id", GameProfileArgument.gameProfile())
+                                         .executes(ctx -> partyTeamArg(ctx, TeamRank.NONE).transferOwnership(ctx.getSource(), GameProfileArgument.getGameProfiles(ctx, "player_id")))
+@@ -69,19 +64,18 @@ public class PartyTeamCommand {
+                         )
+                 )
+                 .then(Commands.literal("settings")
+-                        .requires(source -> hasParty(source, TeamRank.OWNER))
+                         .then(Commands.argument("key", TeamPropertyArgument.create())
+-                                .then(Commands.argument("value", StringArgumentType.greedyString())
++                                .then(Commands.argument("value", StringArgument.greedyString())
+                                         .executes(ctx -> getPartyTeam(ctx, TeamRank.OWNER).settings(ctx.getSource(), TeamPropertyArgument.get(ctx, "key"), string(ctx, "value")))
+                                 )
+                                 .executes(ctx -> getPartyTeam(ctx, TeamRank.OWNER).settings(ctx.getSource(), TeamPropertyArgument.get(ctx, "key"), null))
+                         )
+                 )
+                 .then(Commands.literal("settings_for")
+-                        .requires(FTBTeamsCommands::sourceHasAdminPrivs)
++                        .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                         .then(createTeamArg(TeamType.PARTY)
+                                 .then(Commands.argument("key", TeamPropertyArgument.create())
+-                                        .then(Commands.argument("value", StringArgumentType.greedyString())
++                                        .then(Commands.argument("value", StringArgument.greedyString())
+                                                 .executes(ctx -> partyTeamArg(ctx, TeamRank.NONE).settings(ctx.getSource(), TeamPropertyArgument.get(ctx, "key"), string(ctx, "value")))
+                                         )
+                                         .executes(ctx -> partyTeamArg(ctx, TeamRank.NONE).settings(ctx.getSource(), TeamPropertyArgument.get(ctx, "key"), null))
+@@ -89,21 +83,17 @@ public class PartyTeamCommand {
+                         )
+                 )
+                 .then(Commands.literal("allies")
+-                        .requires(source -> hasParty(source, TeamRank.MEMBER))
+                         .then(Commands.literal("add")
+-                                .requires(source -> hasParty(source, TeamRank.OFFICER))
+                                 .then(Commands.argument("player", GameProfileArgument.gameProfile())
+                                         .executes(ctx -> getPartyTeam(ctx, TeamRank.OFFICER).addAlly(ctx.getSource(), GameProfileArgument.getGameProfiles(ctx, "player")))
+                                 )
+                         )
+                         .then(Commands.literal("remove")
+-                                .requires(source -> hasParty(source, TeamRank.OFFICER))
+                                 .then(Commands.argument("player", GameProfileArgument.gameProfile())
+                                         .executes(ctx -> getPartyTeam(ctx, TeamRank.OFFICER).removeAlly(ctx.getSource(), GameProfileArgument.getGameProfiles(ctx, "player")))
+                                 )
+                         )
+                         .then(Commands.literal("list")
+-                                .requires(source -> hasParty(source, TeamRank.MEMBER))
+                                 .executes(ctx -> getPartyTeam(ctx, TeamRank.MEMBER).listAllies(ctx.getSource()))
+                         )
+                 );
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/command/ServerConfigCommand.java b/common/src/main/java/dev/ftb/mods/ftbteams/command/ServerConfigCommand.java
+index fb6f27e..bbcdb9e 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/command/ServerConfigCommand.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/command/ServerConfigCommand.java
+@@ -7,11 +7,13 @@ import dev.ftb.mods.ftblibrary.platform.network.Server2PlayNetworking;
+ import dev.ftb.mods.ftbteams.config.ServerConfig;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.server.permissions.PermissionCheck;
++import net.minecraft.server.permissions.Permissions;
+ 
+ public class ServerConfigCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
+         return Commands.literal("serverconfig")
+-                .requires(FTBTeamsCommands::sourceHasAdminPrivs)
++                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                 .executes(context -> {
+                     Server2PlayNetworking.send(context.getSource().getPlayerOrException(), EditConfigChoicePacket.server(ServerConfig.KEY));
+                     return Command.SINGLE_SUCCESS;
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/command/ServerTeamCommand.java b/common/src/main/java/dev/ftb/mods/ftbteams/command/ServerTeamCommand.java
+index c5bc527..c45088c 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/command/ServerTeamCommand.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/command/ServerTeamCommand.java
+@@ -1,7 +1,6 @@
+ package dev.ftb.mods.ftbteams.command;
+ 
+ import com.mojang.brigadier.Command;
+-import com.mojang.brigadier.arguments.StringArgumentType;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+@@ -10,15 +9,18 @@ import dev.ftb.mods.ftbteams.api.property.TeamPropertyArgument;
+ import dev.ftb.mods.ftbteams.data.TeamType;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.commands.arguments.StringArgument;
++import net.minecraft.server.permissions.PermissionCheck;
++import net.minecraft.server.permissions.Permissions;
+ 
+ import static dev.ftb.mods.ftbteams.command.FTBTeamsCommands.*;
+ 
+ public class ServerTeamCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
+         return Commands.literal("server")
+-                .requires(FTBTeamsCommands::sourceHasAdminPrivs)
++                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                 .then(Commands.literal("create")
+-                        .then(Commands.argument("name", StringArgumentType.greedyString())
++                        .then(Commands.argument("name", StringArgument.greedyString())
+                                 .executes(ServerTeamCommand::tryCreateServerTeam)
+                         )
+                 )
+@@ -30,7 +32,7 @@ public class ServerTeamCommand {
+                 .then(Commands.literal("settings")
+                         .then(createTeamArg(TeamType.SERVER)
+                                 .then(Commands.argument("key", TeamPropertyArgument.create())
+-                                        .then(Commands.argument("value", StringArgumentType.greedyString())
++                                        .then(Commands.argument("value", StringArgument.greedyString())
+                                                 .executes(ctx -> serverTeamArg(ctx).settings(ctx.getSource(), TeamPropertyArgument.get(ctx, "key"), string(ctx, "value")))
+                                         )
+                                         .executes(ctx -> serverTeamArg(ctx).settings(ctx.getSource(), TeamPropertyArgument.get(ctx, "key"), null))
 diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/command/TeamArgument.java b/common/src/main/java/dev/ftb/mods/ftbteams/command/TeamArgument.java
-index ace1f97..24f63d4 100644
+index ace1f97..bae3506 100644
 --- a/common/src/main/java/dev/ftb/mods/ftbteams/command/TeamArgument.java
 +++ b/common/src/main/java/dev/ftb/mods/ftbteams/command/TeamArgument.java
-@@ -15,11 +15,9 @@ import dev.ftb.mods.ftbteams.api.Team;
+@@ -10,18 +10,20 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+ import com.mojang.brigadier.suggestion.Suggestions;
+ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
++import com.mojang.serialization.Codec;
++import com.mojang.serialization.MapCodec;
+ import dev.ftb.mods.ftbteams.api.FTBTeamsAPI;
+ import dev.ftb.mods.ftbteams.api.Team;
  import dev.ftb.mods.ftbteams.data.TeamType;
- import net.minecraft.commands.CommandBuildContext;
+-import net.minecraft.commands.CommandBuildContext;
  import net.minecraft.commands.CommandSourceStack;
 -import net.minecraft.commands.SharedSuggestionProvider;
  import net.minecraft.commands.arguments.EntityArgument;
++import net.minecraft.commands.arguments.SerializableArgument;
  import net.minecraft.commands.arguments.selector.EntitySelector;
  import net.minecraft.commands.arguments.selector.EntitySelectorParser;
 -import net.minecraft.commands.synchronization.ArgumentTypeInfo;
- import net.minecraft.network.FriendlyByteBuf;
+-import net.minecraft.network.FriendlyByteBuf;
++import net.minecraft.commands.suggestions.SuggestionContext;
++import net.minecraft.network.RegistryFriendlyByteBuf;
  import net.minecraft.network.chat.Component;
++import net.minecraft.network.codec.StreamCodec;
  import net.minecraft.server.level.ServerPlayer;
-@@ -121,15 +119,14 @@ public class TeamArgument implements ArgumentType<TeamArgumentProvider> {
+ import net.minecraft.server.players.NameAndId;
+ import org.jspecify.annotations.Nullable;
+@@ -30,9 +32,25 @@ import java.util.Collection;
+ import java.util.List;
+ import java.util.Optional;
+ import java.util.concurrent.CompletableFuture;
+-import java.util.stream.Stream;
+ 
+-public class TeamArgument implements ArgumentType<TeamArgumentProvider> {
++public class TeamArgument implements SerializableArgument.ContextFree<TeamArgumentProvider> {
++	public static final MapCodec<TeamArgument> CODEC = Codec.STRING.optionalFieldOf("team_type")
++			.xmap(
++					opt -> new TeamArgument(opt.map(s -> TeamType.valueOf(s.toUpperCase(java.util.Locale.ROOT))).orElse(null)),
++					arg -> Optional.ofNullable(arg.type).map(t -> t.name().toLowerCase(java.util.Locale.ROOT))
++			);
++
++	public static final StreamCodec<RegistryFriendlyByteBuf, TeamArgument> STREAM_CODEC = StreamCodec.of(
++			(buf, arg) -> {
++				buf.writeBoolean(arg.type != null);
++				if (arg.type != null) {
++					buf.writeEnum(arg.type);
++				}
++			},
++			buf -> new TeamArgument(buf.readBoolean() ? buf.readEnum(TeamType.class) : null)
++	);
++
++	public static final SerializableArgument.Type<TeamArgument> TYPE = new SerializableArgument.Type<>(CODEC, STREAM_CODEC);
+ 	public static final SimpleCommandExceptionType ALREADY_IN_PARTY = new SimpleCommandExceptionType(Component.translatable("ftbteams.already_in_party"));
+ 	public static final DynamicCommandExceptionType PLAYER_IN_PARTY = new DynamicCommandExceptionType(object -> Component.translatable("ftbteams.player_already_in_party", object));
+ 	public static final SimpleCommandExceptionType NOT_IN_PARTY = new SimpleCommandExceptionType(Component.translatable("ftbteams.not_in_party"));
+@@ -53,12 +71,17 @@ public class TeamArgument implements ArgumentType<TeamArgumentProvider> {
+ 	@Nullable
+ 	private final TeamType type;
+ 
+-	public static TeamArgument create() {
+-		return new TeamArgument(null);
++	public static ArgumentType<TeamArgumentProvider> create() {
++		return new TeamArgument(null).toBrigadier();
+ 	}
+ 
+-	public static TeamArgument create(@Nullable TeamType type) {
+-		return new TeamArgument(type);
++	public static ArgumentType<TeamArgumentProvider> create(@Nullable TeamType type) {
++		return new TeamArgument(type).toBrigadier();
++	}
++
++	@Override
++	public SerializableArgument.Type<TeamArgument> type() {
++		return TYPE;
+ 	}
+ 
+ 	public static Team get(CommandContext<CommandSourceStack> context, String name) throws CommandSyntaxException {
+@@ -120,16 +143,15 @@ public class TeamArgument implements ArgumentType<TeamArgumentProvider> {
+ 	}
  
  	@Override
- 	public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> commandContext, SuggestionsBuilder builder) {
+-	public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> commandContext, SuggestionsBuilder builder) {
 -		if (commandContext.getSource() instanceof SharedSuggestionProvider) {
 -			Stream<String> list = getTeams(commandContext).stream()
 -					.filter(t -> type == null || type.matches(t))
@@ -326,6 +727,7 @@ index ace1f97..24f63d4 100644
 -		}
 -
 -		return Suggestions.empty();
++	public CompletableFuture<Suggestions> listSuggestions(CommandContext<? extends SuggestionContext> commandContext, SuggestionsBuilder builder) {
 +		String rem = builder.getRemainingLowerCase();
 +		getTeams(commandContext).stream()
 +				.filter(t -> type == null || type.matches(t))
@@ -337,7 +739,7 @@ index ace1f97..24f63d4 100644
  	}
  
  	private Collection<Team> getTeams(CommandContext<?> context) {
-@@ -142,47 +139,4 @@ public class TeamArgument implements ArgumentType<TeamArgumentProvider> {
+@@ -142,47 +164,4 @@ public class TeamArgument implements ArgumentType<TeamArgumentProvider> {
  			return List.of();
  		}
  	}
@@ -385,6 +787,57 @@ index ace1f97..24f63d4 100644
 -		}
 -	}
  }
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/command/TeamStageCommand.java b/common/src/main/java/dev/ftb/mods/ftbteams/command/TeamStageCommand.java
+index e785c57..9d5d403 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/command/TeamStageCommand.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/command/TeamStageCommand.java
+@@ -1,7 +1,6 @@
+ package dev.ftb.mods.ftbteams.command;
+ 
+ import com.mojang.brigadier.Command;
+-import com.mojang.brigadier.arguments.StringArgumentType;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+@@ -12,30 +11,33 @@ import net.minecraft.ChatFormatting;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.EntityArgument;
++import net.minecraft.commands.arguments.StringArgument;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.server.level.ServerPlayer;
++import net.minecraft.server.permissions.PermissionCheck;
++import net.minecraft.server.permissions.Permissions;
+ 
+ import java.util.Collection;
+ 
+ public class TeamStageCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
+         return Commands.literal("teamstage")
+-                .requires(FTBTeamsCommands::sourceHasAdminPrivs)
++                .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                 .then(Commands.argument("player", EntityArgument.player())
+                         .then(Commands.literal("add")
+-                                .then(Commands.argument("stage", StringArgumentType.string())
++                                .then(Commands.argument("stage", StringArgument.string())
+                                         .executes(ctx -> updateTeamStage(ctx,
+                                                 EntityArgument.getPlayer(ctx, "player"),
+-                                                StringArgumentType.getString(ctx, "stage"),
++                                                StringArgument.getString(ctx, "stage"),
+                                                 true)
+                                         )
+                                 )
+                         )
+                         .then(Commands.literal("remove")
+-                                .then(Commands.argument("stage", StringArgumentType.string())
++                                .then(Commands.argument("stage", StringArgument.string())
+                                         .executes(ctx -> updateTeamStage(ctx,
+                                                 EntityArgument.getPlayer(ctx, "player"),
+-                                                StringArgumentType.getString(ctx, "stage"),
++                                                StringArgument.getString(ctx, "stage"),
+                                                 false)
+                                         )
+                                 )
 diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/data/FTBTUtils.java b/common/src/main/java/dev/ftb/mods/ftbteams/data/FTBTUtils.java
 index 7b6b267..af3c182 100644
 --- a/common/src/main/java/dev/ftb/mods/ftbteams/data/FTBTUtils.java
@@ -451,36 +904,42 @@ index 6aa7187..21a5636 100644
 -distributionUrl=https\://services.gradle.org/distributions/gradle-9.4.0-bin.zip
 +distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
 diff --git a/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/ArgumentTypes.java b/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/ArgumentTypes.java
-index 5262515..d855d22 100644
+index 5262515..a2ff222 100644
 --- a/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/ArgumentTypes.java
 +++ b/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/ArgumentTypes.java
-@@ -1,20 +1,8 @@
- package dev.ftb.mods.ftbteams.neoforge;
- 
--import dev.ftb.mods.ftbteams.api.FTBTeamsAPI;
--import dev.ftb.mods.ftbteams.api.property.TeamPropertyArgument;
--import dev.ftb.mods.ftbteams.command.TeamArgument;
+@@ -3,18 +3,21 @@ package dev.ftb.mods.ftbteams.neoforge;
+ import dev.ftb.mods.ftbteams.api.FTBTeamsAPI;
+ import dev.ftb.mods.ftbteams.api.property.TeamPropertyArgument;
+ import dev.ftb.mods.ftbteams.command.TeamArgument;
 -import net.minecraft.commands.synchronization.ArgumentTypeInfo;
 -import net.minecraft.commands.synchronization.ArgumentTypeInfos;
--import net.minecraft.core.registries.Registries;
++import net.minecraft.commands.arguments.SerializableArgument;
+ import net.minecraft.core.registries.Registries;
 -import net.neoforged.neoforge.registries.DeferredHolder;
--import net.neoforged.neoforge.registries.DeferredRegister;
--
-+/**
-+ * Legacy MC &lt;26.4 {@code ArgumentTypeInfo} registration stub.
-+ * MC 26.4 replaced {@code ArgumentTypeInfos} with {@code SerializableArgumentTypes}.
-+ */
++import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+ 
  public class ArgumentTypes {
 -    public static final DeferredRegister<ArgumentTypeInfo<?, ?>> COMMAND_ARGUMENT_TYPES
 -            = DeferredRegister.create(Registries.COMMAND_ARGUMENT_TYPE, FTBTeamsAPI.MOD_ID);
--
++    private static final DeferredRegister<SerializableArgument.Type<?>> ARGUMENT_TYPES =
++            DeferredRegister.create(Registries.COMMAND_ARGUMENT_TYPE, FTBTeamsAPI.MOD_ID);
+ 
 -    public static final DeferredHolder<ArgumentTypeInfo<?,?>, TeamArgument.Info> TEAM_ARGUMENT
 -            = COMMAND_ARGUMENT_TYPES.register("team", () -> ArgumentTypeInfos.registerByClass(TeamArgument.class, new TeamArgument.Info()));
 -    public static final DeferredHolder<ArgumentTypeInfo<?,?>, TeamPropertyArgument.Info> TEAM_PROPERTY_ARGUMENT
 -            = COMMAND_ARGUMENT_TYPES.register("team_property", () -> ArgumentTypeInfos.registerByClass(TeamPropertyArgument.class, new TeamPropertyArgument.Info()));
++    static {
++        ARGUMENT_TYPES.register("team", () -> TeamArgument.TYPE);
++        ARGUMENT_TYPES.register("team_property", () -> TeamPropertyArgument.TYPE);
++    }
++
++    public static void register(IEventBus modEventBus) {
++        ARGUMENT_TYPES.register(modEventBus);
++    }
  }
 diff --git a/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/FTBTeamsNeoForge.java b/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/FTBTeamsNeoForge.java
-index a3f1eec..e3415bb 100644
+index a3f1eec..f843be7 100644
 --- a/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/FTBTeamsNeoForge.java
 +++ b/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/FTBTeamsNeoForge.java
 @@ -25,7 +25,7 @@ public class FTBTeamsNeoForge {
@@ -488,7 +947,7 @@ index a3f1eec..e3415bb 100644
  		teams = new FTBTeams();
  
 -		ArgumentTypes.COMMAND_ARGUMENT_TYPES.register(modEventBus);
-+		// ArgumentTypeInfos was replaced by SerializableArgumentTypes in MC 26.4.
++		ArgumentTypes.register(modEventBus);
  
  		IEventBus bus = NeoForge.EVENT_BUS;
  

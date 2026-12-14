@@ -1,0 +1,141 @@
+diff --git a/build.gradle b/build.gradle
+index 811be19..e91813b 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,13 +2,12 @@ plugins {
+ 	id 'java-library'
+ 	id 'eclipse'
+ 	id 'idea'
+-	id 'net.neoforged.moddev' version '2.0.147'
++	id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ java {
+ 	toolchain {
+ 		languageVersion = JavaLanguageVersion.of(25)
+-		vendor = JvmVendorSpec.MICROSOFT
+ 	}
+ }
+ println('Java: ' + System.getProperty('java.version') + ' JVM: ' + System.getProperty('java.vm.version') + '(' + System.getProperty('java.vendor') + ') Arch: ' + System.getProperty('os.arch'))
+diff --git a/gradle.properties b/gradle.properties
+index 00697b4..bc1294a 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -4,5 +4,5 @@ org.gradle.caching=true
+ org.gradle.configuration-cache=true
+ org.gradle.parallel=true
+ version=0.5.5
+-file_name=AI-Improvements-26.3
+-neoforge_version=26.3.0.44-beta
+\ No newline at end of file
++file_name=AI-Improvements-26.4
++neoforge_version=26.4.0.32-beta
+\ No newline at end of file
+diff --git a/src/main/java/com/builtbroken/ai/improvements/FixedLookControl.java b/src/main/java/com/builtbroken/ai/improvements/FixedLookControl.java
+index 0295530..ad73709 100644
+--- a/src/main/java/com/builtbroken/ai/improvements/FixedLookControl.java
++++ b/src/main/java/com/builtbroken/ai/improvements/FixedLookControl.java
+@@ -4,12 +4,13 @@ import java.util.Optional;
+ 
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.entity.Mob;
+-import net.minecraft.world.entity.ai.control.LookControl;
++import net.minecraft.world.entity.ai.control.StandardLookControl;
++import net.minecraft.world.phys.Vec3;
+ 
+ /**
+  * Created by Dark on 7/20/2015.
+  */
+-public class FixedLookControl extends LookControl
++public class FixedLookControl extends StandardLookControl
+ {
+     public FixedLookControl(Mob entity)
+     {
+@@ -39,11 +40,12 @@ public class FixedLookControl extends LookControl
+         return FastTrig.atan2(a, b);
+     }
+ 
+-    public void copyDataIntoSelf(LookControl oldHelper)
++    public void copyDataIntoSelf(StandardLookControl oldHelper)
+     {
+-        wantedX = oldHelper.getWantedX();
+-        wantedY = oldHelper.getWantedY();
+-        wantedZ = oldHelper.getWantedZ();
++        Vec3 wanted = oldHelper.getWantedPosition();
++        wantedX = wanted.x;
++        wantedY = wanted.y;
++        wantedZ = wanted.z;
+         lookAtCooldown = oldHelper.lookAtCooldown;
+         xMaxRotAngle = oldHelper.xMaxRotAngle;
+         yMaxRotSpeed = oldHelper.yMaxRotSpeed;
+diff --git a/src/main/java/com/builtbroken/ai/improvements/modifier/ModifierSystem.java b/src/main/java/com/builtbroken/ai/improvements/modifier/ModifierSystem.java
+index 1bb3a96..2744fe6 100644
+--- a/src/main/java/com/builtbroken/ai/improvements/modifier/ModifierSystem.java
++++ b/src/main/java/com/builtbroken/ai/improvements/modifier/ModifierSystem.java
+@@ -13,6 +13,7 @@ import com.builtbroken.ai.improvements.modifier.filters.FilterResult;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.world.entity.Mob;
+ import net.minecraft.world.entity.ai.control.LookControl;
++import net.minecraft.world.entity.ai.control.StandardLookControl;
+ import net.minecraft.world.entity.ai.goal.AvoidEntityGoal;
+ import net.minecraft.world.entity.ai.goal.BreedGoal;
+ import net.minecraft.world.entity.ai.goal.EatBlockGoal;
+@@ -103,7 +104,7 @@ public class ModifierSystem
+         FilteredConfigValue replaceLookController = ConfigMain.CONFIG.replaceLookController;
+ 
+         //Only replace vanilla look helper to avoid overlapping mods
+-        if (replaceLookController.configValue().get() && (living.getLookControl() == null || living.getLookControl().getClass() == LookControl.class))
++        if (replaceLookController.configValue().get() && (living.getLookControl() == null || living.getLookControl().getClass() == StandardLookControl.class))
+         {
+             //if it's an allowlist, mobs on the filter list have their look helper replaced
+             //if it's not an allowlist (denylist), the mobs NOT on the filter list have their look helper replaced
+@@ -121,7 +122,10 @@ public class ModifierSystem
+             //Instance of check may look unneeded but some mods do stupid things
+             if (living.getLookControl() instanceof FixedLookControl flc)
+             {
+-                flc.copyDataIntoSelf(oldHelper);
++                if (oldHelper instanceof StandardLookControl slc)
++                {
++                    flc.copyDataIntoSelf(slc);
++                }
+                 return FilterResult.MODIFIED;
+             }
+             else
+diff --git a/src/main/resources/META-INF/accesstransformer.cfg b/src/main/resources/META-INF/accesstransformer.cfg
+index 2e7013b..05231ca 100644
+--- a/src/main/resources/META-INF/accesstransformer.cfg
++++ b/src/main/resources/META-INF/accesstransformer.cfg
+@@ -7,9 +7,9 @@ public net.minecraft.world.entity.ai.goal.GoalSelector availableGoals
+ public net.minecraft.world.entity.Mob lookControl
+ 
+ ## Look Control
+-public net.minecraft.world.entity.ai.control.LookControl xMaxRotAngle
+-public net.minecraft.world.entity.ai.control.LookControl yMaxRotSpeed
+-public net.minecraft.world.entity.ai.control.LookControl lookAtCooldown
++public net.minecraft.world.entity.ai.control.StandardLookControl xMaxRotAngle
++public net.minecraft.world.entity.ai.control.StandardLookControl yMaxRotSpeed
++public net.minecraft.world.entity.ai.control.StandardLookControl lookAtCooldown
+ 
+ ## Squid
+ public net.minecraft.world.entity.animal.squid.Squid$SquidRandomMovementGoal
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index dee599c..fd2f5d6 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -12,13 +12,13 @@ authors="BuiltBrokenModding"
+ [[dependencies.aiimprovements]]
+     modId="neoforge"
+     type="required"
+-    versionRange="[26.3.0.37-beta,)"
++    versionRange="[26.4.0.0-beta,)"
+     ordering="NONE"
+     side="BOTH"
+ 
+ [[dependencies.aiimprovements]]
+     modId="minecraft"
+     type="required"
+-    versionRange="[26.3,)"
++    versionRange="[26.4,)"
+     ordering="NONE"
+     side="BOTH"
+\ No newline at end of file

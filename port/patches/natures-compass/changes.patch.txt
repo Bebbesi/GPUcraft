@@ -1,0 +1,326 @@
+diff --git a/build.gradle b/build.gradle
+index 72625c6..be5fca7 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,7 +1,7 @@
+ plugins {
+     id 'java-library'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.141'
++    id 'net.neoforged.moddev' version '2.0.150'
+     id 'idea'
+ }
+ 
+diff --git a/gradle.properties b/gradle.properties
+index 9901b08..3b1bb1b 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -8,15 +8,15 @@ org.gradle.configuration-cache=true
+ # Environment Properties
+ # You can find the latest versions here: https://projects.neoforged.net/neoforged/neoforge
+ # The Minecraft version must agree with the Neo version to get a valid artifact
+-minecraft_version=26.2
++minecraft_version=26.4
+ # The Minecraft version range can use any release version of Minecraft as bounds.
+ # Snapshots, pre-releases, and release candidates are not guaranteed to sort properly
+ # as they do not follow standard versioning conventions.
+-minecraft_version_range=[26.2]
++minecraft_version_range=[26.4]
+ # The Neo version must agree with the Minecraft version to get a valid artifact
+-neo_version=26.2.0.1-beta
++neo_version=26.4.0.32-beta
+ 
+ # Mod Properties
+ mod_id=naturescompass
+-mod_version=26.2-3.3.0-neoforge
++mod_version=26.4-3.3.0-neoforge
+ mod_group_id=com.chaosthedude.naturescompass
+\ No newline at end of file
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 5dd3c01..fa8eaad 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/java/com/chaosthedude/naturescompass/NaturesCompass.java b/src/main/java/com/chaosthedude/naturescompass/NaturesCompass.java
+index a1c82a7..3d2166f 100644
+--- a/src/main/java/com/chaosthedude/naturescompass/NaturesCompass.java
++++ b/src/main/java/com/chaosthedude/naturescompass/NaturesCompass.java
+@@ -78,7 +78,7 @@ public class NaturesCompass {
+ 		modContainer.getEventBus().addListener(this::buildCreativeTabContents);
+ 		modContainer.getEventBus().addListener(this::registerPayloads);
+ 
+-		modContainer.registerConfig(ModConfig.Type.COMMON, ConfigHandler.GENERAL_SPEC);
++		modContainer.registerConfig(ModConfig.Type.LOCAL, ConfigHandler.GENERAL_SPEC);
+ 		modContainer.registerConfig(ModConfig.Type.CLIENT, ConfigHandler.CLIENT_SPEC);
+ 
+ 		NeoForge.EVENT_BUS.register(this);
+diff --git a/src/main/java/com/chaosthedude/naturescompass/client/NaturesCompassClient.java b/src/main/java/com/chaosthedude/naturescompass/client/NaturesCompassClient.java
+index 171abcb..92420c4 100644
+--- a/src/main/java/com/chaosthedude/naturescompass/client/NaturesCompassClient.java
++++ b/src/main/java/com/chaosthedude/naturescompass/client/NaturesCompassClient.java
+@@ -2,25 +2,28 @@ package com.chaosthedude.naturescompass.client;
+ 
+ import com.chaosthedude.naturescompass.NaturesCompass;
+ 
++import net.minecraft.client.core.registries.ClientRegistries;
+ import net.minecraft.resources.Identifier;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+-import net.neoforged.neoforge.client.event.RegisterRangeSelectItemModelPropertyEvent;
+-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
++import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
++import net.neoforged.neoforge.client.gui.VanillaHudLayers;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ @EventBusSubscriber(modid = NaturesCompass.MODID, value = Dist.CLIENT)
+ public class NaturesCompassClient {
+ 	
+ 	@SubscribeEvent
+-    public static void registerItemModelProperty(RegisterRangeSelectItemModelPropertyEvent event) {
+-        event.register(Identifier.fromNamespaceAndPath(NaturesCompass.MODID, "angle"), NaturesCompassAngle.MAP_CODEC);
++    public static void registerItemModelProperty(RegisterEvent event) {
++        event.register(ClientRegistries.RANGE_SELECT_ITEM_MODEL_PROPERTY_TYPE, helper ->
++            helper.register(Identifier.fromNamespaceAndPath(NaturesCompass.MODID, "angle"), NaturesCompassAngle.MAP_CODEC)
++        );
+     }
+ 	
+ 	@SubscribeEvent
+-    public static void registerOverlay(RegisterGuiLayersEvent event) {
+-        event.registerAbove(VanillaGuiLayers.BOSS_OVERLAY, Identifier.fromNamespaceAndPath(NaturesCompass.MODID, "natures_compass"), new NaturesCompassOverlay());
++    public static void registerOverlay(RegisterHudLayersEvent event) {
++        event.registerAbove(VanillaHudLayers.BOSS_OVERLAY, Identifier.fromNamespaceAndPath(NaturesCompass.MODID, "natures_compass"), new NaturesCompassOverlay());
+     }
+ 
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/chaosthedude/naturescompass/client/NaturesCompassOverlay.java b/src/main/java/com/chaosthedude/naturescompass/client/NaturesCompassOverlay.java
+index 3b685c9..a6db481 100644
+--- a/src/main/java/com/chaosthedude/naturescompass/client/NaturesCompassOverlay.java
++++ b/src/main/java/com/chaosthedude/naturescompass/client/NaturesCompassOverlay.java
+@@ -17,14 +17,14 @@ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.ARGB;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.client.gui.GuiLayer;
++import net.neoforged.neoforge.client.gui.HudLayer;
+ 
+-public class NaturesCompassOverlay implements GuiLayer {
++public class NaturesCompassOverlay implements HudLayer {
+ 	
+ 	public static final Minecraft mc = Minecraft.getInstance();
+ 
+ 	@Override
+-	public void render(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) {
++	public void render(GuiGraphicsExtractor guiGraphics) {
+ 		if (mc.player != null && mc.level != null && !mc.gui.hud.isHidden() && !mc.debugEntries.isOverlayVisible() && (mc.gui.screen() == null || (ConfigHandler.CLIENT.displayWithChatOpen.get() && mc.gui.screen() instanceof ChatScreen))) {
+ 			final Player player = mc.player;
+ 			final ItemStack stack = ItemUtils.getHeldNatureCompass(player);
+diff --git a/src/main/java/com/chaosthedude/naturescompass/gui/BiomeSearchEntry.java b/src/main/java/com/chaosthedude/naturescompass/gui/BiomeSearchEntry.java
+index 8e7b25b..3692d9a 100644
+--- a/src/main/java/com/chaosthedude/naturescompass/gui/BiomeSearchEntry.java
++++ b/src/main/java/com/chaosthedude/naturescompass/gui/BiomeSearchEntry.java
+@@ -11,7 +11,7 @@ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.ObjectSelectionList;
+ import net.minecraft.client.input.MouseButtonEvent;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.resources.language.I18n;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+@@ -59,7 +59,7 @@ public class BiomeSearchEntry extends ObjectSelectionList.Entry<BiomeSearchEntry
+ 	}
+ 
+ 	@Override
+-	public void extractContent(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, boolean isHovering, float partialTick) {
++	public void extractContent(GuiGraphicsExtractor guiGraphics, boolean isHovering) {
+ 		String title = parentScreen.getSortingCategory().getLocalizedName();
+ 		Object value = parentScreen.getSortingCategory().getValue(biomeId);
+ 		if (parentScreen.getSortingCategory() instanceof NameSorting || parentScreen.getSortingCategory() instanceof SourceSorting || parentScreen.getSortingCategory() instanceof TagsSorting || parentScreen.getSortingCategory() instanceof DimensionSorting) {
+@@ -74,7 +74,7 @@ public class BiomeSearchEntry extends ObjectSelectionList.Entry<BiomeSearchEntry
+ 			int spriteBorder = (getHeight() - spriteSize) / 2;
+ 			int spriteIndex = xpLevels - 1;
+ 			Identifier spriteId = isEnabled() ? ENABLED_LEVEL_SPRITES[spriteIndex] : DISABLED_LEVEL_SPRITES[spriteIndex];
+-			guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, spriteId, getX() + getWidth() - spriteSize - spriteBorder, getY() + spriteBorder, spriteSize, spriteSize);
++			guiGraphics.blitSprite(GuiPipeline.TEXTURED, spriteId, getX() + getWidth() - spriteSize - spriteBorder, getY() + spriteBorder, spriteSize, spriteSize);
+ 			
+ 			// XP sprite is rendered, need extra room for it
+ 			maxTextWidth = getWidth() - getHeight() - 5;
+diff --git a/src/main/java/com/chaosthedude/naturescompass/gui/BiomeSearchList.java b/src/main/java/com/chaosthedude/naturescompass/gui/BiomeSearchList.java
+index e621b8c..5b325cc 100644
+--- a/src/main/java/com/chaosthedude/naturescompass/gui/BiomeSearchList.java
++++ b/src/main/java/com/chaosthedude/naturescompass/gui/BiomeSearchList.java
+@@ -33,12 +33,12 @@ public class BiomeSearchList extends ObjectSelectionList<BiomeSearchEntry> {
+ 	}
+ 	
+ 	@Override
+-    public void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++    public void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics) {
+         enableScissor(guiGraphics);
+         extractListBackground(guiGraphics);
+-        extractListItems(guiGraphics, mouseX, mouseY, partialTicks);
++        extractListItems(guiGraphics);
+         guiGraphics.disableScissor();
+-        extractScrollbar(guiGraphics, mouseX, mouseY);
++        extractScrollbar(guiGraphics);
+     }
+ 	
+ 	@Override
+@@ -58,12 +58,12 @@ public class BiomeSearchList extends ObjectSelectionList<BiomeSearchEntry> {
+ 	}
+ 	
+ 	@Override
+-	protected void extractScrollbar(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
++	protected void extractScrollbar(GuiGraphicsExtractor guiGraphics) {
+ 		if (scrollable()) {
+ 			int left = scrollBarX();
+ 			int right = left + 6;
+ 			int height = (int) ((float) ((getBottom() - getY()) * (getBottom() - getY())) / (float) contentHeight());
+-			height = Mth.clamp(height, 32, getBottom() - getY() - 8);
++			height = Math.clamp(height, 32, getBottom() - getY() - 8);
+ 			int top = (int) scrollAmount() * (getBottom() - getY() - height) / maxScrollAmount() + getY();
+ 			if (top < getY()) {
+ 				top = getY();
+diff --git a/src/main/java/com/chaosthedude/naturescompass/gui/NaturesCompassScreen.java b/src/main/java/com/chaosthedude/naturescompass/gui/NaturesCompassScreen.java
+index 05f32ae..805fd68 100644
+--- a/src/main/java/com/chaosthedude/naturescompass/gui/NaturesCompassScreen.java
++++ b/src/main/java/com/chaosthedude/naturescompass/gui/NaturesCompassScreen.java
+@@ -74,15 +74,15 @@ public class NaturesCompassScreen extends Screen {
+ 		
+ 		// Check if the sync packet has been received
+ 		if (NaturesCompass.synced) {
+-			teleportButton.visible = NaturesCompass.canTeleport;
++			teleportButton.setVisible(NaturesCompass.canTeleport);
+ 			removeWidget(selectionList);
+ 			allowedBiomes = new ArrayList<Identifier>(NaturesCompass.allowedBiomes);
+ 			biomesMatchingSearch = new ArrayList<Identifier>(allowedBiomes);
+             selectionList = addRenderableWidget(new BiomeSearchList(this, minecraft, player, foundBiomeId, 130, 40, width - 140, height - 50, 50));
+ 			
+-			teleportButton.visible = NaturesCompass.canTeleport;
+-			searchForNextButton.visible = NaturesCompass.maxNextSearches > 0;
+-			if (searchForNextButton.visible) {
++			teleportButton.setVisible(NaturesCompass.canTeleport);
++			searchForNextButton.setVisible(NaturesCompass.maxNextSearches > 0);
++			if (searchForNextButton.isVisible()) {
+ 				sortByButton.setPosition(10, 100);
+ 			} else {
+ 				sortByButton.setPosition(10, 65);
+@@ -93,8 +93,8 @@ public class NaturesCompassScreen extends Screen {
+ 	}
+ 
+ 	@Override
+-	public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
+-		super.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++	public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
++		super.extractRenderState(guiGraphics);
+ 		guiGraphics.centeredText(font, I18n.get("string.naturescompass.selectBiome"), 65, 15, 0xffffffff);
+ 	}
+ 	
+@@ -119,13 +119,13 @@ public class NaturesCompassScreen extends Screen {
+ 	}
+ 
+ 	public void searchForBiome(Identifier biomeId) {
+-		minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
++		minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
+ 		ClientPacketDistributor.sendToServer(new SearchPacket(biomeId, player.blockPosition()));
+ 		minecraft.gui.setScreen(null);
+ 	}
+ 	
+ 	public void searchForNextBiome() {
+-		minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
++		minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
+ 		ClientPacketDistributor.sendToServer(new SearchForNextPacket());
+ 		minecraft.gui.setScreen(null);
+ 	}
+@@ -179,7 +179,7 @@ public class NaturesCompassScreen extends Screen {
+ 		searchForNextButton = addRenderableWidget(new TransparentButton(10, 65, 110, 20, Component.translatable("string.naturescompass.searchForNext"), (onPress) -> {
+ 			searchForNextBiome();
+ 		}));
+-		searchForNextButton.visible = NaturesCompass.maxNextSearches > 0;
++		searchForNextButton.setVisible(NaturesCompass.maxNextSearches > 0);
+ 		searchForNextButton.active = false;
+ 		
+ 		sortByButton = addRenderableWidget(new TransparentButton(10, 100, 110, 20, Component.literal(I18n.get("string.naturescompass.sortBy") + ": " + sortingCategory.getLocalizedName()), (onPress) -> {
+@@ -187,14 +187,14 @@ public class NaturesCompassScreen extends Screen {
+ 			sortByButton.setMessage(Component.literal(I18n.get("string.naturescompass.sortBy") + ": " + sortingCategory.getLocalizedName()));
+ 			selectionList.refreshList(true);
+ 		}));
+-		if (!searchForNextButton.visible) {
++		if (!searchForNextButton.isVisible()) {
+ 			sortByButton.setPosition(10, 65);
+ 		}
+ 		
+ 		teleportButton = addRenderableWidget(new TransparentButton(width - 120, 10, 110, 20, Component.translatable("string.naturescompass.teleport"), (onPress) -> {
+ 			teleport();
+ 		}));
+-		teleportButton.visible = NaturesCompass.canTeleport;
++		teleportButton.setVisible(NaturesCompass.canTeleport);
+ 		teleportButton.active = false;
+ 		
+ 		cancelButton = addRenderableWidget(new TransparentButton(10, height - 30, 110, 20, Component.translatable("gui.cancel"), (onPress) -> {
+diff --git a/src/main/java/com/chaosthedude/naturescompass/gui/TransparentButton.java b/src/main/java/com/chaosthedude/naturescompass/gui/TransparentButton.java
+index fa44fd5..4b52d5a 100644
+--- a/src/main/java/com/chaosthedude/naturescompass/gui/TransparentButton.java
++++ b/src/main/java/com/chaosthedude/naturescompass/gui/TransparentButton.java
+@@ -14,7 +14,7 @@ public class TransparentButton extends Button {
+ 	}
+ 
+ 	@Override
+-	public void extractContents(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractContents(GuiGraphicsExtractor guiGraphics) {
+ 		if (visible) {
+ 			Minecraft mc = Minecraft.getInstance();
+ 			int color = RenderUtils.getBackgroundColor(active, isHovered);
+diff --git a/src/main/java/com/chaosthedude/naturescompass/gui/TransparentEditBox.java b/src/main/java/com/chaosthedude/naturescompass/gui/TransparentEditBox.java
+index 89b8161..a718cf3 100644
+--- a/src/main/java/com/chaosthedude/naturescompass/gui/TransparentEditBox.java
++++ b/src/main/java/com/chaosthedude/naturescompass/gui/TransparentEditBox.java
+@@ -19,7 +19,7 @@ public class TransparentEditBox extends EditBox {
+     }
+ 
+     @Override
+-    public void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++    public void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics) {
+         if (isVisible()) {
+             int fillColor = RenderUtils.getBackgroundColor(isActive(), false);
+             guiGraphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), fillColor);
+@@ -27,7 +27,7 @@ public class TransparentEditBox extends EditBox {
+ 
+         // Disable bordered to skip rendering the default background
+         bordered = false;
+-        super.extractWidgetRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++        super.extractWidgetRenderState(guiGraphics);
+         bordered = true;
+     }
+ 
+diff --git a/src/main/java/com/chaosthedude/naturescompass/worker/BiomeSearchWorker.java b/src/main/java/com/chaosthedude/naturescompass/worker/BiomeSearchWorker.java
+index 29eb6b7..7bf66a8 100644
+--- a/src/main/java/com/chaosthedude/naturescompass/worker/BiomeSearchWorker.java
++++ b/src/main/java/com/chaosthedude/naturescompass/worker/BiomeSearchWorker.java
+@@ -109,7 +109,7 @@ public class BiomeSearchWorker implements WorldWorkerManager.IWorker {
+ 
+ 			for (int y : yValues) {
+ 				int sampleY = QuartPos.fromBlock(y);
+-				final Biome biomeAtPos = level.getChunkSource().getGenerator().getBiomeSource().getNoiseBiome(sampleX, sampleY, sampleZ, level.getChunkSource().randomState().sampler()).value();
++				final Biome biomeAtPos = level.getChunkSource().getGenerator().getBiomeSource().createUncachedResolver(level.getChunkSource().randomState()).getNoiseBiome(sampleX, sampleY, sampleZ).value();
+ 				final Optional<Identifier> optionalBiomeAtPosId = BiomeUtils.getIdForBiome(level, biomeAtPos);
+ 				if (optionalBiomeAtPosId.isPresent() && optionalBiomeAtPosId.get().equals(biomeId)) {
+ 					if (prevPos.isEmpty()) {
+@@ -185,7 +185,7 @@ public class BiomeSearchWorker implements WorldWorkerManager.IWorker {
+ 		boolean foundMatchingBiome = false;
+ 		for (int y : yValues) {
+ 			int checkSampleY = QuartPos.fromBlock(y);
+-			final Biome biomeAtCheck = level.getChunkSource().getGenerator().getBiomeSource().getNoiseBiome(checkSampleX, checkSampleY, checkSampleZ, level.getChunkSource().randomState().sampler()).value();
++			final Biome biomeAtCheck = level.getChunkSource().getGenerator().getBiomeSource().createUncachedResolver(level.getChunkSource().randomState()).getNoiseBiome(checkSampleX, checkSampleY, checkSampleZ).value();
+ 			final Optional<Identifier> checkBiomeId = BiomeUtils.getIdForBiome(level, biomeAtCheck);
+ 			if (checkBiomeId.isPresent() && checkBiomeId.get().equals(biomeId)) {
+ 				foundMatchingBiome = true;

@@ -1,0 +1,214 @@
+diff --git a/build.gradle b/build.gradle
+index da72aeb..76367a5 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,32 +1,9 @@
+-buildscript {
+-    repositories {
+-        maven { url = 'https://maven.firstdark.dev/releases' }
+-        mavenCentral()
+-        gradlePluginPortal()
+-    }
+-    dependencies {
+-        classpath 'com.hypherionmc.modutils:modpublisher:2.2.1'
+-    }
+-}
+-
+ plugins {
+     id 'java-library'
+     id 'eclipse'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.gradle.userdev' version '7.1.39'
+-}
+-
+-apply plugin: 'com.hypherionmc.modutils.modpublisher'
+-
+-// Share build tools with Multi_neo in standalone and workspace builds.
+-def sharedTools = [rootProject.file('gradletools.gradle'),
+-                   file('../Multi_neo/gradletools.gradle'),
+-                   file('../gradletools.gradle')].find { it.isFile() }
+-if (sharedTools != null) {
+-    apply from: sharedTools
+-} else {
+-    apply from: 'https://raw.githubusercontent.com/McJtyMods/MultiWorkspace/26.3_neo/gradletools.gradle'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ group = "com.github.mcjty"
+@@ -37,25 +14,71 @@ if (System.getenv('BUILD_NUMBER') != null) {
+     version += "-${System.getenv('BUILD_NUMBER')}"
+ }
+ 
+-repos()
+-at()
+-runs()
+-jars()
++repositories {
++    mavenLocal()
++    mavenCentral()
++    maven { url "https://maven.blamejared.com" }
++    maven { url "https://maven.k-4u.nl" }
++    maven { url 'https://maven.minecraftforge.net/' }
++    maven { url "https://maven.theillusivec4.top/" }
++    maven { url "https://cursemaven.com" }
++}
++
++neoForge {
++    version = project.neo_version
++    accessTransformers {
++        file('src/main/resources/META-INF/accesstransformer.cfg')
++    }
++    runs {
++        configureEach {
++            systemProperty 'forge.logging.markers', 'REGISTRIES'
++            systemProperty 'forge.logging.console.level', 'debug'
++        }
++        client {
++            client()
++            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
++        }
++        server {
++            server()
++            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
++            programArgument '--nogui'
++        }
++    }
++    mods {
++        "${project.mod_id}" {
++            sourceSet sourceSets.main
++        }
++    }
++}
+ 
+ sourceSets.main.resources {
+     srcDir 'src/generated/resources'
++    exclude '.cache/**'
+ }
+ 
+ dependencies {
++    implementation "com.github.mcjty:mcjtylib:${mcjtylib_version}"
++    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
++    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
++    compileOnly "mcjty.theoneprobe:theoneprobe:${top_version}"
+     testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
+-    mc()
+-    jei()
+-    top()
+-    mcjtylib()
+ }
+ 
+-modpublisher(['the-one-probe'], ['mcjtylib'], ['the-one-probe'], ['mcjtylib'], [])
++jar {
++    duplicatesStrategy = DuplicatesStrategy.INCLUDE
++    manifest {
++        attributes([
++                "Specification-Title"     : project.mod_id,
++                "Specification-Vendor"    : 'McJty',
++                "Specification-Version"   : "1",
++                "Implementation-Title"    : project.name,
++                "Implementation-Version"  : project.jar.archiveVersion,
++                "Implementation-Vendor"   : 'McJty',
++                "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
++        ])
++    }
++}
+ 
+ task apiJar(type: Jar) {
+     archiveClassifier = "api"
+@@ -68,7 +91,6 @@ artifacts {
+     archives apiJar
+ }
+ 
+-
+ publishing {
+     publications.create('mavenJava', MavenPublication) {
+         from components.java
+@@ -78,15 +100,6 @@ publishing {
+         pom {
+             name = 'RFToolsBase'
+             description = 'Base mod for all McJty tech mods'
+-            scm {
+-                url = 'https://github.com/McJtyMods/RFToolsBase'
+-                connection = 'scm:git:git@github.com:McJtyMods/RFToolsBase.git'
+-                developerConnection = 'scm:git:git@github.com:McJtyMods/RFToolsBase.git'
+-            }
+-            issueManagement {
+-                system = 'github'
+-                url = 'https://github.com/McJtyMods/RFToolsBase/issues'
+-            }
+             licenses {
+                 license {
+                     name = 'MIT'
+@@ -102,14 +115,6 @@ publishing {
+             }
+         }
+     }
+-    repositories {
+-        if (System.getenv('local_maven') != null) {
+-            maven {
+-                name = 'local'
+-                url = 'file://' + System.getenv('local_maven')
+-            }
+-        }
+-    }
+ }
+ 
+ tasks.named('test') { useJUnitPlatform() }
+diff --git a/gradle.properties b/gradle.properties
+index a09d27c..1391a47 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,6 +1,11 @@
+ mod_id=rftoolsbase
+ mod_name=RFToolsBase
+-version=26.3-9.0.4
++version=26.4-9.0.4
++minecraft_version=26.4
++neo_version=26.4.0.32-beta
++jei_version=32.4.0.8
++top_version=26.3_neo-16.0.2-3
++mcjtylib_version=26.4-11.0.6
+ curse_type=beta
+ projectId=326041
+ projectSlug=rftools-base
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 23449a2..fa8eaad 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.2.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index dd0bcdf..ebe94f1 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -21,19 +21,19 @@ The base class for all RFTools tech mods (and XNet/Deep Resonance)
+ [[dependencies.rftoolsbase]]
+     modId="neoforge"
+     type="required"
+-    versionRange="[26.3.0.83,)"
++    versionRange="[26.4.0.32-beta,)"
+     ordering="NONE"
+     side="BOTH"
+ [[dependencies.rftoolsbase]]
+     modId="mcjtylib"
+     type="required"
+-    versionRange="[26.3-11.0.1,)"
++    versionRange="[26.4-11.0.6,)"
+     ordering="AFTER"
+     side="BOTH"
+ 
+ [[dependencies.rftoolsbase]]
+ modId="minecraft"
+ type="required"
+-versionRange="[26.3]"
++versionRange="[26.4]"
+ ordering="NONE"
+ side="BOTH"

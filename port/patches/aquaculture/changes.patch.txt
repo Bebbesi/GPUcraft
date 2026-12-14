@@ -1,0 +1,1226 @@
+diff --git a/build.gradle b/build.gradle
+index d9f1705..0fbf935 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,7 +1,7 @@
+ plugins {
+     id 'java-library'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.148'
++    id 'net.neoforged.moddev' version '2.0.150'
+     id 'idea'
+ }
+ 
+diff --git a/gradle.properties b/gradle.properties
+index 12bd6d9..ad58c61 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,14 +1,14 @@
+-minecraft_version=26.2
+-minecraft_version_range=[26.2,26.3)
+-neo_version=26.2.0.93
+-neo_version_range=[26.2.0.0,)
+-loader_version_range=[4,)
++minecraft_version=26.4
++minecraft_version_range=[26.4,26.5)
++neo_version=26.4.0.32-beta
++neo_version_range=[26.4.0,)
++loader_version_range=[13,)
+ pack_format_number=18
+ mod_id=aquaculture
+ mod_version=2.10.2
+ 
+ # Mod Support
+-jei_version=30.48.0.244
++jei_version=32.4.0.8
+ ct_version=21.0.8
+ emi_version=1.1.18
+ 
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 9b7cb4a..88babec 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.8.0-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ retries=0
+ retryBackOffMs=500
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/Aquaculture.java b/src/main/java/com/teammetallurgy/aquaculture/Aquaculture.java
+index 98d6ae4..a52015a 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/Aquaculture.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/Aquaculture.java
+@@ -48,7 +48,7 @@ public class Aquaculture {
+         this.registerDeferredRegistries(modBus);
+         modBus.addListener(this::registerCapabilities);
+         modBus.addListener(this::addItemsToTabs);
+-        modContainer.registerConfig(ModConfig.Type.COMMON, AquaConfig.spec);
++        modContainer.registerConfig(ModConfig.Type.LOCAL, AquaConfig.spec);
+         AquacultureAPI.Tags.init();
+ 
+         AquaBiomeModifiers.BIOME_MODIFIER_SERIALIZERS_DEFERRED.register("mob_spawn", AquaBiomeModifiers.MobSpawnBiomeModifier::makeCodec);
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/block/FarmlandMoistBlock.java b/src/main/java/com/teammetallurgy/aquaculture/block/FarmlandMoistBlock.java
+index f18c185..9959390 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/block/FarmlandMoistBlock.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/block/FarmlandMoistBlock.java
+@@ -1,24 +1,16 @@
+ package com.teammetallurgy.aquaculture.block;
+ 
+-import com.mojang.serialization.MapCodec;
++import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.FarmlandBlock;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.material.MapColor;
+ 
+ import javax.annotation.Nonnull;
+ 
+ public class FarmlandMoistBlock extends FarmlandBlock {
+-    public static final MapCodec<FarmlandBlock> CODEC = simpleCodec(FarmlandMoistBlock::new);
+-
+     public FarmlandMoistBlock(BlockBehaviour.Properties properties) {
+-        super(properties.mapColor(MapColor.DIRT).strength(0.6F).sound(SoundType.GRAVEL));
++        super(Blocks.DIRT, properties.mapColor(MapColor.DIRT).strength(0.6F).sound(BlockSoundSets.GRAVEL));
+         this.registerDefaultState(this.stateDefinition.any().setValue(MOISTURE, 7));
+     }
+-
+-    @Override
+-    @Nonnull
+-    public MapCodec<FarmlandBlock> codec() {
+-        return CODEC;
+-    }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/block/NeptunesBountyBlock.java b/src/main/java/com/teammetallurgy/aquaculture/block/NeptunesBountyBlock.java
+index 51faafd..9afa8df 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/block/NeptunesBountyBlock.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/block/NeptunesBountyBlock.java
+@@ -1,8 +1,6 @@
+ package com.teammetallurgy.aquaculture.block;
+ 
+-import com.mojang.serialization.MapCodec;
+ import com.teammetallurgy.aquaculture.block.blockentity.NeptunesBountyBlockEntity;
+-import com.teammetallurgy.aquaculture.init.AquaBlockEntities;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.sounds.SoundEvents;
+@@ -11,7 +9,7 @@ import net.minecraft.world.item.context.BlockPlaceContext;
+ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.ScheduledTickAccess;
+ import net.minecraft.world.level.block.ChestBlock;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.entity.ChestBlockEntity;
+@@ -26,10 +24,8 @@ import javax.annotation.Nonnull;
+ import java.util.function.Supplier;
+ 
+ public class NeptunesBountyBlock extends ChestBlock {
+-    public static final MapCodec<NeptunesBountyBlock> CODEC = simpleCodec((p) -> new NeptunesBountyBlock(AquaBlockEntities.NEPTUNES_BOUNTY::get, p));
+-
+     public NeptunesBountyBlock(Supplier<BlockEntityType<? extends ChestBlockEntity>> block, BlockBehaviour.Properties properties) {
+-        super(block, SoundEvents.CHEST_OPEN, SoundEvents.CHEST_CLOSE, properties.mapColor(MapColor.METAL).strength(3.5F, 8.0F).sound(SoundType.METAL));
++        super(block, SoundEvents.CHEST_OPEN, SoundEvents.CHEST_CLOSE, properties.mapColor(MapColor.METAL).strength(3.5F, 8.0F).sound(BlockSoundSets.METAL));
+     }
+ 
+     @Override
+@@ -37,12 +33,6 @@ public class NeptunesBountyBlock extends ChestBlock {
+         return new NeptunesBountyBlockEntity(pos, state);
+     }
+ 
+-    @Override
+-    @Nonnull
+-    public MapCodec<? extends NeptunesBountyBlock> codec() {
+-        return CODEC;
+-    }
+-
+     @Override
+     public BlockState getStateForPlacement(BlockPlaceContext context) {
+         FluidState fluidState = context.getLevel().getFluidState(context.getClickedPos());
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/block/TackleBoxBlock.java b/src/main/java/com/teammetallurgy/aquaculture/block/TackleBoxBlock.java
+index 578d980..c9d51b3 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/block/TackleBoxBlock.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/block/TackleBoxBlock.java
+@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.sounds.SoundSource;
+ import net.minecraft.stats.Stats;
++import net.minecraft.world.inventory.AbstractContainerMenu;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.Containers;
+ import net.minecraft.world.InteractionResult;
+@@ -25,6 +26,7 @@ import net.minecraft.world.level.block.*;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityTicker;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+@@ -47,14 +49,13 @@ import javax.annotation.Nonnull;
+ import javax.annotation.Nullable;
+ 
+ public class TackleBoxBlock extends BaseEntityBlock implements SimpleWaterloggedBlock {
+-    public static final MapCodec<TackleBoxBlock> CODEC = simpleCodec(TackleBoxBlock::new);
+     public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
+     public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
+     private static final VoxelShape NORTH_SOUTH = Block.box(0.8D, 0.0D, 3.9D, 15.2D, 9.0D, 12.2D);
+     private static final VoxelShape EAST_WEST = Block.box(3.9D, 0.0D, 0.8D, 12.2D, 9.0D, 15.2D);
+ 
+     public TackleBoxBlock(BlockBehaviour.Properties properties) {
+-        super(properties.mapColor(MapColor.METAL).strength(4.0F, 5.0F).sound(SoundType.METAL));
++        super(properties.mapColor(MapColor.METAL).strength(4.0F, 5.0F).sound(BlockSoundSets.METAL));
+         this.registerDefaultState(this.getStateDefinition().any().setValue(FACING, Direction.NORTH).setValue(WATERLOGGED, false));
+     }
+ 
+@@ -63,12 +64,6 @@ public class TackleBoxBlock extends BaseEntityBlock implements SimpleWaterlogged
+         return new TackleBoxBlockEntity(pos, state);
+     }
+ 
+-    @Override
+-    @Nonnull
+-    protected MapCodec<? extends BaseEntityBlock> codec() {
+-        return CODEC;
+-    }
+-
+     @Override
+     @Nonnull
+     public RenderShape getRenderShape(@Nonnull BlockState state) {
+@@ -107,7 +102,22 @@ public class TackleBoxBlock extends BaseEntityBlock implements SimpleWaterlogged
+                         level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.6F, 0.8F);
+                     }
+                 } else {
+-                    serverPlayer.openMenu(container, pos);
++                    serverPlayer.openMenu(new MenuProvider() {
++                        @Override
++                        public @Nonnull net.minecraft.network.chat.Component getDisplayName() {
++                            return container.getDisplayName();
++                        }
++
++                        @Override
++                        public AbstractContainerMenu createMenu(int id, @Nonnull net.minecraft.world.entity.player.Inventory inv, @Nonnull Player p) {
++                            return container.createMenu(id, inv, p);
++                        }
++
++                        @Override
++                        public void writeClientSideData(@Nonnull ServerPlayer p, @Nonnull AbstractContainerMenu menu, @Nonnull net.minecraft.network.RegistryFriendlyByteBuf buf) {
++                            buf.writeBlockPos(pos);
++                        }
++                    });
+                 }
+             }
+             return InteractionResult.SUCCESS;
+@@ -144,7 +154,7 @@ public class TackleBoxBlock extends BaseEntityBlock implements SimpleWaterlogged
+     @Override
+     @Nonnull
+     public FluidState getFluidState(BlockState state) {
+-        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
++        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
+     }
+ 
+     @Override
+@@ -188,7 +198,6 @@ public class TackleBoxBlock extends BaseEntityBlock implements SimpleWaterlogged
+         serverLevel.updateNeighbourForOutputSignal(pos, this);
+     }
+ 
+-    @Override
+     public void playerDestroy(@Nonnull Level level, Player player, @Nonnull BlockPos pos, @Nonnull BlockState state, @Nullable BlockEntity blockEntity, @Nonnull ItemStack stack) {
+         player.awardStat(Stats.BLOCK_MINED.get(this));
+         player.causeFoodExhaustion(0.005F);
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/block/WormFarmBlock.java b/src/main/java/com/teammetallurgy/aquaculture/block/WormFarmBlock.java
+index 2f37393..95f71a4 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/block/WormFarmBlock.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/block/WormFarmBlock.java
+@@ -1,10 +1,10 @@
+ package com.teammetallurgy.aquaculture.block;
+ 
+-import com.mojang.serialization.MapCodec;
+ import com.teammetallurgy.aquaculture.init.AquaItems;
+ import com.teammetallurgy.aquaculture.init.AquaSounds;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
++import net.minecraft.core.component.DataComponents;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.sounds.SoundSource;
+ import net.minecraft.util.RandomSource;
+@@ -15,11 +15,12 @@ import net.minecraft.world.WorldlyContainer;
+ import net.minecraft.world.entity.item.ItemEntity;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.component.Compostable;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.LevelAccessor;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.ComposterBlock;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
+ import net.minecraft.world.level.material.MapColor;
+@@ -30,16 +31,8 @@ import javax.annotation.Nonnull;
+ import javax.annotation.Nullable;
+ 
+ public class WormFarmBlock extends ComposterBlock {
+-    public static final MapCodec<ComposterBlock> CODEC = simpleCodec(WormFarmBlock::new);
+-
+     public WormFarmBlock(Block.Properties properties) {
+-        super(properties.mapColor(MapColor.WOOD).ignitedByLava().instrument(NoteBlockInstrument.BASS).strength(0.6F).sound(SoundType.WOOD));
+-    }
+-
+-    @Override
+-    @Nonnull
+-    public MapCodec<ComposterBlock> codec() {
+-        return CODEC;
++        super(properties.mapColor(MapColor.WOOD).ignitedByLava().instrument(NoteBlockInstrument.BASS).strength(0.6F).sound(BlockSoundSets.WOOD));
+     }
+ 
+     @Override
+@@ -48,7 +41,7 @@ public class WormFarmBlock extends ComposterBlock {
+         int stateLevel = state.getValue(LEVEL);
+         ItemStack heldStack = player.getItemInHand(hand);
+ 
+-        if (heldStack.typeHolder().getData(NeoForgeDataMaps.COMPOSTABLES) != null) {
++        if (heldStack.has(DataComponents.COMPOSTABLE)) {
+             if (stateLevel < 8 && !level.isClientSide()) {
+                 boolean addItem = WormFarmBlock.addItem(state, level, pos, heldStack);
+                 level.levelEvent(1500, pos, addItem ? 1 : 0);
+@@ -80,7 +73,8 @@ public class WormFarmBlock extends ComposterBlock {
+     
+     private static boolean addItem(BlockState state, LevelAccessor level, BlockPos pos, @Nonnull ItemStack stack) {
+         int stateLevel = state.getValue(LEVEL);
+-        float chance = ComposterBlock.getValue(stack);
++        Compostable compostable = stack.get(DataComponents.COMPOSTABLE);
++        float chance = compostable != null ? 0.65F : 0.0F;
+         if ((stateLevel != 0 || chance <= 0.0F) && level.getRandom().nextDouble() >= (double) chance) {
+             return false;
+         } else {
+@@ -130,7 +124,7 @@ public class WormFarmBlock extends ComposterBlock {
+ 
+         @Override
+         public boolean canPlaceItemThroughFace(int index, @Nonnull ItemStack stack, @Nullable Direction direction) {
+-            return !this.inserted && direction == Direction.UP && ComposterBlock.getValue(stack) > 0;
++            return !this.inserted && direction == Direction.UP && stack.has(DataComponents.COMPOSTABLE);
+         }
+ 
+         @Override
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/client/ClientHandler.java b/src/main/java/com/teammetallurgy/aquaculture/client/ClientHandler.java
+index bdb4961..cad9ba4 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/client/ClientHandler.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/client/ClientHandler.java
+@@ -18,6 +18,7 @@ import com.teammetallurgy.aquaculture.init.AquaBlockEntities;
+ import com.teammetallurgy.aquaculture.init.AquaEntities;
+ import com.teammetallurgy.aquaculture.init.AquaGuis;
+ import com.teammetallurgy.aquaculture.init.FishRegistry;
++import net.minecraft.client.core.registries.ClientRegistries;
+ import net.minecraft.client.model.geom.ModelLayerLocation;
+ import net.minecraft.client.model.geom.ModelLayers;
+ import net.minecraft.client.model.geom.builders.CubeDeformation;
+@@ -32,11 +33,10 @@ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+ import net.neoforged.neoforge.client.event.ModelEvent;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+-import net.neoforged.neoforge.client.event.RegisterSpecialModelRendererEvent;
+ import net.neoforged.neoforge.client.model.standalone.SimpleUnbakedStandaloneModel;
+ import net.neoforged.neoforge.client.model.standalone.StandaloneModelKey;
+ import net.neoforged.neoforge.registries.DeferredHolder;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ @EventBusSubscriber(modid = Aquaculture.MOD_ID, value = Dist.CLIENT)
+ public class ClientHandler {
+@@ -55,33 +55,34 @@ public class ClientHandler {
+     public static final StandaloneModelKey<BlockStateModel> FISH_MOUNT_KEY = new StandaloneModelKey<>(() -> "aquaculture: Fish Mount");
+ 
+     public static void setupClient() {
+-        BlockEntityRenderers.register(AquaBlockEntities.NEPTUNES_BOUNTY.get(), NeptunesBountyRenderer::new);
+-        BlockEntityRenderers.register(AquaBlockEntities.TACKLE_BOX.get(), TackleBoxRenderer::new);
+     }
+ 
++    @SuppressWarnings({"unchecked", "rawtypes"})
+     @SubscribeEvent
+-    public static void registerSpecialModelRenderers(RegisterSpecialModelRendererEvent event) {
+-        event.register(Identifier.fromNamespaceAndPath(Aquaculture.MOD_ID, "neptunes_bounty"), NeptunesBountySpecialRenderer.Unbaked.MAP_CODEC);
+-        event.register(Identifier.fromNamespaceAndPath(Aquaculture.MOD_ID, "tackle_box"), TackleBoxSpecialRenderer.Unbaked.MAP_CODEC);
+-    }
+-
+-    @SubscribeEvent
+-    public static void registerMenuScreen(RegisterMenuScreensEvent event) {
+-        event.register(AquaGuis.TACKLE_BOX.get(), TackleBoxScreen::new);
+-    }
+-
+-    @SubscribeEvent
+-    public static void registerEntityRenders(EntityRenderersEvent.RegisterRenderers event) {
+-        event.registerEntityRenderer(AquaEntities.BOBBER.get(), AquaFishingHookRenderer::new);
+-        for (DeferredHolder<EntityType<?>, EntityType<AquaFishEntity>> fish : FishRegistry.fishEntities) {
+-            event.registerEntityRenderer(fish.get(), AquaFishRenderer::new);
+-        }
+-        event.registerEntityRenderer(AquaEntities.WATER_ARROW.get(), TippableArrowRenderer::new);
+-        event.registerEntityRenderer(AquaEntities.SPECTRAL_WATER_ARROW.get(), SpectralArrowRenderer::new);
+-        event.registerEntityRenderer(AquaEntities.BOX_TURTLE.get(), TurtleLandRenderer::new);
+-        event.registerEntityRenderer(AquaEntities.ARRAU_TURTLE.get(), TurtleLandRenderer::new);
+-        event.registerEntityRenderer(AquaEntities.STARSHELL_TURTLE.get(), TurtleLandRenderer::new);
+-        event.registerEntityRenderer(AquaEntities.FISH_MOUNT.get(), FishMountRenderer::new);
++    public static void registerClientRegistries(RegisterEvent event) {
++        event.register(ClientRegistries.BLOCK_ENTITY_RENDERER, helper -> {
++            helper.register(AquaBlockEntities.NEPTUNES_BOUNTY.key().identifier(), (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) (ctx -> new NeptunesBountyRenderer(ctx)));
++            helper.register(AquaBlockEntities.TACKLE_BOX.key().identifier(), (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) (ctx -> new TackleBoxRenderer(ctx)));
++        });
++        event.register(ClientRegistries.SPECIAL_MODEL_RENDERER_TYPE, helper -> {
++            helper.register(Identifier.fromNamespaceAndPath(Aquaculture.MOD_ID, "neptunes_bounty"), NeptunesBountySpecialRenderer.Unbaked.MAP_CODEC);
++            helper.register(Identifier.fromNamespaceAndPath(Aquaculture.MOD_ID, "tackle_box"), TackleBoxSpecialRenderer.Unbaked.MAP_CODEC);
++        });
++        event.register(ClientRegistries.MENU_SCREEN, helper -> {
++            helper.register(AquaGuis.TACKLE_BOX.key().identifier(), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<com.teammetallurgy.aquaculture.inventory.container.TackleBoxContainer, TackleBoxScreen>) TackleBoxScreen::new);
++        });
++        event.register(ClientRegistries.ENTITY_RENDERER, helper -> {
++            helper.register(AquaEntities.BOBBER.key().identifier(), (net.minecraft.client.renderer.entity.EntityRendererProvider) (ctx -> new AquaFishingHookRenderer(ctx)));
++            for (DeferredHolder<EntityType<?>, EntityType<AquaFishEntity>> fish : FishRegistry.fishEntities) {
++                helper.register(fish.key().identifier(), (net.minecraft.client.renderer.entity.EntityRendererProvider) (ctx -> new AquaFishRenderer(ctx)));
++            }
++            helper.register(AquaEntities.WATER_ARROW.key().identifier(), (net.minecraft.client.renderer.entity.EntityRendererProvider) (ctx -> new TippableArrowRenderer(ctx)));
++            helper.register(AquaEntities.SPECTRAL_WATER_ARROW.key().identifier(), (net.minecraft.client.renderer.entity.EntityRendererProvider) (ctx -> new SpectralArrowRenderer(ctx)));
++            helper.register(AquaEntities.BOX_TURTLE.key().identifier(), (net.minecraft.client.renderer.entity.EntityRendererProvider) (ctx -> new TurtleLandRenderer(ctx)));
++            helper.register(AquaEntities.ARRAU_TURTLE.key().identifier(), (net.minecraft.client.renderer.entity.EntityRendererProvider) (ctx -> new TurtleLandRenderer(ctx)));
++            helper.register(AquaEntities.STARSHELL_TURTLE.key().identifier(), (net.minecraft.client.renderer.entity.EntityRendererProvider) (ctx -> new TurtleLandRenderer(ctx)));
++            helper.register(AquaEntities.FISH_MOUNT.key().identifier(), (net.minecraft.client.renderer.entity.EntityRendererProvider) (ctx -> new FishMountRenderer(ctx)));
++        });
+     }
+ 
+     @SubscribeEvent
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/client/gui/screen/TackleBoxScreen.java b/src/main/java/com/teammetallurgy/aquaculture/client/gui/screen/TackleBoxScreen.java
+index e204d56..76f8029 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/client/gui/screen/TackleBoxScreen.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/client/gui/screen/TackleBoxScreen.java
+@@ -4,7 +4,7 @@ import com.teammetallurgy.aquaculture.Aquaculture;
+ import com.teammetallurgy.aquaculture.inventory.container.TackleBoxContainer;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+@@ -19,19 +19,18 @@ public class TackleBoxScreen extends AbstractContainerScreen<TackleBoxContainer>
+     }
+ 
+     @Override
+-    public void extractRenderState(@Nonnull GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
+-        super.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
+-        this.extractTooltip(guiGraphics, mouseX, mouseY);
++    public void extractRenderState(@Nonnull GuiGraphicsExtractor guiGraphics) {
++        this.extractBackground(guiGraphics, 0, 0, 0);
++        super.extractRenderState(guiGraphics);
+     }
+ 
+     @Override
+-    protected void extractLabels(@Nonnull GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
++    protected void extractLabels(@Nonnull GuiGraphicsExtractor guiGraphics) {
+         guiGraphics.text(this.font, this.title, 100, 6, 4210752, false);
+         guiGraphics.text(this.font, this.playerInventoryTitle, 8, (this.imageHeight - 96 + 4), 4210752, false);
+     }
+ 
+-    @Override
+-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float a) {
++    public void extractBackground(@Nonnull GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float a) {
+         int x = (this.width - this.imageWidth) / 2;
+         int y = (this.height - this.imageHeight) / 2;
+         renderSlot(x, y, 0, 0, this.imageWidth, this.imageHeight, guiGraphics);
+@@ -61,10 +60,10 @@ public class TackleBoxScreen extends AbstractContainerScreen<TackleBoxContainer>
+     }
+ 
+     private void renderSlot(int x, int y, int uOffset, int vOffset, int uWidth, int vHeight, GuiGraphicsExtractor guiGraphics) {
+-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, TACKLE_BOX_GUI, x, y, uOffset, vOffset, uWidth, vHeight, 256, 256);
++        guiGraphics.blit(GuiPipeline.TEXTURED, TACKLE_BOX_GUI, x, y, uOffset, vOffset, uWidth, vHeight, 256, 256);
+     }
+ 
+     private void renderEmptySlot(int x, int y, GuiGraphicsExtractor guiGraphics) {
+-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, TackleBoxScreen.TACKLE_BOX_GUI, x, y, 7, 7, 18, 18, 256, 256);
++        guiGraphics.blit(GuiPipeline.TEXTURED, TackleBoxScreen.TACKLE_BOX_GUI, x, y, 7, 7, 18, 18, 256, 256);
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/blockentity/TackleBoxRenderer.java b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/blockentity/TackleBoxRenderer.java
+index 3551dbe..1d51ae9 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/blockentity/TackleBoxRenderer.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/blockentity/TackleBoxRenderer.java
+@@ -52,13 +52,16 @@ public class TackleBoxRenderer<T extends TackleBoxBlockEntity & LidBlockEntity>
+     public void submit(TackleBoxRenderState renderState, PoseStack poseStack, SubmitNodeCollector nodeCollector, @Nonnull CameraRenderState cameraRenderState) {
+         poseStack.pushPose();
+         poseStack.translate(0.5D, 0.5D, 0.5D);
+-        poseStack.mulPose(Axis.YP.rotationDegrees(-renderState.angle));
++        poseStack.rotate(Axis.YP.rotationDegrees(-renderState.angle));
+         poseStack.translate(-0.5D, -0.5D, -0.5D);
+         poseStack.translate(0.0625F, 1.125F, 0.5F); //Translate
+-        poseStack.mulPose(Axis.XN.rotationDegrees(-180)); //Flip
++        poseStack.rotate(Axis.XN.rotationDegrees(-180)); //Flip
+ 
+         this.tackleBoxModel.setupAnim(renderState);
+-        nodeCollector.submitModel(this.tackleBoxModel, renderState, poseStack, RenderTypes.entityCutout(TACKLE_BOX_TEXTURE), renderState.lightCoords, OverlayTexture.NO_OVERLAY, -1, null, 0, renderState.breakProgress);
++        nodeCollector.submitModel(this.tackleBoxModel, renderState, poseStack, RenderTypes.entityCutout(TACKLE_BOX_TEXTURE), renderState.lightCoords, OverlayTexture.NO_OVERLAY, -1, null, 0);
++        if (renderState.breakProgress != null) {
++            nodeCollector.submitCrumblingOverlay(this.tackleBoxModel, renderState, poseStack, RenderTypes.entityCutout(TACKLE_BOX_TEXTURE), renderState.lightCoords, OverlayTexture.NO_OVERLAY, -1, renderState.breakProgress);
++        }
+ 
+         poseStack.popPose();
+     }
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/AquaFishRenderer.java b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/AquaFishRenderer.java
+index c58f0e2..25052ba 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/AquaFishRenderer.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/AquaFishRenderer.java
+@@ -92,7 +92,7 @@ public class AquaFishRenderer extends MobRenderer<AquaFishEntity, AquaFishRender
+             }
+             float fishRotation = fishType == FishType.LONGNOSE ? salmonRotation * 4.3F * Mth.sin(salmonMultiplier * 0.6F * renderState.ageInTicks) : 4.3F * Mth.sin(0.6F * renderState.ageInTicks);
+ 
+-            matrixStack.mulPose(Axis.YP.rotationDegrees(fishRotation));
++            matrixStack.rotate(Axis.YP.rotationDegrees(fishRotation));
+             if (fishType == FishType.LONGNOSE) {
+                 matrixStack.translate(0.0F, 0.0F, -0.4F);
+             }
+@@ -102,11 +102,11 @@ public class AquaFishRenderer extends MobRenderer<AquaFishEntity, AquaFishRender
+                 } else {
+                     matrixStack.translate(0.2F, 0.1F, 0.0F);
+                 }
+-                matrixStack.mulPose(Axis.ZP.rotationDegrees(90));
++                matrixStack.rotate(Axis.ZP.rotationDegrees(90));
+             }
+             if (fishType == FishType.HALIBUT) {
+                 matrixStack.translate(-0.4F, 0.1F, 0.0F);
+-                matrixStack.mulPose(Axis.ZP.rotationDegrees(-90));
++                matrixStack.rotate(Axis.ZP.rotationDegrees(-90));
+             }
+         }
+     }
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/AquaFishingHookRenderer.java b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/AquaFishingHookRenderer.java
+index ad8482e..bfe7b53 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/AquaFishingHookRenderer.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/AquaFishingHookRenderer.java
+@@ -43,8 +43,8 @@ public class AquaFishingHookRenderer extends EntityRenderer<AquaFishingHookEntit
+     }
+ 
+     @Override
+-    public boolean shouldRender(@Nonnull AquaFishingHookEntity bobber, @Nonnull Frustum frustum, double x, double y, double z) {
+-        return super.shouldRender(bobber, frustum, x, y, z) && bobber.getPlayerOwner() != null;
++    public boolean shouldRender(@Nonnull AquaFishingHookEntity bobber, @Nonnull Frustum frustum, double x, double y, double z, float partialTicks) {
++        return super.shouldRender(bobber, frustum, x, y, z, partialTicks) && bobber.getPlayerOwner() != null;
+     }
+ 
+     @Override
+@@ -52,7 +52,7 @@ public class AquaFishingHookRenderer extends EntityRenderer<AquaFishingHookEntit
+         poseStack.pushPose();
+         poseStack.pushPose(); //Start Hook/Bobber rendering
+         poseStack.scale(0.5F, 0.5F, 0.5F);
+-        poseStack.mulPose(cameraRenderState.orientation);
++        poseStack.rotate(cameraRenderState.orientation);
+ 
+         //Bobber Overlay
+         nodeCollector.submitCustomGeometry(poseStack, renderState.hasBobber ? BOBBER_OVERLAY_RENDER : BOBBER_VANILLA_RENDER, (pose, vertexConsumer) -> {
+@@ -188,7 +188,7 @@ public class AquaFishingHookRenderer extends EntityRenderer<AquaFishingHookEntit
+         if (player == null) {
+             reusedState.lineOriginOffset = Vec3.ZERO;
+         } else {
+-            float attackAnim = player.getAttackAnim(partialTick);
++            float attackAnim = player.getSwingAnimation(partialTick);
+             float f1 = Mth.sin(Mth.sqrt(attackAnim) * (float) Math.PI);
+             Vec3 vec3 = this.getPlayerHandPos(player, f1, partialTick);
+             Vec3 vec31 = bobber.getPosition(partialTick).add(0.0, 0.25, 0.0);
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/FishMountRenderer.java b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/FishMountRenderer.java
+index 75da399..6a9f940 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/FishMountRenderer.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/FishMountRenderer.java
+@@ -71,8 +71,8 @@ public class FishMountRenderer<T extends FishMountEntity> extends EntityRenderer
+             x = (float)(-90 * direction.getAxisDirection().getStep());
+             y = 180.0F;
+         }
+-        poseStack.mulPose(Axis.XP.rotationDegrees(x));
+-        poseStack.mulPose(Axis.YP.rotationDegrees(y));
++        poseStack.rotate(Axis.XP.rotationDegrees(x));
++        poseStack.rotate(Axis.YP.rotationDegrees(y));
+ 
+         if (!renderState.isInvisible) {
+             ModelManager manager = this.mc.getModelManager();
+@@ -129,8 +129,8 @@ public class FishMountRenderer<T extends FishMountEntity> extends EntityRenderer
+             }
+             fish.setNoAi(true);
+             poseStack.translate(x, y, depth);
+-            poseStack.mulPose(Axis.XP.rotationDegrees(-90.0F));
+-            poseStack.mulPose(Axis.YP.rotationDegrees(-90.0F));
++            poseStack.rotate(Axis.XP.rotationDegrees(-90.0F));
++            poseStack.rotate(Axis.YP.rotationDegrees(-90.0F));
+             if (renderState.fishRenderState != null) {
+                 this.entityRenderDispatcher.submit(renderState.fishRenderState, cameraRenderState, 0.0D, 0.0D, 0.0F, poseStack, nodeCollector);
+             }
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/model/TurtleLandModel.java b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/model/TurtleLandModel.java
+index 49ae268..cb058a2 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/model/TurtleLandModel.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/entity/model/TurtleLandModel.java
+@@ -1,7 +1,5 @@
+ package com.teammetallurgy.aquaculture.client.renderer.entity.model;
+ 
+-import net.minecraft.client.model.BabyModelTransform;
+-import net.minecraft.client.model.QuadrupedModel;
+ import net.minecraft.client.model.geom.ModelPart;
+ import net.minecraft.client.model.geom.PartPose;
+ import net.minecraft.client.model.geom.builders.*;
+@@ -11,8 +9,8 @@ import net.minecraft.util.Mth;
+ import javax.annotation.Nonnull;
+ import java.util.Set;
+ 
+-public class TurtleLandModel extends QuadrupedModel<LivingEntityRenderState> {
+-    public static final MeshTransformer BABY_TRANSFORMER = new BabyModelTransform(false, 1.1F, 1.5F, 2.0F, 2.0F, 24, Set.of("head"));
++public class TurtleLandModel extends net.minecraft.client.model.QuadrupedModel<LivingEntityRenderState> {
++    public static final MeshTransformer BABY_TRANSFORMER = MeshTransformer.scaling(0.5F);
+     private final ModelPart tail;
+     private final ModelPart shellTop;
+     private final ModelPart belly;
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/special/NeptunesBountySpecialRenderer.java b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/special/NeptunesBountySpecialRenderer.java
+index 0afaa35..46e6b3c 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/special/NeptunesBountySpecialRenderer.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/special/NeptunesBountySpecialRenderer.java
+@@ -37,8 +37,7 @@ public class NeptunesBountySpecialRenderer implements NoDataSpecialModelRenderer
+                 overlayCoords,
+                 -1,
+                 null,
+-                outlineColor,
+-                null
++                outlineColor
+         );
+     }
+ 
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/special/TackleBoxSpecialRenderer.java b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/special/TackleBoxSpecialRenderer.java
+index 6e1314b..026421e 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/client/renderer/special/TackleBoxSpecialRenderer.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/client/renderer/special/TackleBoxSpecialRenderer.java
+@@ -32,9 +32,9 @@ public class TackleBoxSpecialRenderer implements NoDataSpecialModelRenderer {
+     @Override
+     public void submit(@Nonnull PoseStack poseStack, @Nonnull SubmitNodeCollector nodeCollector, int lightCoords, int overlayCoords, boolean hasFoil, int outlineColor) {
+         poseStack.pushPose();
+-        poseStack.mulPose(Axis.YP.rotationDegrees(-Direction.NORTH.toYRot()));
++        poseStack.rotate(Axis.YP.rotationDegrees(-Direction.NORTH.toYRot()));
+         poseStack.translate(-1.0F, 1.125F, -0.5F); //Translate
+-        poseStack.mulPose(Axis.XN.rotationDegrees(-180)); //Flip
++        poseStack.rotate(Axis.XN.rotationDegrees(-180)); //Flip
+ 
+         nodeCollector.order(0).submitModelPart(
+                 this.model.root(),
+@@ -44,19 +44,17 @@ public class TackleBoxSpecialRenderer implements NoDataSpecialModelRenderer {
+                 overlayCoords,
+                 null,
+                 -1,
+-                null,
+                 outlineColor
+         );
+         if (hasFoil) {
+             nodeCollector.order(1).submitModelPart(
+                     this.model.root(),
+                     poseStack,
+-                    RenderTypes.entityGlint(),
++                    this.model.renderType(TACKLE_BOX),
+                     lightCoords,
+                     overlayCoords,
+                     null,
+                     -1,
+-                    null,
+                     outlineColor
+             );
+         }
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/entity/AquaFishEntity.java b/src/main/java/com/teammetallurgy/aquaculture/entity/AquaFishEntity.java
+index acd691d..6905a5e 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/entity/AquaFishEntity.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/entity/AquaFishEntity.java
+@@ -122,7 +122,7 @@ public class AquaFishEntity extends AbstractSchoolingFish {
+         if (!(handStack.getItem() instanceof BucketItem bucketItem)) return;
+ 
+ 
+-        if (bucketItem.content.isSame(Fluids.WATER) && target instanceof AquaFishEntity) {
++        if (handStack.is(Items.WATER_BUCKET) && target instanceof AquaFishEntity) {
+             CriteriaTriggers.FILLED_BUCKET.trigger(serverPlayer, new ItemStack(Items.COD_BUCKET)); //Triggers Tactical Fishing advancement for AQ fish. Needs to be triggered for a vanilla fish bucket to work.
+         }
+     }
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/entity/AquaFishingHookEntity.java b/src/main/java/com/teammetallurgy/aquaculture/entity/AquaFishingHookEntity.java
+index bd82568..08e2db3 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/entity/AquaFishingHookEntity.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/entity/AquaFishingHookEntity.java
+@@ -176,11 +176,8 @@ public class AquaFishingHookEntity extends FishingHook implements IEntityWithCom
+                             }
+                             ItemContainerContents container = this.fishingRod.get(AquaDataComponents.ROD_INVENTORY);
+                             if (container != null) {
+-                                List<ItemStack> inventory = new ArrayList<>(container.getSlots());
+-
+-                                for (int i = 0; i < container.getSlots(); i++) {
+-                                    inventory.add(container.getStackInSlot(i));
+-                                }
++                                net.minecraft.core.NonNullList<ItemStack> inventory = net.minecraft.core.NonNullList.withSize(Math.max(2, container.getSlots()), ItemStack.EMPTY);
++                                container.copyInto(inventory);
+                                 inventory.set(1, bait); //Replace original bait with damaged bait in specifically slot 1, to keep order.
+ 
+                                 this.fishingRod.set(AquaDataComponents.ROD_INVENTORY, ItemContainerContents.fromItems(inventory));
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/entity/TurtleLandEntity.java b/src/main/java/com/teammetallurgy/aquaculture/entity/TurtleLandEntity.java
+index f21652a..ab17ca4 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/entity/TurtleLandEntity.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/entity/TurtleLandEntity.java
+@@ -22,7 +22,6 @@ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.LiquidBlock;
+ import net.minecraft.world.level.pathfinder.PathType;
+ import net.neoforged.neoforge.common.NeoForgeMod;
+-import net.neoforged.neoforge.fluids.FluidType;
+ 
+ import javax.annotation.Nonnull;
+ import javax.annotation.Nullable;
+@@ -64,11 +63,6 @@ public class TurtleLandEntity extends Animal {
+         return (AgeableMob) this.getType().create(this.level(), EntitySpawnReason.BREEDING);
+     }
+ 
+-    @Override
+-    public boolean canDrownInFluidType(@Nonnull FluidType type) {
+-        return type == NeoForgeMod.WATER_TYPE.value() ? false : super.canDrownInFluidType(type);
+-    }
+-
+     @Override
+     protected float getWaterSlowDown() {
+         return 1.0F;
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/init/AquaBlocks.java b/src/main/java/com/teammetallurgy/aquaculture/init/AquaBlocks.java
+index b17ad7c..2fb30ec 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/init/AquaBlocks.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/init/AquaBlocks.java
+@@ -7,7 +7,7 @@ import com.teammetallurgy.aquaculture.block.TackleBoxBlock;
+ import com.teammetallurgy.aquaculture.block.WormFarmBlock;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.material.MapColor;
+ import net.neoforged.neoforge.registries.DeferredBlock;
+@@ -19,7 +19,7 @@ import java.util.function.Function;
+ public class AquaBlocks {
+     public static final DeferredRegister.Blocks BLOCK_DEFERRED = DeferredRegister.createBlocks(Aquaculture.MOD_ID);
+     public static final DeferredBlock<Block> FARMLAND = register(FarmlandMoistBlock::new, "farmland", false);
+-    public static final DeferredBlock<Block> NEPTUNIUM_BLOCK = register(p -> new Block(p.mapColor(MapColor.COLOR_CYAN).strength(5.0F, 6.0F).sound(SoundType.METAL)), "neptunium_block");
++    public static final DeferredBlock<Block> NEPTUNIUM_BLOCK = register(p -> new Block(p.mapColor(MapColor.COLOR_CYAN).strength(5.0F, 6.0F).sound(BlockSoundSets.METAL)), "neptunium_block");
+     public static final DeferredBlock<Block> NEPTUNES_BOUNTY = register(p -> new NeptunesBountyBlock(AquaBlockEntities.NEPTUNES_BOUNTY::get, p), "neptunes_bounty");
+     public static final DeferredBlock<Block> TACKLE_BOX = register(TackleBoxBlock::new, "tackle_box");
+     public static final DeferredBlock<Block> WORM_FARM = register(WormFarmBlock::new, "worm_farm");
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/init/AquaEntities.java b/src/main/java/com/teammetallurgy/aquaculture/init/AquaEntities.java
+index 3e15dbc..fee2e7c 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/init/AquaEntities.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/init/AquaEntities.java
+@@ -2,7 +2,10 @@ package com.teammetallurgy.aquaculture.init;
+ 
+ import com.teammetallurgy.aquaculture.Aquaculture;
+ import com.teammetallurgy.aquaculture.entity.*;
++import net.minecraft.core.component.DataComponents;
+ import net.minecraft.core.registries.Registries;
++import net.minecraft.nbt.CompoundTag;
++import net.minecraft.world.item.component.TypedEntityData;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.entity.*;
+@@ -26,8 +29,8 @@ public class AquaEntities {
+             .noSave()
+             .noSummon()
+             .sized(0.25F, 0.25F)
+-            .setTrackingRange(4)
+-            .setUpdateInterval(5));
++            .clientTrackingRange(4)
++            .updateInterval(5));
+     public static final DeferredHolder<EntityType<?>, EntityType<FishMountEntity>> FISH_MOUNT = register("fish_mount", () -> EntityType.Builder.<FishMountEntity>of(FishMountEntity::new, MobCategory.MISC)
+             .sized(0.5F, 0.5F)
+             .eyeHeight(0.0F));
+@@ -49,7 +52,7 @@ public class AquaEntities {
+ 
+     private static <T extends Mob> DeferredHolder<EntityType<?>, EntityType<T>> registerMob(String name, Supplier<EntityType.Builder<T>> builder) {
+         DeferredHolder<EntityType<?>, EntityType<T>> entityType = register(name, builder);
+-        DeferredItem<Item> spawnEggItem = AquaItems.registerWithTab(p -> new SpawnEggItem(p.spawnEgg(entityType.get())), name + "_spawn_egg");
++        DeferredItem<Item> spawnEggItem = AquaItems.registerWithTab(p -> new SpawnEggItem(p.component(DataComponents.ENTITY_DATA, TypedEntityData.of(entityType.get(), new CompoundTag()))), name + "_spawn_egg");
+         AquaItems.SPAWN_EGGS.add(spawnEggItem);
+         return entityType;
+     }
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/init/AquaItems.java b/src/main/java/com/teammetallurgy/aquaculture/init/AquaItems.java
+index 4eaa662..6e75e2e 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/init/AquaItems.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/init/AquaItems.java
+@@ -10,7 +10,6 @@ import com.teammetallurgy.aquaculture.item.neptunium.*;
+ import net.minecraft.core.component.DataComponents;
+ import net.minecraft.util.Unit;
+ import net.minecraft.world.food.Foods;
+-import net.minecraft.world.item.AxeItem;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ToolMaterial;
+ import net.minecraft.world.item.equipment.ArmorType;
+@@ -41,7 +40,7 @@ public class AquaItems {
+     public static final DeferredItem<Item> NEPTUNIUM_INGOT = registerWithTab(SimpleItem::new, "neptunium_ingot");
+     public static final DeferredItem<Item> NEPTUNIUM_PICKAXE = registerWithTab(p -> new NeptuniumPickaxe(AquacultureAPI.MATS.NEPTUNIUM, 1, -2.8F, p), "neptunium_pickaxe");
+     public static final DeferredItem<Item> NEPTUNIUM_SHOVEL = registerWithTab(p -> new NeptuniumShovel(AquacultureAPI.MATS.NEPTUNIUM, 1.5F, -3.0F, p), "neptunium_shovel");
+-    public static final DeferredItem<Item> NEPTUNIUM_AXE = registerWithTab(p -> new AxeItem(AquacultureAPI.MATS.NEPTUNIUM, 5.0F, -3.0F, p), "neptunium_axe");
++    public static final DeferredItem<Item> NEPTUNIUM_AXE = registerWithTab(p -> new Item(p.axe(AquacultureAPI.MATS.NEPTUNIUM, 5.0F, -3.0F)), "neptunium_axe");
+     public static final DeferredItem<Item> NEPTUNIUM_HOE = registerWithTab(p -> new NeptuniumHoe(AquacultureAPI.MATS.NEPTUNIUM, -3, 0.2F, p), "neptunium_hoe");
+     public static final DeferredItem<Item> NEPTUNIUM_SWORD = registerWithTab(p -> new Item(p.sword(AquacultureAPI.MATS.NEPTUNIUM, 3, -2.4F)), "neptunium_sword");
+     public static final DeferredItem<Item> NEPTUNIUM_BOW = registerWithTab(NeptuniumBow::new, "neptunium_bow");
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/init/AquaLootTables.java b/src/main/java/com/teammetallurgy/aquaculture/init/AquaLootTables.java
+index 9790c90..41e0fa9 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/init/AquaLootTables.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/init/AquaLootTables.java
+@@ -4,6 +4,7 @@ import com.teammetallurgy.aquaculture.Aquaculture;
+ import com.teammetallurgy.aquaculture.misc.AquaConfig;
+ import net.minecraft.advancements.predicates.entity.EntityPredicate;
+ import net.minecraft.advancements.predicates.entity.FishingHookPredicate;
++import net.minecraft.core.Holder;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+@@ -51,18 +52,18 @@ public class AquaLootTables {
+         if (name != null && name.equals(BuiltInLootTables.FISHING.identifier())) {
+             LootPool pool = event.getTable().getPool("main");
+             if (pool != null) {
+-                addEntry(pool, getInjectEntry(FISH, 85, -1));
+-                addEntry(pool, getInjectEntry(JUNK, 10, -2));
++                addEntry(pool, getInjectEntry(event.getRegistries().lookupOrThrow(Registries.LOOT_TABLE).getOrThrow(FISH), 85, -1));
++                addEntry(pool, getInjectEntry(event.getRegistries().lookupOrThrow(Registries.LOOT_TABLE).getOrThrow(JUNK), 10, -2));
+                 if (AquaConfig.NEPTUNIUM_OPTIONS.addNeptunesBountyToLoot.get()) {
+-                    LootPoolEntryContainer neptuniumEntry = NestedLootTable.lootTableReference(NEPTUNIUM).setWeight(AquaConfig.NEPTUNIUM_OPTIONS.neptuniumLootRarity.get()).setQuality(2).when(LootItemEntityPropertyCondition.hasProperties(LootContext.EntityTarget.THIS, EntityPredicate.Builder.entity().fishingHook(FishingHookPredicate.inOpenWater(true)))).build();
++                    LootPoolEntryContainer neptuniumEntry = NestedLootTable.lootTableReference(event.getRegistries().lookupOrThrow(Registries.LOOT_TABLE).getOrThrow(NEPTUNIUM)).setWeight(AquaConfig.NEPTUNIUM_OPTIONS.neptuniumLootRarity.get()).setQuality(2).when(LootItemEntityPropertyCondition.hasProperties(LootContext.EntityTarget.THIS, EntityPredicate.Builder.entity().fishingHook(FishingHookPredicate.inOpenWater(true)))).build();
+                     addEntry(pool, neptuniumEntry);
+                 }
+             }
+         }
+     }
+ 
+-    private static LootPoolEntryContainer getInjectEntry(ResourceKey<LootTable> resourceKey, int weight, int quality) {
+-        return NestedLootTable.lootTableReference(resourceKey).setWeight(weight).setQuality(quality).build();
++    private static LootPoolEntryContainer getInjectEntry(Holder<LootTable> lootTable, int weight, int quality) {
++        return NestedLootTable.lootTableReference(lootTable).setWeight(weight).setQuality(quality).build();
+     }
+ 
+     private static void addEntry(LootPool pool, LootPoolEntryContainer entry) {
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/init/AquaRecipes.java b/src/main/java/com/teammetallurgy/aquaculture/init/AquaRecipes.java
+index 11ac8cc..2ea8503 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/init/AquaRecipes.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/init/AquaRecipes.java
+@@ -1,17 +1,7 @@
+ package com.teammetallurgy.aquaculture.init;
+ 
+-import com.teammetallurgy.aquaculture.Aquaculture;
+-import net.minecraft.world.item.alchemy.Potions;
+-import net.neoforged.bus.api.SubscribeEvent;
+-import net.neoforged.fml.common.EventBusSubscriber;
+-import net.neoforged.neoforge.event.brewing.RegisterBrewingRecipesEvent;
+-
+-@EventBusSubscriber(modid = Aquaculture.MOD_ID)
++// NeoForge 26.4 removed RegisterBrewingRecipesEvent; brewing mixes are data-driven.
+ public class AquaRecipes {
+-
+-    @SubscribeEvent
+-    public static void registerBrewingRecipes(RegisterBrewingRecipesEvent event) {
+-        event.getBuilder().addStartMix(AquaItems.JELLYFISH.get(), Potions.POISON);
+-        event.getBuilder().addStartMix(AquaItems.LEECH.get(), Potions.HEALING);
++    private AquaRecipes() {
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/inventory/container/FishingRodContainerWrapper.java b/src/main/java/com/teammetallurgy/aquaculture/inventory/container/FishingRodContainerWrapper.java
+index 17af17d..bdbf998 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/inventory/container/FishingRodContainerWrapper.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/inventory/container/FishingRodContainerWrapper.java
+@@ -67,7 +67,7 @@ public class FishingRodContainerWrapper implements Container {
+         ItemContainerContents inv = this.inv();
+         if (inv == null) return true;
+         for (int i = 0; i < inv.getSlots(); i++) {
+-            if (!inv.getStackInSlot(i).isEmpty()) {
++            if (!getSlotStack(inv, i).isEmpty()) {
+                 return false;
+             }
+         }
+@@ -79,7 +79,7 @@ public class FishingRodContainerWrapper implements Container {
+     public ItemStack getItem(int slot) {
+         ItemContainerContents inv = this.inv();
+         if (inv == null) return ItemStack.EMPTY;
+-        return slot < inv.getSlots() ? inv.getStackInSlot(slot) : ItemStack.EMPTY;
++        return slot < inv.getSlots() ? getSlotStack(inv, slot) : ItemStack.EMPTY;
+     }
+ 
+     @Override
+@@ -118,7 +118,7 @@ public class FishingRodContainerWrapper implements Container {
+         ItemContainerContents inv = inv();
+ 
+         for (int i = 0; i < this.actualSlots; i++) {
+-            ItemStack existing = (inv != null && i < inv.getSlots()) ? inv.getStackInSlot(i) : ItemStack.EMPTY;
++            ItemStack existing = (inv != null && i < inv.getSlots()) ? getSlotStack(inv, i) : ItemStack.EMPTY;
+             items.add(i == slot ? newStack : existing);
+         }
+ 
+@@ -133,6 +133,13 @@ public class FishingRodContainerWrapper implements Container {
+ 
+     }
+ 
++    private static ItemStack getSlotStack(ItemContainerContents contents, int slot) {
++        if (slot < 0 || slot >= contents.getSlots()) return ItemStack.EMPTY;
++        net.minecraft.core.NonNullList<ItemStack> list = net.minecraft.core.NonNullList.withSize(contents.getSlots(), ItemStack.EMPTY);
++        contents.copyInto(list);
++        return list.get(slot);
++    }
++
+     @Override
+     public boolean stillValid(@Nonnull Player player) {
+         return this.inv() != null;
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/inventory/container/TackleBoxContainer.java b/src/main/java/com/teammetallurgy/aquaculture/inventory/container/TackleBoxContainer.java
+index 6e2b2bf..adc45b9 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/inventory/container/TackleBoxContainer.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/inventory/container/TackleBoxContainer.java
+@@ -81,7 +81,7 @@ public class TackleBoxContainer extends AbstractContainerMenu {
+             //Tackle Box
+             for (int column = 0; column < collumns; ++column) {
+                 for (int row = 0; row < rows; ++row) {
+-                    this.addSlot(new ResourceHandlerSlot(tackleBoxCapability, slotModifier, 1 + row + column * collumns, 8 + row * 18, 8 + column * 18) {
++                    this.addSlot(new ResourceHandlerSlot(tackleBoxCapability, slotModifier, 1 + row + column * collumns, 8 + row * 18, 8 + column * 18, Slot.Section.CONTAINER) {
+                         @Override
+                         public boolean mayPlace(@Nonnull ItemStack stack) {
+                             return TackleBoxBlockEntity.canBePutInTackleBox(stack);
+@@ -92,12 +92,12 @@ public class TackleBoxContainer extends AbstractContainerMenu {
+ 
+             for (int column = 0; column < 3; ++column) {
+                 for (int row = 0; row < 9; ++row) {
+-                    this.addSlot(new Slot(playerInventory, row + column * 9 + 9, 8 + row * 18, 90 + column * 18));
++                    this.addSlot(new Slot(playerInventory, row + column * 9 + 9, 8 + row * 18, 90 + column * 18, Slot.Section.INVENTORY));
+                 }
+             }
+ 
+             for (int row = 0; row < 9; ++row) {
+-                this.addSlot(new Slot(playerInventory, row, 8 + row * 18, 148));
++                this.addSlot(new Slot(playerInventory, row, 8 + row * 18, 148, Slot.Section.HOTBAR));
+             }
+         }
+     }
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/inventory/container/slot/SlotFishingRod.java b/src/main/java/com/teammetallurgy/aquaculture/inventory/container/slot/SlotFishingRod.java
+index 7cccc6f..0d746a1 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/inventory/container/slot/SlotFishingRod.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/inventory/container/slot/SlotFishingRod.java
+@@ -1,6 +1,7 @@
+ package com.teammetallurgy.aquaculture.inventory.container.slot;
+ 
+ import com.teammetallurgy.aquaculture.item.AquaFishingRodItem;
++import net.minecraft.world.inventory.Slot;
+ import net.minecraft.world.item.ItemStack;
+ import net.neoforged.neoforge.transfer.IndexModifier;
+ import net.neoforged.neoforge.transfer.ResourceHandler;
+@@ -12,7 +13,7 @@ import javax.annotation.Nonnull;
+ public class SlotFishingRod extends ResourceHandlerSlot {
+ 
+     public SlotFishingRod(ResourceHandler<ItemResource> itemHandler, IndexModifier<ItemResource> slotModifier, int index, int xPosition, int yPosition) {
+-        super(itemHandler, slotModifier, index, xPosition, yPosition);
++        super(itemHandler, slotModifier, index, xPosition, yPosition, Slot.Section.CONTAINER);
+         this.setChanged();
+     }
+ 
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/inventory/container/slot/SlotHidable.java b/src/main/java/com/teammetallurgy/aquaculture/inventory/container/slot/SlotHidable.java
+index 5950c3c..bf6dc21 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/inventory/container/slot/SlotHidable.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/inventory/container/slot/SlotHidable.java
+@@ -11,7 +11,7 @@ public class SlotHidable extends Slot {
+     private final SlotFishingRod fishingRodSlot;
+ 
+     public SlotHidable(SlotFishingRod fishingRodSlot, FishingRodContainerWrapper wrapper, int index, int xPosition, int yPosition) {
+-        super(wrapper, index, xPosition, yPosition);
++        super(wrapper, index, xPosition, yPosition, Slot.Section.CONTAINER);
+         this.fishingRodSlot = fishingRodSlot;
+     }
+ 
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/item/AquaFishingRodItem.java b/src/main/java/com/teammetallurgy/aquaculture/item/AquaFishingRodItem.java
+index c99749e..7322c26 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/item/AquaFishingRodItem.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/item/AquaFishingRodItem.java
+@@ -77,7 +77,7 @@ public class AquaFishingRodItem extends FishingRodItem {
+                     }
+                 }
+             }
+-            player.swing(hand);
++            player.swing(hand, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
+             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.FISHING_BOBBER_RETRIEVE, SoundSource.NEUTRAL, 1.0F, 0.4F / (level.getRandom().nextFloat() * 0.4F + 0.8F));
+             player.gameEvent(GameEvent.ITEM_INTERACT_FINISH);
+         } else {
+@@ -116,7 +116,7 @@ public class AquaFishingRodItem extends FishingRodItem {
+         Hook hook = Hooks.EMPTY;
+         ItemContainerContents handler = getHandler(fishingRod);
+         if (handler != ItemContainerContents.EMPTY) {
+-            ItemStack hookStack = handler.getStackInSlot(0);
++            ItemStack hookStack = getSlotStack(handler, 0);
+             if (hookStack.getItem() instanceof HookItem) {
+                 hook = ((HookItem) hookStack.getItem()).getHookType();
+             }
+@@ -127,19 +127,26 @@ public class AquaFishingRodItem extends FishingRodItem {
+     @Nonnull
+     public static ItemStack getBait(@Nonnull ItemStack fishingRod) {
+         ItemContainerContents handler = getHandler(fishingRod);
+-        return handler != ItemContainerContents.EMPTY && handler.getSlots() > 1 ? handler.getStackInSlot(1) : ItemStack.EMPTY;
++        return handler != ItemContainerContents.EMPTY && handler.getSlots() > 1 ? getSlotStack(handler, 1) : ItemStack.EMPTY;
+     }
+ 
+     @Nonnull
+     public static ItemStack getFishingLine(@Nonnull ItemStack fishingRod) {
+         ItemContainerContents handler = getHandler(fishingRod);
+-        return handler != ItemContainerContents.EMPTY & handler.getSlots() > 2 ? handler.getStackInSlot(2) : ItemStack.EMPTY;
++        return handler != ItemContainerContents.EMPTY && handler.getSlots() > 2 ? getSlotStack(handler, 2) : ItemStack.EMPTY;
+     }
+ 
+     @Nonnull
+     public static ItemStack getBobber(@Nonnull ItemStack fishingRod) {
+         ItemContainerContents handler = getHandler(fishingRod);
+-        return handler != ItemContainerContents.EMPTY && handler.getSlots() > 3 ? handler.getStackInSlot(3) : ItemStack.EMPTY;
++        return handler != ItemContainerContents.EMPTY && handler.getSlots() > 3 ? getSlotStack(handler, 3) : ItemStack.EMPTY;
++    }
++
++    private static ItemStack getSlotStack(ItemContainerContents contents, int slot) {
++        if (slot < 0 || slot >= contents.getSlots()) return ItemStack.EMPTY;
++        net.minecraft.core.NonNullList<ItemStack> list = net.minecraft.core.NonNullList.withSize(contents.getSlots(), ItemStack.EMPTY);
++        contents.copyInto(list);
++        return list.get(slot);
+     }
+ 
+     public static ItemContainerContents getHandler(@Nonnull ItemStack fishingRod) {
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/item/BaitItem.java b/src/main/java/com/teammetallurgy/aquaculture/item/BaitItem.java
+index 2a3c7a7..c80297e 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/item/BaitItem.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/item/BaitItem.java
+@@ -61,7 +61,7 @@ public class BaitItem extends Item implements IBaitItem {
+ 
+     @Override
+     public int getBarWidth(@Nonnull ItemStack stack) {
+-        return Mth.clamp(Math.round(13.0F - getBaitDamage(stack) * 13.0F / this.durability), 0, 13);
++        return Math.clamp(Math.round(13.0F - getBaitDamage(stack) * 13.0F / this.durability), 0, 13);
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/item/LootBoxItem.java b/src/main/java/com/teammetallurgy/aquaculture/item/LootBoxItem.java
+index ac5c099..e5035c9 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/item/LootBoxItem.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/item/LootBoxItem.java
+@@ -52,7 +52,7 @@ public class LootBoxItem extends Item {
+      */
+     private void giveItem(Player player, @Nonnull ItemStack stack) {
+         if (!player.getInventory().add(stack)) {
+-            player.drop(stack, false);
++            player.drop(stack, false, net.minecraft.util.Prediction.SERVER_ONLY);
+         } else if (player instanceof ServerPlayer) {
+             player.inventoryMenu.sendAllDataToRemote();
+         }
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/item/neptunium/NeptuniumHoe.java b/src/main/java/com/teammetallurgy/aquaculture/item/neptunium/NeptuniumHoe.java
+index ccfaddf..97b5e8f 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/item/neptunium/NeptuniumHoe.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/item/neptunium/NeptuniumHoe.java
+@@ -7,7 +7,7 @@ import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.sounds.SoundSource;
+ import net.minecraft.world.InteractionResult;
+ import net.minecraft.world.entity.player.Player;
+-import net.minecraft.world.item.HoeItem;
++import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ToolMaterial;
+ import net.minecraft.world.item.context.UseOnContext;
+ import net.minecraft.world.level.Level;
+@@ -17,10 +17,10 @@ import javax.annotation.Nonnull;
+ import java.util.function.Consumer;
+ import java.util.function.Predicate;
+ 
+-public class NeptuniumHoe extends HoeItem {
++public class NeptuniumHoe extends Item {
+ 
+-    public NeptuniumHoe(ToolMaterial toolMaterial, int damage, float speed, Properties properties) {
+-        super(toolMaterial, damage, speed, properties);
++    public NeptuniumHoe(ToolMaterial toolMaterial, float damage, float speed, Properties properties) {
++        super(properties.hoe(toolMaterial, damage, speed));
+     }
+ 
+     @Nonnull
+@@ -28,8 +28,8 @@ public class NeptuniumHoe extends HoeItem {
+     public InteractionResult useOn(UseOnContext context) {
+         Level level = context.getLevel();
+         BlockPos pos = context.getClickedPos();
+-        BlockState toolModifiedState = level.getBlockState(pos).getToolModifiedState(context, net.neoforged.neoforge.common.ItemAbilities.HOE_TILL, false);
+-        Pair<Predicate<UseOnContext>, Consumer<UseOnContext>> pair = toolModifiedState == null ? null : Pair.of(ctx -> true, changeIntoState(toolModifiedState));
++        BlockState toolModifiedState = level.getBlockState(pos).getToolModifiedState(context, net.neoforged.neoforge.common.ItemAbilities.HOE_DIG, false);
++        Pair<Predicate<UseOnContext>, Consumer<UseOnContext>> pair = toolModifiedState == null ? null : Pair.of(ctx -> true, ctx -> level.setBlock(pos, toolModifiedState, 11));
+         if (pair == null) {
+             return InteractionResult.PASS;
+         } else {
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/item/neptunium/NeptuniumShovel.java b/src/main/java/com/teammetallurgy/aquaculture/item/neptunium/NeptuniumShovel.java
+index af39e55..366eeba 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/item/neptunium/NeptuniumShovel.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/item/neptunium/NeptuniumShovel.java
+@@ -6,17 +6,17 @@ import net.minecraft.tags.FluidTags;
+ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.EquipmentSlot;
+ import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+-import net.minecraft.world.item.ShovelItem;
+ import net.minecraft.world.item.ToolMaterial;
+ import net.minecraft.world.level.block.state.BlockState;
+ 
+ import javax.annotation.Nonnull;
+ 
+-public class NeptuniumShovel extends ShovelItem {
++public class NeptuniumShovel extends Item {
+ 
+     public NeptuniumShovel(ToolMaterial toolMaterial, float damage, float speed, Properties properties) {
+-        super(toolMaterial,damage, speed, properties);
++        super(properties.shovel(toolMaterial, damage, speed));
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/loot/AquaBiomeModifiers.java b/src/main/java/com/teammetallurgy/aquaculture/loot/AquaBiomeModifiers.java
+index 9900d1e..3aa5bf5 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/loot/AquaBiomeModifiers.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/loot/AquaBiomeModifiers.java
+@@ -8,6 +8,7 @@ import com.teammetallurgy.aquaculture.Aquaculture;
+ import com.teammetallurgy.aquaculture.misc.AquaConfig;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderSet;
++import net.minecraft.core.RegistryAccess;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.util.random.Weighted;
+ import net.minecraft.util.random.WeightedList;
+@@ -31,12 +32,12 @@ public class AquaBiomeModifiers {
+     public record MobSpawnBiomeModifier(HolderSet<Biome> includeList, HolderSet<Biome> excludeList, WeightedList<MobSpawnSettings.SpawnerData> spawners) implements BiomeModifier {
+ 
+         @Override
+-        public void modify(@Nonnull Holder<Biome> biome, @Nonnull Phase phase, @Nonnull ModifiableBiomeInfo.BiomeInfo.Builder builder) {
++        public void modify(@Nonnull RegistryAccess registryAccess, @Nonnull Holder<Biome> biome, @Nonnull Phase phase, @Nonnull ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+             if (phase == Phase.ADD && this.includeList.contains(biome) && !this.excludeList.contains(biome)) {
+                 MobSpawnSettingsBuilder spawns = builder.getMobSpawnSettings();
+                 for (Weighted<MobSpawnSettings.SpawnerData> spawner : this.spawners.unwrap()) {
+                     EntityType<?> type = spawner.value().type();
+-                    spawns.addSpawn(type.getCategory(), spawner.weight(), spawner.value());
++                    spawns.addSpawn(type, spawner.weight(), spawner.value().count());
+                 }
+             }
+         }
+@@ -62,12 +63,12 @@ public class AquaBiomeModifiers {
+     public record FishSpawnBiomeModifier(List<HolderSet<Biome>> includeBiomes, List<HolderSet<Biome>> excludeBiomes, boolean and, WeightedList<MobSpawnSettings.SpawnerData> spawners) implements BiomeModifier {
+ 
+         @Override
+-        public void modify(@Nonnull Holder<Biome> biome, @Nonnull Phase phase, @Nonnull ModifiableBiomeInfo.BiomeInfo.Builder builder) {
++        public void modify(@Nonnull RegistryAccess registryAccess, @Nonnull Holder<Biome> biome, @Nonnull Phase phase, @Nonnull ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+             if (phase == Phase.ADD) {
+                 if (biome.tags().noneMatch(BiomeTagPredicate.INVALID_TYPES::contains)) {
+                     MobSpawnSettingsBuilder spawns = builder.getMobSpawnSettings();
+                     for (Weighted<MobSpawnSettings.SpawnerData> spawner : this.spawners.unwrap()) {
+-                        MobCategory category = spawner.value().type().getCategory();
++                        EntityType<?> type = spawner.value().type();
+                         if (this.includeBiomes.stream().findAny().get().stream().findAny().isEmpty() && !this.excludeBiomes.isEmpty()) {
+                             for (HolderSet<Biome> exclude : this.excludeBiomes) {
+                                 if (exclude.contains(biome)) {
+@@ -75,13 +76,13 @@ public class AquaBiomeModifiers {
+                                 }
+                             }
+                             debugOutput(biome, "Exclude only. Valid biome included");
+-                            spawns.addSpawn(category, spawner.weight(), spawner.value());
++                            spawns.addSpawn(type, spawner.weight(), spawner.value().count());
+                         } else if (this.and) {
+                             for (HolderSet<Biome> include : this.includeBiomes) {
+                                 if (!include.contains(biome)) return;
+                             }
+                             debugOutput(biome, "And Include");
+-                            spawns.addSpawn(category, spawner.weight(), spawner.value());
++                            spawns.addSpawn(type, spawner.weight(), spawner.value().count());
+                         } else {
+                             for (HolderSet<Biome> exclude : this.excludeBiomes) {
+                                 if (exclude.contains(biome)) {
+@@ -91,7 +92,7 @@ public class AquaBiomeModifiers {
+                             for (HolderSet<Biome> include : this.includeBiomes) {
+                                 if (include.contains(biome)) {
+                                     debugOutput(biome, "Normal");
+-                                    spawns.addSpawn(category, spawner.weight(), spawner.value());
++                                    spawns.addSpawn(type, spawner.weight(), spawner.value().count());
+                                 }
+                             }
+                         }
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/loot/BiomeTagCheck.java b/src/main/java/com/teammetallurgy/aquaculture/loot/BiomeTagCheck.java
+index c006195..b65be4b 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/loot/BiomeTagCheck.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/loot/BiomeTagCheck.java
+@@ -15,9 +15,18 @@ public record BiomeTagCheck(Optional<BiomeTagPredicate> predicate) implements Lo
+             BiomeTagPredicate.CODEC.optionalFieldOf("predicate").forGetter(BiomeTagCheck::predicate)
+     ).apply(rb, BiomeTagCheck::new));
+ 
++    @Override
++    public void validate(@Nonnull net.minecraft.world.level.storage.loot.ValidationContext context) {
++    }
++
++    @Override
++    public Boolean constantValue(LootItemCondition.ConstantConditionEvaluationContext context) {
++        return null;
++    }
++
+     @Override
+     public boolean test(LootContext context) {
+-        Vec3 pos = context.getOptionalParameter(LootContextParams.ORIGIN);
++        Vec3 pos = context.getOptional(LootContextParams.ORIGIN);
+         return pos != null && this.predicate.isPresent() && this.predicate.get().matches(context.getLevel(), pos.x(), pos.y(), pos.z());
+     }
+ 
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/misc/AquaTooltip.java b/src/main/java/com/teammetallurgy/aquaculture/misc/AquaTooltip.java
+index 9265d37..446eeaa 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/misc/AquaTooltip.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/misc/AquaTooltip.java
+@@ -16,7 +16,6 @@ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
+-import org.lwjgl.glfw.GLFW;
+ 
+ @EventBusSubscriber(modid = Aquaculture.MOD_ID, value = Dist.CLIENT)
+ public class AquaTooltip {
+@@ -30,7 +29,7 @@ public class AquaTooltip {
+                 Identifier id = BuiltInRegistries.ITEM.getKey(item);
+                 if (id != null) {
+                     String itemIdentifier = id.getPath() + ".tooltip";
+-                    if (InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), GLFW.GLFW_KEY_LEFT_SHIFT)) {
++                    if (InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)) {
+                         event.getToolTip().add(Component.translatable(Aquaculture.MOD_ID + "." + itemIdentifier + ".desc").withStyle(ChatFormatting.AQUA));
+                     } else {
+                         event.getToolTip().add(Component.translatable(Aquaculture.MOD_ID + "." + itemIdentifier + ".title").withStyle(ChatFormatting.AQUA)
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/misc/FurnaceFuel.java b/src/main/java/com/teammetallurgy/aquaculture/misc/FurnaceFuel.java
+index f8218de..9158305 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/misc/FurnaceFuel.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/misc/FurnaceFuel.java
+@@ -1,22 +1,9 @@
+ package com.teammetallurgy.aquaculture.misc;
+ 
+ import com.teammetallurgy.aquaculture.Aquaculture;
+-import com.teammetallurgy.aquaculture.init.AquaItems;
+-import net.minecraft.world.item.ItemStack;
+-import net.neoforged.bus.api.SubscribeEvent;
+-import net.neoforged.fml.common.EventBusSubscriber;
+-import net.neoforged.neoforge.event.furnace.FurnaceFuelBurnTimeEvent;
+ 
+-@EventBusSubscriber(modid = Aquaculture.MOD_ID)
++// MC 26.4 removed FurnaceFuelBurnTimeEvent; furnace fuels are defined via data/components.
+ public class FurnaceFuel {
+-
+-    @SubscribeEvent
+-    public static void fuel(FurnaceFuelBurnTimeEvent event) {
+-        ItemStack stack = event.getItemStack();
+-        if (stack.getItem() == AquaItems.WOODEN_FILLET_KNIFE.get()) {
+-            event.setBurnTime(150);
+-        } else if (stack.getItem() == AquaItems.DRIFTWOOD.get()) {
+-            event.setBurnTime(600);
+-        }
++    private FurnaceFuel() {
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/teammetallurgy/aquaculture/misc/StackHelper.java b/src/main/java/com/teammetallurgy/aquaculture/misc/StackHelper.java
+index 97e7be8..dc98f45 100644
+--- a/src/main/java/com/teammetallurgy/aquaculture/misc/StackHelper.java
++++ b/src/main/java/com/teammetallurgy/aquaculture/misc/StackHelper.java
+@@ -26,7 +26,7 @@ public class StackHelper {
+      */
+     public static void giveItem(Player player, @Nonnull ItemStack stack) {
+         if (!player.getInventory().add(stack)) {
+-            player.drop(stack, false);
++            player.drop(stack, false, net.minecraft.util.Prediction.SERVER_ONLY);
+         } else if (player instanceof ServerPlayer) {
+             player.inventoryMenu.sendAllDataToRemote();
+         }

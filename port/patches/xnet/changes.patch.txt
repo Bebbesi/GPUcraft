@@ -1,0 +1,187 @@
+diff --git a/build.gradle b/build.gradle
+index ae7fb14..bd285cd 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,32 +1,9 @@
+-buildscript {
+-    repositories {
+-        maven { url = 'https://maven.firstdark.dev/releases' }
+-        mavenCentral()
+-        gradlePluginPortal()
+-    }
+-    dependencies {
+-        classpath 'com.hypherionmc.modutils:modpublisher:2.2.1'
+-    }
+-}
+-
+ plugins {
+     id 'java-library'
+     id 'eclipse'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.gradle.userdev' version '7.1.39'
+-}
+-
+-apply plugin: 'com.hypherionmc.modutils.modpublisher'
+-
+-// Share build tools with Multi_neo in standalone and workspace builds.
+-def sharedTools = [rootProject.file('gradletools.gradle'),
+-                   file('../Multi_neo/gradletools.gradle'),
+-                   file('../gradletools.gradle')].find { it.isFile() }
+-if (sharedTools != null) {
+-    apply from: sharedTools
+-} else {
+-    apply from: 'https://raw.githubusercontent.com/McJtyMods/MultiWorkspace/26.3_neo/gradletools.gradle'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ group = "com.github.mcjty"
+@@ -45,29 +22,71 @@ configurations {
+     gametestRuntimeOnly.extendsFrom runtimeOnly
+ }
+ 
+-repos()
+-at()
+-runs()
+-extensions.getByName('runs').named('gameTestServer') {
+-    modSource sourceSets.gametest
+-    arguments.addAll '--test', 'xnet:*'
++repositories {
++    mavenLocal()
++    mavenCentral()
++    maven { url "https://maven.blamejared.com" }
++    maven { url "https://maven.k-4u.nl" }
++    maven { url 'https://maven.minecraftforge.net/' }
++    maven { url "https://maven.theillusivec4.top/" }
++    maven { url "https://cursemaven.com" }
++}
++
++neoForge {
++    version = project.neo_version
++    accessTransformers {
++        file('src/main/resources/META-INF/accesstransformer.cfg')
++    }
++    runs {
++        configureEach {
++            systemProperty 'forge.logging.markers', 'REGISTRIES'
++            systemProperty 'forge.logging.console.level', 'debug'
++        }
++        client {
++            client()
++            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
++        }
++        server {
++            server()
++            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
++            programArgument '--nogui'
++        }
++    }
++    mods {
++        "${project.mod_id}" {
++            sourceSet sourceSets.main
++        }
++    }
+ }
+-jars()
+ 
+ sourceSets.main.resources {
+     srcDir 'src/generated/resources'
++    exclude '.cache/**'
+ }
+ 
+ dependencies {
++    implementation "com.github.mcjty:mcjtylib:${mcjtylib_version}"
++    implementation "com.github.mcjty:rftoolsbase:${rftoolsbase_version}"
++    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
++    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
++    compileOnly "mcjty.theoneprobe:theoneprobe:${top_version}"
+     testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
+-    mc()
+-    jei()
+-    top()
+-    mcjtylib()
+-    rftoolsbase()
+ }
+ 
+-modpublisher(['the-one-probe'], ['mcjtylib', 'rftools-base'], ['the-one-probe'], ['mcjtylib', 'rftools-base'], [])
++jar {
++    duplicatesStrategy = DuplicatesStrategy.INCLUDE
++    manifest {
++        attributes([
++                "Specification-Title"     : project.mod_id,
++                "Specification-Vendor"    : 'McJty',
++                "Specification-Version"   : "1",
++                "Implementation-Title"    : project.name,
++                "Implementation-Version"  : project.jar.archiveVersion,
++                "Implementation-Vendor"   : 'McJty',
++                "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
++        ])
++    }
++}
+ 
+ tasks.named('test') { useJUnitPlatform() }
+diff --git a/gradle.properties b/gradle.properties
+index 7eb20e7..fc40ac4 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,6 +1,12 @@
+ mod_id=xnet
+ mod_name=XNet
+-version=26.3-10.0.4
++version=26.4-10.0.4
++minecraft_version=26.4
++neo_version=26.4.0.32-beta
++jei_version=32.4.0.8
++top_version=26.3_neo-16.0.2-3
++mcjtylib_version=26.4-11.0.6
++rftoolsbase_version=26.4-9.0.4
+ curse_type=beta
+ projectId=260912
+ projectSlug=xnet
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 23449a2..fa8eaad 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.2.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index 6ffd95d..0ad1fa3 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -21,25 +21,25 @@ Powerful item/fluid/energy transfer
+ [[dependencies.xnet]]
+     modId="neoforge"
+     type="required"
+-    versionRange="[26.3.0.83,)"
++    versionRange="[26.4.0.32-beta,)"
+     ordering="NONE"
+     side="BOTH"
+ [[dependencies.xnet]]
+     modId="mcjtylib"
+     type="required"
+-    versionRange="[26.3-11.0.1,)"
++    versionRange="[26.4-11.0.6,)"
+     ordering="AFTER"
+     side="BOTH"
+ [[dependencies.xnet]]
+     modId="rftoolsbase"
+     type="required"
+-    versionRange="[26.3-9.0.0,)"
++    versionRange="[26.4-9.0.4,)"
+     ordering="AFTER"
+     side="BOTH"
+ 
+ [[dependencies.xnet]]
+ modId="minecraft"
+ type="required"
+-versionRange="[26.3]"
++versionRange="[26.4]"
+ ordering="NONE"
+ side="BOTH"

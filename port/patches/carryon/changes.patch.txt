@@ -1,0 +1,92 @@
+diff --git a/Common/src/main/java/tschipp/carryon/common/carry/PickupHandler.java b/Common/src/main/java/tschipp/carryon/common/carry/PickupHandler.java
+index 0bce3d6..86f8c86 100644
+--- a/Common/src/main/java/tschipp/carryon/common/carry/PickupHandler.java
++++ b/Common/src/main/java/tschipp/carryon/common/carry/PickupHandler.java
+@@ -184,7 +184,7 @@ public class PickupHandler {
+         level.removeBlock(pos, false);
+ 
+         CarryOnDataManager.setCarryData(player, carry);
+-        level.playSound(null, pos, state.getSoundType().getHitSound(), SoundSource.BLOCKS, 1.0f, 0.5f);
++        state.getSounds(level).hitSound().ifPresent(s -> level.playSound(null, pos, s.value(), SoundSource.BLOCKS, 1.0f, 0.5f));
+         player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
+         if (!player.isCreative() || Constants.COMMON_CONFIG.settings.slownessInCreative)
+             player.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 100000000, CarryOnCommon.potionLevel(carry, player), false, false));
+diff --git a/Common/src/main/java/tschipp/carryon/common/carry/PlacementHandler.java b/Common/src/main/java/tschipp/carryon/common/carry/PlacementHandler.java
+index fa675c8..2610c72 100644
+--- a/Common/src/main/java/tschipp/carryon/common/carry/PlacementHandler.java
++++ b/Common/src/main/java/tschipp/carryon/common/carry/PlacementHandler.java
+@@ -113,8 +113,12 @@ public class PlacementHandler
+ 		level.updateNeighborsAt(pos.relative(Direction.DOWN), level.getBlockState(pos.relative(Direction.DOWN)).getBlock());
+ 		carry.clear();
+ 		CarryOnDataManager.setCarryData(player, carry);
+-		player.playSound(state.getSoundType().getPlaceSound(), 1.0f, 0.5f);
+-		level.playSound(null, pos, state.getSoundType().getPlaceSound(), SoundSource.BLOCKS, 1.0f, 0.5f);
++		var placeSound = state.getSounds(level).placeSound();
++		if (placeSound.isPresent()) {
++			var sound = placeSound.get().value();
++			player.playSound(sound, 1.0f, 0.5f);
++			level.playSound(null, pos, sound, SoundSource.BLOCKS, 1.0f, 0.5f);
++		}
+ 		player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
+ 		player.removeEffect(MobEffects.SLOWNESS);
+ 		return true;
+diff --git a/Common/src/main/java/tschipp/carryon/mixin/EntityMixin.java b/Common/src/main/java/tschipp/carryon/mixin/EntityMixin.java
+index 49851b9..6b0e303 100644
+--- a/Common/src/main/java/tschipp/carryon/mixin/EntityMixin.java
++++ b/Common/src/main/java/tschipp/carryon/mixin/EntityMixin.java
+@@ -107,7 +107,7 @@ public abstract class EntityMixin
+ 		Entity thisEntity = (Entity)((Object)this);
+ 		pEntityToUpdate.setYBodyRot(thisEntity.getYRot());
+ 		float f = Mth.wrapDegrees(pEntityToUpdate.getYRot() - thisEntity.getYRot());
+-		float f1 = Mth.clamp(f, -30.0F, 30.0F);
++		float f1 = Math.clamp(f, -30.0F, 30.0F);
+ 		pEntityToUpdate.yRotO += f1 - f;
+ 		pEntityToUpdate.setYRot(pEntityToUpdate.getYRot() + f1 - f);
+ 		pEntityToUpdate.setYHeadRot(pEntityToUpdate.getYRot());
+diff --git a/gradle.properties b/gradle.properties
+index bbbbc02..b87c12b 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -7,18 +7,18 @@ curseforge_project_id=274259
+ modrinth_project_id=joEfVgkn
+ 
+ # Common
+-minecraft_version=26.3
++minecraft_version=26.4
+ mod_name=Carry On
+ mod_author=Tschipp, PurpliciousCow
+ mod_id=carryon
+ license=GNU LGPLv3
+ credits=
+ description=Carry On is a simple mod that improves game interaction by allowing players to pick up, carry, and place single block Tile Entities using only their empty hands.
+-minecraft_version_range=[26.3, 27)
+-minecraft_version_range_fabric=>=26.3 <27
+-neo_form_version=26.3-1
++minecraft_version_range=[26.4, 27)
++minecraft_version_range_fabric=>=26.4 <27
++neo_form_version=26.4-1
+ java_version=25
+-mod_dev_version=2.0.147
++mod_dev_version=2.0.150
+ 
+ # Fabric
+ fabric_version=0.161.0+26.3
+@@ -27,7 +27,7 @@ loom_version=1.18.2
+ modmenu_version=21.0.0
+ 
+ # Neoforge
+-neoforge_version=26.3.0.37-beta
++neoforge_version=26.4.0.32-beta
+ neoforge_loader_version_range=[1,)
+ 
+ # Forge
+diff --git a/settings.gradle b/settings.gradle
+index d6fe92f..8e8cedc 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -47,4 +47,4 @@ if (System.getenv('BUILD_NUMBER') != null && System.getenv('TAG_NAME') == null)
+ }
+ 
+ rootProject.name = 'CarryOn'
+-include("Common", "Fabric", "NeoForge", "Forge")
++include("Common", "NeoForge")

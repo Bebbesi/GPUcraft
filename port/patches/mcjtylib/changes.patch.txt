@@ -1,0 +1,820 @@
+diff --git a/build.gradle b/build.gradle
+index 7577c38..f6bc4b4 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,33 +1,11 @@
+-buildscript {
+-    repositories {
+-        maven { url = 'https://maven.firstdark.dev/releases' }
+-        mavenCentral()
+-        gradlePluginPortal()
+-    }
+-    dependencies {
+-        classpath 'com.hypherionmc.modutils:modpublisher:2.2.1'
+-    }
+-}
+-
+ plugins {
+     id 'java-library'
+     id 'eclipse'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.gradle.userdev' version '7.1.39'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+-apply plugin: 'com.hypherionmc.modutils.modpublisher'
+-
+-// Use the same workspace script for integrated and standalone checkouts.
+-def sharedTools = [
+-        rootProject.file('gradletools.gradle'),
+-        file('../Multi_neo/gradletools.gradle'),
+-        file('../gradletools.gradle'),
+-        file('gradletools.gradle')
+-].find { it.isFile() }
+-apply from: sharedTools ?: 'https://raw.githubusercontent.com/McJtyMods/MultiWorkspace/26.3_neo/gradletools.gradle'
+-
+ group = "com.github.mcjty"
+ base.archivesName = "mcjtylib"
+ java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+@@ -48,26 +26,70 @@ configurations {
+     gametestRuntimeOnly.extendsFrom runtimeOnly
+ }
+ 
+-repos()
+-at()
+-runs()
+-// The shared script also defines a helper closure named 'runs'.
+-extensions.getByName('runs').named('gameTestServer') {
+-    modSource sourceSets.gametest
+-    argument '--test'
+-    argument 'mcjtylib:*'
++repositories {
++    mavenLocal()
++    mavenCentral()
++    maven { url "https://maven.blamejared.com" }
++    maven { url "https://maven.k-4u.nl" }
++    maven { url 'https://maven.minecraftforge.net/' }
++    maven { url "https://maven.theillusivec4.top/" }
++    maven { url "https://cursemaven.com" }
++}
++
++neoForge {
++    version = project.neo_version
++    accessTransformers {
++        file('src/main/resources/META-INF/accesstransformer.cfg')
++    }
++    runs {
++        configureEach {
++            systemProperty 'forge.logging.markers', 'REGISTRIES'
++            systemProperty 'forge.logging.console.level', 'debug'
++        }
++        client {
++            client()
++            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
++        }
++        server {
++            server()
++            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
++            programArgument '--nogui'
++        }
++    }
++    mods {
++        "${project.mod_id}" {
++            sourceSet sourceSets.main
++        }
++    }
++}
++
++sourceSets.main.resources {
++    srcDir 'src/generated/resources'
++    exclude '.cache/**'
+ }
+-jars()
+ 
+ dependencies {
+-    mc()
+-    top()
+-    jei()
++    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
++    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
++    compileOnly "mcjty.theoneprobe:theoneprobe:${top_version}"
+     testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
+ }
+ 
+-
++jar {
++    duplicatesStrategy = DuplicatesStrategy.INCLUDE
++    manifest {
++        attributes([
++                "Specification-Title"     : project.mod_id,
++                "Specification-Vendor"    : 'McJty',
++                "Specification-Version"   : "1",
++                "Implementation-Title"    : project.name,
++                "Implementation-Version"  : project.jar.archiveVersion,
++                "Implementation-Vendor"   : 'McJty',
++                "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
++        ])
++    }
++}
+ 
+ task apiJar(type: Jar) {
+     archiveClassifier = "api"
+@@ -89,15 +111,6 @@ publishing {
+         pom {
+             name = 'McJtyLib'
+             description = 'Base mod for all McJty tech mods'
+-            scm {
+-                url = 'https://github.com/McJtyMods/McJtyLib'
+-                connection = 'scm:git:git@github.com:McJtyMods/McJtyLib.git'
+-                developerConnection = 'scm:git:git@github.com:McJtyMods/McJtyLib.git'
+-            }
+-            issueManagement {
+-                system = 'github'
+-                url = 'https://github.com/McJtyMods/McJtyLib/issues'
+-            }
+             licenses {
+                 license {
+                     name = 'MIT'
+@@ -113,23 +126,8 @@ publishing {
+             }
+         }
+     }
+-    repositories {
+-        if (System.getenv('local_maven') != null) {
+-            maven {
+-                name = 'local'
+-                url = 'file://' + System.getenv('local_maven')
+-            }
+-        }
+-    }
+ }
+ 
+-
+-modpublisher(['the-one-probe'], [], ['the-one-probe'], [], [])
+-
+-
+-
+-sourceSets.main.resources.srcDir 'src/generated/resources'
+-
+ tasks.named('test') { useJUnitPlatform() }
+ 
+ // Convenient entry point for the checks that do not launch Minecraft.
+diff --git a/gradle.properties b/gradle.properties
+index e261624..96c6d75 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,6 +1,10 @@
+ mod_id=mcjtylib
+ mod_name=McJtyLib
+-version=26.3-11.0.6
++version=26.4-11.0.6
++minecraft_version=26.4
++neo_version=26.4.0.32-beta
++jei_version=32.4.0.8
++top_version=26.3_neo-16.0.2-3
+ curse_type=beta
+ projectId=233105
+ projectSlug=mcjtylib
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 23449a2..fa8eaad 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.2.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/java/mcjty/lib/blocks/BaseBlock.java b/src/main/java/mcjty/lib/blocks/BaseBlock.java
+index b032ee4..2a84a0c 100644
+--- a/src/main/java/mcjty/lib/blocks/BaseBlock.java
++++ b/src/main/java/mcjty/lib/blocks/BaseBlock.java
+@@ -246,10 +246,24 @@ public class BaseBlock extends Block implements WailaInfoProvider, TOPInfoProvid
+             if (checkAccess(world, player, te)) {
+                 return true;
+             }
+-            player.openMenu(h, buf -> {
+-                buf.writeBlockPos(te.getBlockPos());
+-                if (h instanceof DefaultContainerProvider<?> provider) {
+-                    provider.writeExtraData(buf, te);
++            player.openMenu(new MenuProvider() {
++                @Override
++                public void writeClientSideData(net.minecraft.server.level.ServerPlayer sp, net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buf) {
++                    buf.writeBlockPos(te.getBlockPos());
++                    if (h instanceof DefaultContainerProvider<?> provider) {
++                        provider.writeExtraData(buf, te);
++                    }
++                }
++
++                @Nonnull
++                @Override
++                public Component getDisplayName() {
++                    return h.getDisplayName();
++                }
++
++                @Override
++                public @Nullable net.minecraft.world.inventory.AbstractContainerMenu createMenu(int id, @Nonnull net.minecraft.world.entity.player.Inventory inventory, @Nonnull Player p) {
++                    return h.createMenu(id, inventory, p);
+                 }
+             });
+             return true;
+diff --git a/src/main/java/mcjty/lib/builder/BlockBuilder.java b/src/main/java/mcjty/lib/builder/BlockBuilder.java
+index 6a620fe..851d9d6 100644
+--- a/src/main/java/mcjty/lib/builder/BlockBuilder.java
++++ b/src/main/java/mcjty/lib/builder/BlockBuilder.java
+@@ -3,7 +3,7 @@ package mcjty.lib.builder;
+ import mcjty.lib.compat.theoneprobe.McJtyLibTOPDriver;
+ import mcjty.lib.compat.theoneprobe.TOPDriver;
+ import mcjty.lib.gui.ManualEntry;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+@@ -15,7 +15,7 @@ public class BlockBuilder {
+             .mapColor(MapColor.METAL)
+             .strength(2.0f)
+             .requiresCorrectToolForDrops()
+-            .sound(SoundType.METAL);
++            .sound(BlockSoundSets.METAL);
+ 
+     private BlockBehaviour.Properties properties = standardProperties();
+     private boolean infusable = false;
+@@ -26,7 +26,7 @@ public class BlockBuilder {
+ 
+     public static BlockBehaviour.Properties standardProperties() {
+         return BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(2.0f)
+-                .requiresCorrectToolForDrops().sound(SoundType.METAL);
++                .requiresCorrectToolForDrops().sound(BlockSoundSets.METAL);
+     }
+ 
+     public BlockBehaviour.Properties getProperties() {
+diff --git a/src/main/java/mcjty/lib/client/CustomRenderTypes.java b/src/main/java/mcjty/lib/client/CustomRenderTypes.java
+index b5753f7..fa40355 100644
+--- a/src/main/java/mcjty/lib/client/CustomRenderTypes.java
++++ b/src/main/java/mcjty/lib/client/CustomRenderTypes.java
+@@ -2,8 +2,8 @@ package mcjty.lib.client;
+ 
+ import com.mojang.renderpearl.api.pipeline.BlendFunction;
+ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+-import net.minecraft.client.renderer.RenderPipelines;
++import com.mojang.blaze3d.pipeline.RenderPipeline;
++import net.minecraft.client.renderer.pipeline.RenderPipelines;
+ import net.minecraft.client.renderer.oit.OitPipelineSet;
+ import net.minecraft.client.renderer.BindGroupLayouts;
+ import net.minecraft.client.renderer.rendertype.RenderSetup;
+diff --git a/src/main/java/mcjty/lib/client/GuiTools.java b/src/main/java/mcjty/lib/client/GuiTools.java
+index 850ce7f..d672e91 100644
+--- a/src/main/java/mcjty/lib/client/GuiTools.java
++++ b/src/main/java/mcjty/lib/client/GuiTools.java
+@@ -34,8 +34,7 @@ public class GuiTools {
+         }
+ 
+         MouseHandler mouse = mc.mouseHandler;
+-        int mouseX = (int) (mouse.xpos());
+-        return mouseX * gui.width / mainWidth;
++        return (int) mouse.getScaledXPos(mc.getWindow());
+     }
+ 
+     public static int getRelativeY(Screen gui) {
+@@ -47,8 +46,7 @@ public class GuiTools {
+         }
+ 
+         MouseHandler mouse = mc.mouseHandler;
+-        int mouseY = (int) (mouse.ypos());
+-        return mouseY * gui.height / mainHeight;
++        return (int) mouse.getScaledYPos(mc.getWindow());
+     }
+ 
+     public static boolean openRemoteGui(@Nonnull Player player, @Nullable ResourceKey<Level> dimensionType, @Nonnull BlockPos pos) {
+@@ -91,10 +89,27 @@ public class GuiTools {
+ 
+         CompoundTag written = te.saveWithoutMetadata(world.registryAccess());
+ 
+-        player.openMenu(provider.apply(te), buf -> {
+-            buf.writeBlockPos(pos);
+-            buf.writeIdentifier(world.dimension().identifier());
+-            buf.writeNbt(written);
++        MenuProvider baseProvider = provider.apply(te);
++        final ResourceKey<Level> finalDim = world.dimension();
++        player.openMenu(new MenuProvider() {
++            @Override
++            public void writeClientSideData(net.minecraft.server.level.ServerPlayer sp, AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buf) {
++                buf.writeBlockPos(pos);
++                buf.writeIdentifier(finalDim.identifier());
++                buf.writeNbt(written);
++            }
++
++            @Nonnull
++            @Override
++            public Component getDisplayName() {
++                return baseProvider.getDisplayName();
++            }
++
++            @Nullable
++            @Override
++            public AbstractContainerMenu createMenu(int id, @Nonnull Inventory inventory, @Nonnull Player p) {
++                return baseProvider.createMenu(id, inventory, p);
++            }
+         });
+         return true;
+     }
+diff --git a/src/main/java/mcjty/lib/client/RenderHelper.java b/src/main/java/mcjty/lib/client/RenderHelper.java
+index cbcad40..74d3967 100644
+--- a/src/main/java/mcjty/lib/client/RenderHelper.java
++++ b/src/main/java/mcjty/lib/client/RenderHelper.java
+@@ -21,7 +21,6 @@ import net.minecraft.world.item.*;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.material.Fluid;
+ import net.minecraft.world.phys.Vec3;
+-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+ import net.neoforged.neoforge.fluids.FluidStack;
+ import org.joml.Matrix4f;
+ import org.joml.Quaternionf;
+@@ -73,7 +72,7 @@ public class RenderHelper {
+         if (object instanceof Block block) return renderObject(graphics, x, y, new ItemStack(block), highlight);
+         if (object instanceof FluidStack fluid) return renderFluidStack(graphics, fluid, x, y, highlight);
+         if (object instanceof TextureAtlasSprite sprite) {
+-            graphics.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, sprite, x, y, 16, 16);
++            graphics.blitSprite(net.minecraft.client.renderer.pipeline.RenderPipelines.GUI_TEXTURED, sprite, x, y, 16, 16);
+             return true;
+         }
+         if (object instanceof Entity entity) {
+@@ -99,7 +98,7 @@ public class RenderHelper {
+         if (fluid.isEmpty()) return false;
+         var model = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(fluid.getFluid().defaultFluidState());
+         int color = model.fluidTintSource() == null ? 0xffffffff : model.fluidTintSource().colorAsStack(fluid);
+-        graphics.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, model.stillMaterial().sprite(), x, y, 16, 16, color);
++        graphics.blitSprite(net.minecraft.client.renderer.pipeline.RenderPipelines.GUI_TEXTURED, model.stillMaterial().sprite(), x, y, 16, 16, color);
+         return true;
+     }
+     public static int renderText(GuiGraphicsExtractor graphics, int x, int y, String text) { return renderText(graphics, x, y, text, 0xffffffff); }
+diff --git a/src/main/java/mcjty/lib/container/BaseSlot.java b/src/main/java/mcjty/lib/container/BaseSlot.java
+index 9db6740..c983eb9 100644
+--- a/src/main/java/mcjty/lib/container/BaseSlot.java
++++ b/src/main/java/mcjty/lib/container/BaseSlot.java
+@@ -14,7 +14,7 @@ public class BaseSlot extends ResourceHandlerSlot {
+     private final GenericTileEntity te;
+ 
+     public BaseSlot(ResourceHandler<ItemResource> inventory, GenericTileEntity te, int index, int x, int y) {
+-        super(inventory, InventoryTools.modifier(inventory), index, x, y);
++        super(inventory, InventoryTools.modifier(inventory), index, x, y, net.minecraft.world.inventory.Slot.Section.CONTAINER);
+         this.te = te;
+     }
+ 
+diff --git a/src/main/java/mcjty/lib/container/CraftingSlot.java b/src/main/java/mcjty/lib/container/CraftingSlot.java
+index 8943bc2..cd20a54 100644
+--- a/src/main/java/mcjty/lib/container/CraftingSlot.java
++++ b/src/main/java/mcjty/lib/container/CraftingSlot.java
+@@ -20,7 +20,7 @@ public class CraftingSlot extends ResourceHandlerSlot {
+     private int removeCount;
+ 
+     public CraftingSlot(Player playerEntity, ResourceHandler<ItemResource> inventory, GenericTileEntity te, int index, int x, int y) {
+-        super(inventory, InventoryTools.modifier(inventory), index, x, y);
++        super(inventory, InventoryTools.modifier(inventory), index, x, y, net.minecraft.world.inventory.Slot.Section.RESULT);
+         this.te = te;
+         this.player = playerEntity;
+     }
+diff --git a/src/main/java/mcjty/lib/container/GenericContainer.java b/src/main/java/mcjty/lib/container/GenericContainer.java
+index 5c83ac2..fe41c11 100644
+--- a/src/main/java/mcjty/lib/container/GenericContainer.java
++++ b/src/main/java/mcjty/lib/container/GenericContainer.java
+@@ -234,7 +234,7 @@ public class GenericContainer extends AbstractContainerMenu implements IGenericC
+ 
+     protected Slot createSlot(SlotFactory slotFactory, Player playerEntity, final ResourceHandler<ItemResource> inventory, final int index, final int x, final int y, SlotType slotType) {
+         if (inventory == inventories.get(ContainerFactory.CONTAINER_PLAYER)) {
+-            return new Slot(playerEntity.getInventory(), index, x, y);
++            return new Slot(playerEntity.getInventory(), index, x, y, index < 9 ? Slot.Section.HOTBAR : Slot.Section.INVENTORY);
+         }
+         Slot slot;
+         if (slotType == SlotType.SLOT_GHOST) {
+@@ -243,7 +243,7 @@ public class GenericContainer extends AbstractContainerMenu implements IGenericC
+             slot = new GhostOutputSlot(inventory, index, x, y);
+         } else if (slotType == SlotType.SLOT_SPECIFICITEM) {
+             final SlotDefinition slotDefinition = slotFactory.slotDefinition();
+-            slot = new ResourceHandlerSlot(inventory, InventoryTools.modifier(inventory), index, x, y) {
++            slot = new ResourceHandlerSlot(inventory, InventoryTools.modifier(inventory), index, x, y, Slot.Section.CONTAINER) {
+                 @Override
+                 public boolean mayPlace(@Nonnull ItemStack stack) {
+                     return slotDefinition.itemStackMatches(stack);
+diff --git a/src/main/java/mcjty/lib/container/GhostOutputSlot.java b/src/main/java/mcjty/lib/container/GhostOutputSlot.java
+index 2ca7b3c..758cf00 100644
+--- a/src/main/java/mcjty/lib/container/GhostOutputSlot.java
++++ b/src/main/java/mcjty/lib/container/GhostOutputSlot.java
+@@ -12,7 +12,7 @@ import javax.annotation.Nonnull;
+ public class GhostOutputSlot extends ResourceHandlerSlot {
+ 
+     public GhostOutputSlot(ResourceHandler<ItemResource> inventory, int index, int x, int y) {
+-        super(inventory, InventoryTools.modifier(inventory), index, x, y);
++        super(inventory, InventoryTools.modifier(inventory), index, x, y, net.minecraft.world.inventory.Slot.Section.RESULT);
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/lib/container/GhostSlot.java b/src/main/java/mcjty/lib/container/GhostSlot.java
+index 88cb83c..8940e62 100644
+--- a/src/main/java/mcjty/lib/container/GhostSlot.java
++++ b/src/main/java/mcjty/lib/container/GhostSlot.java
+@@ -15,7 +15,7 @@ import javax.annotation.Nonnull;
+ public class GhostSlot extends ResourceHandlerSlot {
+ 
+     public GhostSlot(ResourceHandler<ItemResource> inventory, int index, int x, int y) {
+-        super(inventory, InventoryTools.modifier(inventory), index, x, y);
++        super(inventory, InventoryTools.modifier(inventory), index, x, y, net.minecraft.world.inventory.Slot.Section.CONTAINER);
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/lib/font/TrueTypeFont.java b/src/main/java/mcjty/lib/font/TrueTypeFont.java
+index 63f91ef..acf0090 100644
+--- a/src/main/java/mcjty/lib/font/TrueTypeFont.java
++++ b/src/main/java/mcjty/lib/font/TrueTypeFont.java
+@@ -3,7 +3,7 @@ package mcjty.lib.font;
+ import com.mojang.blaze3d.platform.NativeImage;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.renderer.pipeline.RenderPipelines;
+ import net.minecraft.client.renderer.texture.DynamicTexture;
+ import net.minecraft.resources.Identifier;
+ 
+diff --git a/src/main/java/mcjty/lib/gui/BaseScreen.java b/src/main/java/mcjty/lib/gui/BaseScreen.java
+index d9895c9..a9583b4 100644
+--- a/src/main/java/mcjty/lib/gui/BaseScreen.java
++++ b/src/main/java/mcjty/lib/gui/BaseScreen.java
+@@ -13,8 +13,8 @@ public abstract class BaseScreen extends Screen {
+     protected abstract void renderInternal(GuiGraphicsExtractor graphics, int pMouseX, int pMouseY, float pPartialTick);
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int pMouseX, int pMouseY, float pPartialTick) {
+-        super.extractRenderState(graphics, pMouseX, pMouseY, pPartialTick);
+-        renderInternal(graphics, pMouseX, pMouseY, pPartialTick);
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
++        super.extractRenderState(graphics);
++        renderInternal(graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());
+     }
+ }
+diff --git a/src/main/java/mcjty/lib/gui/GenericGuiContainer.java b/src/main/java/mcjty/lib/gui/GenericGuiContainer.java
+index 387ec9d..ab190dd 100644
+--- a/src/main/java/mcjty/lib/gui/GenericGuiContainer.java
++++ b/src/main/java/mcjty/lib/gui/GenericGuiContainer.java
+@@ -336,7 +336,7 @@ public abstract class GenericGuiContainer<T extends GenericTileEntity, C extends
+     public void keyTypedFromEvent(int keyCode, int scanCode) {
+         if (window != null) {
+             if (getWindowManager().keyTyped(keyCode, scanCode)) {
+-                super.keyPressed(new net.minecraft.client.input.KeyEvent(keyCode, scanCode, 0)); // @todo 1.14: modifiers?
++                super.keyPressed(new net.minecraft.client.input.KeyEvent(keyCode, scanCode, 0, false)); // @todo 1.14: modifiers?
+             }
+         }
+     }
+@@ -346,7 +346,7 @@ public abstract class GenericGuiContainer<T extends GenericTileEntity, C extends
+         if (window != null) {
+             if (getWindowManager().charTyped(codePoint)) {
+                 // @todo 1.14?
+-//                super.keyPressed(new net.minecraft.client.input.KeyEvent(keyCode, scanCode, 0)); // @todo 1.14: modifiers?
++//                super.keyPressed(new net.minecraft.client.input.KeyEvent(keyCode, scanCode, 0, false)); // @todo 1.14: modifiers?
+             }
+         }
+     }
+diff --git a/src/main/java/mcjty/lib/gui/GuiItemScreen.java b/src/main/java/mcjty/lib/gui/GuiItemScreen.java
+index 49a9440..e2eb584 100644
+--- a/src/main/java/mcjty/lib/gui/GuiItemScreen.java
++++ b/src/main/java/mcjty/lib/gui/GuiItemScreen.java
+@@ -122,8 +122,8 @@ public abstract class GuiItemScreen extends Screen {
+     protected abstract void renderInternal(GuiGraphicsExtractor graphics, int pMouseX, int pMouseY, float pPartialTick);
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int pMouseX, int pMouseY, float pPartialTick) {
+-        super.extractRenderState(graphics, pMouseX, pMouseY, pPartialTick);
+-        renderInternal(graphics, pMouseX, pMouseY, pPartialTick);
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
++        super.extractRenderState(graphics);
++        renderInternal(graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());
+     }
+ }
+diff --git a/src/main/java/mcjty/lib/gui/Window.java b/src/main/java/mcjty/lib/gui/Window.java
+index 3a3c914..218dbcb 100644
+--- a/src/main/java/mcjty/lib/gui/Window.java
++++ b/src/main/java/mcjty/lib/gui/Window.java
+@@ -432,21 +432,11 @@ public class Window {
+     }
+ 
+     private int getRelativeX() {
+-        int windowWidth = gui.getMinecraft().getWindow().getScreenWidth();
+-        if (windowWidth == 0) {
+-            return 0;
+-        } else {
+-            return (int) gui.getMinecraft().mouseHandler.xpos() * gui.width / windowWidth;
+-        }
++        return (int) gui.getMinecraft().mouseHandler.getScaledXPos(gui.getMinecraft().getWindow());
+     }
+ 
+     private int getRelativeY() {
+-        int windowHeight = gui.getMinecraft().getWindow().getScreenHeight();
+-        if (windowHeight == 0) {
+-            return 0;
+-        } else {
+-            return (int) gui.getMinecraft().mouseHandler.ypos() * gui.height / windowHeight;
+-        }
++        return (int) gui.getMinecraft().mouseHandler.getScaledYPos(gui.getMinecraft().getWindow());
+     }
+ 
+     public Window addFocusEvent(FocusEvent event) {
+diff --git a/src/main/java/mcjty/lib/gui/icons/IconManager.java b/src/main/java/mcjty/lib/gui/icons/IconManager.java
+index a09b661..dfa6439 100644
+--- a/src/main/java/mcjty/lib/gui/icons/IconManager.java
++++ b/src/main/java/mcjty/lib/gui/icons/IconManager.java
+@@ -101,20 +101,12 @@ public class IconManager {
+ 
+     private int getRelativeX() {
+         Screen gui = windowManager.getGui();
+-        int width = gui.getMinecraft().getWindow().getScreenWidth();
+-        if (width <= 0) {
+-            return 0;
+-        }
+-        return (int) gui.getMinecraft().mouseHandler.xpos() * gui.width / width;
++        return (int) gui.getMinecraft().mouseHandler.getScaledXPos(gui.getMinecraft().getWindow());
+     }
+ 
+     private int getRelativeY() {
+         Screen gui = windowManager.getGui();
+-        int height = gui.getMinecraft().getWindow().getScreenHeight();
+-        if (height <= 0) {
+-            return 0;
+-        }
+-        return (int) gui.getMinecraft().mouseHandler.ypos() * gui.height / height;
++        return (int) gui.getMinecraft().mouseHandler.getScaledYPos(gui.getMinecraft().getWindow());
+     }
+ 
+ }
+diff --git a/src/main/java/mcjty/lib/gui/icons/ImageIcon.java b/src/main/java/mcjty/lib/gui/icons/ImageIcon.java
+index 625f7f0..be0fd6a 100644
+--- a/src/main/java/mcjty/lib/gui/icons/ImageIcon.java
++++ b/src/main/java/mcjty/lib/gui/icons/ImageIcon.java
+@@ -115,7 +115,7 @@ public class ImageIcon implements IIcon, Cloneable {
+     @Override
+     public void draw(Screen gui, GuiGraphicsExtractor graphics, int x, int y) {
+ 
+-        graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, image, x, y, u, v, width, height, 256, 256);
++        graphics.blit(net.minecraft.client.renderer.pipeline.RenderPipelines.GUI_TEXTURED, image, x, y, u, v, width, height, 256, 256);
+         if (overlays != null) {
+             for (IIcon icon : overlays) {
+                 icon.draw(gui, graphics, x, y);
+diff --git a/src/main/java/mcjty/lib/gui/widgets/AbstractImageLabel.java b/src/main/java/mcjty/lib/gui/widgets/AbstractImageLabel.java
+index a288817..be4c30d 100644
+--- a/src/main/java/mcjty/lib/gui/widgets/AbstractImageLabel.java
++++ b/src/main/java/mcjty/lib/gui/widgets/AbstractImageLabel.java
+@@ -115,7 +115,7 @@ public abstract class AbstractImageLabel<P extends AbstractImageLabel<P>> extend
+ 
+             int xx = x + bounds.x;
+             int yy = y + bounds.y;
+-            graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, image, xx, yy, u, v, bounds.width, bounds.height, txtWidth, txtHeight);
++            graphics.blit(net.minecraft.client.renderer.pipeline.RenderPipelines.GUI_TEXTURED, image, xx, yy, u, v, bounds.width, bounds.height, txtWidth, txtHeight);
+         }
+     }
+ 
+diff --git a/src/main/java/mcjty/lib/gui/widgets/AbstractLabel.java b/src/main/java/mcjty/lib/gui/widgets/AbstractLabel.java
+index 5abcdfa..63ed56e 100644
+--- a/src/main/java/mcjty/lib/gui/widgets/AbstractLabel.java
++++ b/src/main/java/mcjty/lib/gui/widgets/AbstractLabel.java
+@@ -151,7 +151,7 @@ public abstract class AbstractLabel<P extends AbstractLabel<P>> extends Abstract
+ 
+             int xx = x + bounds.x + (bounds.width-iw) / 2;
+             int yy = y + bounds.y + (bounds.height-ih) / 2;
+-            graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, image, xx, yy, u, v, iw, ih, 256, 256);
++            graphics.blit(net.minecraft.client.renderer.pipeline.RenderPipelines.GUI_TEXTURED, image, xx, yy, u, v, iw, ih, 256, 256);
+         }
+ 
+         int col = getColor();
+diff --git a/src/main/java/mcjty/lib/gui/widgets/AbstractWidget.java b/src/main/java/mcjty/lib/gui/widgets/AbstractWidget.java
+index c4c7a2d..c09f29c 100644
+--- a/src/main/java/mcjty/lib/gui/widgets/AbstractWidget.java
++++ b/src/main/java/mcjty/lib/gui/widgets/AbstractWidget.java
+@@ -334,14 +334,14 @@ public abstract class AbstractWidget<P extends AbstractWidget<P>> implements Wid
+         int yy = y + bounds.y;
+         if (background1 != null) {
+             if (background2 == null) {
+-                graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, background1, xx, yy, 0, 0, w, h, 256, 256);
++                graphics.blit(net.minecraft.client.renderer.pipeline.RenderPipelines.GUI_TEXTURED, background1, xx, yy, 0, 0, w, h, 256, 256);
+             } else {
+                 if (background2Horizontal) {
+-                    graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, background1, xx, yy, 0, 0, backgroundOffset, h, 256, 256);
+-                    graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, background2, xx + backgroundOffset, yy, 0, 0, w - backgroundOffset, h, 256, 256);
++                    graphics.blit(net.minecraft.client.renderer.pipeline.RenderPipelines.GUI_TEXTURED, background1, xx, yy, 0, 0, backgroundOffset, h, 256, 256);
++                    graphics.blit(net.minecraft.client.renderer.pipeline.RenderPipelines.GUI_TEXTURED, background2, xx + backgroundOffset, yy, 0, 0, w - backgroundOffset, h, 256, 256);
+                 } else {
+-                    graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, background1, xx, yy, 0, 0, w, backgroundOffset, 256, 256);
+-                    graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, background2, xx, yy + backgroundOffset, 0, 0, w, h - backgroundOffset, 256, 256);
++                    graphics.blit(net.minecraft.client.renderer.pipeline.RenderPipelines.GUI_TEXTURED, background1, xx, yy, 0, 0, w, backgroundOffset, 256, 256);
++                    graphics.blit(net.minecraft.client.renderer.pipeline.RenderPipelines.GUI_TEXTURED, background2, xx, yy + backgroundOffset, 0, 0, w, h - backgroundOffset, 256, 256);
+                 }
+             }
+         } else if (filledRectThickness > 0) {
+diff --git a/src/main/java/mcjty/lib/gui/widgets/ColorSelector.java b/src/main/java/mcjty/lib/gui/widgets/ColorSelector.java
+index debcb45..13b8b4e 100644
+--- a/src/main/java/mcjty/lib/gui/widgets/ColorSelector.java
++++ b/src/main/java/mcjty/lib/gui/widgets/ColorSelector.java
+@@ -158,12 +158,13 @@ public class ColorSelector extends AbstractLabel<ColorSelector> {
+             int i = color.ordinal();
+             int xx = i % 4;
+             int yy = i / 4;
++            int textColor = getDyeTextColor(color);
+             Button colorLabel = button(5 + xx * 20, 23 + yy * 20, 18, 18, null)
+-                    .color(color.getTextColor())
++                    .color(textColor)
+                     .tooltips(color.getSerializedName())
+-                    .filledBackground(0xff000000 | color.getTextColor())
++                    .filledBackground(0xff000000 | textColor)
+                     .event(() -> {
+-                        currentColor = color.getTextColor() & 0xffffff;
++                        currentColor = textColor & 0xffffff;
+                         setSelectedColor(red, green, blue, current, currentColor);
+                         fireChoiceEvents(currentColor);
+                     });
+@@ -239,4 +240,25 @@ public class ColorSelector extends AbstractLabel<ColorSelector> {
+     public Object getGenericValue(Type<?> type) {
+         return getCurrentColor();
+     }
++
++    private static int getDyeTextColor(DyeColor color) {
++        return switch (color) {
++            case WHITE -> 0xF9FFFE;
++            case ORANGE -> 0xF9801D;
++            case MAGENTA -> 0xC74EBD;
++            case LIGHT_BLUE -> 0x3AB3DA;
++            case YELLOW -> 0xFED83D;
++            case LIME -> 0x80C71F;
++            case PINK -> 0xF38BAA;
++            case GRAY -> 0x474F52;
++            case LIGHT_GRAY -> 0x9D9D97;
++            case CYAN -> 0x169C9C;
++            case PURPLE -> 0x8932B8;
++            case BLUE -> 0x3C44AA;
++            case BROWN -> 0x835432;
++            case GREEN -> 0x5E7C16;
++            case RED -> 0xB02E26;
++            case BLACK -> 0x1D1D21;
++        };
++    }
+ }
+diff --git a/src/main/java/mcjty/lib/gui/widgets/FloatField.java b/src/main/java/mcjty/lib/gui/widgets/FloatField.java
+index 5fc8276..10e9cdd 100644
+--- a/src/main/java/mcjty/lib/gui/widgets/FloatField.java
++++ b/src/main/java/mcjty/lib/gui/widgets/FloatField.java
+@@ -350,8 +350,8 @@ public class FloatField extends AbstractWidget<FloatField> {
+                 int selectionStart = getSelectionStart();
+                 int selectionEnd = getSelectionEnd();
+ 
+-                int renderedStart = Mth.clamp(selectionStart - startOffset, 0, renderedText.length());
+-                int renderedEnd = Mth.clamp(selectionEnd - startOffset, 0, renderedText.length());
++                int renderedStart = Math.clamp(selectionStart - startOffset, 0, renderedText.length());
++                int renderedEnd = Math.clamp(selectionEnd - startOffset, 0, renderedText.length());
+ 
+                 String renderedSelection = renderedText.substring(renderedStart, renderedEnd);
+                 String renderedPreSelection = renderedText.substring(0, renderedStart);
+diff --git a/src/main/java/mcjty/lib/gui/widgets/IntegerField.java b/src/main/java/mcjty/lib/gui/widgets/IntegerField.java
+index 46d4313..8f2a7ec 100644
+--- a/src/main/java/mcjty/lib/gui/widgets/IntegerField.java
++++ b/src/main/java/mcjty/lib/gui/widgets/IntegerField.java
+@@ -363,8 +363,8 @@ public class IntegerField extends AbstractWidget<IntegerField> {
+                 int selectionStart = getSelectionStart();
+                 int selectionEnd = getSelectionEnd();
+ 
+-                int renderedStart = Mth.clamp(selectionStart - startOffset, 0, renderedText.length());
+-                int renderedEnd = Mth.clamp(selectionEnd - startOffset, 0, renderedText.length());
++                int renderedStart = Math.clamp(selectionStart - startOffset, 0, renderedText.length());
++                int renderedEnd = Math.clamp(selectionEnd - startOffset, 0, renderedText.length());
+ 
+                 String renderedSelection = renderedText.substring(renderedStart, renderedEnd);
+                 String renderedPreSelection = renderedText.substring(0, renderedStart);
+diff --git a/src/main/java/mcjty/lib/gui/widgets/TextField.java b/src/main/java/mcjty/lib/gui/widgets/TextField.java
+index 2359377..cc54264 100644
+--- a/src/main/java/mcjty/lib/gui/widgets/TextField.java
++++ b/src/main/java/mcjty/lib/gui/widgets/TextField.java
+@@ -324,8 +324,8 @@ public class TextField extends AbstractWidget<TextField> {
+                 int selectionStart = getSelectionStart();
+                 int selectionEnd = getSelectionEnd();
+ 
+-                int renderedStart = Mth.clamp(selectionStart - startOffset, 0, renderedText.length());
+-                int renderedEnd = Mth.clamp(selectionEnd - startOffset, 0, renderedText.length());
++                int renderedStart = Math.clamp(selectionStart - startOffset, 0, renderedText.length());
++                int renderedEnd = Math.clamp(selectionEnd - startOffset, 0, renderedText.length());
+ 
+                 String renderedSelection = renderedText.substring(renderedStart, renderedEnd);
+                 String renderedPreSelection = renderedText.substring(0, renderedStart);
+diff --git a/src/main/java/mcjty/lib/items/GenericArmorItem.java b/src/main/java/mcjty/lib/items/GenericArmorItem.java
+index eb6f904..fa1760d 100644
+--- a/src/main/java/mcjty/lib/items/GenericArmorItem.java
++++ b/src/main/java/mcjty/lib/items/GenericArmorItem.java
+@@ -18,7 +18,7 @@ public class GenericArmorItem extends Item {
+         }));
+     }
+ 
+-    @Override public EquipmentSlot getEquipmentSlot(ItemStack stack) {
++    public EquipmentSlot getEquipmentSlot(ItemStack stack) {
+         var equippable = stack.get(DataComponents.EQUIPPABLE);
+         return equippable == null ? EquipmentSlot.MAINHAND : equippable.slot();
+     }
+diff --git a/src/main/java/mcjty/lib/multipart/MultipartBlock.java b/src/main/java/mcjty/lib/multipart/MultipartBlock.java
+index dd8abc0..6f6f7ce 100644
+--- a/src/main/java/mcjty/lib/multipart/MultipartBlock.java
++++ b/src/main/java/mcjty/lib/multipart/MultipartBlock.java
+@@ -9,7 +9,7 @@ public class MultipartBlock {}/* extends Block implements WailaInfoProvider, TOP
+         super(BlockBehaviour.Properties.of(Material.METAL)
+                 .strength(2.0f)
+                 .noOcclusion()
+-                .sound(SoundType.METAL));
++                .sound(BlockSoundSets.METAL));
+         setRegistryName(McJtyLib.MODID, "multipart");
+     }
+ 
+diff --git a/src/main/java/mcjty/lib/tileentity/GenericTileEntity.java b/src/main/java/mcjty/lib/tileentity/GenericTileEntity.java
+index 60db460..7787fb0 100644
+--- a/src/main/java/mcjty/lib/tileentity/GenericTileEntity.java
++++ b/src/main/java/mcjty/lib/tileentity/GenericTileEntity.java
+@@ -181,10 +181,12 @@ public class GenericTileEntity extends BlockEntity {
+     }
+ 
+     @Override
+-    public CompoundTag getUpdateTag(HolderLookup.Provider provider) {
++    public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider provider) {
+         CompoundTag tag = super.getUpdateTag(provider);
+         CompoundTag client = new CompoundTag();
+-        saveClientDataToNBT(client, provider);
++        if (provider instanceof HolderLookup.Provider lookup) {
++            saveClientDataToNBT(client, lookup);
++        }
+         tag.put("mcjtylib_client", client);
+         return tag;
+     }
+@@ -197,7 +199,9 @@ public class GenericTileEntity extends BlockEntity {
+     @Override
+     public void handleUpdateTag(net.minecraft.world.level.storage.ValueInput input) {
+         super.handleUpdateTag(input);
+-        loadClientDataFromNBT(input.read("mcjtylib_client", CompoundTag.CODEC).orElseGet(CompoundTag::new), input.lookup());
++        if (input.lookup() instanceof HolderLookup.Provider lookup) {
++            loadClientDataFromNBT(input.read("mcjtylib_client", CompoundTag.CODEC).orElseGet(CompoundTag::new), lookup);
++        }
+     }
+ 
+     //    public void setInfused(int infused) {
+diff --git a/src/main/java/mcjty/lib/varia/FluidTools.java b/src/main/java/mcjty/lib/varia/FluidTools.java
+index 208172c..4e91add 100644
+--- a/src/main/java/mcjty/lib/varia/FluidTools.java
++++ b/src/main/java/mcjty/lib/varia/FluidTools.java
+@@ -14,7 +14,6 @@ import net.minecraft.world.level.material.Fluid;
+ import net.minecraft.world.level.material.FluidState;
+ import net.minecraft.world.level.material.Fluids;
+ import net.neoforged.neoforge.fluids.FluidStack;
+-import net.neoforged.neoforge.fluids.FluidType;
+ import net.neoforged.neoforge.transfer.fluid.FluidUtil;
+ import net.neoforged.neoforge.transfer.fluid.FluidResource;
+ import net.neoforged.neoforge.transfer.ResourceHandler;
+@@ -110,20 +109,20 @@ public class FluidTools {
+         Fluid fluid = fluidstate.getType();
+ 
+         if (blockstate.getBlock() instanceof LiquidBlock) {
+-            FluidStack stack = new FluidStack(fluid, FluidType.BUCKET_VOLUME);
++            FluidStack stack = new FluidStack(fluid, 1000);
+             if (action.test(stack)) {
+                 clearBlock.run();
+             }
+             return stack;
+         } else if (blockstate.getBlock() instanceof BucketPickup && fluid != Fluids.EMPTY) {
+-            FluidStack stack = new FluidStack(fluid, FluidType.BUCKET_VOLUME);
++            FluidStack stack = new FluidStack(fluid, 1000);
+             if (action.test(stack)) {
+                 ItemStack fluidBucket = ((BucketPickup) blockstate.getBlock()).pickupBlock(null, world, pos, blockstate);
+-                return FluidUtil.getFirstStackContained(fluidBucket).copyWithAmount(FluidType.BUCKET_VOLUME);
++                return FluidUtil.getFirstStackContained(fluidBucket).copyWithAmount(1000);
+             }
+             return stack;
+         } else if (blockstate.getBlock() instanceof BucketPickup) { // @todo 1.20 right?
+-            FluidStack stack = new FluidStack(Fluids.WATER, FluidType.BUCKET_VOLUME);
++            FluidStack stack = new FluidStack(Fluids.WATER, 1000);
+             if (action.test(stack)) {
+                 BlockEntity tileentity = blockstate.getBlock() instanceof EntityBlock ? world.getBlockEntity(pos) : null;
+                 Block.dropResources(blockstate, world, pos, tileentity);
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index 44b2b0a..a14c0f5 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -19,13 +19,13 @@ Base mod for all McJty mods
+ [[dependencies.mcjtylib]]
+ modId="neoforge"
+ type="required"
+-versionRange="[26.3.0.83,)"
++versionRange="[26.4.0.32-beta,)"
+ ordering="NONE"
+ side="BOTH"
+ 
+ [[dependencies.mcjtylib]]
+ modId="minecraft"
+ type="required"
+-versionRange="[26.3]"
++versionRange="[26.4]"
+ ordering="NONE"
+ side="BOTH"

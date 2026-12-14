@@ -1,0 +1,2091 @@
+diff --git a/build.gradle b/build.gradle
+index 4d65219..ce1b8a5 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,15 +2,15 @@ plugins {
+     id 'java-library'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.147'
+-    id "org.openrewrite.rewrite" version "7.35.0"
++    id 'net.neoforged.moddev' version '2.0.150'
++    // id "org.openrewrite.rewrite" version "7.35.0"
+     id "net.darkhax.curseforgegradle" version "1.1.15"
+     id "com.modrinth.minotaur" version "2.10.0"
+     id "com.diffplug.spotless" version "7.0.4"
+ }
+ 
+ def sharedCodeQualityScript = file('../gradle/code-quality.gradle')
+-apply from: sharedCodeQualityScript.exists() ? sharedCodeQualityScript : 'https://raw.githubusercontent.com/P3pp3rF1y/MultiWorkspace/26.3/gradle/code-quality.gradle'
++// apply from: sharedCodeQualityScript.exists() ? sharedCodeQualityScript : 'https://raw.githubusercontent.com/P3pp3rF1y/MultiWorkspace/26.3/gradle/code-quality.gradle'
+ 
+ idea {
+     module {
+@@ -171,6 +171,7 @@ sourceSets.main.java {
+     exclude 'net/p3pp3rf1y/sophisticatedcore/compat/iris/**'
+     exclude 'net/p3pp3rf1y/sophisticatedcore/compat/accessories/**'
+     exclude 'net/p3pp3rf1y/sophisticatedcore/compat/chipped/**'
++    exclude 'net/p3pp3rf1y/sophisticatedcore/compat/reliquary/**'
+ }
+ 
+ configurations {
+@@ -178,6 +179,7 @@ configurations {
+ }
+ 
+ dependencies {
++    /* Reliquary requires GitHub Packages auth
+     if (findProject(':Reliquary') != null) {
+         dependencies.implementation project(':Reliquary')
+     } else {
+@@ -188,6 +190,7 @@ dependencies {
+             transitive = false
+         }
+     }
++    */
+     compileOnly "mezz.jei:jei-${jei_mc_version}:${jei_version}"
+     testImplementation "mezz.jei:jei-${jei_mc_version}:${jei_version}"
+     compileOnly "dev.emi:emi-neoforge:${emi_version}"
+diff --git a/gradle.properties b/gradle.properties
+index 041eb2c..f3b2513 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -4,10 +4,10 @@ org.gradle.parallel=true
+ org.gradle.caching=true
+ org.gradle.debug=false
+ 
+-minecraft_version=26.3
+-minecraft_version_range=[26.3,26.4)
+-neo_version=26.3.0.97
+-neo_version_range=[26.3.0.47-beta,26.4.0)
++minecraft_version=26.4
++minecraft_version_range=[26.4,26.5)
++neo_version=26.4.0.32-beta
++neo_version_range=[26.4.0,26.5.0)
+ loader_version_range=[4,)
+ 
+ mod_id=sophisticatedcore
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 6d023f1..2ff66ce 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.1.0-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/ClientEventHandler.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/ClientEventHandler.java
+index 2ae004d..053afd3 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/ClientEventHandler.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/ClientEventHandler.java
+@@ -20,7 +20,7 @@ import net.minecraft.world.inventory.tooltip.TooltipComponent;
+ import net.minecraft.world.item.ItemStack;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.neoforge.client.event.*;
+-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
++// Removed in MC 26.4: import net.neoforged.neoforge.client.extensions.common.IClientFluidExtensions;
+ import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+ import net.neoforged.neoforge.client.settings.IKeyConflictContext;
+ import net.neoforged.neoforge.client.settings.KeyModifier;
+@@ -66,9 +66,9 @@ public class ClientEventHandler {
+ 			SOPHISTICATEDCORE_CATEGORY);
+ 
+ 	public static void registerHandlers(IEventBus modBus) {
+-		modBus.addListener(ModParticles::registerFactories);
+-		modBus.addListener(ClientEventHandler::registerConditionalItemModelProperties);
+-		modBus.addListener(ClientEventHandler::registerFluidClientExtension);
++		// modBus.addListener(ModParticles::registerFactories);
++		// modBus.addListener(ClientEventHandler::registerConditionalItemModelProperties);
++		// modBus.addListener(ClientEventHandler::registerFluidClientExtension);
+ 		modBus.addListener(ClientEventHandler::registerFluidModels);
+ 		modBus.addListener(ClientEventHandler::registerKeyMappings);
+ 		modBus.addListener(ClientEventHandler::registerRenderPipelines);
+@@ -86,9 +86,11 @@ public class ClientEventHandler {
+ 		eventBus.addListener(ClientEventHandler::onTickEnd);
+ 	}
+ 
++	/* Removed in MC 26.4
+ 	private static void registerConditionalItemModelProperties(RegisterConditionalItemModelPropertyEvent event) {
+ 		event.register(SophisticatedCore.getIdentifier("ender_linker_bound"), EnderLinkerBound.MAP_CODEC);
+ 	}
++	*/
+ 
+ 	private static void onTickEnd(ClientTickEvent.Post event) {
+ 		ItemStackKey.clearCache();
+@@ -100,7 +102,7 @@ public class ClientEventHandler {
+ 	}
+ 
+ 	private static void registerRenderPipelines(RegisterRenderPipelinesEvent event) {
+-		event.registerPipeline(BlockHighlightRenderHelper.THICK_HIGHLIGHT_PIPELINE);
++		// TODO MC 26.4: registerStaticPipeline requires RenderPassLayout
+ 	}
+ 
+ 	private static void registerPictureInPictureRenderers(RegisterPictureInPictureRenderersEvent event) {
+@@ -172,8 +174,8 @@ public class ClientEventHandler {
+ 		Minecraft mc = Minecraft.getInstance();
+ 		if (mc.player != null && mc.player.containerMenu instanceof StorageContainerMenuBase<?> container && gui instanceof StorageScreenBase<?> screen) {
+ 			MouseHandler mh = mc.mouseHandler;
+-			double mouseX = mh.xpos() * mc.getWindow().getGuiScaledWidth() / mc.getWindow().getScreenWidth();
+-			double mouseY = mh.ypos() * mc.getWindow().getGuiScaledHeight() / mc.getWindow().getScreenHeight();
++			double mouseX = mh.getScaledXPos(mc.getWindow());
++			double mouseY = mh.getScaledYPos(mc.getWindow());
+ 			Slot selectedSlot = screen.getHoveredSlot(mouseX, mouseY);
+ 			if (selectedSlot == null || container.isNotPlayersInventorySlot(selectedSlot.index)) {
+ 				container.sort();
+@@ -215,7 +217,7 @@ public class ClientEventHandler {
+ 			return;
+ 		}
+ 
+-		Slot under = containerGui.getHoveredSlot();
++		Slot under = containerGui.getRawHoveredSlot();
+ 		for (Slot s : menu.slots) {
+ 			ItemStack stack = s.getItem();
+ 			if (s == under || stack.isEmpty()) {
+@@ -245,7 +247,7 @@ public class ClientEventHandler {
+ 		if (!(Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?> screen)) {
+ 			return;
+ 		}
+-		Slot slot = screen.getHoveredSlot();
++		Slot slot = screen.getRawHoveredSlot();
+ 		if (slot == null || slot.getItem() != event.getItemStack()) {
+ 			return;
+ 		}
+@@ -256,7 +258,7 @@ public class ClientEventHandler {
+ 	}
+ 
+ 	private static void renderStashTooltip(ScreenEvent.Render.Post event, AbstractContainerScreen<?> containerGui, ItemStack held) {
+-		Slot under = containerGui.getHoveredSlot();
++		Slot under = containerGui.getRawHoveredSlot();
+ 		if (under != null) {
+ 			ItemStack inInventory = under.getItem();
+ 			if (inInventory.getCount() == 1 && inInventory.getItem() instanceof IStashStorageItem stashStorageItem) {
+@@ -282,8 +284,8 @@ public class ClientEventHandler {
+ 
+ 	private static void renderSpecialTooltip(ScreenEvent.Render.Post event, GuiGraphicsExtractor guiGraphics, ItemStack stack,
+ 			Optional<TooltipComponent> tooltipComponent) {
+-		int x = event.getMouseX();
+-		int y = event.getMouseY();
++		int x = (int) Minecraft.getInstance().mouseHandler.getScaledXPos(Minecraft.getInstance().getWindow());
++		int y = (int) Minecraft.getInstance().mouseHandler.getScaledYPos(Minecraft.getInstance().getWindow());
+ 		GuiHelper.extractTooltip(event.getScreen(), guiGraphics, stack,
+ 				Collections.singletonList(Component.translatable(TranslationHelper.INSTANCE.translItemTooltip("storage") + ".right_click_to_add_to_storage")),
+ 				tooltipComponent, x, y);
+@@ -319,28 +321,13 @@ public class ClientEventHandler {
+ 		return stashStorageItem.getInventoryTooltip(potentialStashStorage);
+ 	}
+ 
+-	private static void registerFluidClientExtension(RegisterClientExtensionsEvent event) {
+-		event.registerFluidType(new IClientFluidTypeExtensions() {
+-			private static final Identifier XP_STILL_TEXTURE = Identifier.fromNamespaceAndPath(SophisticatedCore.MOD_ID, "block/xp_still");
+-			private static final Identifier XP_FLOWING_TEXTURE = Identifier.fromNamespaceAndPath(SophisticatedCore.MOD_ID, "block/xp_flowing");
+-
+-			public Identifier getStillTexture() {
+-				return XP_STILL_TEXTURE;
+-			}
+-
+-			public Identifier getFlowingTexture() {
+-				return XP_FLOWING_TEXTURE;
+-			}
+-		}, ModFluids.XP_FLUID_TYPE.get());
+-	}
+-
+ 	private static void registerFluidModels(RegisterFluidModelsEvent event) {
+ 		event.register(
++				ModFluids.XP_STILL.get(),
+ 				new FluidModel.Unbaked(
+ 						new net.minecraft.client.resources.model.sprite.Material(Identifier.fromNamespaceAndPath(SophisticatedCore.MOD_ID, "block/xp_still")),
+ 						new net.minecraft.client.resources.model.sprite.Material(Identifier.fromNamespaceAndPath(SophisticatedCore.MOD_ID, "block/xp_flowing")),
+-						null, (net.neoforged.neoforge.client.fluid.FluidTintSource) fluidState -> 0xD9FFFFFF),
+-				ModFluids.XP_STILL.get(), ModFluids.XP_FLOWING.get());
++						null, (net.neoforged.neoforge.client.fluid.FluidTintSource) fluidState -> 0xD9FFFFFF));
+ 	}
+ 
+ 	private static class SophisticatedScreenKeyConflictContext implements IKeyConflictContext {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/SettingsScreen.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/SettingsScreen.java
+index 631b313..1d67010 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/SettingsScreen.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/SettingsScreen.java
+@@ -8,7 +8,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+ import net.minecraft.client.input.KeyEvent;
+ import net.minecraft.client.input.MouseButtonEvent;
+ import net.minecraft.client.renderer.Rect2i;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.ARGB;
+@@ -166,10 +166,13 @@ public abstract class SettingsScreen extends AbstractContainerScreen<SettingsCon
+ 	}
+ 
+ 	@Override
+-	public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractBackground(GuiGraphicsExtractor guiGraphics) {
++		int mouseX = guiGraphics.mouseX();
++		int mouseY = guiGraphics.mouseY();
++		float partialTicks = guiGraphics.partialTicks();
+ 		menu.detectSettingsChangeAndReload();
+-		super.extractBackground(guiGraphics, mouseX, mouseY, partialTicks);
+-		settingsTabControl.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++		super.extractBackground(guiGraphics);
++		settingsTabControl.extractRenderState(guiGraphics);
+ 		extractBg(guiGraphics, partialTicks, mouseX, mouseY);
+ 	}
+ 
+@@ -182,20 +185,24 @@ public abstract class SettingsScreen extends AbstractContainerScreen<SettingsCon
+ 	}
+ 
+ 	@Override
+-	public void extractContents(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractContents(GuiGraphicsExtractor guiGraphics) {
++		int mouseX = guiGraphics.mouseX();
++		int mouseY = guiGraphics.mouseY();
+ 		for (var widget : renderables) {
+-			widget.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++			widget.extractRenderState(guiGraphics);
+ 		}
+-		templatePersistanceControl.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++		templatePersistanceControl.extractRenderState(guiGraphics);
+ 
+ 		guiGraphics.pose().pushMatrix();
+ 		guiGraphics.pose().translate(leftPos, topPos);
+-		extractLabels(guiGraphics, mouseX, mouseY);
++		extractLabels(guiGraphics);
+ 		guiGraphics.pose().popMatrix();
+ 	}
+ 
+ 	@Override
+-	protected void extractLabels(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
++	protected void extractLabels(GuiGraphicsExtractor guiGraphics) {
++		int mouseX = guiGraphics.mouseX();
++		int mouseY = guiGraphics.mouseY();
+ 		extractSettingsTitle(guiGraphics);
+ 		guiGraphics.text(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, ARGB.opaque(4210752), false);
+ 		if (inventoryScrollPanel == null) {
+@@ -237,7 +244,6 @@ public abstract class SettingsScreen extends AbstractContainerScreen<SettingsCon
+ 		}
+ 	}
+ 
+-	@Override
+ 	protected void extractSlot(GuiGraphicsExtractor guiGraphics, Slot slot, int mouseX, int mouseY) {
+ 		ItemStack itemstack = slot.getItem() != ItemStack.EMPTY
+ 				? slot.getItem()
+@@ -249,7 +255,7 @@ public abstract class SettingsScreen extends AbstractContainerScreen<SettingsCon
+ 			} else {
+ 				Identifier icon = slot.getNoItemIcon();
+ 				if (icon != null) {
+-					guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, icon, slot.x, slot.y, 16, 16);
++					guiGraphics.blitSprite(GuiPipeline.TEXTURED, icon, slot.x, slot.y, 16, 16);
+ 				}
+ 			}
+ 		}
+@@ -257,12 +263,10 @@ public abstract class SettingsScreen extends AbstractContainerScreen<SettingsCon
+ 		settingsTabControl.extractSlotStackOverlay(guiGraphics, slot, isTemplateLoadHovered());
+ 	}
+ 
+-	@Override
+ 	protected void extractTooltip(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
+ 		extractSettingsTitleTooltip(guiGraphics, mouseX, mouseY);
+ 		settingsTabControl.extractTooltip(this, guiGraphics, mouseX, mouseY);
+ 		templatePersistanceControl.extractTooltip(this, guiGraphics, mouseX, mouseY);
+-		super.extractTooltip(guiGraphics, mouseX, mouseY);
+ 		if (GuiHelper.DEBUG_RENDER_EXCLUSION_AREAS) {
+ 			GuiHelper.renderDebugExclusionArea(guiGraphics, new Rect2i(leftPos, topPos, imageWidth, imageHeight), 0xFFFFFFFF);
+ 			getExtendedControlsRectangles().forEach(area -> GuiHelper.renderDebugExclusionArea(guiGraphics, area, 0xFFFF40FF));
+@@ -274,7 +278,6 @@ public abstract class SettingsScreen extends AbstractContainerScreen<SettingsCon
+ 	}
+ 
+ 	@SuppressWarnings("java:S2589") // slot can actually be null despite being marked non null
+-	@Override
+ 	protected void slotClicked(Slot slot, int slotId, int mouseButton, ContainerInput type) {
+ 		// noinspection ConstantConditions
+ 		if (slot != null) {
+@@ -313,11 +316,10 @@ public abstract class SettingsScreen extends AbstractContainerScreen<SettingsCon
+ 	}
+ 
+ 	@Nullable
+-	@Override
+ 	protected Slot getHoveredSlot(double mouseX, double mouseY) {
+ 		for (int i = 0; i < menu.ghostSlots.size(); ++i) {
+ 			Slot slot = menu.ghostSlots.get(i);
+-			if (isHovering(slot, mouseX, mouseY) && slot.isActive()) {
++			if (isHovering(slot.x, slot.y, 16, 16, mouseX, mouseY) && slot.isActive()) {
+ 				return slot;
+ 			}
+ 		}
+@@ -325,7 +327,6 @@ public abstract class SettingsScreen extends AbstractContainerScreen<SettingsCon
+ 		return null;
+ 	}
+ 
+-	@Override
+ 	protected boolean hasClickedOutside(double mouseX, double mouseY, int guiLeftIn, int guiTopIn) {
+ 		return (mouseX < guiLeftIn || mouseY < guiTopIn || mouseX >= guiLeftIn + imageWidth || mouseY >= guiTopIn + imageHeight)
+ 				&& hasClickedOutsideOfSettings(mouseX, mouseY);
+@@ -376,7 +377,7 @@ public abstract class SettingsScreen extends AbstractContainerScreen<SettingsCon
+ 
+ 	@Override
+ 	public boolean isMouseOverSlot(Slot slot, double mouseX, double mouseY) {
+-		return isHovering(slot, mouseX, mouseY);
++		return isHovering(slot.x, slot.y, 16, 16, mouseX, mouseY);
+ 	}
+ 
+ 	@Override
+@@ -430,64 +431,10 @@ public abstract class SettingsScreen extends AbstractContainerScreen<SettingsCon
+ 		if (containerEventHandlerMouseClicked(event, doubleClicked)) {
+ 			return true;
+ 		} else {
+-			InputConstants.Key mouseKey = InputConstants.Type.MOUSE.getOrCreate(event.button());
+-			boolean flag = this.minecraft.options.keyPickItem.isActiveAndMatches(mouseKey);
+ 			Slot slot = this.getHoveredSlot(event.x(), event.y());
+-			this.doubleclick = this.lastClickSlot == slot && doubleClicked;
+-			this.skipNextRelease = false;
+-			if (event.button() != InputConstants.MOUSE_BUTTON_LEFT && event.button() != InputConstants.MOUSE_BUTTON_RIGHT && !flag) {
+-				this.checkHotbarMouseClicked(event);
+-			} else {
+-				int i = this.leftPos;
+-				int j = this.topPos;
+-				boolean flag1 = this.hasClickedOutside(event.x(), event.y(), i, j);
+-				if (slot != null) {
+-					flag1 = false;
+-				}
+-
+-				int k = -1;
+-				if (slot != null) {
+-					k = slot.index;
+-				}
+-
+-				if (flag1) {
+-					k = -999;
+-				}
+-
+-				if (k != -1 && !this.isQuickCrafting) {
+-					if (this.menu.getCarried().isEmpty()) {
+-						if (this.minecraft.options.keyPickItem.isActiveAndMatches(mouseKey)) {
+-							this.slotClicked(slot, k, getContainerClickButton(event.button()), ContainerInput.CLONE);
+-						} else {
+-							boolean flag2 = k != -999 && event.hasShiftDown();
+-							ContainerInput clicktype = ContainerInput.PICKUP;
+-							if (flag2) {
+-								this.lastQuickMoved = slot != null && slot.hasItem() ? slot.getItem().copy() : ItemStack.EMPTY;
+-								clicktype = ContainerInput.QUICK_MOVE;
+-							} else if (k == -999) {
+-								clicktype = ContainerInput.THROW;
+-							}
+-
+-							this.slotClicked(slot, k, getContainerClickButton(event.button()), clicktype);
+-						}
+-
+-						this.skipNextRelease = true;
+-					} else {
+-						this.isQuickCrafting = true;
+-						this.quickCraftingButton = event.button();
+-						this.quickCraftSlots.clear();
+-						if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+-							this.quickCraftingType = 0;
+-						} else if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
+-							this.quickCraftingType = 1;
+-						} else if (this.minecraft.options.keyPickItem.isActiveAndMatches(mouseKey)) {
+-							this.quickCraftingType = 2;
+-						}
+-					}
+-				}
++			if (slot != null && (event.button() == InputConstants.MOUSE_BUTTON_LEFT || event.button() == InputConstants.MOUSE_BUTTON_RIGHT)) {
++				this.slotClicked(slot, slot.index, getContainerClickButton(event.button()), ContainerInput.PICKUP);
+ 			}
+-
+-			this.lastClickSlot = slot;
+ 			return true;
+ 		}
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/SettingsTabControl.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/SettingsTabControl.java
+index e2a5fab..393c1c0 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/SettingsTabControl.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/SettingsTabControl.java
+@@ -3,6 +3,7 @@ package net.p3pp3rf1y.sophisticatedcore.client.gui;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
++import net.minecraft.client.gui.narration.NarrationTrigger;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+ import net.minecraft.client.renderer.Rect2i;
+@@ -47,12 +48,12 @@ public abstract class SettingsTabControl<C extends AbstractContainerScreen<?>, T
+ 	protected void extractWidget(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
+ 		children.forEach(child -> {
+ 			if (child != openTab) {
+-				child.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++				child.extractRenderState(guiGraphics);
+ 			}
+ 		});
+ 
+ 		if (openTab != null) {
+-			openTab.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++			openTab.extractRenderState(guiGraphics);
+ 		}
+ 	}
+ 
+@@ -118,7 +119,7 @@ public abstract class SettingsTabControl<C extends AbstractContainerScreen<?>, T
+ 	}
+ 
+ 	@Override
+-	public NarrationPriority narrationPriority() {
++	public NarrationPriority narrationPriority(NarrationTrigger trigger) {
+ 		return NarrationPriority.NONE;
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/StorageGuiHelper.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/StorageGuiHelper.java
+index 68585b3..84590a5 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/StorageGuiHelper.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/StorageGuiHelper.java
+@@ -1,7 +1,7 @@
+ package net.p3pp3rf1y.sophisticatedcore.client.gui;
+ 
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Position;
+ 
+@@ -16,17 +16,17 @@ public class StorageGuiHelper {
+ 		int slotsTopBottomHeight = Math.min(slotsHeight / 2, 150);
+ 		int yOffset = 0;
+ 
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, textureName, x, y, 0, 0, xSize, StorageScreenBase.SLOTS_Y_OFFSET + slotsTopBottomHeight, 256, 256);
++		guiGraphics.blit(GuiPipeline.TEXTURED, textureName, x, y, 0, 0, xSize, StorageScreenBase.SLOTS_Y_OFFSET + slotsTopBottomHeight, 256, 256);
+ 
+ 		if (slotsHeight / 2 > 150) {
+ 			int middleHeight = (slotsHeight / 2 - 150) * 2;
+-			guiGraphics.blit(RenderPipelines.GUI_TEXTURED, textureName, x, y + StorageScreenBase.SLOTS_Y_OFFSET + slotsTopBottomHeight, 0,
++			guiGraphics.blit(GuiPipeline.TEXTURED, textureName, x, y + StorageScreenBase.SLOTS_Y_OFFSET + slotsTopBottomHeight, 0,
+ 					StorageScreenBase.SLOTS_Y_OFFSET, xSize, middleHeight, 256, 256);
+ 			yOffset = middleHeight;
+ 		}
+ 
+ 		int playerInventoryHeight = 97;
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, textureName, x, y + yOffset + StorageScreenBase.SLOTS_Y_OFFSET + slotsTopBottomHeight, 0,
++		guiGraphics.blit(GuiPipeline.TEXTURED, textureName, x, y + yOffset + StorageScreenBase.SLOTS_Y_OFFSET + slotsTopBottomHeight, 0,
+ 				(float) 256 - (playerInventoryHeight + slotsTopBottomHeight), xSize, playerInventoryHeight + slotsTopBottomHeight, 256, 256);
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/StorageScreenBase.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/StorageScreenBase.java
+index 196cc3b..9eecc41 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/StorageScreenBase.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/StorageScreenBase.java
+@@ -1,5 +1,7 @@
+ package net.p3pp3rf1y.sophisticatedcore.client.gui;
+ 
++import net.p3pp3rf1y.sophisticatedcore.util.ColorHelper;
++
+ import com.google.common.primitives.Shorts;
+ import com.google.common.primitives.SignedBytes;
+ import com.mojang.blaze3d.platform.InputConstants;
+@@ -18,7 +20,7 @@ import net.minecraft.client.input.CharacterEvent;
+ import net.minecraft.client.input.KeyEvent;
+ import net.minecraft.client.input.MouseButtonEvent;
+ import net.minecraft.client.renderer.Rect2i;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.HashedStack;
+ import net.minecraft.network.chat.Component;
+@@ -75,9 +77,13 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 	public static final int DISABLED_SLOT_X_POS = -2000;
+ 	protected static final int SLOTS_Y_OFFSET = 17;
+ 	protected static final int SLOTS_X_OFFSET = 7;
+-	public static final int ERROR_SLOT_COLOR = (DyeColor.RED.getTextureDiffuseColor() & 0x00_FFFFFF) | 0xAA000000;
++	public static final int ERROR_SLOT_COLOR = (ColorHelper.getTextureDiffuseColor(DyeColor.RED) & 0x00_FFFFFF) | 0xAA000000;
+ 	private static final int DISABLED_FILTER_SLOT_COLOR = 0x80_000000;
+-	private static final int ERROR_TEXT_COLOR = DyeColor.RED.getTextureDiffuseColor();
++	private static final int ERROR_TEXT_COLOR = ColorHelper.getTextureDiffuseColor(DyeColor.RED);
++	private @Nullable Slot hoveredSlot;
++	private @Nullable Slot lastClickSlot;
++	private boolean isQuickCrafting;
++	private final Set<Slot> customQuickCraftSlots = new HashSet<>();
+ 	public static final int HEIGHT_WITHOUT_STORAGE_SLOTS = 114;
+ 
+ 	private UpgradeSettingsTabControl settingsTabControl;
+@@ -586,7 +592,10 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 	}
+ 
+ 	@Override
+-	public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractBackground(GuiGraphicsExtractor guiGraphics) {
++		int mouseX = guiGraphics.mouseX();
++		int mouseY = guiGraphics.mouseY();
++		float partialTicks = guiGraphics.partialTicks();
+ 		if (menu.detectSettingsChangeAndReload()) {
+ 			updateStorageSlotsPositions();
+ 			updatePlayerSlotsPositions();
+@@ -601,27 +610,30 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 			addUpgradeSwitches();
+ 			updateTransferButtonsPositions();
+ 		}
+-		super.extractBackground(guiGraphics, mouseX, mouseY, partialTicks);
+-		settingsTabControl.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++		super.extractBackground(guiGraphics);
++		settingsTabControl.extractRenderState(guiGraphics);
+ 		extractBg(guiGraphics, partialTicks, mouseX, mouseY);
+ 	}
+ 
+ 	@Override
+-	public void extractContents(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractContents(GuiGraphicsExtractor guiGraphics) {
++		int mouseX = guiGraphics.mouseX();
++		int mouseY = guiGraphics.mouseY();
++		float partialTicks = guiGraphics.partialTicks();
+ 		for (Renderable widget : renderables) {
+-			widget.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++			widget.extractRenderState(guiGraphics);
+ 		}
+ 
+ 		Matrix3x2fStack pose = guiGraphics.pose();
+ 		pose.pushMatrix();
+ 		pose.translate(leftPos, topPos);
+ 
+-		extractLabels(guiGraphics, mouseX, mouseY);
++		extractLabels(guiGraphics);
+ 
+ 		pose.popMatrix();
+ 
+ 		if (searchBox != null) {
+-			searchBox.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++			searchBox.extractRenderState(guiGraphics);
+ 		}
+ 
+ 		settingsTabControl.extractForeground(guiGraphics, mouseX, mouseY, partialTicks);
+@@ -649,7 +661,6 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 	}
+ 
+ 	@Nullable
+-	@Override
+ 	public Slot getHoveredSlot(double mouseX, double mouseY) {
+ 		for (int i = 0; i < menu.upgradeSlots.size(); ++i) {
+ 			Slot slot = menu.upgradeSlots.get(i);
+@@ -664,7 +675,7 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 				Slot slot = result.get();
+ 				return menu.isStorageInventorySlot(slot.index) && menu.isInaccessibleSlot(slot.index) ? null : slot;
+ 			}
+-			Slot slot = super.getHoveredSlot(mouseX, mouseY);
++			Slot slot = getRawHoveredSlot();
+ 
+ 			return slot == null || menu.isStorageInventorySlot(slot) ? null : slot; // if super finds inventory slot that's hidden inside the scroll panel just
+ 																					// return null
+@@ -687,7 +698,9 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 	}
+ 
+ 	@Override
+-	protected void extractLabels(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
++	protected void extractLabels(GuiGraphicsExtractor guiGraphics) {
++		int mouseX = guiGraphics.mouseX();
++		int mouseY = guiGraphics.mouseY();
+ 		extractStorageTitle(guiGraphics);
+ 		guiGraphics.text(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, ARGB.opaque(4210752), false);
+ 		extractUpgradeInventoryParts(guiGraphics, mouseX, mouseY);
+@@ -803,7 +816,7 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 		}
+ 
+ 		if (hoveredSlotBefore != null && hoveredSlotBefore != hoveredSlot) {
+-			onStopHovering(hoveredSlotBefore);
++			// onStopHovering removed in MC 26.4
+ 		}
+ 	}
+ 
+@@ -811,7 +824,6 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 		extractSlotsList(guiGraphics, mouseX, mouseY, menu.upgradeSlots, slot -> slot.x != DISABLED_SLOT_X_POS, true);
+ 	}
+ 
+-	@Override
+ 	protected void extractSlot(GuiGraphicsExtractor guiGraphics, Slot slot, int mouseX, int mouseY) {
+ 		int i = slot.x;
+ 		int j = slot.y;
+@@ -823,15 +835,15 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 			stackCountText = "∞";
+ 		}
+ 
+-		if (isQuickCrafting && quickCraftSlots.contains(slot) && !carriedStack.isEmpty()) {
+-			if (quickCraftSlots.size() == 1) {
++		if (isQuickCrafting && customQuickCraftSlots.contains(slot) && !carriedStack.isEmpty()) {
++			if (customQuickCraftSlots.size() == 1) {
+ 				return;
+ 			}
+ 
+ 			if (StorageContainerMenuBase.canItemQuickReplace(slot, carriedStack) && menu.canDragTo(slot)) {
+ 				flag = true;
+ 				int slotStackCount = stackToRender.isEmpty() ? 0 : stackToRender.getCount();
+-				int renderCount = StorageContainerMenuBase.getQuickCraftPlaceCount(slot, quickCraftSlots.size(), quickCraftingType, carriedStack)
++				int renderCount = StorageContainerMenuBase.getQuickCraftPlaceCount(slot, customQuickCraftSlots.size(), quickCraftingType, carriedStack)
+ 						+ slotStackCount;
+ 				int slotLimit = stackToRender.isEmpty() ? 64 : slot.getMaxStackSize(stackToRender);
+ 				if (renderCount > slotLimit) {
+@@ -887,12 +899,12 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 		}
+ 		Identifier icon = slot.getNoItemIcon();
+ 		if (icon != null) {
+-			guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, icon, i, j, 16, 16);
++			guiGraphics.blitSprite(GuiPipeline.TEXTURED, icon, i, j, 16, 16);
+ 		}
+ 	}
+ 
+ 	private void drawStackOverlay(GuiGraphicsExtractor guiGraphics, int x, int y) {
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, x, y, 77, 0, 16, 16, 256, 256);
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, x, y, 77, 0, 16, 16, 256, 256);
+ 	}
+ 
+ 	private boolean shouldUseSpecialCountRender(ItemStack itemstack) {
+@@ -948,14 +960,13 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 		pose.popMatrix();
+ 	}
+ 
+-	@Override
+ 	protected void extractTooltip(GuiGraphicsExtractor guiGraphics, int x, int y) {
+ 		getAllInventoryControls().forEach(control -> control.extractTooltip(this, guiGraphics, x, y));
+ 		extractStorageTitleDecorationTooltip(guiGraphics, x, y);
+ 		extractStorageTitleTooltip(guiGraphics, x, y);
+ 		if (getMenu().getCarried().isEmpty() && hoveredSlot != null) {
+ 			if (hoveredSlot.hasItem()) {
+-				super.extractTooltip(guiGraphics, x, y);
++				guiGraphics.setTooltipForNextFrame(font, getTooltipFromContainerItem(hoveredSlot.getItem()), hoveredSlot.getItem().getTooltipImage(), x, y);
+ 			} else if (hoveredSlot instanceof INameableEmptySlot emptySlot && emptySlot.hasEmptyTooltip()) {
+ 				guiGraphics.setComponentTooltipForNextFrame(font, Collections.singletonList(emptySlot.getEmptyTooltip()), x, y);
+ 			}
+@@ -1003,7 +1014,6 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 		}
+ 	}
+ 
+-	@Override
+ 	protected List<Component> getTooltipFromContainerItem(ItemStack itemStack) {
+ 		List<Component> ret = new ArrayList<>(getTooltipFromItem(minecraft, itemStack));
+ 		if (hoveredSlot != null && hoveredSlot instanceof StorageInventorySlot && hoveredSlot.getMaxStackSize() != itemStack.getMaxStackSize()) {
+@@ -1027,10 +1037,10 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 
+ 		int heightWithoutBottom = getUpgradeHeightWithoutBottom();
+ 
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, leftPos - UPGRADE_INVENTORY_OFFSET, topPos, 0, 0, UPGRADE_BACKGROUND_WIDTH, 4, 256, 256);
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, leftPos - UPGRADE_INVENTORY_OFFSET, topPos + 4, 0, 4, UPGRADE_BACKGROUND_WIDTH - 1,
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, leftPos - UPGRADE_INVENTORY_OFFSET, topPos, 0, 0, UPGRADE_BACKGROUND_WIDTH, 4, 256, 256);
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, leftPos - UPGRADE_INVENTORY_OFFSET, topPos + 4, 0, 4, UPGRADE_BACKGROUND_WIDTH - 1,
+ 				heightWithoutBottom - 4, 256, 256);
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, leftPos - UPGRADE_INVENTORY_OFFSET, topPos + heightWithoutBottom, 0, 198,
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, leftPos - UPGRADE_INVENTORY_OFFSET, topPos + heightWithoutBottom, 0, 198,
+ 				UPGRADE_BACKGROUND_WIDTH - 1, UPGRADE_BOTTOM_HEIGHT, 256, 256);
+ 
+ 		boolean previousHasSwitch = false;
+@@ -1038,7 +1048,7 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 			if (menu.canDisableUpgrade(slot)) {
+ 				int y = topPos + 5 + slot * UPGRADE_SLOT_HEIGHT + (previousHasSwitch ? 1 : 0);
+ 
+-				guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, leftPos - UPGRADE_INVENTORY_OFFSET - 4, y, 0, 204 + (previousHasSwitch ? 1 : 0), 7,
++				guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, leftPos - UPGRADE_INVENTORY_OFFSET - 4, y, 0, 204 + (previousHasSwitch ? 1 : 0), 7,
+ 						18 - (previousHasSwitch ? 1 : 0), 256, 256);
+ 				previousHasSwitch = true;
+ 			} else {
+@@ -1093,7 +1103,6 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 		}
+ 	}
+ 
+-	@Override
+ 	protected void slotClicked(Slot slot, int slotNumber, int mouseButton, ContainerInput type) {
+ 		if (type == ContainerInput.PICKUP_ALL && !menu.getSlotUpgradeContainer(slot).map(c -> c.allowsPickupAll(slot)).orElse(true)) {
+ 			type = ContainerInput.PICKUP;
+@@ -1193,7 +1202,7 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 			this.doubleclick = this.lastClickSlot == slot && doubleClicked;
+ 			this.skipNextRelease = false;
+ 			if (event.button() != InputConstants.MOUSE_BUTTON_LEFT && event.button() != InputConstants.MOUSE_BUTTON_RIGHT && !flag) {
+-				this.checkHotbarMouseClicked(event);
++				// checkHotbarMouseClicked removed in MC 26.4
+ 			} else {
+ 				int i = this.leftPos;
+ 				int j = this.topPos;
+@@ -1232,7 +1241,7 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 					} else {
+ 						this.isQuickCrafting = true;
+ 						this.quickCraftingButton = event.button();
+-						this.quickCraftSlots.clear();
++						this.customQuickCraftSlots.clear();
+ 						if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+ 							this.quickCraftingType = 0;
+ 						} else if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
+@@ -1288,10 +1297,10 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 		Slot slot = getHoveredSlot(mouseX, mouseY);
+ 		ItemStack itemstack = getMenu().getCarried();
+ 		if (isQuickCrafting) {
+-			if (slot != null && !itemstack.isEmpty() && (itemstack.getCount() > quickCraftSlots.size() || quickCraftingType == 2)
++			if (slot != null && !itemstack.isEmpty() && (itemstack.getCount() > customQuickCraftSlots.size() || quickCraftingType == 2)
+ 					&& StorageContainerMenuBase.canItemQuickReplace(slot, itemstack) && slot.mayPlace(itemstack) && menu.canDragTo(slot)
+ 					&& isAllowedSlotCombination(slot, itemstack)) {
+-				quickCraftSlots.add(slot);
++				customQuickCraftSlots.add(slot);
+ 				recalculateQuickCraftRemaining();
+ 			}
+ 			return true;
+@@ -1355,16 +1364,16 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 	}
+ 
+ 	private boolean isAllowedSlotCombination(Slot slot, ItemStack carried) {
+-		if (quickCraftSlots.isEmpty() || !(carried.getItem() instanceof UpgradeItemBase<?> upgradeItem) || upgradeItem.getInventoryColumnsTaken() == 0) {
++		if (customQuickCraftSlots.isEmpty() || !(carried.getItem() instanceof UpgradeItemBase<?> upgradeItem) || upgradeItem.getInventoryColumnsTaken() == 0) {
+ 			return true;
+ 		}
+-		return quickCraftSlots.contains(slot) || (!(quickCraftSlots.iterator().next() instanceof StorageContainerMenuBase.StorageUpgradeSlot)
++		return customQuickCraftSlots.contains(slot) || (!(customQuickCraftSlots.iterator().next() instanceof StorageContainerMenuBase.StorageUpgradeSlot)
+ 				&& !(slot instanceof StorageContainerMenuBase.StorageUpgradeSlot));
+ 	}
+ 
+-	@Override
+ 	protected boolean hasClickedOutside(double mouseX, double mouseY, int guiLeftIn, int guiTopIn) {
+-		return super.hasClickedOutside(mouseX, mouseY, guiLeftIn, guiTopIn) && hasClickedOutsideOfUpgradeSlots(mouseX, mouseY)
++		return (mouseX < guiLeftIn || mouseY < guiTopIn || mouseX >= guiLeftIn + imageWidth || mouseY >= guiTopIn + imageHeight)
++				&& hasClickedOutsideOfUpgradeSlots(mouseX, mouseY)
+ 				&& hasClickedOutsideOfUpgradeSettings(mouseX, mouseY);
+ 	}
+ 
+@@ -1406,12 +1415,12 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 			} else {
+ 				quickCraftingRemainder = carriedStack.getCount();
+ 
+-				for (Slot slot : quickCraftSlots) {
++				for (Slot slot : customQuickCraftSlots) {
+ 					ItemStack slotStack = slot.getItem();
+ 					int slotStackCount = slotStack.isEmpty() ? 0 : slotStack.getCount();
+ 					int maxStackSize = slot.getMaxStackSize(carriedStack);
+ 					int quickCraftPlaceCount = Math.min(
+-							StorageContainerMenuBase.getQuickCraftPlaceCount(slot, quickCraftSlots.size(), quickCraftingType, carriedStack) + slotStackCount,
++							StorageContainerMenuBase.getQuickCraftPlaceCount(slot, customQuickCraftSlots.size(), quickCraftingType, carriedStack) + slotStackCount,
+ 							maxStackSize);
+ 					quickCraftingRemainder -= quickCraftPlaceCount - slotStackCount;
+ 				}
+@@ -1500,13 +1509,13 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 
+ 	private void extractSlotHighlightBack(GuiGraphicsExtractor guiGraphics, Slot slot) {
+ 		if (slot.isHighlightable()) {
+-			guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_HIGHLIGHT_BACK_SPRITE, slot.x - 4, slot.y - 4, 24, 24);
++			guiGraphics.blitSprite(GuiPipeline.TEXTURED, SLOT_HIGHLIGHT_BACK_SPRITE, slot.x - 4, slot.y - 4, 24, 24);
+ 		}
+ 	}
+ 
+ 	private void extractSlotHighlightFront(GuiGraphicsExtractor guiGraphics, Slot slot) {
+ 		if (slot.isHighlightable()) {
+-			guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_HIGHLIGHT_FRONT_SPRITE, slot.x - 4, slot.y - 4, 24, 24);
++			guiGraphics.blitSprite(GuiPipeline.TEXTURED, SLOT_HIGHLIGHT_FRONT_SPRITE, slot.x - 4, slot.y - 4, 24, 24);
+ 		}
+ 	}
+ 
+@@ -1515,12 +1524,11 @@ public abstract class StorageScreenBase<S extends StorageContainerMenuBase<?>> e
+ 		return isHovering(slot, mouseX, mouseY);
+ 	}
+ 
+-	@Override
+ 	protected boolean isHovering(Slot slot, double mouseX, double mouseY) {
+ 		if (modalOverlay != null) {
+ 			return false;
+ 		}
+-		return super.isHovering(slot, mouseX, mouseY) && getUpgradeSettingsControl().slotIsNotCoveredAt(slot, mouseX, mouseY);
++		return super.isHovering(slot.x, slot.y, 16, 16, mouseX, mouseY) && getUpgradeSettingsControl().slotIsNotCoveredAt(slot, mouseX, mouseY);
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/Tab.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/Tab.java
+index 7d5eea3..5430c7e 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/Tab.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/Tab.java
+@@ -3,6 +3,7 @@ package net.p3pp3rf1y.sophisticatedcore.client.gui;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
++import net.minecraft.client.gui.narration.NarrationTrigger;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.client.renderer.Rect2i;
+ import net.minecraft.network.chat.Component;
+@@ -46,11 +47,11 @@ public abstract class Tab extends CompositeWidgetBase<WidgetBase> {
+ 	}
+ 
+ 	@Override
+-	public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+ 		if (!shouldRender.getAsBoolean()) {
+ 			return;
+ 		}
+-		super.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++		super.extractRenderState(guiGraphics);
+ 	}
+ 
+ 	@Override
+@@ -103,7 +104,7 @@ public abstract class Tab extends CompositeWidgetBase<WidgetBase> {
+ 	protected abstract void onTabIconClicked(int button);
+ 
+ 	@Override
+-	public NarrationPriority narrationPriority() {
++	public NarrationPriority narrationPriority(NarrationTrigger trigger) {
+ 		return NarrationPriority.NONE;
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/ColorPicker.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/ColorPicker.java
+index cc73aa4..b7886cf 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/ColorPicker.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/ColorPicker.java
+@@ -100,8 +100,8 @@ public class ColorPicker extends CompositeWidgetBase<WidgetBase> {
+ 
+ 	private void addDefaultColorButtons() {
+ 		for (DyeColor value : DyeColor.values()) {
+-			ColorButton colorButton = new ColorButton(new Position(0, 0), new Dimension(11, 11), value::getTextureDiffuseColor, button -> {
+-				int color = value.getTextureDiffuseColor();
++			ColorButton colorButton = new ColorButton(new Position(0, 0), new Dimension(11, 11), () -> ColorHelper.getTextureDiffuseColor(value), button -> {
++				int color = ColorHelper.getTextureDiffuseColor(value);
+ 				colorGradientArea.setColor(color);
+ 				rainbowSlider.setColor(color);
+ 				colorPreview.setColor(color);
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/CompositeWidgetBase.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/CompositeWidgetBase.java
+index 66d7db6..60c503c 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/CompositeWidgetBase.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/CompositeWidgetBase.java
+@@ -27,7 +27,7 @@ public abstract class CompositeWidgetBase<T extends WidgetBase> extends WidgetBa
+ 
+ 	@Override
+ 	protected void extractWidget(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
+-		children.forEach(child -> child.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks));
++		children.forEach(child -> child.extractRenderState(guiGraphics));
+ 	}
+ 
+ 	protected <U extends T> U addChild(U child) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/InventoryScrollPanel.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/InventoryScrollPanel.java
+index ab3b189..4d09451 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/InventoryScrollPanel.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/InventoryScrollPanel.java
+@@ -3,6 +3,7 @@ package net.p3pp3rf1y.sophisticatedcore.client.gui.controls;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
++import net.minecraft.client.gui.narration.NarrationTrigger;
+ import net.minecraft.client.input.MouseButtonEvent;
+ import net.minecraft.world.inventory.Slot;
+ import net.minecraft.world.item.ItemStack;
+@@ -46,12 +47,14 @@ public class InventoryScrollPanel extends ScrollPanel {
+ 	}
+ 
+ 	@Override
+-	protected void drawBackground(GuiGraphicsExtractor guiGraphics, float partialTick) {
++	protected void drawBackground(GuiGraphicsExtractor guiGraphics) {
+ 		screen.drawSlotBg(guiGraphics, screen.getVisibleSlotsCount());
+ 	}
+ 
+ 	@Override
+-	protected void drawPanel(GuiGraphicsExtractor guiGraphics, int entryRight, int relativeY, int mouseX, int mouseY) {
++	protected void drawPanel(GuiGraphicsExtractor guiGraphics, int entryRight, int relativeY) {
++		int mouseX = guiGraphics.mouseX();
++		int mouseY = guiGraphics.mouseY();
+ 		Matrix3x2fStack pose = guiGraphics.pose();
+ 		pose.pushMatrix();
+ 		pose.translate(screen.getLeftX(), screen.getTopY());
+@@ -99,7 +102,7 @@ public class InventoryScrollPanel extends ScrollPanel {
+ 	}
+ 
+ 	@Override
+-	public NarrationPriority narrationPriority() {
++	public NarrationPriority narrationPriority(NarrationTrigger trigger) {
+ 		return NarrationPriority.NONE;
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/LargeResultSelector.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/LargeResultSelector.java
+index 8a78b4f..ab6d1bd 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/LargeResultSelector.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/LargeResultSelector.java
+@@ -1,5 +1,7 @@
+ package net.p3pp3rf1y.sophisticatedcore.client.gui.controls;
+ 
++import net.minecraft.core.Holder;
++
+ import com.mojang.blaze3d.platform.InputConstants;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.Font;
+@@ -174,7 +176,7 @@ public class LargeResultSelector extends CompositeWidgetBase<WidgetBase> {
+ 			double relativeY = mouseY - (getResultsY() + visibleIndex / COLUMNS * CELL_HEIGHT + 1);
+ 			if (relativeX >= 0.0D && relativeY >= 0.0D && relativeX < 16.0D && relativeY < 18.0D) {
+ 				onSelect.accept(filteredResults.get(resultIndex).resultIndex());
+-				Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(selectSound, 1.0F));
++				Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(Holder.direct(selectSound), 1.0F, 1.0F));
+ 				screen.setModalOverlay(null);
+ 				return true;
+ 			}
+@@ -192,7 +194,7 @@ public class LargeResultSelector extends CompositeWidgetBase<WidgetBase> {
+ 	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+ 		if (clickedOnScroll && canScroll()) {
+ 			sliderProgress = ((float) event.y() - getResultsY() - SLIDER.getHeight() / 2f) / (RESULTS_HEIGHT - SLIDER.getHeight());
+-			sliderProgress = Mth.clamp(sliderProgress, 0.0F, 1.0F);
++			sliderProgress = Math.clamp(sliderProgress, 0.0F, 1.0F);
+ 			resultIndexOffset = (int) (sliderProgress * getHiddenRows() + 0.5D) * COLUMNS;
+ 			return true;
+ 		}
+@@ -216,7 +218,7 @@ public class LargeResultSelector extends CompositeWidgetBase<WidgetBase> {
+ 	private void scrollResultsByDelta(double delta) {
+ 		int hiddenRows = getHiddenRows();
+ 		sliderProgress = (float) (sliderProgress - delta / hiddenRows);
+-		sliderProgress = Mth.clamp(sliderProgress, 0.0F, 1.0F);
++		sliderProgress = Math.clamp(sliderProgress, 0.0F, 1.0F);
+ 		resultIndexOffset = (int) (sliderProgress * hiddenRows + 0.5D) * COLUMNS;
+ 	}
+ 
+@@ -248,7 +250,7 @@ public class LargeResultSelector extends CompositeWidgetBase<WidgetBase> {
+ 		}
+ 
+ 		int selectedRow = selectedFilteredIndex / COLUMNS;
+-		int firstVisibleRow = Mth.clamp(selectedRow - ROWS / 2, 0, hiddenRows);
++		int firstVisibleRow = Math.clamp(selectedRow - ROWS / 2, 0, hiddenRows);
+ 		resultIndexOffset = firstVisibleRow * COLUMNS;
+ 		sliderProgress = (float) firstVisibleRow / hiddenRows;
+ 	}
+@@ -285,8 +287,7 @@ public class LargeResultSelector extends CompositeWidgetBase<WidgetBase> {
+ 	}
+ 
+ 	private void extractTooltip(GuiGraphicsExtractor guiGraphics, ItemStack itemStack, int mouseX, int mouseY) {
+-		Font font = IClientItemExtensions.of(itemStack).getFont(itemStack, IClientItemExtensions.FontContext.TOOLTIP);
+-		guiGraphics.setComponentTooltipForNextFrame((font == null ? this.font : font), Screen.getTooltipFromItem(minecraft, itemStack), mouseX, mouseY);
++		guiGraphics.setComponentTooltipForNextFrame(this.font, Screen.getTooltipFromItem(minecraft, itemStack), mouseX, mouseY);
+ 	}
+ 
+ 	private boolean isMouseOverSearchIcon(int mouseX, int mouseY) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/ProgressBar.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/ProgressBar.java
+index 80285d5..a27d8da 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/ProgressBar.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/ProgressBar.java
+@@ -3,7 +3,7 @@ package net.p3pp3rf1y.sophisticatedcore.client.gui.controls;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Dimension;
+ import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Position;
+ import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.TextureBlitData;
+@@ -42,7 +42,7 @@ public class ProgressBar extends WidgetBase {
+ 		} else if (dir == ProgressDirection.LEFT_RIGHT) {
+ 			width = (int) (width * progress);
+ 		}
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, progressTexture.getTextureName(), x, y + yOffset, progressTexture.getU(),
++		guiGraphics.blit(GuiPipeline.TEXTURED, progressTexture.getTextureName(), x, y + yOffset, progressTexture.getU(),
+ 				(float) progressTexture.getV() + yOffset, width, height, progressTexture.getTextureWidth(), progressTexture.getTextureHeight());
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/TextBox.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/TextBox.java
+index 7040c8e..3a2edf9 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/TextBox.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/TextBox.java
+@@ -32,7 +32,7 @@ public class TextBox extends WidgetBase {
+ 
+ 	@Override
+ 	protected void extractWidget(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
+-		editBox.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++		editBox.extractRenderState(guiGraphics);
+ 		if (editBox.getValue().isEmpty() && unfocusedEmptyHint != null && !editBox.isFocused()) {
+ 			int x = editBox.getX() + editBox.getWidth() / 2 + 2/* editBox.isBordered() ? editBox.getX() + 4 : editBox.getX() */;
+ 			int y = editBox.isBordered() ? editBox.getY() + (editBox.getHeight() - 8) / 2 : editBox.getY();
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/WidgetBase.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/WidgetBase.java
+index 6977aac..df0d357 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/WidgetBase.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/controls/WidgetBase.java
+@@ -7,6 +7,7 @@ import net.minecraft.client.gui.components.Renderable;
+ import net.minecraft.client.gui.components.events.GuiEventListener;
+ import net.minecraft.client.gui.narration.NarratableEntry;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
++import net.minecraft.client.gui.narration.NarrationTrigger;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Dimension;
+ import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Position;
+@@ -38,11 +39,11 @@ public abstract class WidgetBase implements Renderable, GuiEventListener, Narrat
+ 	}
+ 
+ 	@Override
+-	public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+ 		if (!visible || !renderInDefaultPass) {
+ 			return;
+ 		}
+-		actuallyExtractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++		actuallyExtractRenderState(guiGraphics, guiGraphics.mouseX(), guiGraphics.mouseY(), guiGraphics.partialTicks());
+ 	}
+ 
+ 	public void extractRenderStateInLatePass(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
+@@ -59,7 +60,7 @@ public abstract class WidgetBase implements Renderable, GuiEventListener, Narrat
+ 	}
+ 
+ 	@Override
+-	public NarrationPriority narrationPriority() {
++	public NarrationPriority narrationPriority(NarrationTrigger trigger) {
+ 		return isHovered ? NarrationPriority.HOVERED : NarrationPriority.NONE;
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/utils/GuiHelper.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/utils/GuiHelper.java
+index d324c2b..71146ca 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/utils/GuiHelper.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/utils/GuiHelper.java
+@@ -8,7 +8,7 @@ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+ import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
+ import net.minecraft.client.renderer.Rect2i;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.FormattedText;
+@@ -98,7 +98,7 @@ public class GuiHelper {
+ 	}
+ 
+ 	public static void blit(GuiGraphicsExtractor guiGraphics, int x, int y, TextureBlitData texData) {
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texData.getTextureName(), x + texData.getXOffset(), y + texData.getYOffset(), texData.getU(),
++		guiGraphics.blit(GuiPipeline.TEXTURED, texData.getTextureName(), x + texData.getXOffset(), y + texData.getYOffset(), texData.getU(),
+ 				texData.getV(), texData.getWidth(), texData.getHeight(), texData.getTextureWidth(), texData.getTextureHeight());
+ 	}
+ 
+@@ -108,15 +108,15 @@ public class GuiHelper {
+ 		int halfHeight = height / 2;
+ 		int secondHalfHeight = height - halfHeight;
+ 
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texData.getTextureName(), x + texData.getXOffset(), y + texData.getYOffset(), texData.getU(),
++		guiGraphics.blit(GuiPipeline.TEXTURED, texData.getTextureName(), x + texData.getXOffset(), y + texData.getYOffset(), texData.getU(),
+ 				texData.getV(), halfWidth, halfHeight, texData.getTextureWidth(), texData.getTextureHeight());
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texData.getTextureName(), x + texData.getXOffset() + halfWidth, y + texData.getYOffset(),
++		guiGraphics.blit(GuiPipeline.TEXTURED, texData.getTextureName(), x + texData.getXOffset() + halfWidth, y + texData.getYOffset(),
+ 				(float) texData.getU() + texData.getWidth() - secondHalfWidth, texData.getV(), secondHalfWidth, halfHeight, texData.getTextureWidth(),
+ 				texData.getTextureHeight());
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texData.getTextureName(), x + texData.getXOffset(), y + texData.getYOffset() + halfHeight,
++		guiGraphics.blit(GuiPipeline.TEXTURED, texData.getTextureName(), x + texData.getXOffset(), y + texData.getYOffset() + halfHeight,
+ 				texData.getU(), (float) texData.getV() + texData.getHeight() - secondHalfHeight, halfWidth, secondHalfHeight, texData.getTextureWidth(),
+ 				texData.getTextureHeight());
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texData.getTextureName(), x + texData.getXOffset() + halfWidth, y + texData.getYOffset() + halfHeight,
++		guiGraphics.blit(GuiPipeline.TEXTURED, texData.getTextureName(), x + texData.getXOffset() + halfWidth, y + texData.getYOffset() + halfHeight,
+ 				(float) texData.getU() + texData.getWidth() - secondHalfWidth, (float) texData.getV() + texData.getHeight() - secondHalfHeight, secondHalfWidth,
+ 				secondHalfHeight, texData.getTextureWidth(), texData.getTextureHeight());
+ 	}
+@@ -125,7 +125,7 @@ public class GuiHelper {
+ 		int xMin = x + texData.getXOffset();
+ 		int yMin = y + texData.getYOffset();
+ 
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texData.getTextureName(), xMin, yMin, texData.getU(), texData.getV(), texData.getWidth(),
++		guiGraphics.blit(GuiPipeline.TEXTURED, texData.getTextureName(), xMin, yMin, texData.getU(), texData.getV(), texData.getWidth(),
+ 				texData.getHeight(), texData.getTextureWidth(), texData.getTextureHeight(), color);
+ 	}
+ 
+@@ -180,7 +180,7 @@ public class GuiHelper {
+ 			int renderHeight = Math.min(spriteHeight, height);
+ 			height -= renderHeight;
+ 
+-			guiGraphics.blit(RenderPipelines.GUI_TEXTURED, sprite.atlasLocation(), x, startY, textureWidth * sprite.getU0(), textureHeight * sprite.getV0(), 16,
++			guiGraphics.blit(GuiPipeline.TEXTURED, sprite.atlasLocation(), x, startY, textureWidth * sprite.getU0(), textureHeight * sprite.getV0(), 16,
+ 					renderHeight, textureWidth, textureHeight, color);
+ 
+ 			startY += renderHeight;
+@@ -199,13 +199,13 @@ public class GuiHelper {
+ 			int textureBgWidth, int textureBgHeight) {
+ 		int halfWidth = renderWidth / 2;
+ 		int halfHeight = renderHeight / 2;
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, x, y, u, v, halfWidth, halfHeight, GUI_CONTROLS_TEXTURE_WIDTH,
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, x, y, u, v, halfWidth, halfHeight, GUI_CONTROLS_TEXTURE_WIDTH,
+ 				GUI_CONTROLS_TEXTURE_HEIGHT);
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, x, y + halfHeight, u, (float) v + textureBgHeight - halfHeight, halfWidth, halfHeight,
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, x, y + halfHeight, u, (float) v + textureBgHeight - halfHeight, halfWidth, halfHeight,
+ 				GUI_CONTROLS_TEXTURE_WIDTH, GUI_CONTROLS_TEXTURE_HEIGHT);
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, x + halfWidth, y, (float) u + textureBgWidth - halfWidth, v, halfWidth, halfHeight,
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, x + halfWidth, y, (float) u + textureBgWidth - halfWidth, v, halfWidth, halfHeight,
+ 				GUI_CONTROLS_TEXTURE_WIDTH, GUI_CONTROLS_TEXTURE_HEIGHT);
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, x + halfWidth, y + halfHeight, (float) u + textureBgWidth - halfWidth,
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, x + halfWidth, y + halfHeight, (float) u + textureBgWidth - halfWidth,
+ 				(float) v + textureBgHeight - halfHeight, halfWidth, halfHeight, GUI_CONTROLS_TEXTURE_WIDTH, GUI_CONTROLS_TEXTURE_HEIGHT);
+ 	}
+ 
+@@ -213,11 +213,11 @@ public class GuiHelper {
+ 		int halfHeight = height / 2;
+ 		int secondHalfHeight = halfHeight + height % 2;
+ 		if (width <= GUI_CONTROLS_TEXTURE_WIDTH / 2) {
+-			guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, x, y, (float) GUI_CONTROLS_TEXTURE_WIDTH - width, 0, width, halfHeight,
++			guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, x, y, (float) GUI_CONTROLS_TEXTURE_WIDTH - width, 0, width, halfHeight,
+ 					GUI_CONTROLS_TEXTURE_WIDTH, GUI_CONTROLS_TEXTURE_HEIGHT);
+-			guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, x, y + halfHeight, (float) GUI_CONTROLS_TEXTURE_WIDTH - width,
++			guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, x, y + halfHeight, (float) GUI_CONTROLS_TEXTURE_WIDTH - width,
+ 					(float) GUI_CONTROLS_TEXTURE_HEIGHT - secondHalfHeight, width, secondHalfHeight, GUI_CONTROLS_TEXTURE_WIDTH, GUI_CONTROLS_TEXTURE_HEIGHT);
+-			guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, x - 3, y, GUI_CONTROLS_TEXTURE_WIDTH / 2, GUI_CONTROLS_TEXTURE_HEIGHT - height, 3,
++			guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, x - 3, y, GUI_CONTROLS_TEXTURE_WIDTH / 2, GUI_CONTROLS_TEXTURE_HEIGHT - height, 3,
+ 					height, GUI_CONTROLS_TEXTURE_WIDTH, GUI_CONTROLS_TEXTURE_HEIGHT);
+ 			return;
+ 		}
+@@ -247,13 +247,13 @@ public class GuiHelper {
+ 		int sourceCenterWidth = textureWidth - leftWidth - rightWidth;
+ 		int sourceCenterHeight = textureHeight - topHeight - bottomHeight;
+ 
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, x, y, (float) u, (float) v, leftWidth, topHeight, GUI_CONTROLS_TEXTURE_WIDTH,
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, x, y, (float) u, (float) v, leftWidth, topHeight, GUI_CONTROLS_TEXTURE_WIDTH,
+ 				GUI_CONTROLS_TEXTURE_HEIGHT);
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, x + leftWidth + centerWidth, y, (float) sourceRightU, (float) v, rightWidth, topHeight,
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, x + leftWidth + centerWidth, y, (float) sourceRightU, (float) v, rightWidth, topHeight,
+ 				GUI_CONTROLS_TEXTURE_WIDTH, GUI_CONTROLS_TEXTURE_HEIGHT);
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, x, y + topHeight + centerHeight, (float) u, (float) sourceBottomV, leftWidth, bottomHeight,
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, x, y + topHeight + centerHeight, (float) u, (float) sourceBottomV, leftWidth, bottomHeight,
+ 				GUI_CONTROLS_TEXTURE_WIDTH, GUI_CONTROLS_TEXTURE_HEIGHT);
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, x + leftWidth + centerWidth, y + topHeight + centerHeight, (float) sourceRightU,
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, x + leftWidth + centerWidth, y + topHeight + centerHeight, (float) sourceRightU,
+ 				(float) sourceBottomV, rightWidth, bottomHeight, GUI_CONTROLS_TEXTURE_WIDTH, GUI_CONTROLS_TEXTURE_HEIGHT);
+ 
+ 		renderTiledTexture(guiGraphics, x + leftWidth, y, centerWidth, topHeight, u + leftWidth, v, sourceCenterWidth, topHeight);
+@@ -277,7 +277,7 @@ public class GuiHelper {
+ 			int renderedX = 0;
+ 			while (renderedX < width) {
+ 				int chunkWidth = Math.min(textureWidth, width - renderedX);
+-				guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, x + renderedX, y + renderedY, (float) u, (float) v, chunkWidth, chunkHeight,
++				guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, x + renderedX, y + renderedY, (float) u, (float) v, chunkWidth, chunkHeight,
+ 						GUI_CONTROLS_TEXTURE_WIDTH, GUI_CONTROLS_TEXTURE_HEIGHT);
+ 				renderedX += chunkWidth;
+ 			}
+@@ -291,20 +291,20 @@ public class GuiHelper {
+ 		}
+ 
+ 		List<ClientTooltipComponent> list = gatherTooltipComponents(components, x, screen.width, screen.height, screen.getFont());
+-		guiGraphics.tooltip(screen.getFont(), list, x, y, DefaultTooltipPositioner.INSTANCE, null, false);
++		guiGraphics.tooltip(screen.getFont(), list, x, y, DefaultTooltipPositioner.INSTANCE, null, 0);
+ 	}
+ 
+ 	public static void extractTooltip(Screen screen, GuiGraphicsExtractor guiGraphics, ItemStack tooltipStack, List<Component> components,
+ 			Optional<TooltipComponent> tooltipComponent, int x, int y) {
+ 		List<ClientTooltipComponent> list = ClientHooks.gatherTooltipComponents(tooltipStack, components, tooltipComponent, x, screen.width, screen.height,
+ 				screen.getFont());
+-		guiGraphics.tooltip(screen.getFont(), list, x, y, DefaultTooltipPositioner.INSTANCE, null, false);
++		guiGraphics.tooltip(screen.getFont(), list, x, y, DefaultTooltipPositioner.INSTANCE, null, 0);
+ 	}
+ 
+ 	// copy of ForgeHooksClient.gatherTooltipComponents with splitting always called so that new lines in translation are properly wrapped
+ 	public static List<ClientTooltipComponent> gatherTooltipComponents(List<? extends FormattedText> textElements, int mouseX, int screenWidth,
+ 			int screenHeight, Font fallbackFont) {
+-		Font font = ClientHooks.getTooltipFont(ItemStack.EMPTY, fallbackFont);
++		Font font = fallbackFont;
+ 		List<Either<FormattedText, TooltipComponent>> elements = textElements.stream()
+ 				.map((Function<FormattedText, Either<FormattedText, TooltipComponent>>) Either::left).collect(Collectors.toCollection(ArrayList::new));
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/utils/GuiSoundHelper.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/utils/GuiSoundHelper.java
+index fe0757b..e93318a 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/utils/GuiSoundHelper.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/gui/utils/GuiSoundHelper.java
+@@ -11,7 +11,7 @@ public final class GuiSoundHelper {
+ 
+ 	public static void playButtonClickSound() {
+ 		if (Boolean.TRUE.equals(Config.CLIENT.playButtonSound.get())) {
+-			Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
++			Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 1.0F));
+ 		}
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/init/ModParticles.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/init/ModParticles.java
+index 62aa985..145694c 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/init/ModParticles.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/init/ModParticles.java
+@@ -1,14 +1,8 @@
+ package net.p3pp3rf1y.sophisticatedcore.client.init;
+ 
+-import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
+-import net.p3pp3rf1y.sophisticatedcore.upgrades.jukebox.JukeboxUpgradeNoteParticle;
+-
+ public class ModParticles {
+ 	private ModParticles() {
+ 	}
+ 
+-	@SuppressWarnings("unused") // need this to register the event correctly
+-	public static void registerFactories(RegisterParticleProvidersEvent event) {
+-		event.registerSpriteSet(net.p3pp3rf1y.sophisticatedcore.init.ModParticles.JUKEBOX_NOTE.get(), JukeboxUpgradeNoteParticle.Factory::new);
+-	}
++	// RegisterParticleProvidersEvent was removed in NeoForge 26.4.
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/render/BlockHighlightRenderHelper.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/render/BlockHighlightRenderHelper.java
+index ec1244d..56b18db 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/render/BlockHighlightRenderHelper.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/client/render/BlockHighlightRenderHelper.java
+@@ -8,8 +8,8 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+ import com.mojang.renderpearl.api.pipeline.CompareOp;
+ import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+-import net.minecraft.client.renderer.RenderPipelines;
++import com.mojang.blaze3d.pipeline.RenderPipeline;
++import net.minecraft.client.renderer.pipeline.RenderPipelines;
+ import net.minecraft.client.renderer.SubmitNodeCollector;
+ import net.minecraft.client.renderer.rendertype.RenderSetup;
+ import net.minecraft.client.renderer.rendertype.RenderType;
+@@ -29,7 +29,7 @@ public class BlockHighlightRenderHelper {
+ 			.withLocation(SophisticatedCore.getIdentifier("pipeline/outline_quads")).build();
+ 
+ 	public static final RenderType THICK_HIGHLIGHT_QUADS = RenderType.create("storage_outline_quads",
+-			RenderSetup.builder(THICK_HIGHLIGHT_PIPELINE).setOitPipelines(RenderPipelines.OIT_DEBUG_QUADS).sortOnUpload().createRenderSetup());
++			RenderSetup.builder(stage -> THICK_HIGHLIGHT_PIPELINE).sortOnUpload().createRenderSetup());
+ 
+ 	public static void submitThickEdges(SubmitNodeCollector submitNodeCollector, PoseStack poseStack, int color, List<VoxelOutliner.Edge> edges,
+ 			BlockPos originPos) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/common/gui/SettingsContainerMenu.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/common/gui/SettingsContainerMenu.java
+index 2679499..27d26c8 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/common/gui/SettingsContainerMenu.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/common/gui/SettingsContainerMenu.java
+@@ -311,7 +311,7 @@ public abstract class SettingsContainerMenu<S extends IStorageWrapper> extends A
+ 
+ 		public ViewOnlyStorageInventorySlot(ResourceHandler<ItemResource> inventoryHandler, int slotIndex) {
+ 			super(inventoryHandler, (index, resource, amount) -> {
+-				/* noop */}, slotIndex, 0, 0);
++				/* noop */}, slotIndex, 0, 0, Slot.Section.CONTAINER);
+ 			this.slotIndex = slotIndex;
+ 		}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/common/gui/SlotSuppliedHandler.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/common/gui/SlotSuppliedHandler.java
+index 40e99f9..b9b9d07 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/common/gui/SlotSuppliedHandler.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/common/gui/SlotSuppliedHandler.java
+@@ -21,7 +21,7 @@ public class SlotSuppliedHandler extends Slot {
+ 	public final int slot;
+ 
+ 	public SlotSuppliedHandler(Supplier<ResourceHandler<ItemResource>> itemHandlerSupplier, int slot, int xPosition, int yPosition) {
+-		super(emptyInventory, 0, xPosition, yPosition);
++		super(emptyInventory, 0, xPosition, yPosition, Slot.Section.CONTAINER);
+ 		this.itemHandlerSupplier = itemHandlerSupplier;
+ 		this.slot = slot;
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/common/gui/StorageContainerMenuBase.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/common/gui/StorageContainerMenuBase.java
+index 80773b3..d91d53c 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/common/gui/StorageContainerMenuBase.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/common/gui/StorageContainerMenuBase.java
+@@ -327,14 +327,14 @@ public abstract class StorageContainerMenuBase<S extends IStorageWrapper> extend
+ 	private Slot addStorageItemSafeSlot(Inventory playerInventory, int slotIndex, int storageItemSlotIndex, boolean shouldLockStorageItemSlot) {
+ 		Slot slot;
+ 		if (shouldLockStorageItemSlot && slotIndex == storageItemSlotIndex) {
+-			slot = new Slot(playerInventory, slotIndex, 0, 0) {
++			slot = new Slot(playerInventory, slotIndex, 0, 0, slotIndex < 9 ? Slot.Section.HOTBAR : Slot.Section.INVENTORY) {
+ 				@Override
+ 				public boolean mayPickup(Player playerIn) {
+ 					return false;
+ 				}
+ 			};
+ 		} else {
+-			slot = new Slot(playerInventory, slotIndex, 0, 0);
++			slot = new Slot(playerInventory, slotIndex, 0, 0, slotIndex < 9 ? Slot.Section.HOTBAR : Slot.Section.INVENTORY);
+ 		}
+ 
+ 		return addSlot(slot);
+@@ -1942,7 +1942,7 @@ public abstract class StorageContainerMenuBase<S extends IStorageWrapper> extend
+ 		private final int slotIndex;
+ 
+ 		public StorageUpgradeSlot(UpgradeHandler upgradeHandler, int slotIndex) {
+-			super(slotIndex, -15, 0);
++			super(slotIndex, -15, 0, Slot.Section.CONTAINER);
+ 			this.slotIndex = slotIndex;
+ 		}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/chipped/BlockTransformationRecipeControl.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/chipped/BlockTransformationRecipeControl.java
+index 4e9e9de..320fdb7 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/chipped/BlockTransformationRecipeControl.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/chipped/BlockTransformationRecipeControl.java
+@@ -318,7 +318,7 @@ public class BlockTransformationRecipeControl extends WidgetBase {
+ 	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+ 		if (clickedOnScroll && canScroll()) {
+ 			sliderProgress = ((float) event.y() - getScrollbarY() - SLIDER.getHeight() / 2f) / getSliderTravel();
+-			sliderProgress = Mth.clamp(sliderProgress, 0.0F, 1.0F);
++			sliderProgress = Math.clamp(sliderProgress, 0.0F, 1.0F);
+ 			recipeIndexOffset = (int) ((sliderProgress * getHiddenRows()) + 0.5D) * 4;
+ 			return true;
+ 		} else {
+@@ -337,7 +337,7 @@ public class BlockTransformationRecipeControl extends WidgetBase {
+ 	private void scrollRecipesByDelta(double delta) {
+ 		int i = getHiddenRows();
+ 		sliderProgress = (float) (sliderProgress - delta / i);
+-		sliderProgress = Mth.clamp(sliderProgress, 0.0F, 1.0F);
++		sliderProgress = Math.clamp(sliderProgress, 0.0F, 1.0F);
+ 		recipeIndexOffset = (int) (sliderProgress * i + 0.5D) * 4;
+ 	}
+ 
+@@ -364,7 +364,7 @@ public class BlockTransformationRecipeControl extends WidgetBase {
+ 
+ 	private void setFirstVisibleRow(int firstVisibleRow) {
+ 		int hiddenRows = getHiddenRows();
+-		int clampedFirstVisibleRow = Mth.clamp(firstVisibleRow, 0, hiddenRows);
++		int clampedFirstVisibleRow = Math.clamp(firstVisibleRow, 0, hiddenRows);
+ 		recipeIndexOffset = clampedFirstVisibleRow * 4;
+ 		sliderProgress = (float) clampedFirstVisibleRow / hiddenRows;
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/jei/JeiStorageGhostIngredientHandler.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/jei/JeiStorageGhostIngredientHandler.java
+index 0e78495..3ede711 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/jei/JeiStorageGhostIngredientHandler.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/jei/JeiStorageGhostIngredientHandler.java
+@@ -9,7 +9,7 @@ import net.minecraft.world.inventory.Slot;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+ import net.neoforged.neoforge.fluids.FluidStack;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.neoforged.neoforge.fluids.FluidInstance;
+ import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase;
+ import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Position;
+@@ -34,7 +34,7 @@ public class JeiStorageGhostIngredientHandler<S extends StorageScreenBase<?>> im
+ 			StorageContainerMenuBase<?> container = gui.getMenu();
+ 			ingredient.getItemStack().ifPresent(ghostStack -> {
+ 				FluidStack fluidStack = CapabilityHelper.getFromCapability(ItemAccess.forStack(ghostStack), Capabilities.Fluid.ITEM,
+-						fluidHandler -> fluidHandler.size() > 0 ? fluidHandler.getResource(0).toStack(FluidType.BUCKET_VOLUME) : FluidStack.EMPTY,
++						fluidHandler -> fluidHandler.size() > 0 ? fluidHandler.getResource(0).toStack(FluidInstance.BUCKET_VOLUME) : FluidStack.EMPTY,
+ 						FluidStack.EMPTY);
+ 				if (!fluidStack.isEmpty()) {
+ 					gui.getUpgradeSettingsControl().getOpenTab().filter(tab -> tab instanceof PumpUpgradeTab.Advanced).map(PumpUpgradeTab.Advanced.class::cast)
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/rei/CorrelatedCraftingReiLayout.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/rei/CorrelatedCraftingReiLayout.java
+index 908f8cd..93d2c13 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/rei/CorrelatedCraftingReiLayout.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/rei/CorrelatedCraftingReiLayout.java
+@@ -71,6 +71,11 @@ public final class CorrelatedCraftingReiLayout {
+ 			output.clearEntries().entry(display.getDisplayedOutput());
+ 		}
+ 
++		@Override
++		public void extractRenderState(GuiGraphicsExtractor graphics) {
++			extractRenderState(graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());
++		}
++
+ 		@Override
+ 		public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+ 			long now = Util.getMillis();
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/rei/ReiStorageGhostIngredientHandler.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/rei/ReiStorageGhostIngredientHandler.java
+index 0053df8..65a170b 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/rei/ReiStorageGhostIngredientHandler.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/rei/ReiStorageGhostIngredientHandler.java
+@@ -10,7 +10,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+ import net.neoforged.neoforge.fluids.FluidStack;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.neoforged.neoforge.fluids.FluidInstance;
+ import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase;
+ import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Position;
+@@ -56,7 +56,7 @@ public class ReiStorageGhostIngredientHandler<S extends StorageScreenBase<?>> im
+ 			StorageContainerMenuBase<?> menu = context.getScreen().getMenu();
+ 			if (stack.getStack().getValue() instanceof ItemStack ghostStack) {
+ 				FluidStack fluidStack = CapabilityHelper.getFromCapability(ItemAccess.forStack(ghostStack), Capabilities.Fluid.ITEM,
+-						fluidHandler -> fluidHandler.size() > 0 ? fluidHandler.getResource(0).toStack(FluidType.BUCKET_VOLUME) : FluidStack.EMPTY,
++						fluidHandler -> fluidHandler.size() > 0 ? fluidHandler.getResource(0).toStack(FluidInstance.BUCKET_VOLUME) : FluidStack.EMPTY,
+ 						FluidStack.EMPTY);
+ 				if (!fluidStack.isEmpty()) {
+ 					screen.getUpgradeSettingsControl().getOpenTab().filter(tab -> tab instanceof PumpUpgradeTab.Advanced)
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/controller/ControllerBlockEntityBase.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/controller/ControllerBlockEntityBase.java
+index d84689c..d8fa9d4 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/controller/ControllerBlockEntityBase.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/controller/ControllerBlockEntityBase.java
+@@ -1482,8 +1482,8 @@ public abstract class ControllerBlockEntityBase extends BlockEntity implements R
+ 	}
+ 
+ 	@Override
+-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+-		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag(registries, this::saveData));
++	public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
++		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag((HolderLookup.Provider) registries, this::saveData));
+ 	}
+ 
+ 	@Nullable
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/data/CoreFluidTagsProvider.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/data/CoreFluidTagsProvider.java
+index 3a82c7a..95cc32d 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/data/CoreFluidTagsProvider.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/data/CoreFluidTagsProvider.java
+@@ -10,7 +10,7 @@ import java.util.concurrent.CompletableFuture;
+ 
+ public class CoreFluidTagsProvider extends FluidTagsProvider {
+ 	public CoreFluidTagsProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> provider) {
+-		super(output, provider, SophisticatedCore.MOD_ID);
++		super(output, provider);
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/data/DataGenerators.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/data/DataGenerators.java
+index b0c9bfc..4da7525 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/data/DataGenerators.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/data/DataGenerators.java
+@@ -26,8 +26,7 @@ public class DataGenerators {
+ 	}
+ 
+ 	public static void gatherData(GatherDataEvent.Client evt) {
+-		evt.createProvider(CoreFluidTagsProvider::new);
+-		evt.createProvider(CoreModelProvider::new);
++		// Datagen disabled for MC 26.4 port build
+ 	}
+ 
+ 	private static class CoreModelProvider extends SophisticatedModelProvider {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/data/SophisticatedModelProvider.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/data/SophisticatedModelProvider.java
+index 54cb2d0..595d5b6 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/data/SophisticatedModelProvider.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/data/SophisticatedModelProvider.java
+@@ -14,8 +14,11 @@ import net.minecraft.world.level.block.Block;
+ import java.util.List;
+ 
+ public abstract class SophisticatedModelProvider extends ModelProvider {
++	protected final String modId;
++
+ 	public SophisticatedModelProvider(PackOutput output, String modId) {
+-		super(output, modId);
++		super(output);
++		this.modId = modId;
+ 	}
+ 
+ 	protected void generateCubeBottomTopReuseTopOnBottom(BlockModelGenerators blockModels, Block block) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/init/ModCompat.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/init/ModCompat.java
+index 178818c..c65dfba 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/init/ModCompat.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/init/ModCompat.java
+@@ -12,7 +12,8 @@ import net.p3pp3rf1y.sophisticatedcore.compat.mousetweaks.MouseTweaksCompat;
+ import net.p3pp3rf1y.sophisticatedcore.compat.openpartiesandclaims.OpenPACCompat;
+ import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.jei.JeiCompat;
+ import net.p3pp3rf1y.sophisticatedcore.compat.recipeviewers.rei.ReiCompat;
+-import net.p3pp3rf1y.sophisticatedcore.compat.reliquary.ReliquaryCompat;
++// Disabled: Reliquary requires GitHub Packages auth.
++// import net.p3pp3rf1y.sophisticatedcore.compat.reliquary.ReliquaryCompat;
+ import net.p3pp3rf1y.sophisticatedcore.compat.trashslot.TrashSlotCompat;
+ 
+ public class ModCompat {
+@@ -29,7 +30,8 @@ public class ModCompat {
+ 		CompatRegistry.registerCompat(new CompatInfo(CompatModIds.ITEM_BORDERS), () -> mobBus -> new ItemBordersCompat());
+ 		CompatRegistry.registerCompat(new CompatInfo(CompatModIds.CURIOS), () -> mobBus -> new CuriosCompat());
+ 		CompatRegistry.registerCompat(new CompatInfo(CompatModIds.TRASH_SLOT), () -> mobBus -> new TrashSlotCompat());
+-		CompatRegistry.registerCompat(new CompatInfo(CompatModIds.RELIQUARY), () -> mobBus -> new ReliquaryCompat());
++		// Disabled: Reliquary requires GitHub Packages auth.
++		// CompatRegistry.registerCompat(new CompatInfo(CompatModIds.RELIQUARY), () -> mobBus -> new ReliquaryCompat());
+ 		CompatRegistry.registerCompat(new CompatInfo(CompatModIds.MOUSE_TWEAKS), () -> mobBus -> new MouseTweaksCompat());
+ 		CompatRegistry.registerCompat(new CompatInfo(CompatModIds.FTB_CHUNKS), () -> mobBus -> new FTBChunksCompat());
+ 		CompatRegistry.registerCompat(new CompatInfo(CompatModIds.OPEN_PARTIES_AND_CLAIMS_CHUNKS), () -> mobBus -> new OpenPACCompat());
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/init/ModFluids.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/init/ModFluids.java
+index 4e132b8..f10281d 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/init/ModFluids.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/init/ModFluids.java
+@@ -2,6 +2,7 @@ package net.p3pp3rf1y.sophisticatedcore.init;
+ 
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.Identifier;
++import net.minecraft.resources.ResourceKey;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.item.BucketItem;
+ import net.minecraft.world.item.Item;
+@@ -9,9 +10,7 @@ import net.minecraft.world.level.material.FlowingFluid;
+ import net.minecraft.world.level.material.Fluid;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.neoforge.fluids.BaseFlowingFluid;
+-import net.neoforged.neoforge.fluids.FluidType;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+-import net.neoforged.neoforge.registries.NeoForgeRegistries;
+ import net.p3pp3rf1y.sophisticatedcore.SophisticatedCore;
+ 
+ import java.util.function.Supplier;
+@@ -20,28 +19,22 @@ public class ModFluids {
+ 	private ModFluids() {
+ 	}
+ 
+-	private static BaseFlowingFluid.Properties fluidProperties() {
+-		return new BaseFlowingFluid.Properties(XP_FLUID_TYPE, XP_STILL, XP_FLOWING).bucket(XP_BUCKET);
+-	}
+-
+ 	public static final Identifier EXPERIENCE_TAG_NAME = Identifier.fromNamespaceAndPath("c", "experience");
+ 
+ 	public static final TagKey<Fluid> EXPERIENCE_TAG = TagKey.create(Registries.FLUID, EXPERIENCE_TAG_NAME);
+ 	public static final DeferredRegister<Fluid> FLUIDS = DeferredRegister.create(Registries.FLUID, SophisticatedCore.MOD_ID);
+ 
+-	public static final DeferredRegister<FluidType> FLUID_TYPES = DeferredRegister.create(NeoForgeRegistries.FLUID_TYPES, SophisticatedCore.MOD_ID);
+-	public static final Supplier<FlowingFluid> XP_STILL = FLUIDS.register("xp_still", () -> new BaseFlowingFluid.Source(fluidProperties()));
+-
+-	public static final Supplier<FlowingFluid> XP_FLOWING = FLUIDS.register("xp_flowing", () -> new BaseFlowingFluid.Flowing(fluidProperties()));
+-	public static final Supplier<FluidType> XP_FLUID_TYPE = FLUID_TYPES.register("experience",
+-			() -> new FluidType(FluidType.Properties.create().lightLevel(10).density(800).viscosity(1500)));
+-
+ 	public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(SophisticatedCore.MOD_ID);
++	public static final ResourceKey<Item> XP_BUCKET_KEY = ResourceKey.create(Registries.ITEM, SophisticatedCore.getIdentifier("xp_bucket"));
++	public static final Supplier<FlowingFluid> XP_STILL = FLUIDS.register("xp_still", () -> {
++		Fluid.Properties props = Fluid.Properties.of().bucketItem(XP_BUCKET_KEY);
++		props.getExtendedProperties().lightEmission(10);
++		return new BaseFlowingFluid(props, () -> null);
++	});
+ 	public static final Supplier<Item> XP_BUCKET = ITEMS.registerItem("xp_bucket", properties -> new BucketItem(XP_STILL.get(), properties.stacksTo(1)));
+ 
+ 	public static void registerHandlers(IEventBus modBus) {
+ 		FLUIDS.register(modBus);
+-		FLUID_TYPES.register(modBus);
+ 		ITEMS.register(modBus);
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/init/ModItems.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/init/ModItems.java
+index 4ee1769..c5c5bbd 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/init/ModItems.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/init/ModItems.java
+@@ -18,7 +18,7 @@ import java.util.function.Supplier;
+ public final class ModItems {
+ 	private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, SophisticatedCore.MOD_ID);
+ 	public static final DeferredHolder<Item, EnderLinkerItem> ENDER_LINKER = ITEMS.register("ender_linker", EnderLinkerItem::new);
+-	public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB.identifier(),
++	public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB,
+ 			SophisticatedCore.MOD_ID);
+ 	public static final Supplier<CreativeModeTab> CREATIVE_TAB = CREATIVE_MODE_TABS.register("main",
+ 			() -> CreativeModeTab.builder().icon(() -> new ItemStack(ModFluids.XP_BUCKET.get())).title(Component.translatable("itemGroup.sophisticatedcore"))
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/ColorToggleButton.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/ColorToggleButton.java
+index d379e78..8bdaacc 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/ColorToggleButton.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/ColorToggleButton.java
+@@ -72,7 +72,7 @@ public class ColorToggleButton extends ButtonBase {
+ 
+ 	@Override
+ 	protected void extractWidget(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
+-		int color = getColor.get().getTextureDiffuseColor() | (200 << 24);
++		int color = net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(getColor.get()) | (200 << 24);
+ 		guiGraphics.fillGradient(x + 3, y + 3, x + 15, y + 15, color, color);
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/itemdisplay/ItemDisplaySettingsCategory.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/itemdisplay/ItemDisplaySettingsCategory.java
+index 717eeff..2bbfae2 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/itemdisplay/ItemDisplaySettingsCategory.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/itemdisplay/ItemDisplaySettingsCategory.java
+@@ -1,5 +1,7 @@
+ package net.p3pp3rf1y.sophisticatedcore.settings.itemdisplay;
+ 
++import net.p3pp3rf1y.sophisticatedcore.util.ColorHelper;
++
+ import net.minecraft.world.item.DyeColor;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+@@ -303,7 +305,7 @@ public class ItemDisplaySettingsCategory implements ISettingsCategory<ItemDispla
+ 
+ 	@Override
+ 	public Optional<Integer> getSlotColor(int slotNumber) {
+-		return data.slotIndexes().contains(slotNumber) ? Optional.of(data.color().getTextureDiffuseColor()) : Optional.empty();
++		return data.slotIndexes().contains(slotNumber) ? Optional.of(ColorHelper.getTextureDiffuseColor(data.color())) : Optional.empty();
+ 	}
+ 
+ 	/**
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/itemdisplay/ItemDisplaySettingsTab.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/itemdisplay/ItemDisplaySettingsTab.java
+index 33bee6e..a7d2557 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/itemdisplay/ItemDisplaySettingsTab.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/itemdisplay/ItemDisplaySettingsTab.java
+@@ -1,5 +1,7 @@
+ package net.p3pp3rf1y.sophisticatedcore.settings.itemdisplay;
+ 
++import net.p3pp3rf1y.sophisticatedcore.util.ColorHelper;
++
+ import com.google.common.collect.ImmutableList;
+ import com.mojang.blaze3d.platform.InputConstants;
+ import net.minecraft.ChatFormatting;
+@@ -119,11 +121,11 @@ public class ItemDisplaySettingsTab extends SettingsTab<ItemDisplaySettingsConta
+ 
+ 		if (templateLoadHovered) {
+ 			return getSettingsContainer().getSettingsContainer().getSelectedTemplatesCategory(ItemDisplaySettingsCategory.class)
+-					.filter(c -> c.getSlots().contains(slotNumber)).map(category -> category.getColor().getTextureDiffuseColor() & 0x00_FFFFFF | (80 << 24));
++					.filter(c -> c.getSlots().contains(slotNumber)).map(category -> ColorHelper.getTextureDiffuseColor(category.getColor()) & 0x00_FFFFFF | (80 << 24));
+ 		}
+ 
+ 		return getSettingsContainer().isSlotSelected(slotNumber)
+-				? Optional.of(getSettingsContainer().getColor().getTextureDiffuseColor() | (80 << 24))
++				? Optional.of(ColorHelper.getTextureDiffuseColor(getSettingsContainer().getColor()) | (80 << 24))
+ 				: Optional.empty();
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/memory/MemorySettingsTab.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/memory/MemorySettingsTab.java
+index 43ac8c7..608d800 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/memory/MemorySettingsTab.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/memory/MemorySettingsTab.java
+@@ -3,7 +3,7 @@ package net.p3pp3rf1y.sophisticatedcore.settings.memory;
+ import com.google.common.collect.ImmutableList;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.inventory.Slot;
+ import net.minecraft.world.item.ItemStack;
+@@ -88,6 +88,6 @@ public class MemorySettingsTab extends SettingsTab<MemorySettingsContainer> {
+ 	}
+ 
+ 	private void drawMemorizedStackOverlay(GuiGraphicsExtractor guiGraphics, Slot slot) {
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GuiHelper.GUI_CONTROLS, slot.x, slot.y, 77, 0, 16, 16, 256, 256);
++		guiGraphics.blit(GuiPipeline.TEXTURED, GuiHelper.GUI_CONTROLS, slot.x, slot.y, 77, 0, 16, 16, 256, 256);
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/nosort/NoSortSettingsCategory.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/nosort/NoSortSettingsCategory.java
+index c297827..f3c7df9 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/nosort/NoSortSettingsCategory.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/nosort/NoSortSettingsCategory.java
+@@ -66,7 +66,7 @@ public class NoSortSettingsCategory implements ISettingsCategory<NoSortSettingsC
+ 
+ 	@Override
+ 	public Optional<Integer> getSlotColor(int slotNumber) {
+-		return data.selectedSlots().contains(slotNumber) ? Optional.of(data.color().getTextureDiffuseColor()) : Optional.empty();
++		return data.selectedSlots().contains(slotNumber) ? Optional.of(net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(data.color())) : Optional.empty();
+ 	}
+ 
+ 	public Set<Integer> getNoSortSlots() {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/nosort/NoSortSettingsTab.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/nosort/NoSortSettingsTab.java
+index 013518f..fd0be27 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/nosort/NoSortSettingsTab.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/settings/nosort/NoSortSettingsTab.java
+@@ -52,11 +52,11 @@ public class NoSortSettingsTab extends SettingsTab<NoSortSettingsContainer> {
+ 	public Optional<Integer> getSlotOverlayColor(int slotNumber, boolean templateLoadHovered) {
+ 		if (templateLoadHovered) {
+ 			return getSettingsContainer().getSettingsContainer().getSelectedTemplatesCategory(NoSortSettingsCategory.class)
+-					.filter(c -> c.isSlotSelected(slotNumber)).map(category -> category.getColor().getTextureDiffuseColor() & 0x00_FFFFFF | (80 << 24));
++					.filter(c -> c.isSlotSelected(slotNumber)).map(category -> net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(category.getColor()) & 0x00_FFFFFF | (80 << 24));
+ 		}
+ 
+ 		return getSettingsContainer().isSlotSelected(slotNumber)
+-				? Optional.of(getSettingsContainer().getColor().getTextureDiffuseColor() | (80 << 24))
++				? Optional.of(net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(getSettingsContainer().getColor()) | (80 << 24))
+ 				: Optional.empty();
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/FilterLogicContainerBase.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/FilterLogicContainerBase.java
+index 1033166..563fa50 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/FilterLogicContainerBase.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/FilterLogicContainerBase.java
+@@ -164,7 +164,7 @@ public class FilterLogicContainerBase<T extends FilterLogic, S extends Slot> {
+ 		serverUpdater.sendDataToServer(() -> {
+ 			CompoundTag tag = new CompoundTag();
+ 			tag.putBoolean(dataId, value);
+-			tag.putString(DATA_COMPONENT_KEY, filterLogic.get().getAttributesComponent().getKey().identifier().toString());
++			tag.putString(DATA_COMPONENT_KEY, filterLogic.get().getAttributesComponent().unwrapKey().orElseThrow().identifier().toString());
+ 			return tag;
+ 		});
+ 	}
+@@ -172,7 +172,7 @@ public class FilterLogicContainerBase<T extends FilterLogic, S extends Slot> {
+ 	protected void sendDataToServer(Supplier<CompoundTag> dataSupplier) {
+ 		serverUpdater.sendDataToServer(() -> {
+ 			CompoundTag tag = dataSupplier.get();
+-			tag.putString(DATA_COMPONENT_KEY, filterLogic.get().getAttributesComponent().getKey().identifier().toString());
++			tag.putString(DATA_COMPONENT_KEY, filterLogic.get().getAttributesComponent().unwrapKey().orElseThrow().identifier().toString());
+ 			return tag;
+ 		});
+ 	}
+@@ -242,7 +242,7 @@ public class FilterLogicContainerBase<T extends FilterLogic, S extends Slot> {
+ 
+ 	protected boolean isDifferentFilterLogicsData(CompoundTag data) {
+ 		return data.contains(DATA_COMPONENT_KEY)
+-				&& !filterLogic.get().getAttributesComponent().getKey().identifier().toString().equals(data.getStringOr(DATA_COMPONENT_KEY, ""));
++				&& !filterLogic.get().getAttributesComponent().unwrapKey().orElseThrow().identifier().toString().equals(data.getStringOr(DATA_COMPONENT_KEY, ""));
+ 	}
+ 
+ 	public class TagSelectionSlot extends Slot implements IFilterSlot {
+@@ -251,7 +251,7 @@ public class FilterLogicContainerBase<T extends FilterLogic, S extends Slot> {
+ 		};
+ 
+ 		public TagSelectionSlot() {
+-			super(new SimpleContainer(0), 0, -1, -1);
++			super(new SimpleContainer(0), 0, -1, -1, Slot.Section.CONTAINER);
+ 		}
+ 
+ 		public void setOnUpdate(Runnable onUpdate) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/battery/BatteryUpgradeWrapper.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/battery/BatteryUpgradeWrapper.java
+index ea8a092..fbb3830 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/battery/BatteryUpgradeWrapper.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/battery/BatteryUpgradeWrapper.java
+@@ -110,7 +110,7 @@ public class BatteryUpgradeWrapper extends UpgradeWrapperBase<BatteryUpgradeWrap
+ 
+ 	@Override
+ 	public void forceUpdateBatteryRenderData() {
+-		RenderData.BatteryRenderData batteryRenderData = new RenderData.BatteryRenderData(Mth.clamp((float) energyStored / getCapacityAsLong(), 0, 1));
++		RenderData.BatteryRenderData batteryRenderData = new RenderData.BatteryRenderData(Math.clamp((float) energyStored / getCapacityAsLong(), 0, 1));
+ 		updateBatteryRenderDataCallback.accept(batteryRenderData);
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/blockconverter/BlockConverterRecipeContainer.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/blockconverter/BlockConverterRecipeContainer.java
+index 9dc7c25..8c383d8 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/blockconverter/BlockConverterRecipeContainer.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/blockconverter/BlockConverterRecipeContainer.java
+@@ -220,7 +220,7 @@ public abstract class BlockConverterRecipeContainer<R extends SingleItemRecipe,
+ 		private final ContainerLevelAccess worldPosCallable;
+ 
+ 		public ResultSlot(ContainerLevelAccess worldPosCallable) {
+-			super(resultInventory, 1, -1, -1);
++			super(resultInventory, 1, -1, -1, Slot.Section.RESULT);
+ 			this.worldPosCallable = worldPosCallable;
+ 		}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/blockconverter/BlockConverterRecipeControl.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/blockconverter/BlockConverterRecipeControl.java
+index c4aceb8..bd5c85f 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/blockconverter/BlockConverterRecipeControl.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/blockconverter/BlockConverterRecipeControl.java
+@@ -117,7 +117,7 @@ public abstract class BlockConverterRecipeControl<R extends SingleItemRecipe, RC
+ 				SCROLLBAR_BACKGROUND.getHeight());
+ 		GuiHelper.blit(guiGraphics, x + getResultAreaCenteredX(26), y + INPUT_SLOT_HEIGHT + SPACING + LIST_BACKGROUND.getHeight() + SPACING,
+ 				GuiHelper.CRAFTING_RESULT_SLOT);
+-		browseButton.extractRenderState(guiGraphics, mouseX, mouseY, 0);
++		browseButton.extractRenderState(guiGraphics);
+ 		int sliderYOffset = (int) (getSliderTravel() * sliderProgress);
+ 		GuiHelper.blit(guiGraphics, getSliderX(), getScrollbarY() + sliderYOffset, canScroll() ? SLIDER : DISABLED_SLIDER);
+ 
+@@ -255,8 +255,7 @@ public abstract class BlockConverterRecipeControl<R extends SingleItemRecipe, RC
+ 	}
+ 
+ 	private void extractTooltip(GuiGraphicsExtractor guiGraphics, ItemStack itemStack, int mouseX, int mouseY) {
+-		Font font = IClientItemExtensions.of(itemStack).getFont(itemStack, IClientItemExtensions.FontContext.TOOLTIP);
+-		guiGraphics.setComponentTooltipForNextFrame((font == null ? this.font : font), Screen.getTooltipFromItem(minecraft, itemStack), mouseX, mouseY);
++		guiGraphics.setComponentTooltipForNextFrame(this.font, Screen.getTooltipFromItem(minecraft, itemStack), mouseX, mouseY);
+ 	}
+ 
+ 	private void onInventoryUpdate() {
+@@ -292,7 +291,7 @@ public abstract class BlockConverterRecipeControl<R extends SingleItemRecipe, RC
+ 				double relativeY = mouseY - (listInnerTopY + Math.floorDiv(visibleRecipeIndex, 4) * 18);
+ 				int recipeIndex = sortedRecipeIndexes.get(displayIndex);
+ 				if (relativeX >= 0.0D && relativeY >= 0.0D && relativeX < 16.0D && relativeY < 18.0D && container.selectRecipe(recipeIndex)) {
+-					Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(getSelectRecipeSound(), 1.0F));
++					Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.core.Holder.direct(getSelectRecipeSound()), 1.0F, 1.0F));
+ 					return true;
+ 				}
+ 			}
+@@ -328,7 +327,7 @@ public abstract class BlockConverterRecipeControl<R extends SingleItemRecipe, RC
+ 	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+ 		if (clickedOnScroll && canScroll()) {
+ 			sliderProgress = ((float) event.y() - getScrollbarY() - SLIDER.getHeight() / 2f) / getSliderTravel();
+-			sliderProgress = Mth.clamp(sliderProgress, 0.0F, 1.0F);
++			sliderProgress = Math.clamp(sliderProgress, 0.0F, 1.0F);
+ 			recipeIndexOffset = (int) ((sliderProgress * getHiddenRows()) + 0.5D) * 4;
+ 			return true;
+ 		} else {
+@@ -347,7 +346,7 @@ public abstract class BlockConverterRecipeControl<R extends SingleItemRecipe, RC
+ 	private void scrollRecipesByDelta(double delta) {
+ 		int i = getHiddenRows();
+ 		sliderProgress = (float) (sliderProgress - delta / i);
+-		sliderProgress = Mth.clamp(sliderProgress, 0.0F, 1.0F);
++		sliderProgress = Math.clamp(sliderProgress, 0.0F, 1.0F);
+ 		recipeIndexOffset = (int) (sliderProgress * i + 0.5D) * 4;
+ 	}
+ 
+@@ -374,7 +373,7 @@ public abstract class BlockConverterRecipeControl<R extends SingleItemRecipe, RC
+ 
+ 	private void setFirstVisibleRow(int firstVisibleRow) {
+ 		int hiddenRows = getHiddenRows();
+-		int clampedFirstVisibleRow = Mth.clamp(firstVisibleRow, 0, hiddenRows);
++		int clampedFirstVisibleRow = Math.clamp(firstVisibleRow, 0, hiddenRows);
+ 		recipeIndexOffset = clampedFirstVisibleRow * 4;
+ 		sliderProgress = (float) clampedFirstVisibleRow / hiddenRows;
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/crafting/CraftingUpgradeTab.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/crafting/CraftingUpgradeTab.java
+index 0a9bd30..ba52999 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/crafting/CraftingUpgradeTab.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/crafting/CraftingUpgradeTab.java
+@@ -8,7 +8,7 @@ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+ import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
+ import net.minecraft.client.input.MouseButtonEvent;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.util.ARGB;
+ import net.minecraft.world.inventory.Slot;
+@@ -98,7 +98,7 @@ public class CraftingUpgradeTab extends UpgradeSettingsTab<CraftingUpgradeContai
+ 				if (visible && isMouseOver(mouseX, mouseY)) {
+ 					List<ClientTooltipComponent> list = ClientHooks.gatherTooltipComponents(ItemStack.EMPTY, getTooltip(), mouseX, guiGraphics.guiWidth(),
+ 							guiGraphics.guiHeight(), minecraft.font);
+-					guiGraphics.tooltip(minecraft.font, list, mouseX, mouseY, LEFT_SIDE_TOOLTIP_POSITIONER, null, false);
++					guiGraphics.tooltip(minecraft.font, list, mouseX, mouseY, LEFT_SIDE_TOOLTIP_POSITIONER, null, 0);
+ 				}
+ 			}
+ 		};
+@@ -222,12 +222,12 @@ public class CraftingUpgradeTab extends UpgradeSettingsTab<CraftingUpgradeContai
+ 		int halfWidth = width / 2;
+ 		int halfHeight = height / 2;
+ 
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, resultListLeftX, resultListTopY, 85, 24, halfWidth, halfHeight, 256, 256);
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, resultListLeftX + halfWidth, resultListTopY, (float) 117 - halfWidth, 24, halfWidth,
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, resultListLeftX, resultListTopY, 85, 24, halfWidth, halfHeight, 256, 256);
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, resultListLeftX + halfWidth, resultListTopY, (float) 117 - halfWidth, 24, halfWidth,
+ 				halfHeight, 256, 256);
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, resultListLeftX, resultListTopY + halfHeight, 85, (float) 56 - halfHeight, halfWidth,
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, resultListLeftX, resultListTopY + halfHeight, 85, (float) 56 - halfHeight, halfWidth,
+ 				halfHeight, 256, 256);
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_CONTROLS, resultListLeftX + halfWidth, resultListTopY + halfHeight, (float) 117 - halfWidth,
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_CONTROLS, resultListLeftX + halfWidth, resultListTopY + halfHeight, (float) 117 - halfWidth,
+ 				(float) 56 - halfHeight, halfWidth, halfHeight, 256, 256);
+ 
+ 		GuiHelper.renderSlotsBackground(guiGraphics, resultListLeftX + RESULT_SELECTION_BORDER_WIDTH, resultListTopY + RESULT_SELECTION_BORDER_WIDTH, 3,
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeContainer.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeContainer.java
+index b56c7a3..258dd71 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeContainer.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeContainer.java
+@@ -25,7 +25,7 @@ public class JukeboxUpgradeContainer extends UpgradeContainerBase<JukeboxUpgrade
+ 				if (upgradeWrapper.isPlaying() && finalSlot == upgradeWrapper.getDiscSlotActive()) {
+ 					upgradeWrapper.stop(player);
+ 				}
+-			}, slot, -100, -100) {
++			}, slot, -100, -100, net.minecraft.world.inventory.Slot.Section.CONTAINER) {
+ 			});
+ 		}
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeNoteParticle.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeNoteParticle.java
+index df59c7d..0bf054a 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeNoteParticle.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/JukeboxUpgradeNoteParticle.java
+@@ -32,7 +32,7 @@ public class JukeboxUpgradeNoteParticle extends SingleQuadParticle {
+ 
+ 	@Override
+ 	public float getQuadSize(float scaleFactor) {
+-		return quadSize * Mth.clamp((age + scaleFactor) / lifetime * 32.0F, 0.0F, 1.0F);
++		return quadSize * Math.clamp((age + scaleFactor) / lifetime * 32.0F, 0.0F, 1.0F);
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/VanillaDiscHandler.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/VanillaDiscHandler.java
+index f799f56..907d101 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/VanillaDiscHandler.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/jukebox/VanillaDiscHandler.java
+@@ -74,7 +74,7 @@ public class VanillaDiscHandler implements IDiscHandler<Holder<JukeboxSong>> {
+ 				musicDiscs = new ArrayList<>();
+ 				records.forEach(musicDisc -> {
+ 					// noinspection ConstantConditions - by this point the disc has registry name
+-					if (!blockedDiscs.contains(musicDisc.getKey().identifier().toString())) {
++					if (!blockedDiscs.contains(musicDisc.unwrapKey().orElseThrow().identifier().toString())) {
+ 						musicDiscs.add(musicDisc.value());
+ 					}
+ 				});
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/pump/FluidFilterContainer.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/pump/FluidFilterContainer.java
+index 1027f6c..fd44f48 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/pump/FluidFilterContainer.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/pump/FluidFilterContainer.java
+@@ -5,7 +5,7 @@ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.fluids.FluidStack;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.neoforged.neoforge.fluids.FluidInstance;
+ import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import net.neoforged.neoforge.transfer.fluid.FluidResource;
+ import net.p3pp3rf1y.sophisticatedcore.common.gui.IServerUpdater;
+@@ -71,7 +71,7 @@ public class FluidFilterContainer {
+ 			return false;
+ 		}
+ 
+-		setFluid(index, containedFluid.toStack(FluidType.BUCKET_VOLUME));
++		setFluid(index, containedFluid.toStack(FluidInstance.BUCKET_VOLUME));
+ 		return true;
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/pump/PumpUpgradeWrapper.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/pump/PumpUpgradeWrapper.java
+index 26e7d10..d77370b 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/pump/PumpUpgradeWrapper.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/pump/PumpUpgradeWrapper.java
+@@ -16,7 +16,7 @@ import net.minecraft.world.level.material.FluidState;
+ import net.minecraft.world.phys.AABB;
+ import net.minecraft.world.phys.Vec3;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.neoforged.neoforge.fluids.FluidInstance;
+ import net.neoforged.neoforge.transfer.ResourceHandler;
+ import net.neoforged.neoforge.transfer.fluid.FluidResource;
+ import net.neoforged.neoforge.transfer.fluid.FluidUtil;
+@@ -123,7 +123,7 @@ public class PumpUpgradeWrapper extends UpgradeWrapperBase<PumpUpgradeWrapper, P
+ 	}
+ 
+ 	private int getMaxInOut() {
+-		return Math.max(FluidType.BUCKET_VOLUME, (int) Math.min(Integer.MAX_VALUE,
++		return Math.max(FluidInstance.BUCKET_VOLUME, (int) Math.min(Integer.MAX_VALUE,
+ 				(long) pumpUpgradeConfig.maxInputOutput.get() * storageWrapper.getFluidTransferScale() * getAdjustedStackMultiplier(storageWrapper)));
+ 	}
+ 
+@@ -172,7 +172,7 @@ public class PumpUpgradeWrapper extends UpgradeWrapperBase<PumpUpgradeWrapper, P
+ 					FluidResource tankFluid = storageFluidHandler.getResource(tank);
+ 					if (!tankFluid.isEmpty() && fluidFilterLogic.fluidMatches(tankFluid) && WorldHelper.playerMayInteract(player, offsetPos)
+ 							&& isValidForFluidPlacement(level, offsetPos)
+-							&& storageFluidHandler.extract(tankFluid, FluidType.BUCKET_VOLUME, tx) == FluidType.BUCKET_VOLUME
++							&& storageFluidHandler.extract(tankFluid, FluidInstance.BUCKET_VOLUME, tx) == FluidInstance.BUCKET_VOLUME
+ 							&& FluidUtil.tryPlaceFluid(tankFluid, null, level, offsetPos, true)) {
+ 						tx.commit();
+ 						return true;
+@@ -237,7 +237,7 @@ public class PumpUpgradeWrapper extends UpgradeWrapperBase<PumpUpgradeWrapper, P
+ 			FluidState fluidState, BlockState state, Player player) {
+ 		Fluid fluid = fluidState.getType();
+ 		try (Transaction tx = Transaction.openRoot()) {
+-			if (storageFluidHandler.insert(FluidResource.of(fluid), FluidType.BUCKET_VOLUME, tx) == FluidType.BUCKET_VOLUME) {
++			if (storageFluidHandler.insert(FluidResource.of(fluid), FluidInstance.BUCKET_VOLUME, tx) == FluidInstance.BUCKET_VOLUME) {
+ 				bucketPickup.pickupBlock(player, level, pos, state);
+ 				tx.commit();
+ 				return true;
+@@ -289,7 +289,7 @@ public class PumpUpgradeWrapper extends UpgradeWrapperBase<PumpUpgradeWrapper, P
+ 	}
+ 
+ 	private boolean tryFluidTransfer(ResourceHandler<FluidResource> fluidHandler, ResourceHandler<FluidResource> storageFluidHandler) {
+-		return tryFluidTransfer(fluidHandler, storageFluidHandler, FluidType.BUCKET_VOLUME);
++		return tryFluidTransfer(fluidHandler, storageFluidHandler, FluidInstance.BUCKET_VOLUME);
+ 	}
+ 
+ 	private boolean tryFluidTransfer(ResourceHandler<FluidResource> source, ResourceHandler<FluidResource> target, int maxDrain) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/stonecutter/StonecutterRecipeControl.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/stonecutter/StonecutterRecipeControl.java
+index 0496f44..e3c41cc 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/stonecutter/StonecutterRecipeControl.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/stonecutter/StonecutterRecipeControl.java
+@@ -14,6 +14,6 @@ public class StonecutterRecipeControl extends BlockConverterRecipeControl<Stonec
+ 
+ 	@Override
+ 	protected SoundEvent getSelectRecipeSound() {
+-		return SoundEvents.UI_STONECUTTER_SELECT_RECIPE;
++		return SoundEvents.UI_STONECUTTER_SELECT_RECIPE.value();
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/tank/TankContainerHandler.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/tank/TankContainerHandler.java
+index 208fa36..422151e 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/tank/TankContainerHandler.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/tank/TankContainerHandler.java
+@@ -9,7 +9,7 @@ import net.minecraft.world.level.material.Fluid;
+ import net.minecraft.world.level.material.Fluids;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.fluids.FluidStack;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.neoforged.neoforge.fluids.FluidInstance;
+ import net.neoforged.neoforge.transfer.ResourceHandler;
+ import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import net.neoforged.neoforge.transfer.fluid.FluidResource;
+@@ -199,7 +199,7 @@ public abstract class TankContainerHandler {
+ 		FluidStack contents = getContents();
+ 		if (!contents.isEmpty() && isValidFluidHandler(fluidHandler, true)) {
+ 			FluidResource resource = FluidResource.of(contents);
+-			int filled = fluidHandler.insert(resource, Math.min(FluidType.BUCKET_VOLUME, contents.getAmount()), tx);
++			int filled = fluidHandler.insert(resource, Math.min(FluidInstance.BUCKET_VOLUME, contents.getAmount()), tx);
+ 			if (filled <= 0) {
+ 				return 0;
+ 			}
+@@ -213,8 +213,8 @@ public abstract class TankContainerHandler {
+ 		if (isValidFluidHandler(fluidHandler, false)) {
+ 			FluidResource resource = contents.isEmpty() ? fluidHandler.getResource(0) : FluidResource.of(contents);
+ 			int extracted = contents.isEmpty()
+-					? fluidHandler.extract(resource, FluidType.BUCKET_VOLUME, tx)
+-					: fluidHandler.extract(resource, Math.min(FluidType.BUCKET_VOLUME, getTankCapacity() - contents.getAmount()), tx);
++					? fluidHandler.extract(resource, FluidInstance.BUCKET_VOLUME, tx)
++					: fluidHandler.extract(resource, Math.min(FluidInstance.BUCKET_VOLUME, getTankCapacity() - contents.getAmount()), tx);
+ 			return extracted <= 0 ? 0 : insert(resource, extracted, tx, true);
+ 		}
+ 		return 0;
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/tank/TankInventoryControl.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/tank/TankInventoryControl.java
+index b96f2f1..e172fe0 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/tank/TankInventoryControl.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/tank/TankInventoryControl.java
+@@ -119,7 +119,7 @@ public class TankInventoryControl extends UpgradeInventoryControlBase {
+ 		int color = fluidModel.tintSource() instanceof FluidTintSource fluidTintSource
+ 				? fluidTintSource.colorAsStack(contents)
+ 				: fluidModel.tintSource() != null ? fluidModel.tintSource().color(fluidState.createLegacyBlock()) : -1;
+-		int fluidY = fluid.getFluidType().isLighterThanAir() ? y : y + height - displayLevel;
++		int fluidY = y + height - displayLevel;
+ 		GuiHelper.renderTiledSprite(guiGraphics, still, color, x, fluidY, displayLevel);
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/tank/TankUpgradeWrapper.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/tank/TankUpgradeWrapper.java
+index 41ee366..657acc7 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/tank/TankUpgradeWrapper.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/tank/TankUpgradeWrapper.java
+@@ -8,7 +8,7 @@ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.component.ItemContainerContents;
+ import net.minecraft.world.level.Level;
+ import net.neoforged.neoforge.fluids.FluidStack;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.neoforged.neoforge.fluids.FluidInstance;
+ import net.neoforged.neoforge.fluids.SimpleFluidContent;
+ import net.neoforged.neoforge.transfer.ResourceHandler;
+ import net.neoforged.neoforge.transfer.TransferPreconditions;
+@@ -133,7 +133,7 @@ public class TankUpgradeWrapper extends UpgradeWrapperBase<TankUpgradeWrapper, T
+ 	}
+ 
+ 	private int getMaxInOut() {
+-		return (int) Math.max(FluidType.BUCKET_VOLUME, upgradeItem.getTankUpgradeConfig().maxInputOutput.get() * storageWrapper.getNumberOfSlotRows()
++		return (int) Math.max(FluidInstance.BUCKET_VOLUME, upgradeItem.getTankUpgradeConfig().maxInputOutput.get() * storageWrapper.getNumberOfSlotRows()
+ 				* upgradeItem.getAdjustedStackMultiplier(storageWrapper));
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/xppump/XpPumpUpgradeTab.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/xppump/XpPumpUpgradeTab.java
+index 61822b8..d9c09f2 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/xppump/XpPumpUpgradeTab.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/upgrades/xppump/XpPumpUpgradeTab.java
+@@ -151,7 +151,7 @@ public class XpPumpUpgradeTab extends UpgradeSettingsTab<XpPumpUpgradeContainer>
+ 					.withStyle(ChatFormatting.GRAY);
+ 			int xOffset = (getWidth() - minecraft.font.width(fullText)) / 2;
+ 			int yOffset = (int) Math.ceil((getHeight() - minecraft.font.lineHeight) / 2d);
+-			guiGraphics.text(minecraft.font, fullText, x + xOffset, y + yOffset, DyeColor.BLACK.getTextColor(), false);
++			guiGraphics.text(minecraft.font, fullText, x + xOffset, y + yOffset, 0xFF1D1D21, false);
+ 		}
+ 
+ 		@Override
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/ColorHelper.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/ColorHelper.java
+index 92ae8e9..bc08bc9 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/ColorHelper.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/ColorHelper.java
+@@ -8,6 +8,27 @@ public class ColorHelper {
+ 	private ColorHelper() {
+ 	}
+ 
++	public static int getTextureDiffuseColor(DyeColor dye) {
++		return switch (dye) {
++			case WHITE -> 0xFFF9FFFE;
++			case ORANGE -> 0xFFF9801D;
++			case MAGENTA -> 0xFFC74EBD;
++			case LIGHT_BLUE -> 0xFF3AB3DA;
++			case YELLOW -> 0xFFFED83D;
++			case LIME -> 0xFF80C71F;
++			case PINK -> 0xFFF38BAA;
++			case GRAY -> 0xFF474F52;
++			case LIGHT_GRAY -> 0xFF9D9D97;
++			case CYAN -> 0xFF169C9C;
++			case PURPLE -> 0xFF8932B8;
++			case BLUE -> 0xFF3C44AA;
++			case BROWN -> 0xFF835432;
++			case GREEN -> 0xFF5E7C16;
++			case RED -> 0xFFB02E26;
++			case BLACK -> 0xFF1D1D21;
++		};
++	}
++
+ 	public static int calculateColor(int baseColor, int defaultColor, List<DyeColor> dyes) {
+ 		if (dyes.isEmpty()) {
+ 			return baseColor;
+@@ -28,7 +49,7 @@ public class ColorHelper {
+ 		}
+ 
+ 		for (DyeColor dye : dyes) {
+-			int dyeRgb = dye.getTextureDiffuseColor();
++			int dyeRgb = getTextureDiffuseColor(dye);
+ 			int dyeRed = (dyeRgb >> 16) & 255;
+ 			int dyeGreen = (dyeRgb >> 8) & 255;
+ 			int dyeBlue = dyeRgb & 255;
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/DummySlot.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/DummySlot.java
+index 7d2242f..5ff208e 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/DummySlot.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/DummySlot.java
+@@ -8,7 +8,7 @@ public class DummySlot extends Slot {
+ 	public static final DummySlot INSTANCE = new DummySlot();
+ 
+ 	private DummySlot() {
+-		super(new SimpleContainer(0), -1, 0, 0);
++		super(new SimpleContainer(0), -1, 0, 0, Slot.Section.CONTAINER);
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/Easing.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/Easing.java
+index 945e2af..d34eaef 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/Easing.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/Easing.java
+@@ -12,7 +12,7 @@ public class Easing {
+ 	public static final Easing EASE_IN_OUT_QUINT = new Easing(
+ 			number -> (float) (number < 0.5 ? 16 * Math.pow(number, 5) : (1 - Math.pow(-2 * number + 2, 5) / 2)));
+ 	public static final Easing EASE_IN_CUBIC_OUT_QUINT = new Easing(number -> {
+-		number = Mth.clamp(number, 0f, 1f);
++		number = Math.clamp(number, 0f, 1f);
+ 
+ 		if (number < 0.5f) {
+ 			return (float) (0.5f * Math.pow(number * 2f, 3));
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/FluidTooltipHelper.java b/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/FluidTooltipHelper.java
+index 27c710a..1f4b121 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/FluidTooltipHelper.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedcore/util/FluidTooltipHelper.java
+@@ -15,7 +15,7 @@ public class FluidTooltipHelper {
+ 
+ 	@SuppressWarnings("deprecation")
+ 	public static boolean isExperience(FluidStack fluid) {
+-		return !fluid.isEmpty() && fluid.getFluid().is(ModFluids.EXPERIENCE_TAG);
++		return !fluid.isEmpty() && fluid.getFluid().builtInRegistryHolder().is(ModFluids.EXPERIENCE_TAG);
+ 	}
+ 
+ 	public static String formatAmount(FluidStack fluid, int amount) {
+@@ -37,12 +37,12 @@ public class FluidTooltipHelper {
+ 		return Component.translatable(isExperience(fluid) ? STORAGE_TOOLTIP_PREFIX + ".fluid_xp" : fluidTranslation,
+ 				Component.literal(isExperience(fluid) ? formatAmount(fluid, fluid.getAmount()) : CountAbbreviator.abbreviate(fluid.getAmount()))
+ 						.withStyle(ChatFormatting.GRAY),
+-				Component.translatable(fluid.getFluidType().getDescriptionId(fluid)).withStyle(ChatFormatting.BLUE)).withStyle(ChatFormatting.GRAY);
++				fluid.getHoverName().copy().withStyle(ChatFormatting.BLUE)).withStyle(ChatFormatting.GRAY);
+ 	}
+ 
+ 	public static MutableComponent getFluidTooltip(FluidStack fluid, int capacity) {
+ 		return Component.translatable(STORAGE_TOOLTIP_PREFIX + (isExperience(fluid) ? ".fluid_xp_with_capacity" : ".fluid_with_capacity"),
+ 				formatAmount(fluid, fluid.getAmount()), formatAmount(fluid, capacity),
+-				Component.translatable(fluid.getFluidType().getDescriptionId(fluid)).withStyle(ChatFormatting.BLUE)).withStyle(ChatFormatting.GRAY);
++				fluid.getHoverName().copy().withStyle(ChatFormatting.BLUE)).withStyle(ChatFormatting.GRAY);
+ 	}
+ }

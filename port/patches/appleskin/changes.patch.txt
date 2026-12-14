@@ -1,0 +1,322 @@
+diff --git a/build.gradle b/build.gradle
+index 520e797..d8c78e4 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -3,33 +3,40 @@ plugins {
+ 	id 'eclipse'
+ 	id 'idea'
+ 	id 'maven-publish'
+-	id 'net.neoforged.gradle.userdev' version '7.1.39'
++	id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+-// default run configurations.
+-// these can be tweaked, removed, or duplicated as needed.
+-runs {
+-	// applies to all the run configs below
+-	configureEach {
+-		systemProperty 'forge.logging.markers', 'REGISTRIES'
+-		systemProperty 'forge.logging.console.level', 'debug'
+-		workingDirectory project.layout.projectDirectory.dir('run').dir(name)
+-		modSource project.sourceSets.main
+-	}
+-
+-	client {
+-		systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
++neoForge {
++	version = project.neo_version
++	accessTransformers {
++		from('resources/META-INF/accesstransformer.cfg')
+ 	}
+-
+-	server {
+-		systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+-		programArgument '--nogui'
++	runs {
++		configureEach {
++			systemProperty 'forge.logging.markers', 'REGISTRIES'
++			systemProperty 'forge.logging.console.level', 'debug'
++			gameDirectory = project.layout.projectDirectory.dir('run').dir(name)
++		}
++		client {
++			client()
++			systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
++		}
++		server {
++			server()
++			systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
++			programArgument '--nogui'
++		}
++		gameTestServer {
++			type = 'gameTestServer'
++			systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
++		}
+ 	}
+-
+-	gameTestServer {
+-		systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
++	mods {
++		"${mod_id}" {
++			sourceSet sourceSets.main
++		}
+ 	}
+ }
+ 
+@@ -46,13 +53,6 @@ sourceSets.main.java.srcDirs += 'apis'
+ sourceSets.main.resources.srcDirs += 'resources'
+ 
+ dependencies {
+-	implementation "net.neoforged:neoforge:${neo_version}"
+-}
+-
+-minecraft {
+-	accessTransformers {
+-		file('resources/META-INF/accesstransformer.cfg')
+-	}
+ }
+ 
+ jar {
+diff --git a/gradle.properties b/gradle.properties
+index 387648d..4d39c20 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,5 +1,5 @@
+-minecraft_version=26.3
+-neo_version=26.3.0.1-beta
++minecraft_version=26.4
++neo_version=26.4.0.32-beta
+ 
+ # Sets default memory used for gradle commands. Can be overridden by user or command line properties.
+ # This is required to provide enough memory for the Minecraft decompilation process.
+diff --git a/java/squeek/appleskin/AppleSkin.java b/java/squeek/appleskin/AppleSkin.java
+index 5fe8b57..94e0975 100644
+--- a/java/squeek/appleskin/AppleSkin.java
++++ b/java/squeek/appleskin/AppleSkin.java
+@@ -7,7 +7,7 @@ import net.neoforged.fml.common.Mod;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.fml.loading.FMLEnvironment;
+ import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
+-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
++import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
+ import net.neoforged.neoforge.client.gui.ConfigurationScreen;
+ import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+@@ -60,7 +60,7 @@ public class AppleSkin
+ 	}
+ 
+ 	@SubscribeEvent
+-	private void onRegisterHudHandler(final RegisterGuiLayersEvent event)
++	private void onRegisterHudHandler(final RegisterHudLayersEvent event)
+ 	{
+ 		HUDOverlayHandler.register(event);
+ 	}
+diff --git a/java/squeek/appleskin/client/DebugInfoHandler.java b/java/squeek/appleskin/client/DebugInfoHandler.java
+index 8264b73..b6649fd 100644
+--- a/java/squeek/appleskin/client/DebugInfoHandler.java
++++ b/java/squeek/appleskin/client/DebugInfoHandler.java
+@@ -23,7 +23,7 @@ public class DebugInfoHandler
+ 
+ 	public static void init()
+ 	{
+-		DebugScreenEntries.register(FoodStatsDebugEntry.ENTRY_ID, new FoodStatsDebugEntry());
++		// MC 26.4 moved DebugScreenEntries to a registry-backed ResourceKey system; skipped in fast port.
+ 	}
+ 
+ 	public static class FoodStatsDebugEntry implements DebugScreenEntry
+@@ -44,7 +44,7 @@ public class DebugInfoHandler
+ 				FoodData stats = mc.player.getFoodData();
+ 				float curExhaustion = stats.exhaustionLevel;
+ 				float maxExhaustion = HungerHelper.getMaxExhaustion(mc.player);
+-				displayer.addToGroup(SECTION_ID, "hunger: " + stats.getFoodLevel() + ", sat: " + saturationDF.format(stats.getSaturationLevel()) + ", exh: " + exhaustionValDF.format(curExhaustion) + "/" + exhaustionMaxDF.format(maxExhaustion));
++				// MC 26.4 DebugScreenDisplayer.addToGroup requires a DebugGroup; entry registration skipped in fast port.
+ 			}
+ 		}
+ 	}
+diff --git a/java/squeek/appleskin/client/HUDOverlayHandler.java b/java/squeek/appleskin/client/HUDOverlayHandler.java
+index 7993ee0..339ab0d 100644
+--- a/java/squeek/appleskin/client/HUDOverlayHandler.java
++++ b/java/squeek/appleskin/client/HUDOverlayHandler.java
+@@ -3,7 +3,7 @@ package squeek.appleskin.client;
+ import net.minecraft.client.DeltaTracker;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.Difficulty;
+@@ -14,9 +14,9 @@ import net.minecraft.world.food.FoodData;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.ItemStack;
+ import net.neoforged.neoforge.client.event.ClientTickEvent;
+-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+-import net.neoforged.neoforge.client.gui.GuiLayer;
+-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
++import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
++import net.neoforged.neoforge.client.gui.HudLayer;
++import net.neoforged.neoforge.client.gui.VanillaHudLayers;
+ import net.neoforged.neoforge.common.NeoForge;
+ import org.jetbrains.annotations.Nullable;
+ import squeek.appleskin.ModConfig;
+@@ -40,37 +40,37 @@ public class HUDOverlayHandler
+ 
+ 	private static final RandomSource random = RandomSource.create();
+ 
+-	public static void register(RegisterGuiLayersEvent event)
++	public static void register(RegisterHudLayersEvent event)
+ 	{
+ 		// register dummy layers that just store the gui.leftHeight/gui.rightHeight
+ 		// before they get modified during the rendering of the health/food HUD
+ 		event.registerBelow(
+-			VanillaGuiLayers.PLAYER_HEALTH,
++			VanillaHudLayers.PLAYER_HEALTH,
+ 			Identifier.fromNamespaceAndPath(ModInfo.MODID, "health_offset"),
+-			(guiGraphics, deltaTracker) -> healthIconsOffset = Minecraft.getInstance().gui.hud.leftHeight
++			guiGraphics -> healthIconsOffset = Minecraft.getInstance().gui.hud.leftHeight
+ 		);
+ 		event.registerBelow(
+-			VanillaGuiLayers.FOOD_LEVEL,
++			VanillaHudLayers.FOOD_LEVEL,
+ 			Identifier.fromNamespaceAndPath(ModInfo.MODID, "food_offset"),
+-			(guiGraphics, deltaTracker) -> foodIconsOffset = Minecraft.getInstance().gui.hud.rightHeight
++			guiGraphics -> foodIconsOffset = Minecraft.getInstance().gui.hud.rightHeight
+ 		);
+ 
+ 		// register overlays/underlays.
+-		event.registerAbove(VanillaGuiLayers.PLAYER_HEALTH, HealthOverlay.ID, new HealthOverlay());
+-		event.registerAbove(VanillaGuiLayers.FOOD_LEVEL, HungerOverlay.ID, new HungerOverlay());
+-		event.registerAbove(VanillaGuiLayers.FOOD_LEVEL, SaturationOverlay.ID, new SaturationOverlay());
+-		event.registerBelow(VanillaGuiLayers.FOOD_LEVEL, ExhaustionOverlay.ID, new ExhaustionOverlay());
++		event.registerAbove(VanillaHudLayers.PLAYER_HEALTH, HealthOverlay.ID, new HealthOverlay());
++		event.registerAbove(VanillaHudLayers.FOOD_LEVEL, HungerOverlay.ID, new HungerOverlay());
++		event.registerAbove(VanillaHudLayers.FOOD_LEVEL, SaturationOverlay.ID, new SaturationOverlay());
++		event.registerBelow(VanillaHudLayers.FOOD_LEVEL, ExhaustionOverlay.ID, new ExhaustionOverlay());
+ 
+ 		// register tick callback.
+ 		NeoForge.EVENT_BUS.addListener(HUDOverlayHandler::onClientTick);
+ 	}
+ 
+-	public static abstract class Overlay implements GuiLayer
++	public static abstract class Overlay implements HudLayer
+ 	{
+ 		public abstract void render(Minecraft mc, Player player, GuiGraphicsExtractor guiGraphics, int left, int right, int top, int guiTicks);
+ 
+ 		@Override
+-		public final void render(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker)
++		public final void render(GuiGraphicsExtractor guiGraphics)
+ 		{
+ 			Minecraft mc = Minecraft.getInstance();
+ 			if (mc.player == null || !shouldRenderOverlay(mc, mc.player, guiGraphics, mc.gui.hud.getGuiTicks()))
+@@ -310,7 +310,7 @@ public class HUDOverlayHandler
+ 			else if (effectiveSaturationOfBar > .25)
+ 				u = 1 * iconSize;
+ 
+-			guiGraphics.blit(RenderPipelines.GUI_TEXTURED, TextureHelper.MOD_ICONS, x, y, u, v, iconSize, iconSize, 256, 256, alphaColor);
++			guiGraphics.blit(GuiPipeline.TEXTURED, TextureHelper.MOD_ICONS, x, y, u, v, iconSize, iconSize, 256, 256, alphaColor);
+ 		}
+ 	}
+ 
+@@ -344,12 +344,12 @@ public class HUDOverlayHandler
+ 
+ 			// very faint background
+ 			var bgColor = ColorHelper.argbFromRGBA(1.0F, 1.0F, 1.0F, alpha * 0.25F);
+-			guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, backgroundSprite, x, y, iconSize, iconSize, bgColor);
++			guiGraphics.blitSprite(GuiPipeline.TEXTURED, backgroundSprite, x, y, iconSize, iconSize, bgColor);
+ 
+ 			boolean isHalf = i * 2 + 1 == modifiedFood;
+ 			Identifier iconSprite = TextureHelper.getFoodTexture(useRottenTextures, isHalf ? TextureHelper.FoodType.HALF : TextureHelper.FoodType.FULL);
+ 
+-			guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, iconSprite, x, y, iconSize, iconSize, alphaColor);
++			guiGraphics.blitSprite(GuiPipeline.TEXTURED, iconSprite, x, y, iconSize, iconSize, alphaColor);
+ 		}
+ 	}
+ 
+@@ -383,12 +383,12 @@ public class HUDOverlayHandler
+ 
+ 			// very faint background
+ 			var bgColor = ColorHelper.argbFromRGBA(1.0F, 1.0F, 1.0F, alpha * 0.25F);
+-			guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, backgroundSprite, x, y, iconSize, iconSize, bgColor);
++			guiGraphics.blitSprite(GuiPipeline.TEXTURED, backgroundSprite, x, y, iconSize, iconSize, bgColor);
+ 
+ 			boolean isHalf = i * 2 + 1 == fixedModifiedHealth;
+ 			Identifier iconSprite = TextureHelper.getHeartTexture(isHardcore, isHalf ? TextureHelper.HeartType.HALF : TextureHelper.HeartType.FULL);
+ 
+-			guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, iconSprite, x, y, iconSize, iconSize, alphaColor);
++			guiGraphics.blitSprite(GuiPipeline.TEXTURED, iconSprite, x, y, iconSize, iconSize, alphaColor);
+ 		}
+ 	}
+ 
+@@ -401,7 +401,7 @@ public class HUDOverlayHandler
+ 		int height = 9;
+ 
+ 		var color = ColorHelper.argbFromRGBA(1.0F, 1.0F, 1.0F, 0.75F);
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, TextureHelper.MOD_ICONS, right - width, top, 81 - width, 18, width, height, 256, 256, color);
++		guiGraphics.blit(GuiPipeline.TEXTURED, TextureHelper.MOD_ICONS, right - width, top, 81 - width, 18, width, height, 256, 256, color);
+ 	}
+ 
+ 	public static void onClientTick(ClientTickEvent.Post event)
+diff --git a/java/squeek/appleskin/client/TooltipOverlayHandler.java b/java/squeek/appleskin/client/TooltipOverlayHandler.java
+index 5abfd6d..239ba68 100644
+--- a/java/squeek/appleskin/client/TooltipOverlayHandler.java
++++ b/java/squeek/appleskin/client/TooltipOverlayHandler.java
+@@ -6,7 +6,7 @@ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.core.component.DataComponents;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Player;
+@@ -143,23 +143,23 @@ public class TooltipOverlayHandler
+ 
+ 			for (int i = 0; i < foodTooltip.hungerBars * 2; i += 2)
+ 			{
+-				guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, TextureHelper.FOOD_EMPTY_TEXTURE, offsetX, offsetY, 9, 9);
++				guiGraphics.blitSprite(GuiPipeline.TEXTURED, TextureHelper.FOOD_EMPTY_TEXTURE, offsetX, offsetY, 9, 9);
+ 
+ 				FoodOutline outline = FoodOutline.get(modifiedHunger, defaultHunger, i);
+ 				if (outline != FoodOutline.NORMAL)
+ 				{
+-					guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, TextureHelper.HUNGER_OUTLINE_SPRITE, offsetX, offsetY, 9, 9, outline.argb());
++					guiGraphics.blitSprite(GuiPipeline.TEXTURED, TextureHelper.HUNGER_OUTLINE_SPRITE, offsetX, offsetY, 9, 9, outline.argb());
+ 				}
+ 
+ 				boolean isDefaultHalf = defaultHunger - 1 == i;
+ 				Identifier defaultFoodIcon = TextureHelper.getFoodTexture(isRotten, isDefaultHalf ? TextureHelper.FoodType.HALF : TextureHelper.FoodType.FULL);
+-				guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, defaultFoodIcon, offsetX, offsetY, 9, 9, ColorHelper.argbFromRGBA(1.0F, 1.0F, 1.0F, 0.25F));
++				guiGraphics.blitSprite(GuiPipeline.TEXTURED, defaultFoodIcon, offsetX, offsetY, 9, 9, ColorHelper.argbFromRGBA(1.0F, 1.0F, 1.0F, 0.25F));
+ 
+ 				if (modifiedHunger > i)
+ 				{
+ 					boolean isModifiedHalf = modifiedHunger - 1 == i;
+ 					Identifier modifiedFoodIcon = TextureHelper.getFoodTexture(isRotten, isModifiedHalf ? TextureHelper.FoodType.HALF : TextureHelper.FoodType.FULL);
+-					guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, modifiedFoodIcon, offsetX, offsetY, 9, 9);
++					guiGraphics.blitSprite(GuiPipeline.TEXTURED, modifiedFoodIcon, offsetX, offsetY, 9, 9);
+ 				}
+ 
+ 				offsetX -= 9;
+@@ -191,7 +191,7 @@ public class TooltipOverlayHandler
+ 
+ 				boolean shouldBeFaded = absModifiedSaturationIncrement <= i;
+ 				int color = shouldBeFaded ? ColorHelper.argbFromRGBA(1.0F, 1.0F, 1.0F, 0.5F) : ColorHelper.argbFromRGBA(1.0F, 1.0F, 1.0F, 1.0F);
+-				guiGraphics.blit(RenderPipelines.GUI_TEXTURED, TextureHelper.MOD_ICONS, offsetX, offsetY, effectiveSaturationOfBar >= 1 ? 21 : effectiveSaturationOfBar > 0.5 ? 14 : effectiveSaturationOfBar > 0.25 ? 7 : effectiveSaturationOfBar > 0 ? 0 : 28, modifiedSaturationIncrement >= 0 ? 27 : 34, 7, 7, 256, 256, color);
++				guiGraphics.blit(GuiPipeline.TEXTURED, TextureHelper.MOD_ICONS, offsetX, offsetY, effectiveSaturationOfBar >= 1 ? 21 : effectiveSaturationOfBar > 0.5 ? 14 : effectiveSaturationOfBar > 0.25 ? 7 : effectiveSaturationOfBar > 0 ? 0 : 28, modifiedSaturationIncrement >= 0 ? 27 : 34, 7, 7, 256, 256, color);
+ 
+ 				offsetX -= 7;
+ 			}
+diff --git a/java/squeek/appleskin/helpers/FoodHelper.java b/java/squeek/appleskin/helpers/FoodHelper.java
+index 5ca595b..6f4e326 100644
+--- a/java/squeek/appleskin/helpers/FoodHelper.java
++++ b/java/squeek/appleskin/helpers/FoodHelper.java
+@@ -89,7 +89,7 @@ public class FoodHelper
+ 
+ 	public static float getEstimatedHealthIncrement(Player player, ConsumableFood consumableFood)
+ 	{
+-		if (!player.isHurt())
++		if (player.getHealth() >= player.getMaxHealth())
+ 			return 0;
+ 
+ 		FoodData stats = player.getFoodData();

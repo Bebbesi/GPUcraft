@@ -1,0 +1,315 @@
+diff --git a/build.gradle b/build.gradle
+index 72625c6..be5fca7 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,7 +1,7 @@
+ plugins {
+     id 'java-library'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.141'
++    id 'net.neoforged.moddev' version '2.0.150'
+     id 'idea'
+ }
+ 
+diff --git a/gradle.properties b/gradle.properties
+index 9c3e139..dc10c49 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -8,15 +8,15 @@ org.gradle.configuration-cache=true
+ # Environment Properties
+ # You can find the latest versions here: https://projects.neoforged.net/neoforged/neoforge
+ # The Minecraft version must agree with the Neo version to get a valid artifact
+-minecraft_version=26.2
++minecraft_version=26.4
+ # The Minecraft version range can use any release version of Minecraft as bounds.
+ # Snapshots, pre-releases, and release candidates are not guaranteed to sort properly
+ # as they do not follow standard versioning conventions.
+-minecraft_version_range=[26.2]
++minecraft_version_range=[26.4]
+ # The Neo version must agree with the Minecraft version to get a valid artifact
+-neo_version=26.2.0.1-beta
++neo_version=26.4.0.32-beta
+ 
+ # Mod Properties
+ mod_id=explorerscompass
+-mod_version=26.2-3.3.0-neoforge
++mod_version=26.4-3.3.0-neoforge
+ mod_group_id=com.chaosthedude.explorerscompass
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 5dd3c01..fa8eaad 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/java/com/chaosthedude/explorerscompass/ExplorersCompass.java b/src/main/java/com/chaosthedude/explorerscompass/ExplorersCompass.java
+index 07b5aee..ef301d7 100644
+--- a/src/main/java/com/chaosthedude/explorerscompass/ExplorersCompass.java
++++ b/src/main/java/com/chaosthedude/explorerscompass/ExplorersCompass.java
+@@ -71,7 +71,7 @@ public class ExplorersCompass {
+ 		modContainer.getEventBus().addListener(this::buildCreativeTabContents);
+ 		modContainer.getEventBus().addListener(this::registerPayloads);
+ 		
+-		modContainer.registerConfig(ModConfig.Type.COMMON, ConfigHandler.GENERAL_SPEC);
++		modContainer.registerConfig(ModConfig.Type.LOCAL, ConfigHandler.GENERAL_SPEC);
+ 		modContainer.registerConfig(ModConfig.Type.CLIENT, ConfigHandler.CLIENT_SPEC);
+ 		
+ 		NeoForge.EVENT_BUS.register(this);
+diff --git a/src/main/java/com/chaosthedude/explorerscompass/client/ExplorersCompassClient.java b/src/main/java/com/chaosthedude/explorerscompass/client/ExplorersCompassClient.java
+index a3944d4..903aeb2 100644
+--- a/src/main/java/com/chaosthedude/explorerscompass/client/ExplorersCompassClient.java
++++ b/src/main/java/com/chaosthedude/explorerscompass/client/ExplorersCompassClient.java
+@@ -2,25 +2,28 @@ package com.chaosthedude.explorerscompass.client;
+ 
+ import com.chaosthedude.explorerscompass.ExplorersCompass;
+ 
++import net.minecraft.client.core.registries.ClientRegistries;
+ import net.minecraft.resources.Identifier;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+-import net.neoforged.neoforge.client.event.RegisterRangeSelectItemModelPropertyEvent;
+-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
++import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
++import net.neoforged.neoforge.client.gui.VanillaHudLayers;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ @EventBusSubscriber(modid = ExplorersCompass.MODID, value = Dist.CLIENT)
+ public class ExplorersCompassClient {
+ 
+ 	@SubscribeEvent
+-	public static void registerItemModelProperty(RegisterRangeSelectItemModelPropertyEvent event) {
+-		event.register(Identifier.fromNamespaceAndPath(ExplorersCompass.MODID, "angle"), ExplorersCompassAngle.MAP_CODEC);
++	public static void registerItemModelProperty(RegisterEvent event) {
++		event.register(ClientRegistries.RANGE_SELECT_ITEM_MODEL_PROPERTY_TYPE, helper ->
++			helper.register(Identifier.fromNamespaceAndPath(ExplorersCompass.MODID, "angle"), ExplorersCompassAngle.MAP_CODEC)
++		);
+ 	}
+ 
+ 	@SubscribeEvent
+-	public static void registerOverlay(RegisterGuiLayersEvent event) {
+-		event.registerAbove(VanillaGuiLayers.BOSS_OVERLAY, Identifier.fromNamespaceAndPath(ExplorersCompass.MODID, "explorers_compass"), new ExplorersCompassOverlay());
++	public static void registerOverlay(RegisterHudLayersEvent event) {
++		event.registerAbove(VanillaHudLayers.BOSS_OVERLAY, Identifier.fromNamespaceAndPath(ExplorersCompass.MODID, "explorers_compass"), new ExplorersCompassOverlay());
+ 	}
+ 
+ }
+diff --git a/src/main/java/com/chaosthedude/explorerscompass/client/ExplorersCompassOverlay.java b/src/main/java/com/chaosthedude/explorerscompass/client/ExplorersCompassOverlay.java
+index d4a7663..b7cd621 100644
+--- a/src/main/java/com/chaosthedude/explorerscompass/client/ExplorersCompassOverlay.java
++++ b/src/main/java/com/chaosthedude/explorerscompass/client/ExplorersCompassOverlay.java
+@@ -16,14 +16,14 @@ import net.minecraft.client.resources.language.I18n;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.client.gui.GuiLayer;
++import net.neoforged.neoforge.client.gui.HudLayer;
+ 
+-public class ExplorersCompassOverlay implements GuiLayer {
++public class ExplorersCompassOverlay implements HudLayer {
+ 	
+ 	public static final Minecraft mc = Minecraft.getInstance();
+ 
+ 	@Override
+-	public void render(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) {
++	public void render(GuiGraphicsExtractor guiGraphics) {
+ 		if (mc.player != null && mc.level != null && !mc.gui.hud.isHidden() && !mc.debugEntries.isOverlayVisible() && (mc.gui.screen() == null || (ConfigHandler.CLIENT.displayWithChatOpen.get() && mc.gui.screen() instanceof ChatScreen))) {
+ 			final Player player = mc.player;
+ 			final ItemStack stack = ItemUtils.getHeldItem(player, ExplorersCompass.explorersCompass);
+diff --git a/src/main/java/com/chaosthedude/explorerscompass/gui/ExplorersCompassScreen.java b/src/main/java/com/chaosthedude/explorerscompass/gui/ExplorersCompassScreen.java
+index fe9a671..3a30199 100644
+--- a/src/main/java/com/chaosthedude/explorerscompass/gui/ExplorersCompassScreen.java
++++ b/src/main/java/com/chaosthedude/explorerscompass/gui/ExplorersCompassScreen.java
+@@ -79,9 +79,9 @@ public class ExplorersCompassScreen extends Screen {
+ 			structuresMatchingSearch = new ArrayList<Identifier>(allowedStructures);
+ 			selectionList = addRenderableWidget(new StructureSearchList(this, minecraft, player, foundStructureId, 130, 40, width - 140, height - 50, 50));
+ 			
+-			teleportButton.visible = ExplorersCompass.canTeleport;
+-			searchForNextButton.visible = ExplorersCompass.maxNextSearches > 0;
+-			if (searchForNextButton.visible) {
++			teleportButton.setVisible(ExplorersCompass.canTeleport);
++			searchForNextButton.setVisible(ExplorersCompass.maxNextSearches > 0);
++			if (searchForNextButton.isVisible()) {
+ 				sortByButton.setPosition(10, 125);
+ 			} else {
+ 				sortByButton.setPosition(10, 100);
+@@ -92,8 +92,8 @@ public class ExplorersCompassScreen extends Screen {
+ 	}
+ 
+ 	@Override
+-	public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
+-		super.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++	public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
++		super.extractRenderState(guiGraphics);
+ 		guiGraphics.centeredText(font, title, 65, 15, 0xffffffff);
+ 	}
+ 	
+@@ -118,19 +118,19 @@ public class ExplorersCompassScreen extends Screen {
+ 	}
+ 	
+ 	public void searchForStructure(Identifier structureId) {
+-		minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
++		minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
+ 		ClientPacketDistributor.sendToServer(new SearchPacket(structureId, false));
+ 		minecraft.gui.setScreen(null);
+ 	}
+ 
+ 	public void searchForGroup(Identifier groupId) {
+-		minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
++		minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
+ 		ClientPacketDistributor.sendToServer(new SearchPacket(groupId, true));
+ 		minecraft.gui.setScreen(null);
+ 	}
+ 	
+ 	public void searchForNext() {
+-		minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
++		minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
+ 		ClientPacketDistributor.sendToServer(new SearchForNextPacket());
+ 		minecraft.gui.setScreen(null);
+ 	}
+@@ -181,7 +181,7 @@ public class ExplorersCompassScreen extends Screen {
+ 		searchForNextButton = addRenderableWidget(new TransparentButton(10, 90, 110, 20, Component.translatable("string.explorerscompass.searchForNext"), (onPress) -> {
+ 			searchForNext();
+ 		}));
+-		searchForNextButton.visible = ExplorersCompass.maxNextSearches > 0;
++		searchForNextButton.setVisible(ExplorersCompass.maxNextSearches > 0);
+ 		searchForNextButton.active = false;
+ 		
+ 		sortByButton = addRenderableWidget(new TransparentButton(10, 125, 110, 20, Component.translatable("string.explorerscompass.sortBy").append(Component.literal(": " + sortingCategory.getLocalizedName())), (onPress) -> {
+@@ -189,14 +189,14 @@ public class ExplorersCompassScreen extends Screen {
+ 			sortByButton.setMessage(Component.translatable("string.explorerscompass.sortBy").append(Component.literal(": " + sortingCategory.getLocalizedName())));
+ 			selectionList.refreshList(true);
+ 		}));
+-		if (!searchForNextButton.visible) {
++		if (!searchForNextButton.isVisible()) {
+ 			sortByButton.setPosition(10, 100);
+ 		}
+ 		
+ 		teleportButton = addRenderableWidget(new TransparentButton(width - 120, 10, 110, 20, Component.translatable("string.explorerscompass.teleport"), (onPress) -> {
+ 			teleport();
+ 		}));
+-		teleportButton.visible = ExplorersCompass.canTeleport;
++		teleportButton.setVisible(ExplorersCompass.canTeleport);
+ 		teleportButton.active = false;
+ 		
+ 		cancelButton = addRenderableWidget(new TransparentButton(10, height - 30, 110, 20, Component.translatable("gui.cancel"), (onPress) -> {
+diff --git a/src/main/java/com/chaosthedude/explorerscompass/gui/StructureSearchEntry.java b/src/main/java/com/chaosthedude/explorerscompass/gui/StructureSearchEntry.java
+index 4f70814..6f8fb96 100644
+--- a/src/main/java/com/chaosthedude/explorerscompass/gui/StructureSearchEntry.java
++++ b/src/main/java/com/chaosthedude/explorerscompass/gui/StructureSearchEntry.java
+@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.ObjectSelectionList;
+ import net.minecraft.client.input.MouseButtonEvent;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Player;
+@@ -52,13 +52,13 @@ public class StructureSearchEntry extends ObjectSelectionList.Entry<StructureSea
+ 	}
+ 
+ 	@Override
+-	public void extractContent(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, boolean isHovering, float partialTick) {
++	public void extractContent(GuiGraphicsExtractor guiGraphics, boolean isHovering) {
+ 		if (xpLevels > 0) {
+ 			int spriteSize = (int) (getHeight() * 0.4F);
+ 			int spriteBorder = (getHeight() - spriteSize) / 2;
+ 			int spriteIndex = xpLevels - 1;
+ 			Identifier spriteId = isEnabled() ? ENABLED_LEVEL_SPRITES[spriteIndex] : DISABLED_LEVEL_SPRITES[spriteIndex];
+-			guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, spriteId, getX() + getWidth() - spriteSize - spriteBorder, getY() + spriteBorder, spriteSize, spriteSize);
++			guiGraphics.blitSprite(GuiPipeline.TEXTURED, spriteId, getX() + getWidth() - spriteSize - spriteBorder, getY() + spriteBorder, spriteSize, spriteSize);
+ 		}
+ 
+ 		int nameColor = isEnabled() ? 0xffffffff : 0xff808080;
+diff --git a/src/main/java/com/chaosthedude/explorerscompass/gui/StructureSearchList.java b/src/main/java/com/chaosthedude/explorerscompass/gui/StructureSearchList.java
+index 0b874a1..0692edb 100644
+--- a/src/main/java/com/chaosthedude/explorerscompass/gui/StructureSearchList.java
++++ b/src/main/java/com/chaosthedude/explorerscompass/gui/StructureSearchList.java
+@@ -33,12 +33,12 @@ public class StructureSearchList extends ObjectSelectionList<StructureSearchEntr
+ 	}
+ 
+ 	@Override
+-    public void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++    public void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics) {
+         enableScissor(guiGraphics);
+         extractListBackground(guiGraphics);
+-        extractListItems(guiGraphics, mouseX, mouseY, partialTicks);
++        extractListItems(guiGraphics);
+         guiGraphics.disableScissor();
+-        extractScrollbar(guiGraphics, mouseX, mouseY);
++        extractScrollbar(guiGraphics);
+     }
+ 	
+ 	@Override
+@@ -58,12 +58,12 @@ public class StructureSearchList extends ObjectSelectionList<StructureSearchEntr
+ 	}
+ 	
+ 	@Override
+-	protected void extractScrollbar(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
++	protected void extractScrollbar(GuiGraphicsExtractor guiGraphics) {
+ 		if (scrollable()) {
+ 			int left = scrollBarX();
+ 			int right = left + 6;
+ 			int height = (int) ((float) ((getBottom() - getY()) * (getBottom() - getY())) / (float) contentHeight());
+-			height = Mth.clamp(height, 32, getBottom() - getY() - 8);
++			height = Math.clamp(height, 32, getBottom() - getY() - 8);
+ 			int top = (int) scrollAmount() * (getBottom() - getY() - height) / maxScrollAmount() + getY();
+ 			if (top < getY()) {
+ 				top = getY();
+diff --git a/src/main/java/com/chaosthedude/explorerscompass/gui/TransparentButton.java b/src/main/java/com/chaosthedude/explorerscompass/gui/TransparentButton.java
+index b8146c2..b87e7d0 100644
+--- a/src/main/java/com/chaosthedude/explorerscompass/gui/TransparentButton.java
++++ b/src/main/java/com/chaosthedude/explorerscompass/gui/TransparentButton.java
+@@ -14,7 +14,7 @@ public class TransparentButton extends Button {
+ 	}
+ 
+ 	@Override
+-	public void extractContents(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractContents(GuiGraphicsExtractor guiGraphics) {
+ 		if (visible) {
+ 			Minecraft mc = Minecraft.getInstance();
+ 			int color = RenderUtils.getBackgroundColor(active, isHovered);
+diff --git a/src/main/java/com/chaosthedude/explorerscompass/gui/TransparentEditBox.java b/src/main/java/com/chaosthedude/explorerscompass/gui/TransparentEditBox.java
+index 64a616b..5a101ae 100644
+--- a/src/main/java/com/chaosthedude/explorerscompass/gui/TransparentEditBox.java
++++ b/src/main/java/com/chaosthedude/explorerscompass/gui/TransparentEditBox.java
+@@ -19,7 +19,7 @@ public class TransparentEditBox extends EditBox {
+     }
+ 
+     @Override
+-    public void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++    public void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics) {
+         if (isVisible()) {
+             int fillColor = RenderUtils.getBackgroundColor(isActive(), false);
+             guiGraphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), fillColor);
+@@ -27,7 +27,7 @@ public class TransparentEditBox extends EditBox {
+ 
+         // Disable bordered to skip rendering the default background
+         bordered = false;
+-        super.extractWidgetRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++        super.extractWidgetRenderState(guiGraphics);
+         bordered = true;
+     }
+ 
+diff --git a/src/main/java/com/chaosthedude/explorerscompass/worker/StructureSearchWorker.java b/src/main/java/com/chaosthedude/explorerscompass/worker/StructureSearchWorker.java
+index 28195ea..bd00df6 100644
+--- a/src/main/java/com/chaosthedude/explorerscompass/worker/StructureSearchWorker.java
++++ b/src/main/java/com/chaosthedude/explorerscompass/worker/StructureSearchWorker.java
+@@ -94,8 +94,8 @@ public abstract class StructureSearchWorker<T extends StructurePlacement> implem
+ 				}
+ 
+ 				ChunkAccess chunkAccess = level.getChunk(chunkPos.x(), chunkPos.z(), ChunkStatus.STRUCTURE_STARTS);
+-				StructureStart structureStart = level.structureManager().getStartForStructure(SectionPos.bottomOf(chunkAccess), structure, chunkAccess);
+-				if (structureStart != null && structureStart.isValid()) {
++				StructureStart structureStart = level.structureManager().getStartForStructure(structure, chunkAccess);
++				if (structureStart != null && !structureStart.getPieces().isEmpty()) {
+ 					return Pair.of(placement.getLocatePos(structureStart.getChunkPos()), structure);
+ 				}
+ 			}
