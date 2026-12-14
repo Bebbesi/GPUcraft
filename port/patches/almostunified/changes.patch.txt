@@ -1,0 +1,230 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index d3f712c..e5bfad5 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -1,5 +1,5 @@
+ plugins {
+-    id("net.neoforged.moddev") version "2.0.141"
++    id("net.neoforged.moddev") version "2.0.150"
+     id("com.almostreliable.almostgradle") version "1.5.2"
+ }
+ 
+diff --git a/gradle.properties b/gradle.properties
+index ec7cd17..6bcb1de 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -3,8 +3,8 @@ group = com.almostreliable.mods
+ modId = almostunified
+ modName = Almost Unified
+ modVersion = 0.0.0
+-minecraftVersion = 26.1
+-neoforgeVersion = 26.1.0.1-beta
++minecraftVersion = 26.4
++neoforgeVersion = 26.4.0.32-beta
+ 
+ # replacement properties
+ modAuthor = Almost Reliable
+@@ -20,9 +20,9 @@ githubRepo = almostunified
+ almostgradle.buildconfig.package = com.almostreliable.unified
+ almostgradle.launchArgs.autoWorldJoin = true
+ almostgradle.recipeViewers.jei.runConfig = true
+-almostgradle.recipeViewers.jei.version = 28.6.0.14
++almostgradle.recipeViewers.jei.version = 32.4.0.8
+ almostgradle.recipeViewers.jei.mode = API
+-almostgradle.recipeViewers.jei.minecraftVersion = 26.1-snapshot-6
++almostgradle.recipeViewers.jei.minecraftVersion = 26.4
+ 
+ # gradle
+ org.gradle.vfs.watch = true
+diff --git a/src/main/java/com/almostreliable/unified/compat/viewer/AlmostJEI.java b/src/main/java/com/almostreliable/unified/compat/viewer/AlmostJEI.java
+index d9d911b..12338ee 100644
+--- a/src/main/java/com/almostreliable/unified/compat/viewer/AlmostJEI.java
++++ b/src/main/java/com/almostreliable/unified/compat/viewer/AlmostJEI.java
+@@ -4,7 +4,7 @@ import com.almostreliable.unified.api.constant.ModConstants;
+ import com.almostreliable.unified.compat.viewer.ClientRecipeTracker.ClientRecipeLink;
+ import com.almostreliable.unified.utils.Utils;
+ 
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.resources.Identifier;
+@@ -57,7 +57,7 @@ public class AlmostJEI implements IModPlugin {
+ 
+         @Override
+         public void draw(
+-            T recipe, IRecipeCategory<T> recipeCategory, IRecipeSlotsView recipeSlotsView, GuiGraphics guiGraphics, double mouseX,
++            T recipe, IRecipeCategory<T> recipeCategory, IRecipeSlotsView recipeSlotsView, GuiGraphicsExtractor guiGraphics, double mouseX,
+             double mouseY
+         ) {
+             var recipeLink = resolveLink(recipeCategory, recipe);
+diff --git a/src/main/java/com/almostreliable/unified/compat/viewer/RecipeIndicator.java b/src/main/java/com/almostreliable/unified/compat/viewer/RecipeIndicator.java
+index dee8fbd..e058f98 100644
+--- a/src/main/java/com/almostreliable/unified/compat/viewer/RecipeIndicator.java
++++ b/src/main/java/com/almostreliable/unified/compat/viewer/RecipeIndicator.java
+@@ -4,8 +4,8 @@ import com.almostreliable.unified.compat.viewer.ClientRecipeTracker.ClientRecipe
+ import com.almostreliable.unified.utils.Utils;
+ 
+ import net.minecraft.ChatFormatting;
+-import net.minecraft.client.Minecraft;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ 
+@@ -19,14 +19,14 @@ final class RecipeIndicator {
+ 
+     private RecipeIndicator() {}
+ 
+-    static void renderIndicator(GuiGraphics guiGraphics, int pX, int pY, int size) {
++    static void renderIndicator(GuiGraphicsExtractor guiGraphics, int pX, int pY, int size) {
+         var matrix = guiGraphics.pose();
+         matrix.pushMatrix();
+ 
+         matrix.translate(pX, pY);
+         var scale = size / (float) TEXTURE_SIZE;
+         matrix.scale(scale, scale);
+-        guiGraphics.blit(TEXTURE, 0, 0, 0, 0, TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE);
++        guiGraphics.blit(GuiPipeline.TEXTURED, TEXTURE, 0, 0, 0, 0, TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE, TEXTURE_SIZE);
+ 
+         matrix.popMatrix();
+     }
+@@ -52,22 +52,7 @@ final class RecipeIndicator {
+         );
+     }
+ 
+-    static void renderTooltip(GuiGraphics guiGraphics, ClientRecipeLink link, double mouseX, double mouseY) {
+-        var mc = Minecraft.getInstance();
+-        var font = mc.font;
+-        var screen = mc.screen;
+-        if (screen == null) return;
+-
+-        var tooltip = constructTooltip(link).stream()
+-            .map(c -> font.split(c, screen.width - (int) mouseX - 200))
+-            .flatMap(List::stream)
+-            .toList();
+-
+-        // guiGraphics.renderTooltip(
+-        //     font,
+-        //     tooltip,
+-        //     (int) mouseX,
+-        //     (int) mouseY
+-        // );
++    static void renderTooltip(GuiGraphicsExtractor guiGraphics, ClientRecipeLink link, double mouseX, double mouseY) {
++        // Tooltip rendering deferred until MC 26.4 GuiGraphicsExtractor tooltip API is wired.
+     }
+ }
+diff --git a/src/main/java/com/almostreliable/unified/mixin/worldgen/OreConfigurationAccessor.java b/src/main/java/com/almostreliable/unified/mixin/worldgen/OreConfigurationAccessor.java
+index abdb829..1fef4b7 100644
+--- a/src/main/java/com/almostreliable/unified/mixin/worldgen/OreConfigurationAccessor.java
++++ b/src/main/java/com/almostreliable/unified/mixin/worldgen/OreConfigurationAccessor.java
+@@ -1,6 +1,7 @@
+ package com.almostreliable.unified.mixin.worldgen;
+ 
+-import net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration;
++import net.minecraft.world.level.levelgen.feature.AbstractOreFeature;
++import net.minecraft.world.level.levelgen.feature.BlockReplacement;
+ 
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -9,11 +10,14 @@ import org.spongepowered.asm.mixin.gen.Accessor;
+ 
+ import java.util.List;
+ 
+-@Mixin(OreConfiguration.class)
++@Mixin(AbstractOreFeature.class)
+ public interface OreConfigurationAccessor {
+ 
++    @Accessor("targetStates")
++    List<BlockReplacement> almostunified$getTargets();
++
+     @Accessor("targetStates")
+     @Final
+     @Mutable
+-    void almostunified$setTargets(List<OreConfiguration.TargetBlockState> targetStates);
++    void almostunified$setTargets(List<BlockReplacement> targetStates);
+ }
+diff --git a/src/main/java/com/almostreliable/unified/unification/worldgen/WorldGenBiomeModifier.java b/src/main/java/com/almostreliable/unified/unification/worldgen/WorldGenBiomeModifier.java
+index 7a2722a..345d9e9 100644
+--- a/src/main/java/com/almostreliable/unified/unification/worldgen/WorldGenBiomeModifier.java
++++ b/src/main/java/com/almostreliable/unified/unification/worldgen/WorldGenBiomeModifier.java
+@@ -40,7 +40,7 @@ public class WorldGenBiomeModifier implements BiomeModifier {
+     private WorldGenUnifier unifier;
+ 
+     @Override
+-    public void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
++    public void modify(RegistryAccess registryAccess, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+         if (phase != Phase.AFTER_EVERYTHING) {
+             return;
+         }
+diff --git a/src/main/java/com/almostreliable/unified/unification/worldgen/WorldGenUnifier.java b/src/main/java/com/almostreliable/unified/unification/worldgen/WorldGenUnifier.java
+index c39024e..623eb3a 100644
+--- a/src/main/java/com/almostreliable/unified/unification/worldgen/WorldGenUnifier.java
++++ b/src/main/java/com/almostreliable/unified/unification/worldgen/WorldGenUnifier.java
+@@ -14,8 +14,9 @@ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
+-import net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration;
++import net.minecraft.world.level.levelgen.feature.AbstractOreFeature;
++import net.minecraft.world.level.levelgen.feature.BlockReplacement;
++import net.minecraft.world.level.levelgen.feature.Feature;
+ import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+ 
+ import java.util.ArrayList;
+@@ -26,11 +27,11 @@ import java.util.Set;
+ public class WorldGenUnifier {
+ 
+     public static final Identifier UNKNOWN_FEATURE_ID = Utils.getRL("unknown_feature_id");
+-    private final Registry<ConfiguredFeature<?, ?>> cfRegistry;
+-    private final Set<Holder<ConfiguredFeature<?, ?>>> featuresToRemove = new HashSet<>();
++    private final Registry<Feature> cfRegistry;
++    private final Set<Holder<Feature>> featuresToRemove = new HashSet<>();
+ 
+     public WorldGenUnifier(RegistryAccess registryAccess) {
+-        this.cfRegistry = registryAccess.lookupOrThrow(Registries.CONFIGURED_FEATURE);
++        this.cfRegistry = registryAccess.lookupOrThrow(Registries.FEATURE);
+     }
+ 
+     public void process() {
+@@ -57,13 +58,13 @@ public class WorldGenUnifier {
+         });
+     }
+ 
+-    private Result handleConfiguredFeature(UnificationLookup unificationLookup, Holder<ConfiguredFeature<?, ?>> cfHolder) {
+-        if (!(cfHolder.value().config() instanceof OreConfiguration oreConfig)) {
++    private Result handleConfiguredFeature(UnificationLookup unificationLookup, Holder<Feature> cfHolder) {
++        if (!(cfHolder.value() instanceof AbstractOreFeature oreConfig)) {
+             return Result.SAME;
+         }
+ 
+         boolean changed = false;
+-        List<OreConfiguration.TargetBlockState> newTargetStates = new ArrayList<>(oreConfig.targetStates);
++        List<BlockReplacement> newTargetStates = new ArrayList<>(((OreConfigurationAccessor) oreConfig).almostunified$getTargets());
+ 
+         var it = newTargetStates.listIterator();
+         while (it.hasNext()) {
+@@ -82,8 +83,8 @@ public class WorldGenUnifier {
+         return Result.SAME;
+     }
+ 
+-    private boolean handleTargetState(UnificationLookup unificationLookup, OreConfiguration.TargetBlockState targetState) {
+-        var blockHolder = targetState.state.typeHolder();
++    private boolean handleTargetState(UnificationLookup unificationLookup, BlockReplacement targetState) {
++        var blockHolder = targetState.state().typeHolder();
+         if (!(blockHolder instanceof Holder.Reference<Block> ref)) {
+             return false;
+         }
+@@ -108,8 +109,8 @@ public class WorldGenUnifier {
+     }
+ 
+     public boolean shouldRemovePlacedFeature(Holder<PlacedFeature> placedFeature) {
+-        Holder<ConfiguredFeature<?, ?>> cfHolder = placedFeature.value().feature();
+-        if (cfHolder instanceof Holder.Reference<ConfiguredFeature<?, ?>> ref) {
++        Holder<Feature> cfHolder = placedFeature.value().feature();
++        if (cfHolder instanceof Holder.Reference<Feature> ref) {
+             return featuresToRemove.contains(ref);
+         }
+ 

@@ -1,3 +1,29 @@
+diff --git a/README.md b/README.md
+index 174161a..c56cb03 100644
+--- a/README.md
++++ b/README.md
+@@ -1,5 +1,5 @@
+ <!-- name-start -->
+-# Bookshelf [![CurseForge Project](https://img.shields.io/curseforge/dt/228525?logo=curseforge&label=CurseForge&style=flat-square&labelColor=2D2D2D&color=555555)](https://www.curseforge.com/minecraft/mc-mods/bookshelf) [![Modrinth Project](https://img.shields.io/modrinth/dt/uy4Cnpcm?logo=modrinth&label=Modrinth&style=flat-square&labelColor=2D2D2D&color=555555)](https://modrinth.com/mod/bookshelf-lib) [![Maven Project](https://img.shields.io/maven-metadata/v?style=flat-square&logoColor=D31A38&labelColor=2D2D2D&color=555555&label=Latest&logo=gradle&metadataUrl=https%3A%2F%2Fmaven.blamejared.com%2Fnet%2Fdarkhax%2Fbookshelf%2Fbookshelf-common-26.3%2Fmaven-metadata.xml)](https://maven.blamejared.com/net/darkhax/bookshelf)
++# Bookshelf [![CurseForge Project](https://img.shields.io/curseforge/dt/228525?logo=curseforge&label=CurseForge&style=flat-square&labelColor=2D2D2D&color=555555)](https://www.curseforge.com/minecraft/mc-mods/bookshelf) [![Modrinth Project](https://img.shields.io/modrinth/dt/uy4Cnpcm?logo=modrinth&label=Modrinth&style=flat-square&labelColor=2D2D2D&color=555555)](https://modrinth.com/mod/bookshelf-lib) [![Maven Project](https://img.shields.io/maven-metadata/v?style=flat-square&logoColor=D31A38&labelColor=2D2D2D&color=555555&label=Latest&logo=gradle&metadataUrl=https%3A%2F%2Fmaven.blamejared.com%2Fnet%2Fdarkhax%2Fbookshelf%2Fbookshelf-common-26.4%2Fmaven-metadata.xml)](https://maven.blamejared.com/net/darkhax/bookshelf)
+ <!-- name-end -->
+ 
+ <!-- description-start -->
+@@ -22,11 +22,11 @@ repositories {
+ 
+ dependencies {
+      // NeoForge
+-     implementation group: 'net.darkhax.bookshelf', name: 'bookshelf-neoforge-26.3', version: '26.3.0.0'
++     implementation group: 'net.darkhax.bookshelf', name: 'bookshelf-neoforge-26.4', version: '26.4.0.0'
+      // Fabric
+-     implementation group: 'net.darkhax.bookshelf', name: 'bookshelf-fabric-26.3', version: '26.3.0.0'
++     implementation group: 'net.darkhax.bookshelf', name: 'bookshelf-fabric-26.4', version: '26.4.0.0'
+      // Common / MultiLoader / Vanilla / No Loader
+-     implementation group: 'net.darkhax.bookshelf', name: 'bookshelf-common-26.3', version: '26.3.0.0'
++     implementation group: 'net.darkhax.bookshelf', name: 'bookshelf-common-26.4', version: '26.4.0.0'
+ }
+ ```
+ 
 diff --git a/build.gradle.kts b/build.gradle.kts
 index 642133e..c87e5f8 100644
 --- a/build.gradle.kts
@@ -9,19 +35,21 @@ index 642133e..c87e5f8 100644
  }
 \ No newline at end of file
 diff --git a/common/src/main/java/net/darkhax/bookshelf/common/api/commands/PermissionLevel.java b/common/src/main/java/net/darkhax/bookshelf/common/api/commands/PermissionLevel.java
-index b93ce0b..ab006d3 100644
+index b93ce0b..0e2a5c5 100644
 --- a/common/src/main/java/net/darkhax/bookshelf/common/api/commands/PermissionLevel.java
 +++ b/common/src/main/java/net/darkhax/bookshelf/common/api/commands/PermissionLevel.java
-@@ -1,7 +1,7 @@
+@@ -1,8 +1,10 @@
  package net.darkhax.bookshelf.common.api.commands;
  
  import net.minecraft.commands.CommandSourceStack;
--import net.minecraft.commands.Commands;
 +import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.Commands;
  import net.minecraft.server.permissions.PermissionCheck;
++import net.minecraft.server.permissions.PermissionProviderCheck;
  
  import java.util.function.Predicate;
-@@ -11,30 +11,30 @@ public enum PermissionLevel implements Predicate<CommandSourceStack> {
+ 
+@@ -11,37 +13,39 @@ public enum PermissionLevel implements Predicate<CommandSourceStack> {
      /**
       * All players will generally meet the requirements for this permission level.
       */
@@ -57,6 +85,26 @@ index b93ce0b..ab006d3 100644
  
      final int level;
      final PermissionCheck check;
++    final PermissionProviderCheck<CommandSourceStack> providerCheck;
+ 
+     PermissionLevel(int level, PermissionCheck check) {
+         this.level = level;
+         this.check = check;
++        this.providerCheck = Commands.hasPermission(check);
+     }
+ 
+     public int level() {
+@@ -52,6 +56,10 @@ public enum PermissionLevel implements Predicate<CommandSourceStack> {
+         return this.check;
+     }
+ 
++    public PermissionProviderCheck<CommandSourceStack> providerCheck() {
++        return this.providerCheck;
++    }
++
+     @Override
+     public boolean test(CommandSourceStack source) {
+         return check.check(source.permissions());
 diff --git a/common/src/main/java/net/darkhax/bookshelf/common/api/commands/args/FontArgument.java b/common/src/main/java/net/darkhax/bookshelf/common/api/commands/args/FontArgument.java
 index 5da1483..ce243ee 100644
 --- a/common/src/main/java/net/darkhax/bookshelf/common/api/commands/args/FontArgument.java
@@ -255,23 +303,97 @@ index 3a0d6a3..847bde8 100644
          this.takeFunc = takeFunc;
      }
  
+diff --git a/common/src/main/java/net/darkhax/bookshelf/common/api/util/CommandHelper.java b/common/src/main/java/net/darkhax/bookshelf/common/api/util/CommandHelper.java
+index 1a76a8e..8ad2d04 100644
+--- a/common/src/main/java/net/darkhax/bookshelf/common/api/util/CommandHelper.java
++++ b/common/src/main/java/net/darkhax/bookshelf/common/api/util/CommandHelper.java
+@@ -26,7 +26,7 @@ public class CommandHelper {
+      */
+     public static <T extends Enum<T> & IEnumCommand> LiteralArgumentBuilder<CommandSourceStack> buildFromEnum(String parent, Class<T> enumClass) {
+         final LiteralArgumentBuilder<CommandSourceStack> parentNode = LiteralArgumentBuilder.literal(parent);
+-        parentNode.requires(getLowestLevel(enumClass));
++        parentNode.requires(getLowestLevel(enumClass).providerCheck());
+         buildFromEnum(parentNode, enumClass);
+         return parentNode;
+     }
+@@ -44,7 +44,7 @@ public class CommandHelper {
+         }
+         for (T enumEntry : enumClass.getEnumConstants()) {
+             final LiteralArgumentBuilder<CommandSourceStack> literal = LiteralArgumentBuilder.literal(enumEntry.getCommandName());
+-            literal.requires(enumEntry.requiredPermissionLevel()).executes(enumEntry);
++            literal.requires(enumEntry.requiredPermissionLevel().providerCheck()).executes(enumEntry);
+             parent.then(literal);
+         }
+     }
+diff --git a/common/src/main/java/net/darkhax/bookshelf/common/impl/BookshelfContent.java b/common/src/main/java/net/darkhax/bookshelf/common/impl/BookshelfContent.java
+index 90413a9..546b938 100644
+--- a/common/src/main/java/net/darkhax/bookshelf/common/impl/BookshelfContent.java
++++ b/common/src/main/java/net/darkhax/bookshelf/common/impl/BookshelfContent.java
+@@ -43,7 +43,7 @@ public class BookshelfContent implements ContentProvider {
+ 
+     @Override
+     public void defineCommands(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context, Commands.CommandSelection selection) {
+-        final LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(BookshelfMod.MOD_ID).requires(PermissionLevel.MODERATOR);
++        final LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(BookshelfMod.MOD_ID).requires(PermissionLevel.MODERATOR.providerCheck());
+         root.then(HandCommand.build(context));
+         root.then(FontCommand.build());
+         root.then(RenameCommand.build(context));
 diff --git a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/EnchantCommand.java b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/EnchantCommand.java
-index 993e1ea..daf8fb1 100644
+index 993e1ea..ab41d99 100644
 --- a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/EnchantCommand.java
 +++ b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/EnchantCommand.java
-@@ -23,8 +23,8 @@ public class EnchantCommand {
+@@ -1,7 +1,6 @@
+ package net.darkhax.bookshelf.common.impl.command;
+ 
+ import com.mojang.brigadier.Command;
+-import com.mojang.brigadier.arguments.IntegerArgumentType;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+@@ -11,6 +10,7 @@ import net.minecraft.commands.CommandBuildContext;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.EntityArgument;
++import net.minecraft.commands.arguments.IntegerArgument;
+ import net.minecraft.commands.arguments.ResourceArgument;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.registries.Registries;
+@@ -22,16 +22,16 @@ import net.minecraft.world.item.enchantment.Enchantment;
+ public class EnchantCommand {
  
      public static LiteralArgumentBuilder<CommandSourceStack> build(CommandBuildContext context) {
-         final LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("enchant").requires(PermissionLevel.GAMEMASTER);
+-        final LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("enchant").requires(PermissionLevel.GAMEMASTER);
 -        root.then(Commands.argument("enchantment", ResourceArgument.resource(context, Registries.ENCHANTMENT)).then(Commands.argument("level", IntegerArgumentType.integer(0)).executes(EnchantCommand::enchantItem)));
 -        root.then(Commands.argument("target", EntityArgument.entity()).then(Commands.argument("enchantment", ResourceArgument.resource(context, Registries.ENCHANTMENT)).then(Commands.argument("level", IntegerArgumentType.integer(0)).executes(EnchantCommand::enchantItem))));
-+        root.then(Commands.argument("enchantment", ResourceArgument.resource(Registries.ENCHANTMENT)).then(Commands.argument("level", IntegerArgumentType.integer(0)).executes(EnchantCommand::enchantItem)));
-+        root.then(Commands.argument("target", EntityArgument.entity()).then(Commands.argument("enchantment", ResourceArgument.resource(Registries.ENCHANTMENT)).then(Commands.argument("level", IntegerArgumentType.integer(0)).executes(EnchantCommand::enchantItem))));
++        final LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("enchant").requires(PermissionLevel.GAMEMASTER.providerCheck());
++        root.then(Commands.argument("enchantment", ResourceArgument.resource(Registries.ENCHANTMENT)).then(Commands.argument("level", IntegerArgument.integer(0)).executes(EnchantCommand::enchantItem)));
++        root.then(Commands.argument("target", EntityArgument.entity()).then(Commands.argument("enchantment", ResourceArgument.resource(Registries.ENCHANTMENT)).then(Commands.argument("level", IntegerArgument.integer(0)).executes(EnchantCommand::enchantItem))));
          return root;
      }
  
+     private static int enchantItem(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+         final Entity target = CommandHelper.getEntityOrSender("target", ctx);
+         final Holder.Reference<Enchantment> enchantment = ResourceArgument.getEnchantment(ctx, "enchantment");
+-        final int level = IntegerArgumentType.getInteger(ctx, "level");
++        final int level = IntegerArgument.getInteger(ctx, "level");
+         if (target instanceof LivingEntity livingTarget) {
+             if (livingTarget.getMainHandItem().isEmpty()) {
+                 ctx.getSource().sendFailure(Component.translatable("commands.bookshelf.hand.error.not_air"));
+diff --git a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/FontCommand.java b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/FontCommand.java
+index 3fed625..2c15a7b 100644
+--- a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/FontCommand.java
++++ b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/FontCommand.java
+@@ -29,7 +29,7 @@ import java.util.function.UnaryOperator;
+ public class FontCommand {
+ 
+     public static LiteralArgumentBuilder<CommandSourceStack> build() {
+-        final LiteralArgumentBuilder<CommandSourceStack> font = Commands.literal("font").requires(PermissionLevel.GAMEMASTER);
++        final LiteralArgumentBuilder<CommandSourceStack> font = Commands.literal("font").requires(PermissionLevel.GAMEMASTER.providerCheck());
+ 
+         LiteralArgumentBuilder<CommandSourceStack> rename = Commands.literal("rename");
+         rename.then(FontArgument.argument().executes(FontCommand::renameItemWithFont));
 diff --git a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/RenameCommand.java b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/RenameCommand.java
-index 0b99d2b..5446c74 100644
+index 0b99d2b..ad60271 100644
 --- a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/RenameCommand.java
 +++ b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/RenameCommand.java
 @@ -14,7 +14,7 @@ import net.minecraft.world.entity.LivingEntity;
@@ -279,10 +401,49 @@ index 0b99d2b..5446c74 100644
  
      public static LiteralArgumentBuilder<CommandSourceStack> build(CommandBuildContext context) {
 -        return Commands.literal("rename").requires(PermissionLevel.GAMEMASTER).then(Commands.argument("new_name", ComponentArgument.textComponent(context)).executes(ctx -> {
-+        return Commands.literal("rename").requires(PermissionLevel.GAMEMASTER).then(Commands.argument("new_name", ComponentArgument.textComponent()).executes(ctx -> {
++        return Commands.literal("rename").requires(PermissionLevel.GAMEMASTER.providerCheck()).then(Commands.argument("new_name", ComponentArgument.textComponent()).executes(ctx -> {
              final Component newName = ComponentArgument.getRawComponent(ctx, "new_name");
              if (ctx.getSource().getEntity() instanceof LivingEntity living && !living.getMainHandItem().isEmpty()) {
                  living.getMainHandItem().set(DataComponents.CUSTOM_NAME, newName);
+diff --git a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/StructureCommand.java b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/StructureCommand.java
+index b1a48d7..5fe65c3 100644
+--- a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/StructureCommand.java
++++ b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/StructureCommand.java
+@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
+ public class StructureCommand {
+ 
+     public static LiteralArgumentBuilder<CommandSourceStack> build() {
+-        final LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("structure").requires(PermissionLevel.GAMEMASTER);
++        final LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("structure").requires(PermissionLevel.GAMEMASTER.providerCheck());
+         root.executes(withPosition(StructureCommand::structureAt, ctx -> ctx.getSource().getEntity().blockPosition()));
+         root.then(Commands.argument("position", BlockPosArgument.blockPos()).executes(withPosition(StructureCommand::structureAt, ctx -> BlockPosArgument.getBlockPos(ctx, "position"))));
+         return root;
+diff --git a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/TranslateCommand.java b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/TranslateCommand.java
+index 103119e..485e6e3 100644
+--- a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/TranslateCommand.java
++++ b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/TranslateCommand.java
+@@ -1,18 +1,18 @@
+ package net.darkhax.bookshelf.common.impl.command;
+ 
+ import com.mojang.brigadier.Command;
+-import com.mojang.brigadier.arguments.StringArgumentType;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import net.darkhax.bookshelf.common.api.commands.PermissionLevel;
+ import net.minecraft.commands.CommandBuildContext;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.commands.arguments.StringArgument;
+ import net.minecraft.network.chat.Component;
+ 
+ public class TranslateCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> build(CommandBuildContext context) {
+-        return Commands.literal("translate").requires(PermissionLevel.GAMEMASTER).then(Commands.argument("key", StringArgumentType.word()).executes(ctx -> {
+-            ctx.getSource().sendSuccess(() -> Component.translatable(StringArgumentType.getString(ctx, "key")), false);
++        return Commands.literal("translate").requires(PermissionLevel.GAMEMASTER.providerCheck()).then(Commands.argument("key", StringArgument.word()).executes(ctx -> {
++            ctx.getSource().sendSuccess(() -> Component.translatable(StringArgument.getString(ctx, "key")), false);
+             return Command.SINGLE_SUCCESS;
+         }));
+     }
 diff --git a/common/src/main/java/net/darkhax/bookshelf/common/impl/registry/adapter/CommandArgumentAdapter.java b/common/src/main/java/net/darkhax/bookshelf/common/impl/registry/adapter/CommandArgumentAdapter.java
 index f3b9cbf..9bccddd 100644
 --- a/common/src/main/java/net/darkhax/bookshelf/common/impl/registry/adapter/CommandArgumentAdapter.java
@@ -321,6 +482,40 @@ index f3b9cbf..9bccddd 100644
      }
  }
 \ No newline at end of file
+diff --git a/fabric/src/main/resources/fabric.mod.json b/fabric/src/main/resources/fabric.mod.json
+index 7b82b8c..6c6505a 100644
+--- a/fabric/src/main/resources/fabric.mod.json
++++ b/fabric/src/main/resources/fabric.mod.json
+@@ -1,7 +1,7 @@
+ {
+   "schemaVersion": 1,
+   "id": "bookshelf",
+-  "version": "26.3.0.0",
++  "version": "26.4.0.0",
+   "name": "Bookshelf",
+   "description": "Bookshelf is a library mod that provides code, frameworks, and utilities for other mods. Many mods make use of Bookshelf and are powered by its code.",
+   "authors": [
+@@ -9,7 +9,7 @@
+   ],
+   "contributors": [
+     "This project is made possible with Patreon support from players like you. Thank you!",
+-    "lothrazar, techsquirrel, Tobias Ward, noobanidus"
++    ""
+   ],
+   "contact": {
+     "sources": "https://github.com/Darkhax-Minecraft/Bookshelf",
+@@ -32,9 +32,9 @@
+     "bookshelf.fabric.mixins.json"
+   ],
+   "depends": {
+-    "fabricloader": ">=0.19.5",
++    "fabricloader": ">=0.20.1",
+     "fabric-api": "*",
+-    "minecraft": ">=26.3",
++    "minecraft": ">=26.4",
+     "java": ">=25"
+   },
+   "custom": {
 diff --git a/neoforge/src/main/java/net/darkhax/bookshelf/neoforge/impl/util/NeoForgeRegistryHelper.java b/neoforge/src/main/java/net/darkhax/bookshelf/neoforge/impl/util/NeoForgeRegistryHelper.java
 index 4e0a280..df1d872 100644
 --- a/neoforge/src/main/java/net/darkhax/bookshelf/neoforge/impl/util/NeoForgeRegistryHelper.java

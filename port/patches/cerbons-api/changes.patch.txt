@@ -422,15 +422,54 @@
          modEventBus.register(handler);
      }
  
---- a/src/main/java/com/cerbon/cerbons_api/neoforge/platform/NeoForgeMenuTypeHelper.java
-+++ b/src/main/java/com/cerbon/cerbons_api/neoforge/platform/NeoForgeMenuTypeHelper.java
-@@ -32,6 +32,8 @@
+--- a/neoforge/src/main/java/com/cerbon/cerbons_api/neoforge/platform/NeoForgeMenuTypeHelper.java
++++ b/neoforge/src/main/java/com/cerbon/cerbons_api/neoforge/platform/NeoForgeMenuTypeHelper.java
+@@ -3,14 +3,17 @@
+ import com.cerbon.cerbons_api.platform.services.IMenuTypeHelper;
+ import net.minecraft.network.FriendlyByteBuf;
+ import net.minecraft.network.RegistryFriendlyByteBuf;
++import net.minecraft.network.chat.Component;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.MenuProvider;
++import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.flag.FeatureFlags;
+ import net.minecraft.world.inventory.AbstractContainerMenu;
+ import net.minecraft.world.inventory.MenuType;
+ import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
++import org.jetbrains.annotations.Nullable;
+ 
+ import java.util.function.Consumer;
+ import java.util.function.Function;
+@@ -32,6 +35,29 @@
          if (extraDataForge == null)
              throw new IllegalArgumentException("extraDataForge must not be null for NeoForge environment");
  
 -        player.openMenu(menuProvider, extraDataForge::accept);
 +        if (player instanceof ServerPlayer serverPlayer) {
-+            serverPlayer.openMenu(menuProvider);
++            serverPlayer.openMenu(new MenuProvider() {
++                @Override
++                public Component getDisplayName() {
++                    return menuProvider.getDisplayName();
++                }
++
++                @Override
++                public @Nullable AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player p) {
++                    return menuProvider.createMenu(containerId, playerInventory, p);
++                }
++
++                @Override
++                public boolean shouldTriggerClientSideContainerClosingOnOpen() {
++                    return menuProvider.shouldTriggerClientSideContainerClosingOnOpen();
++                }
++
++                @Override
++                public void writeClientSideData(ServerPlayer sp, AbstractContainerMenu menu, RegistryFriendlyByteBuf buffer) {
++                    menuProvider.writeClientSideData(sp, menu, buffer);
++                    extraDataForge.accept(buffer);
++                }
++            });
 +        }
      }
  }

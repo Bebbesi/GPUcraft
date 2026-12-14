@@ -19,7 +19,7 @@
 - `RPLNetworkImpl`: `registrar.commonBidirectional(TYPE, STREAM_CODEC, NeoForgePacket::handle)` (no `DirectionalPayloadHandler`); `sendToServer` sends `ServerboundCustomPayloadPacket` via `EnvExecute.executeOnClient`.
 - `ChunkManager`: migrated `SavedData.Factory` to `SavedDataType<ChunkManager>` with `Codec<ChunkManager>`, `ChunkPos.unpack(long)` / `pos.x()` / `pos.z()` / `pos.pack()`, `level.getForceLoadedChunks()`, and `source.removeTicketWithRadius(...)`.
 - `RPLConfigs`: `ModConfig.Type.SERVER` -> `ModConfig.Type.SYNCED`.
-- `ServerEntityMixin`: `this.entity.hasImpulse = false` -> `this.entity.needsSync = false`; `getType().is(...)` -> `getType().builtInRegistryHolder().is(...)`.
+- `ServerEntityMixin`: `this.entity.hasImpulse = false` -> `this.entity.needsSync = false`; `getType().is(...)` -> `getType().builtInRegistryHolder().is(...)`; Wave 5 fix: retargeted `@WrapOperation` on `sendChanges` ordinals 2 & 3 from `Ljava/util/function/Consumer;accept(Ljava/lang/Object;)V` to `Lnet/minecraft/server/level/ServerEntity$Synchronizer;sendToTrackingPlayers(Lnet/minecraft/network/protocol/Packet;)V` (`ServerEntity.Synchronizer`, `Packet<?>`), matching MC 26.4 bytecode (`ClientboundBundlePacket` + `ClientboundSetEntityMotionPacket`).
 - `ProjectileBurst`: `addAdditionalSaveData(ValueOutput)` / `readAdditionalSaveData(ValueInput)` using `SubProjectile.CODEC`; `isClientSide()`.
 - `ProjectileBurstCollisionContext`: implemented `getCollisionShape(...)` and `alwaysCollideWithFluid()`.
 - `ProjectileBurstRenderer`: migrated to `EntityRenderer<T, SubProjectileRenderState>` with `createRenderState`, `extractRenderState`, and `submit(..., SubmitNodeCollector, CameraRenderState)`.

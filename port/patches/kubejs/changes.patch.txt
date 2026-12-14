@@ -1,0 +1,317 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 95abd89..a4f2032 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -1,7 +1,7 @@
+ import com.almostreliable.almostgradle.dependency.LoadingMode
+ 
+ plugins {
+-	id("net.neoforged.moddev") version "2.0.138"
++	id("net.neoforged.moddev") version "2.0.150"
+ 	id("com.almostreliable.almostgradle") version "2.1.1"
+ 	id("idea")
+ 	// id("me.shedaniel.unified-publishing") version "0.1.+"
+@@ -44,7 +44,7 @@ almostgradle.setup {
+ 		jei {
+ 			runConfig = true
+ 			mode = LoadingMode.API
+-			version = "29.6.2.31"
++			version = "32.4.0.8"
+ 		}
+ 	}
+ }
+@@ -64,6 +64,7 @@ neoForge {
+ }
+ 
+ repositories {
++	mavenLocal()
+ 	maven {
+ 		setUrl("https://maven.shedaniel.me/")
+ 		content {
+@@ -212,3 +213,7 @@ configure<org.gradle.plugins.ide.idea.model.IdeaModel> {
+ 		}
+ 	}
+ }
++
++tasks.withType<JavaCompile>().configureEach {
++	options.compilerArgs.addAll(listOf("-Xmaxerrs", "2000"))
++}
+diff --git a/gradle.properties b/gradle.properties
+index f2a42ad..e7c5e94 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -5,17 +5,17 @@ group=dev.latvian.mods
+ modId=kubejs
+ modName=KubeJS
+ modVersion=8.0.6
+-minecraftVersion=26.1.2
++minecraftVersion=26.4
+ 
+ curseforge_id=238086
+ modrinth_id=umyGl7zF
+ 
+-minecraft_version=26.1.2
+-supported_versions=26.1.2
++minecraft_version=26.4
++supported_versions=26.4
+ 
+-neoforgeVersion=26.1.2.110
+-neoforgeVersions=[26.1.2.110,)
+-rhinoVersion=2101.2.8-build.91
++neoforgeVersion=26.4.0.32-beta
++neoforgeVersions=[26.4.0.32-beta,)
++rhinoVersion=2101.2.8-local.1797283071
+ tinyServerVersion=1.0.0-build.45
+ gifLibVersion=1.7
+ batVersion=2601.1.0-build.9
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index f6d2fc4..291c5eb 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.0-all.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.0-all.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/java/dev/latvian/mods/kubejs/gui/KubeJSScreen.java b/src/main/java/dev/latvian/mods/kubejs/gui/KubeJSScreen.java
+index 920492c..ee38255 100644
+--- a/src/main/java/dev/latvian/mods/kubejs/gui/KubeJSScreen.java
++++ b/src/main/java/dev/latvian/mods/kubejs/gui/KubeJSScreen.java
+@@ -3,7 +3,7 @@ package dev.latvian.mods.kubejs.gui;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+ import net.minecraft.client.gui.screens.inventory.MenuAccess;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.renderer.pipeline.RenderPipelines;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+diff --git a/src/main/java/dev/latvian/mods/kubejs/level/ruletest/AllMatchRuleTest.java b/src/main/java/dev/latvian/mods/kubejs/level/ruletest/AllMatchRuleTest.java
+index 5092f31..a41cc3d 100644
+--- a/src/main/java/dev/latvian/mods/kubejs/level/ruletest/AllMatchRuleTest.java
++++ b/src/main/java/dev/latvian/mods/kubejs/level/ruletest/AllMatchRuleTest.java
+@@ -1,15 +1,15 @@
+ package dev.latvian.mods.kubejs.level.ruletest;
+ 
+ import com.mojang.serialization.MapCodec;
++import net.minecraft.core.BlockPos;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTest;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTestType;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+ 
+-public class AllMatchRuleTest extends RuleTest {
++public class AllMatchRuleTest implements RuleTest {
+ 
+ 	public static final MapCodec<AllMatchRuleTest> CODEC = RuleTest.CODEC
+ 		.listOf()
+@@ -27,9 +27,9 @@ public class AllMatchRuleTest extends RuleTest {
+ 	}
+ 
+ 	@Override
+-	public boolean test(BlockState blockState, RandomSource random) {
++	public boolean test(BlockState blockState, BlockPos pos, RandomSource random) {
+ 		for (var test : rules) {
+-			if (!test.test(blockState, random)) {
++			if (!test.test(blockState, pos, random)) {
+ 				return false;
+ 			}
+ 		}
+@@ -37,7 +37,7 @@ public class AllMatchRuleTest extends RuleTest {
+ 	}
+ 
+ 	@Override
+-	protected RuleTestType<?> getType() {
+-		return KubeJSRuleTests.ALL_MATCH.get();
++	public MapCodec<? extends RuleTest> codec() {
++		return CODEC;
+ 	}
+ }
+diff --git a/src/main/java/dev/latvian/mods/kubejs/level/ruletest/AlwaysFalseRuleTest.java b/src/main/java/dev/latvian/mods/kubejs/level/ruletest/AlwaysFalseRuleTest.java
+index c78a137..79d0689 100644
+--- a/src/main/java/dev/latvian/mods/kubejs/level/ruletest/AlwaysFalseRuleTest.java
++++ b/src/main/java/dev/latvian/mods/kubejs/level/ruletest/AlwaysFalseRuleTest.java
+@@ -1,12 +1,12 @@
+ package dev.latvian.mods.kubejs.level.ruletest;
+ 
+ import com.mojang.serialization.MapCodec;
++import net.minecraft.core.BlockPos;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTest;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTestType;
+ 
+-public class AlwaysFalseRuleTest extends RuleTest {
++public class AlwaysFalseRuleTest implements RuleTest {
+ 	public static final AlwaysFalseRuleTest INSTANCE = new AlwaysFalseRuleTest();
+ 
+ 	public static final MapCodec<AlwaysFalseRuleTest> CODEC = MapCodec.unit(INSTANCE);
+@@ -15,13 +15,13 @@ public class AlwaysFalseRuleTest extends RuleTest {
+ 	}
+ 
+ 	@Override
+-	public boolean test(BlockState blockState, RandomSource random) {
++	public boolean test(BlockState blockState, BlockPos pos, RandomSource random) {
+ 		return true;
+ 	}
+ 
+ 	@Override
+-	protected RuleTestType<?> getType() {
+-		return KubeJSRuleTests.ALWAYS_FALSE.get();
++	public MapCodec<? extends RuleTest> codec() {
++		return CODEC;
+ 	}
+ }
+ 
+diff --git a/src/main/java/dev/latvian/mods/kubejs/level/ruletest/AnyMatchRuleTest.java b/src/main/java/dev/latvian/mods/kubejs/level/ruletest/AnyMatchRuleTest.java
+index 0d7c97a..c88a477 100644
+--- a/src/main/java/dev/latvian/mods/kubejs/level/ruletest/AnyMatchRuleTest.java
++++ b/src/main/java/dev/latvian/mods/kubejs/level/ruletest/AnyMatchRuleTest.java
+@@ -1,15 +1,15 @@
+ package dev.latvian.mods.kubejs.level.ruletest;
+ 
+ import com.mojang.serialization.MapCodec;
++import net.minecraft.core.BlockPos;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTest;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTestType;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+ 
+-public class AnyMatchRuleTest extends RuleTest {
++public class AnyMatchRuleTest implements RuleTest {
+ 
+ 	public static final MapCodec<AnyMatchRuleTest> CODEC = RuleTest.CODEC
+ 		.listOf()
+@@ -27,9 +27,9 @@ public class AnyMatchRuleTest extends RuleTest {
+ 	}
+ 
+ 	@Override
+-	public boolean test(BlockState blockState, RandomSource random) {
++	public boolean test(BlockState blockState, BlockPos pos, RandomSource random) {
+ 		for (var test : rules) {
+-			if (test.test(blockState, random)) {
++			if (test.test(blockState, pos, random)) {
+ 				return true;
+ 			}
+ 		}
+@@ -38,7 +38,7 @@ public class AnyMatchRuleTest extends RuleTest {
+ 	}
+ 
+ 	@Override
+-	protected RuleTestType<?> getType() {
+-		return KubeJSRuleTests.ANY_MATCH.get();
++	public MapCodec<? extends RuleTest> codec() {
++		return CODEC;
+ 	}
+ }
+diff --git a/src/main/java/dev/latvian/mods/kubejs/level/ruletest/InvertRuleTest.java b/src/main/java/dev/latvian/mods/kubejs/level/ruletest/InvertRuleTest.java
+index 3436298..36813b6 100644
+--- a/src/main/java/dev/latvian/mods/kubejs/level/ruletest/InvertRuleTest.java
++++ b/src/main/java/dev/latvian/mods/kubejs/level/ruletest/InvertRuleTest.java
+@@ -1,12 +1,12 @@
+ package dev.latvian.mods.kubejs.level.ruletest;
+ 
+ import com.mojang.serialization.MapCodec;
++import net.minecraft.core.BlockPos;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTest;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTestType;
+ 
+-public class InvertRuleTest extends RuleTest {
++public class InvertRuleTest implements RuleTest {
+ 
+ 	public static final MapCodec<InvertRuleTest> CODEC = RuleTest.CODEC
+ 		.fieldOf("original")
+@@ -19,12 +19,12 @@ public class InvertRuleTest extends RuleTest {
+ 	}
+ 
+ 	@Override
+-	public boolean test(BlockState blockState, RandomSource random) {
+-		return !original.test(blockState, random);
++	public boolean test(BlockState blockState, BlockPos pos, RandomSource random) {
++		return !original.test(blockState, pos, random);
+ 	}
+ 
+ 	@Override
+-	protected RuleTestType<?> getType() {
+-		return KubeJSRuleTests.INVERT.get();
++	public MapCodec<? extends RuleTest> codec() {
++		return CODEC;
+ 	}
+ }
+diff --git a/src/main/java/dev/latvian/mods/kubejs/level/ruletest/KubeJSRuleTests.java b/src/main/java/dev/latvian/mods/kubejs/level/ruletest/KubeJSRuleTests.java
+index f5510ad..9a7608f 100644
+--- a/src/main/java/dev/latvian/mods/kubejs/level/ruletest/KubeJSRuleTests.java
++++ b/src/main/java/dev/latvian/mods/kubejs/level/ruletest/KubeJSRuleTests.java
+@@ -4,21 +4,19 @@ import com.mojang.serialization.MapCodec;
+ import dev.latvian.mods.kubejs.KubeJS;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTest;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTestType;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+ 
+ import java.util.function.Supplier;
+ 
+ public interface KubeJSRuleTests {
+-	DeferredRegister<RuleTestType<?>> REGISTRY = DeferredRegister.create(Registries.RULE_TEST, KubeJS.MOD_ID);
++	DeferredRegister<MapCodec<? extends RuleTest>> REGISTRY = DeferredRegister.create(Registries.RULE_TEST_TYPE, KubeJS.MOD_ID);
+ 
+-	Supplier<RuleTestType<InvertRuleTest>> INVERT = register("invert", InvertRuleTest.CODEC);
+-	Supplier<RuleTestType<AlwaysFalseRuleTest>> ALWAYS_FALSE = register("always_false", AlwaysFalseRuleTest.CODEC);
+-	Supplier<RuleTestType<AllMatchRuleTest>> ALL_MATCH = register("all_match", AllMatchRuleTest.CODEC);
+-	Supplier<RuleTestType<AnyMatchRuleTest>> ANY_MATCH = register("any_match", AnyMatchRuleTest.CODEC);
++	Supplier<MapCodec<InvertRuleTest>> INVERT = register("invert", InvertRuleTest.CODEC);
++	Supplier<MapCodec<AlwaysFalseRuleTest>> ALWAYS_FALSE = register("always_false", AlwaysFalseRuleTest.CODEC);
++	Supplier<MapCodec<AllMatchRuleTest>> ALL_MATCH = register("all_match", AllMatchRuleTest.CODEC);
++	Supplier<MapCodec<AnyMatchRuleTest>> ANY_MATCH = register("any_match", AnyMatchRuleTest.CODEC);
+ 
+-	static <P extends RuleTest> Supplier<RuleTestType<P>> register(String id, MapCodec<P> codec) {
+-		var type = (RuleTestType<P>) () -> codec;
+-		return REGISTRY.register(id, () -> type);
++	static <P extends RuleTest> Supplier<MapCodec<P>> register(String id, MapCodec<P> codec) {
++		return REGISTRY.register(id, () -> codec);
+ 	}
+ }
+diff --git a/src/main/resources/META-INF/accesstransformer.cfg b/src/main/resources/META-INF/accesstransformer.cfg
+index cbf3cfa..5ffe70d 100644
+--- a/src/main/resources/META-INF/accesstransformer.cfg
++++ b/src/main/resources/META-INF/accesstransformer.cfg
+@@ -30,7 +30,7 @@ public net.minecraft.server.packs.resources.MultiPackResourceManager packs
+ 
+ public net.minecraft.commands.Commands$CommandSelection includeIntegrated
+ public net.minecraft.commands.Commands$CommandSelection includeDedicated
+-public net.minecraft.commands.synchronization.ArgumentTypeInfos BY_CLASS
++# public net.minecraft.commands.synchronization.ArgumentTypeInfos BY_CLASS
+ 
+ public net.minecraft.world.inventory.TransientCraftingContainer menu
+ public net.minecraft.world.inventory.CraftingMenu player
+@@ -50,7 +50,7 @@ public net.minecraft.world.item.crafting.ShapedRecipe result
+ public net.minecraft.server.level.ServerPlayerGameMode isDestroyingBlock
+ public net.minecraft.commands.arguments.selector.EntitySelector contextFreePredicates
+ public net.minecraft.world.level.storage.loot.LootContext$EntityTarget name
+-public net.minecraft.world.level.storage.loot.functions.SetComponentsFunction <init>(Ljava/util/List;Lnet/minecraft/core/component/DataComponentPatch;)V
++public net.minecraft.world.level.storage.loot.functions.SetComponentsFunction <init>(Ljava/util/Optional;Lnet/minecraft/core/component/DataComponentPatch;)V
+ public net.minecraft.world.level.storage.loot.functions.LootItemConditionalFunction simpleBuilder(Ljava/util/function/Function;)Lnet/minecraft/world/level/storage/loot/functions/LootItemConditionalFunction$Builder;
+ 
+ public net.minecraft.world.entity.item.ItemEntity LIFETIME
+@@ -62,8 +62,8 @@ public net.minecraft.world.level.ServerExplosion calculateExplodedPositions()Lja
+ # client stuff
+ public net.minecraft.client.gui.components.AbstractSelectionList$Entry
+ public net.minecraft.client.gui.components.ImageButton sprites
+-public net.minecraft.client.Minecraft$GameLoadCookie <init>(Lcom/mojang/realmsclient/client/RealmsClient;Lnet/minecraft/client/main/GameConfig$QuickPlayData;)V
+-public net.minecraft.client.Minecraft$GameLoadCookie
++# public net.minecraft.client.Minecraft$GameLoadCookie <init>(Lcom/mojang/realmsclient/client/RealmsClient;Lnet/minecraft/client/main/GameConfig$QuickPlayData;)V
++# public net.minecraft.client.Minecraft$GameLoadCookie
+ public net.minecraft.client.gui.screens.Screen narratables
+ 
+ 

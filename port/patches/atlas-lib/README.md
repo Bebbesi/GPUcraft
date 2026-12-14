@@ -5,8 +5,8 @@
 - **26.x branches**: None
 - **GL / RenderSystem / GLFW hits**: 0
 - **Status**: **PASS** (`BUILD SUCCESSFUL in 24s`, 0 errors, 1 deprecation warning)
-- **Built jar**: `C:\Users\SHC\Desktop\bebbe\_build\port-26-jars\Atlas-Lib-26.4-1.1.14.jar` (96,202 bytes)
-- **Patch**: `changes.patch.txt` (20 files, `+243/-348`, UTF-8, relative paths)
+- **Built jar**: `C:\Users\SHC\Desktop\bebbe\_build\port-26-jars\Atlas-Lib-26.4-1.1.14.jar` (96,114 bytes)
+- **Patch**: `changes.patch.txt` (21 files, UTF-8, no BOM, relative paths)
 
 ## Summary of Changes
 - **Build & metadata**: Migrated NeoGradle `7.0.142` -> ModDevGradle `2.0.150`, Gradle `9.9.4`, Java toolchain `25`, MC `26.4`, NeoForge `26.4.0.32-beta`, `loader_version_range=[13,)`.
@@ -24,7 +24,7 @@
   - `BlockUtils`: `EntityType.OCELOT`/`PARROT` -> `EntityTypes.OCELOT`/`PARROT`.
   - `PropertyString`: Added `getInternalIndex(String)`.
   - `VecMath`: `Direction.getNearest(Vec3)` -> `Direction.getApproximateNearest(Vec3)`.
-  - `FuelHandler`: Removed `FurnaceFuelBurnTimeEvent` listener (kept `FUEL_MAP` API).
+  - `FuelHandler` / `AtlasLib`: Removed `FurnaceFuelBurnTimeEvent` listener (kept `FUEL_MAP` API) and (Wave 5 fix) removed dangling `NeoForge.EVENT_BUS.register(FuelHandler.INSTANCE)` from `AtlasLib` constructor.
 
 ## Known Caveats
 - Not yet runtime boot-tested on MC 26.4 server/client.
