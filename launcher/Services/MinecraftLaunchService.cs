@@ -25,7 +25,10 @@ public sealed class MinecraftLaunchService
         "-XX:G1MixedGCLiveThresholdPercent=90", "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32",
         "-XX:+PerfDisableSharedMem", "-XX:MaxTenuringThreshold=1", "-XX:MaxGCPauseMillis=50",
         "-XX:+UseStringDeduplication", "-XX:MinHeapFreeRatio=20", "-XX:MaxHeapFreeRatio=40",
-        "-XX:G1PeriodicGCInterval=60000" // give idle heap back to Windows in menus
+        "-XX:G1PeriodicGCInterval=60000", // give idle heap back to Windows in menus
+        // Clear soft caches (ModernFix keeps recipe ingredient stacks behind 1.3M soft references) after ~10 s per free
+        // GB instead of ~17 min; documentation/PERFORMANCE.md, RAM pass 3.
+        "-XX:SoftRefLRUPolicyMSPerMB=10"
     };
 
     public LauncherPaths Paths { get; }
@@ -156,6 +159,10 @@ public sealed class MinecraftLaunchService
         startInfo.ArgumentList.Add($"-Xmx{LauncherSettings.MemoryGb}G"); // chosen in the launcher, 8 GB by default
         foreach (var flag in ClientGcFlags)
             startInfo.ArgumentList.Add(flag);
+        // 8-byte object headers instead of 12: 0.57 GB less live heap in the client (documentation/PERFORMANCE.md,
+        // RAM pass 4). Java 21 refuses the flag and would not start, so it is added only for Java 25 or newer.
+        if (JavaMajorVersion(javaPath) >= 25)
+            startInfo.ArgumentList.Add("-XX:+UseCompactObjectHeaders");
         // NeoForge's early loading window reads this before Default Options has copied options.txt, so without it the
         // very first launch shows the red Mojang background instead of the dark one the rest of the pack uses.
         startInfo.Environment["FML_EARLY_WINDOW_DARK"] = "1";
@@ -403,7 +410,66 @@ public sealed class MinecraftLaunchService
         }
 
         return candidates.FirstOrDefault(File.Exists)
-            ?? throw new FileNotFoundException("Java 21 was not found. Install Java 21 and try again.");
+            ?? throw new FileNotFoundException("Java was not found. Install Java 21 or newer (Java 25 uses less memory) and try again.");
+    }
+
+    // The JAVA_VERSION line of the release file next to the JDK's bin folder, e.g. JAVA_VERSION="25.0.4". A PATH stub
+    // such as Oracle's javapath has no release file: then java itself is asked. Returns 0 when neither works, so
+    // version-specific flags are left out.
+    internal static int JavaMajorVersion(string javaPath)
+    {
+        try
+        {
+            var home = Directory.GetParent(Path.GetDirectoryName(Path.GetFullPath(javaPath))!)?.FullName;
+            var release = home is null ? null : Path.Combine(home, "release");
+            if (release is null || !File.Exists(release))
+                return AskJavaMajorVersion(javaPath);
+            foreach (var line in File.ReadLines(release))
+            {
+                if (!line.StartsWith("JAVA_VERSION=", StringComparison.Ordinal))
+                    continue;
+                var value = line["JAVA_VERSION=".Length..].Trim('"');
+                var major = value.Split('.', '+', '-')[0];
+                // Java 8 and older report 1.8.0_x.
+                if (major == "1" && value.Split('.').Length > 1)
+                    major = value.Split('.')[1];
+                return int.TryParse(major, out var n) ? n : 0;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+        }
+        return 0;
+    }
+
+    private static int AskJavaMajorVersion(string javaPath)
+    {
+        try
+        {
+            var info = new ProcessStartInfo(javaPath)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true
+            };
+            info.ArgumentList.Add("-XshowSettings:properties");
+            info.ArgumentList.Add("-version");
+            using var process = Process.Start(info);
+            if (process is null)
+                return 0;
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var output = process.StandardError.ReadToEnd();
+            if (!process.WaitForExit(30_000))
+            {
+                process.Kill(true);
+                return 0;
+            }
+            _ = stdout.Result;
+            var match = Regex.Match(output, @"java\.specification\.version = (\d+)");
+            return match.Success && int.TryParse(match.Groups[1].Value, out var n) ? n : 0;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return 0;
+        }
     }
 
     private static void WriteLogLine(StreamWriter writer, object writerLock, string? line)

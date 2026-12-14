@@ -88,7 +88,98 @@ that its level ticks.
 
 ## Client
 
-Fill-in pending: `scripts/bench_client.py`.
+RAM pass 3, 2026-12-14. Pack at 569 locked mods plus the two OalgoCraft jars. Singleplayer copy of `OalgoTest` with
+cheats on, render distance 10. Load before each sample: two 3,000-block teleports (new chunks) and the inventory
+with JEI. RSS is the process working set. The live heap is measured after `jcmd GC.run`. One sample per row.
+
+| Run | -Xmx | Start | Peak RSS | RSS | Live heap | Notes |
+|---|---|---|---|---|---|---|
+| baseline | 10G | 406 s | 14,900 MB | 14,726 MB | 7,868 MB | metaspace 938 MB, classes and symbols 579 MB |
+| ModernFix `deduplicate_location`, `clear_mixin_classinfo`, `dynamic_entity_renderers`; FerriteCore `compactFastMap`, `useSmallThreadingDetector` | 10G | 599 s | 14,675 MB | 13,655 MB | 7,758 MB | −110 MB live heap, about 3 min slower start: not kept |
+| same + `SoftRefLRUPolicyMSPerMB=1` | 10G | 642 s | 14,689 MB | 14,755 MB | 6,912 MB | soft caches cleared: −850 MB live heap |
+| same + `SoftRefLRUPolicyMSPerMB=10` | 7G | 654 s | 11,558 MB | 11,511 MB | 6,526 MB | no OutOfMemoryError, but the heap is 93 % full: too tight to ship |
+| **shipped**: pack config + `SoftRefLRUPolicyMSPerMB=10` | 8G | 390 s | 12,827 MB | 12,540 MB | 6,584 MB | launcher default, no OutOfMemoryError |
+
+Findings:
+- G1 grows the heap to `-Xmx` under load, so RSS is about `-Xmx` plus 4.4 GB. Native memory: metaspace and class data
+  about 1.5 GB, GC structures 0.3 GB, code 0.15 GB and about 2.3 GB outside Native Memory Tracking (OpenGL driver,
+  LWJGL buffers, textures).
+- The default soft-reference policy keeps soft caches for 1 s per free MB, which is about 40 minutes with a 10 GB
+  heap. ModernFix keeps the item stacks of recipe ingredients behind about 1.3M soft references. At
+  `SoftRefLRUPolicyMSPerMB=10`, a soft cache lives about 10 s per free GB. The launcher and `launch_client.py` now use
+  that value.
+- Where the live heap goes:
+  - 4.7M `ItemStack`s and their component maps, about 1.2 GB with owo's `DerivedComponentMap`. Holders: recipe
+    ingredients and JEI's indexes.
+  - Iron's Spellbooks attaches a `SpellContainer` to 1.35M stacks, about 130 MB.
+  - 2.45M block states with their shapes and caches, about 0.8 GB. The largest contributors: Train Utilities 232k,
+    Quark 145k, Simple Storage Network 115k, Rechiseled 105k, Dramatic Doors 103k, Amendments 93k, Framed Blocks
+    75k, Botany Pots Tiers 70k, Create Food 68k, Handcrafted 61k and Chipped 60k.
+  - Baked models (`BakedQuad`, `int[]`), about 0.55 GB.
+  - 10.5M strings, about 0.25 GB.
+- Floor with this mod set: about 6.6 GB of live heap plus about 4.4 GB native, so about 11 GB. Halving the 14.7 GB
+  baseline (to about 7.4 GB) needs the live heap below about 3 GB, which only removing mods can do.
+
+Resource unification (Almost Unified, pass 10) was measured the same way and doesn't change memory: client live
+heap 6,960 -> 6,855 MB and RSS 12,596 -> 12,617 MB (2 runs without, 5 with), which is within the noise. Merging
+the mod jars would not help either: Jar-in-Jar already loads each library once. See [UNIFICATION.md](UNIFICATION.md).
+
+
+### RAM pass 4: Java 25 and compact object headers
+
+2026-12-14. Java 25 has `-XX:+UseCompactObjectHeaders`: every object's header shrinks from 12 to 8 bytes. The client
+heap holds about 150M mostly small objects (item stacks, block states, strings), so this saves memory without
+removing anything. Java 21 does not know the flag and refuses to start, so the OalgoCraft Launcher,
+`launch_client.py`, `setup_test_server.py` and `server_loader.py` add it only when the Java they start is 25 or newer
+(`scripts/jvm_flags.py`). The pack still runs on Java 21 exactly as before.
+
+Client, singleplayer copy of `RamBench`, render distance 10. With "teleports", a datapack moves the player 3,000 blocks
+twice, 90 s apart, and the GC log is kept (`scripts/au_client_measure.py --teleports 2`). After two `jcmd GC.run`:
+"objects" is the class histogram total (object bytes only, the steadiest figure), "live heap" is G1's used heap,
+which moves by several hundred MB between identical runs.
+
+| Java | -Xmx | Load | Objects | Live heap | RSS | Full GCs (until JEI / after) | Start | JEI |
+|---|---|---|---|---|---|---|---|---|
+| 21 | 8G | none (7 runs, pass 10) | 6,365–6,458 MB | 6,667–6,985 MB | 12,580–12,647 MB | not logged | 297–402 s | 28.6–35.1 s |
+| 25 | 8G | none (5 runs) | 5,815–5,972 MB | 6,294–7,045 MB | 12,251–12,338 MB | not logged | 285–301 s | 27.2–27.9 s |
+| 21 | 8G | teleports | 6,551 MB | 7,348 MB | 12,664 MB | 2 / 3 | 310 s | 29.7 s |
+| 25 | 8G | teleports | 5,864 MB | 6,107 MB | 12,220 MB | 1 / 1 | 582 s (slow start, see below) | 27.8 s |
+| 21 | 7G | teleports | not taken | 6,541 MB | 11,564 MB | **42 / 255** | 322 s | 65.8 s |
+| 25 | 7G | teleports (2 runs) | 5,879 / 5,875 MB | 6,722 / 6,050 MB | 11,228 / 11,226 MB | 3 / 18 and 5 / 13 | 551 (slow) / 305 s | 32.0 / 32.1 s |
+
+Server, `au_measure.py` (boot, then two GCs): live heap 3,455 MB on Java 21, **3,164 MB** on Java 25 (−8 %), same
+61,996 recipes and the same log errors. Chunk generation with `bench_server.py`, radius 320, 2/8 GB:
+
+| Java | Chunks/s | MSPT median / max | GC total (count) | Peak RSS |
+|---|---|---|---|---|
+| 21 (two runs) | 10.19 / 11.28 | 5.3 / 47.0 and 5.1 / 48.9 | 3,080 ms (344) / 2,340 ms (249) | 7,905 / 7,924 MB |
+| 25 | 13.13 | 3.4 / 6.0 | 928 ms (78) | 7,599 MB |
+
+Findings:
+- The client's objects take about 0.5 GB less (−8 %: 6,365–6,458 MB on Java 21, 5,815–5,972 MB on Java 25), and
+  the server's live heap about 0.3 GB less (−8 %).
+- The RAM the process takes (RSS) goes down less: about −0.32 GB at 8G (12,611 → 12,290 MB on average). G1 grows the heap towards `-Xmx`
+  anyway, so RSS stays about `-Xmx` + 4.2 GB. What Java 25 mainly buys is headroom: far fewer Full GCs (each one a
+  stall of about a second in the client) and a faster JEI start when the heap is tight.
+- **7G is still not enough**, even on Java 25. The heap stays 85–90 % full and G1 falls back to Full GCs while the
+  world loads and JEI builds its index (3–5 before JEI, 13–18 more by the second teleport). On Java 21 the same test
+  ran 297 Full GCs. The launcher default stays 8 GB.
+- The server generated chunks no slower, with fewer and shorter pauses. The two Java 21 runs differ by 10 % in
+  chunks/s, so one Java 25 run is not proof that it is faster.
+- Start time: 6 of 8 Java 25 starts took 285–305 s (Java 21: 297–402 s in 9 starts). Two Java 25 starts took
+  551 s and 582 s, and the cause is not known. In both, every phase was slower, including the first seconds of
+  scanning the mod jars (44–56 s instead of 10 s), which is before most of the JVM's own work. GC pauses explain only
+  15 s of it. Three more Java 25 starts right after each other were normal (285, 291, 288 s). Watch for it in play.
+- No new errors on Java 25 (13 client starts compared with 9 on Java 21). The client log has the same GeckoLib, KubeJS and GLFW messages in the same numbers.
+  Ars Nouveau's bundled Lucene prints a one-line warning that it does not know Java 25's Vector API; it falls back
+  to its plain code path.
+- Also run on Java 25 with the flag: the 16-Age progression test and `feature_test.py` (Age lock, Curios slot,
+  classes, spawn gate, force-loaded chunks) all pass; `block_grid_sweep.py` placed all 42,474 block ids with no crash
+  (the same 10 blocks EnderIO and Forbidden Arcanus disable were refused) and the server stayed at 20 TPS. Sable
+  physics, assembled with `/sable assemble connected` as in Pass 8: an oak platform fell and floats on the sea, a
+  levitite platform stayed at y 250, a platform with a creative motor (-256 RPM) and an andesite propeller climbed
+  from y 144 to y 180 and hovered, and Sable's own `jenga` stack ran with 15 sub-levels at 20 TPS. The core mod builds
+  on JDK 25 and still targets Java 21 bytecode. Not tested: client FPS.
 
 ## What runs in the pack for performance
 

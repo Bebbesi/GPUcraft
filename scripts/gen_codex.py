@@ -3,6 +3,7 @@
 
   python scripts/gen_codex.py            # build quests/codex/*.json (readable source) and validate it
   python scripts/gen_codex.py --reage-landmarks   # only move Landmarks quests to their ages.json structure Age
+  python scripts/gen_codex.py --unify [--dump DIR]  # only drop the quests for items Almost Unified replaces
   (gen_quests.py then emits the Codex chapters, chapter groups and EN/IT text together with the Age chapters)
 
 Inputs (all produced by the game itself, never hand-written):
@@ -55,7 +56,8 @@ TECHNICAL = re.compile(r"(spawn_egg|debug|creative|_test|test_|dummy|placeholder
                        r"structure_block|structure_void|jigsaw|barrier|knowledge_book|_fake|^fake_|missing|"
                        r"guide_book|manual$|_icon$|^icon_|filled_map|written_book|empty_map|potion$|tipped_arrow|"
                        r"enchanted_book|light$|petrified_oak_slab)")
-HIDDEN_TAGS = {"c:hidden_from_recipe_viewers", "minecraft:creative_only"}
+HIDDEN_TAGS = {"c:hidden_from_recipe_viewers", "minecraft:creative_only",
+               "almostunified:hide"}   # items Almost Unified replaces by its target (scripts/gen_unify.py)
 MAX_DEPS = 3
 WORKSHOP_CHAPTER = 90      # quests per Workshop chapter before it is split
 OWN_CHAPTER_MIN = 18       # a mod with at least this many Workshop quests in an Age gets its own chapter
@@ -720,9 +722,67 @@ def reage_landmarks():
     return 0
 
 
+def unify_codex():
+    """Fit the existing Codex to Almost Unified without a full rebuild: a Workshop or Resources quest for an item that
+    Almost Unified replaces by its target can't be done any more (no recipe or loot gives that item), so it is removed.
+    Quests that depended on it depend on the target item's quest instead when that one comes earlier in the tree;
+    icons and ingredient lists name the target. Keys of the other quests stay the same, so saved progress is kept."""
+    import gen_unify
+    src = Path(sys.argv[sys.argv.index("--dump") + 1]) if "--dump" in sys.argv else REG
+    ages, tags = gen_unify.load(src)
+    rep = {m: t for t, ms, _ in gen_unify.pick_targets(ages, tags).values() for m in ms if m != t}
+    codex = load_codex()
+    every = [q for chapters in codex.values() for ch in chapters for q in ch["quests"]]
+    by_item = {}
+    for q in every:
+        if q.get("item") and q["kind"] in ("workshop", "resources"):
+            by_item.setdefault(q["item"], q)
+
+    def gone(q):
+        return q.get("item") in rep or any(t.get("item") in rep for t in q.get("tasks", []))
+
+    removed = {q["key"]: q for q in every if q["kind"] != "entry" and gone(q)}
+    rewired = dropped_chapters = 0
+    for age, chapters in codex.items():
+        keep = []
+        for ch in chapters:
+            entry = next((q["key"] for q in ch["quests"] if q["kind"] == "entry"), f"a{age:02d}_start")
+            ch["quests"] = [q for q in ch["quests"] if q["key"] not in removed]
+            ch["icon"] = rep.get(ch.get("icon"), ch.get("icon"))
+            for q in ch["quests"]:
+                q["icon"] = rep.get(q.get("icon"), q.get("icon"))
+                if "ingredients" in q:
+                    q["ingredients"] = list(dict.fromkeys(rep.get(i, i) for i in q["ingredients"]))
+                if not any(d in removed for d in q.get("depends_on", [])):
+                    continue
+                deps = []
+                for d in q["depends_on"]:
+                    if d in removed:
+                        t = by_item.get(rep.get(removed[d].get("item"), ""))
+                        if not t or t["key"] in removed or t["age"] > q["age"] or t["depth"] >= q["depth"]:
+                            continue
+                        d = t["key"]
+                    if d not in deps:
+                        deps.append(d)
+                q["depends_on"] = deps[:MAX_DEPS] or [entry]
+                rewired += 1
+            if any(q["kind"] != "entry" for q in ch["quests"]):
+                keep.append(ch)
+            else:
+                dropped_chapters += 1
+        codex[age] = keep
+    write_codex(codex)
+    kinds = collections.Counter(q["kind"] for q in removed.values())
+    print(f"Codex: removed {len(removed)} quests for replaced items ({dict(kinds)}), rewired {rewired} dependants, "
+          f"dropped {dropped_chapters} empty chapters")
+    return 0
+
+
 def main():
     if "--reage-landmarks" in sys.argv[1:]:
         return reage_landmarks()
+    if "--unify" in sys.argv[1:]:
+        return unify_codex()
     d = Data()
     quests = build(d)
     codex = organise(quests, d)

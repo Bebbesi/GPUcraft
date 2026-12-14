@@ -18,7 +18,12 @@ The app's install button runs `python scripts/server_loader.py --dir <folder> --
 its own, headless or on Linux (`./start-server.sh`), and then starts the server in the terminal as well. Every step is
 skipped when it is already up to date (about 15 s of checks):
 
-1. checks Java 21; with `--update` it runs `git pull --ff-only` on the clone first;
+1. checks Java 21 or newer; with `--update` it runs `git pull --ff-only` on the clone first.
+   With Java 25 or newer (`--java <path>`) it writes `-XX:+UseCompactObjectHeaders` into `user_jvm_args.txt`, which
+   keeps about 8 % less live heap on the server (PERFORMANCE.md, RAM pass 4), and takes the flag out again when the
+   server is started with Java 21, which refuses it. A `user_jvm_args.txt` you wrote yourself is never changed: the
+   loader only warns if it has the flag and Java is older than 25. The OalgoCraft Server app still accepts Java 21
+   only, so through the app the flag is never written;
 2. installs NeoForge (the version in `scripts/modlist.lock.json`, now 21.1.268);
 3. puts the server-side mods of the lock into `mods/`, checked against their sha hashes. It reuses `_build/cache` and
    `mods/` and downloads the rest from Modrinth and maven.ftb.dev. Jars it installed that left the lock are removed;
@@ -48,7 +53,9 @@ The loader's `server.properties` is the release one (online mode on, no RCON), n
 
 ## Setup (from the server zip)
 
-1. Install Java 21.
+1. Install Java 21 or newer. Java 25 is recommended: add `-XX:+UseCompactObjectHeaders` to `user_jvm_args.txt` for
+   about 8 % less live heap. Only with Java 25 or newer; Java 21 refuses the flag and the server does not start, so
+   the zip's file leaves it out.
 2. Download the **NeoForge 21.1.268** installer from https://neoforged.net and run
    `java -jar neoforge-21.1.268-installer.jar --installServer` in an empty folder.
 3. Extract `OalgoCraft-1.21.1-server.zip` into that folder: `mods/` (server-side jars only, client-only mods are

@@ -13,7 +13,7 @@ lambdas by name fail there although they work in production.)
 import argparse, hashlib, json, os, shutil, subprocess, sys, urllib.request, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from jvm_flags import client_args  # the GC flags the OalgoCraft Launcher gives players
+from jvm_flags import client_args, java_major  # the GC flags the OalgoCraft Launcher gives players
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 C = os.path.join(ROOT, "_client")
@@ -209,13 +209,14 @@ def main():
                 out.append(v)
         return out
 
-    jvm = [f"-Xmx{a.xmx}", f"-Xms{a.xms}"] + ([] if a.plain_jvm else client_args()) + a.jvm_arg + expand(van["arguments"]["jvm"]) + expand(neo["arguments"]["jvm"])
+    java = real_java()
+    jvm = [f"-Xmx{a.xmx}", f"-Xms{a.xms}"] + ([] if a.plain_jvm else client_args(java_major(java))) + a.jvm_arg + expand(van["arguments"]["jvm"]) + expand(neo["arguments"]["jvm"])
     gargs = expand(van["arguments"]["game"]) + expand(neo["arguments"]["game"])
     if a.join:
         gargs += ["--quickPlayMultiplayer", a.join]
     elif a.world:
         gargs += ["--quickPlaySingleplayer", a.world]
-    cmd = [real_java()] + jvm + [neo["mainClass"]] + gargs
+    cmd = [java] + jvm + [neo["mainClass"]] + gargs
     print(f"launching production client: {n} mods, user {a.user}, game dir {game}", flush=True)
     # The PID file lets click_window.py / grab_window.py reach this client's window and nothing else.
     pidf = os.path.join(ROOT, "_build", f"client-{a.user}.pid")

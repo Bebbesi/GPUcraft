@@ -100,7 +100,7 @@ PLANNED_NAMESPACE_AGE: dict[str, int] = {
     "create": 8, "railways": 8, "createbigcannons": 8, "tfmg": 8, "immersiveengineering": 8, "pneumaticcraft": 8,
     "sophisticatedstorage": 8, "sophisticatedbackpacks": 8, "storagedrawers": 8, "immersive_aircraft": 8,
     "pointblank": 8, "create_enchantment_industry": 8, "createdieselgenerators": 8,
-    "createaddition": 9, "powah": 9, "enderio": 9, "refinedstorage": 9, "oritech": 9, "pipez": 9,
+    "createaddition": 9, "powah": 9, "enderio": 9, "refinedstorage": 9, "oritech": 9,
     "functionalstorage": 9, "toms_storage": 9,
     "mekanism": 10, "mekanismgenerators": 10, "mekanismtools": 10, "mekanismadditions": 10, "createnuclear": 10,
     "industrialforegoing": 10, "deeperdarker": 10, "enderscape": 10,

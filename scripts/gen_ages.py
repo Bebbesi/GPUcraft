@@ -28,7 +28,7 @@ AGE_KEYS = [
 NAMESPACE_AGE = {
     "minecraft": 1, "oalgocraft": 16, "kubejs": 16,
     "ftbquests": 1, "ftblibrary": 1, "ftbteams": 1, "ftbxmodcompat": 1,
-    "patchouli": 1, "guideme": 1, "jei": 1, "jade": 1,
+    "patchouli": 1, "guideme": 1, "jei": 1, "jade": 1, "antiqueatlas": 1,
     "twigs": 1, "spearsmod": 1, "simple_flint_tools": 1,
     "notreepunchingremastered": 1, "primity": 1, "naturalist": 1,
     "wildernature": 1, "toughasnails": 1, "comforts": 1,
@@ -75,7 +75,7 @@ NAMESPACE_AGE = {
     "createsifter": 8, "mechanicals": 8, "immersive_machinery": 8,
     "createaddition": 9, "powah": 9, "enderio": 9,
     "powergrid": 9, "chemica": 9,   # Create: Power Grid; Chemica (chemistry on top of TFMG's Age 8 oil and steel)
-    "refinedstorage": 9, "oritech": 9, "pipez": 9,
+    "refinedstorage": 9, "oritech": 9,
     "functionalstorage": 9, "toms_storage": 9, "merequester": 9,
     "simplemagnets": 9, "chunkloaders": 9,
     "mekanism": 10, "mekanismgenerators": 10, "mekanismtools": 10,
