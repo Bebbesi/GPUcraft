@@ -1,0 +1,131 @@
+diff --git a/Common/src/main/java/net/puffish/attributesmod/mixin/ApplyBonusCountMixin.java b/Common/src/main/java/net/puffish/attributesmod/mixin/ApplyBonusCountMixin.java
+index d84b7d3..42557d5 100644
+--- a/Common/src/main/java/net/puffish/attributesmod/mixin/ApplyBonusCountMixin.java
++++ b/Common/src/main/java/net/puffish/attributesmod/mixin/ApplyBonusCountMixin.java
+@@ -29,7 +29,7 @@ public abstract class ApplyBonusCountMixin {
+ 			ordinal = 0
+ 	)
+ 	private int modifyVariableAtProcess(int value, ItemStack itemStack, LootContext context) {
+-		if (enchantment.is(Enchantments.FORTUNE) && context.getOptionalParameter(LootContextParams.THIS_ENTITY) instanceof Player player) {
++		if (enchantment.is(Enchantments.FORTUNE) && context.getOptional(LootContextParams.THIS_ENTITY) instanceof Player player) {
+ 			var fortune = DynamicModification.create()
+ 					.withPositive(PuffishAttributes.FORTUNE, player)
+ 					.applyTo(value);
+diff --git a/NeoForge/build.gradle.kts b/NeoForge/build.gradle.kts
+index b00d1f7..2611655 100644
+--- a/NeoForge/build.gradle.kts
++++ b/NeoForge/build.gradle.kts
+@@ -7,8 +7,6 @@ base.archivesName.set("${project.properties["archives_base_name"]}")
+ version = "${project.properties["mod_version"]}-${project.properties["minecraft_version"]}-neoforge"
+ group = "${project.properties["maven_group"]}"
+ 
+-evaluationDependsOn(":Common")
+-
+ java {
+ 	sourceCompatibility = JavaVersion.VERSION_25
+ 	targetCompatibility = JavaVersion.VERSION_25
+@@ -35,16 +33,46 @@ neoForge {
+ 	}
+ }
+ 
+-dependencies {
+-	implementation(project(path = ":Common"))
++val commonDir = project.rootDir.resolve("Common")
++
++val generateAttributes = tasks.register<Sync>("generateAttributes") {
++	val jsonFile = commonDir.resolve("src/main/resources/data/puffish_attributes/tags/attribute/dynamic.json")
++	val values = Regex("\"puffish_attributes:([a-z0-9_]+)\"")
++		.findAll(jsonFile.readText())
++		.map { it.groupValues[1] }
++		.toList()
++
++	val map = mapOf<String, (String) -> String>(
++		"attribute" to { attribute -> attribute.lowercase() },
++		"ATTRIBUTE" to { attribute -> attribute.uppercase() }
++	)
++
++	inputs.file(jsonFile)
++	includeEmptyDirs = false
++
++	from(commonDir.resolve("src/main/java/"))
++	into(layout.buildDirectory.dir("generated/attributes/"))
++	include("**/*.template")
++	rename("(.*).template", "$1")
++	filter { line ->
++		if (map.keys.none { line.contains("\${$it}") }) {
++			line
++		} else {
++			values.joinToString("\n") { attr ->
++				map.entries.fold(line) { state, entry ->
++					state.replace("\${${entry.key}}", entry.value(attr))
++				}
++			}
++		}
++	}
+ }
+ 
+-tasks.check {
+-	dependsOn(project(":Common").tasks.check)
++sourceSets.main {
++	java.srcDir(layout.buildDirectory.dir("generated/attributes"))
+ }
+ 
+ tasks.processResources {
+-	from(project(":Common").sourceSets.main.get().resources)
++	from(commonDir.resolve("src/main/resources"))
+ 
+ 	inputs.property("version", project.properties["mod_version"])
+ 	filesMatching("META-INF/neoforge.mods.toml") {
+@@ -53,5 +81,11 @@ tasks.processResources {
+ }
+ 
+ tasks.compileJava {
+-	source(project(":Common").sourceSets.main.get().java)
+-}
+\ No newline at end of file
++	dependsOn(generateAttributes)
++	source(commonDir.resolve("src/main/java"))
++	exclude("**/*.template")
++}
++
++tasks.jar {
++	from(project.rootDir.resolve("LICENSE.txt"))
++}
+diff --git a/NeoForge/gradle.properties b/NeoForge/gradle.properties
+index 9456349..6ae9536 100644
+--- a/NeoForge/gradle.properties
++++ b/NeoForge/gradle.properties
+@@ -1,2 +1,2 @@
+ # Dependencies
+-neoforge_version=26.1.0.6-beta
++neoforge_version=26.4.0.32-beta
+diff --git a/gradle.properties b/gradle.properties
+index 4463f78..7ad62fe 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -4,7 +4,8 @@ org.gradle.parallel=true
+ 
+ # Yarn Properties
+ # check these on https://fabricmc.net/versions.html
+-minecraft_version=26.1
++minecraft_version=26.4
++org.gradle.daemon=false
+ 
+ # Mod Properties
+ mod_version = 0.8.3
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index f18d5ac..50e07ac 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -9,9 +9,9 @@ pluginManagement {
+ 
+ plugins {
+     id("net.fabricmc.fabric-loom") version "1.15.5" apply false
+-    id("net.neoforged.moddev") version "2.0.140" apply false
++    id("net.neoforged.moddev") version "2.0.150" apply false
+ }
+ 
+ rootProject.name = "Pufferfish's Attributes"
+ 
+-include("Common", "Fabric", "NeoForge")
++include("NeoForge")

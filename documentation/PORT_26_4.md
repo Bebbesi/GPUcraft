@@ -724,3 +724,23 @@ La pack 1.21.1 resta completamente invariata.
   - `oalgocraft-client`: `TitleScreenMixin` (pan via UV offset zero overdraw Vulkan + `START_NANOS`), `TitleButtonMixin` (singolo `Minecraft.getInstance()`, `isHovered() || isFocused()`).
   - `port/platform/`: flag Java 25 LTS verificati su Temurin `25.0.5.1+2-LTS` (`-XX:+UseCompactObjectHeaders`, `-XX:+UseStringDeduplication`, `-XX:+DisableExplicitGC`, `-Dneoforge.readTimeout=300`, `-Dfile.encoding=UTF-8`, supporto `-AotCache`), fix `run-client.ps1` (`client-harness/build.gradle` via `-Poalgo.maxMemGB` / `-Poalgo.username` al posto di `JAVA_TOOL_OPTIONS` / `--args`).
 - **Scartati/rinviati**: `hybrid-api` (ARR nonostante Modrinth indicasse MIT), `playeranimator` (94/102 compilati, 20 errori mixin client), `trimmed` (rewrite `BakedModel`/`KeyResolvers`), `yungs-api` (90 errori worldgen), `formicapi`/`azimuth-api` (dipendono da Create), `common-storage-lib`/`platform`/`dragonlib` (Architectury Loom / Vulkan rewrite).
+
+### Risultati Wave 4 + Revisione `scassaballe-w4` (2026-12-14)
+- **Test di integrazione server dedicato MC 26.4 (`port/INTEGRATION_TEST_W4.md`)**: **PASS** (`Done (1.724s)!`, 59.1s, `rc=0`) con **81 jar insieme** (**69 `BUMP`** + **12 portati**: `oalgocraft-core`, `torchmaster`, `Mekanism*` ×4, `noisiumforked`, `ae2`, `attributefix`, `enchantment-descriptions`, `get-it-together-drops`, `cerbons-api`).
+  - Flag **Java 25 LTS** verificati dal vivo: `-XX:+UseCompactObjectHeaders`, `-XX:+UseStringDeduplication`, `-XX:+DisableExplicitGC`, `-XX:MaxGCPauseMillis=100`.
+  - Comandi live verificati: `/oalgocraft age get` (`ages.json` 16 età, 534 item, 27 dimensioni, 0 fallback), `torchmaster torchdump`, `list`, `stop`.
+- **Fix applicati**:
+  - `torchmaster`: `CommandTorchmaster` (`PermissionCheck.Require`), `MixinTitleScreen` (`SharedConstants.getCurrentVersion().name()`), salvato `port/patches/torchmaster/changes.patch.txt` (17 file, UTF-8, percorsi relativi).
+  - `oalgocraft-core`: `AgeCommands` (`PermissionProviderCheck` + `IntegerArgument`), **20/20** test JUnit passati.
+  - Puliti BOM UTF-8 e intestazioni assolute Windows residui in `port/patches/noisiumforked/changes.patch.txt` e `port/patches/farmers-delight/changes.patch.txt`.
+- **6 nuovi jar open-source compilati** (**22 jar propri/portati totali** in `_build/port-26-jars/`, **0** chiamate OpenGL/GLFW/GlStateManager in bytecode su tutti i 22 jar + **108 `BUMP`** = **130 jar MC 26.4 pronti**):
+  - `player-animation-lib-neoforge-26.4-2.0.2+mc26.4-neoforge.jar` (`MIT`, 102/102 file, mixin client migrati a `SubmitNodeCollector`)
+  - `charmofundying-neoforge-9.1.0+26.4.jar` (`LGPL-3.0-or-later`, 19/19 file, `ICurioRenderer.register`)
+  - `better-advanced-tooltips-2604.1.1-local.1797281639.jar` (`MIT`, 9 classi)
+  - `puffish_attributes-0.8.3-26.4-neoforge.jar` (`LGPL-3.0-only`, 27 classi)
+  - `justenoughbreeding-neoforge-26.4-3.4.1.jar` (`MIT`, 72 classi)
+  - `armoroftheages-neoforge-26.4-1.8.0.jar` (`MIT`, 91 classi)
+- **Da sistemare / rinviati (`port/REVIEW_SCASSABALLE_W4.md`)**:
+  - 3 jar Wave 3 quarantenati al boot server: `Atlas-Lib` (`FuelHandler` senza `@SubscribeEvent`), `rpl` (`ServerEntityMixin` `InjectionError`), `Bookshelf` (`PermissionLevel` vs `PermissionProviderCheck`).
+  - Test runtime server/client dei 6 nuovi jar Wave 4 non ancora eseguito.
+  - Bloccati su rewrite API: `applied-mekanistics` (Mekanism `10.8` + AE2 `26.4`), `better-library`, `effortless-building`; `macaws-doors`/`macaws-fences-and-walls` fermi a `1.20.4` su GitHub.

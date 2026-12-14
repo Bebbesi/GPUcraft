@@ -1,0 +1,140 @@
+diff --git a/build.gradle b/build.gradle
+index 70d691d..f3f9d0b 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,7 +2,7 @@ plugins {
+     // see https://plugins.gradle.org/plugin/org.jetbrains.gradle.plugin.idea-ext for new versions
+     id "org.jetbrains.gradle.plugin.idea-ext" version "1.4.1"
+     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+-    id 'net.neoforged.moddev' version '2.0.148' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
+ }
+ 
+ subprojects {
+diff --git a/common/src/main/java/com/christofmeg/justenoughbreeding/utils/CommonClientUtils.java b/common/src/main/java/com/christofmeg/justenoughbreeding/utils/CommonClientUtils.java
+index 6bfc3b9..78fe65d 100644
+--- a/common/src/main/java/com/christofmeg/justenoughbreeding/utils/CommonClientUtils.java
++++ b/common/src/main/java/com/christofmeg/justenoughbreeding/utils/CommonClientUtils.java
+@@ -4,7 +4,7 @@ import com.christofmeg.justenoughbreeding.config.MobOffset;
+ import com.mojang.blaze3d.platform.NativeImage;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
++import net.minecraft.client.gui.screens.social.EntityPortraitWidget;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.server.packs.resources.Resource;
+ import net.minecraft.server.packs.resources.ResourceManager;
+@@ -92,7 +92,7 @@ public class CommonClientUtils {
+         float mouseDelta = mouseX - screenCenterX;
+         float renderCenterX = (renderLeft + renderRight) / 2.0F;
+         float adjustedMouseX = renderCenterX + mouseDelta;
+-        InventoryScreen.extractEntityInInventoryFollowsMouse(guiGraphics, renderLeft, renderTop, renderRight, renderBottom, (int) renderScale, yOffset, adjustedMouseX, centerY, entity);
++        EntityPortraitWidget.extractEntityInInventoryFollowsMouse(guiGraphics, renderLeft, renderTop, renderRight, renderBottom, renderScale, yOffset, entity);
+     }
+ 
+ }
+diff --git a/gradle.properties b/gradle.properties
+index 5f0d53a..b8ca070 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -4,13 +4,13 @@ group=com.christofmeg.justenoughbreeding
+ java_version=25
+ 
+ # Mod options
+-minecraft_version=26.3
++minecraft_version=26.4
+ mod_name=Just Enough Breeding
+ mod_author=Christofmeg
+ mod_id=justenoughbreeding
+ license=The MIT License (MIT)
+ description=JEI/REI/EMI plugin that displays breeding information
+-minecraft_version_range=[26.3, 26.4)
++minecraft_version_range=[26.4, 26.5)
+ 
+ # Fabric | https://fabricmc.net/develop/
+ fabric_minecraft_version=26.3
+@@ -19,14 +19,14 @@ fabric_version=0.162.0+26.3
+ fabric_loader_version=0.19.5
+ 
+ # NeoForge | https://projects.neoforged.net/neoforged/neoforge
+-neoforge_minecraft_version=26.3
+-neoforge_supported_versions=26.3
+-neoforge_version=26.3.0.67-beta
++neoforge_minecraft_version=26.4
++neoforge_supported_versions=26.4
++neoforge_version=26.4.0.32-beta
+ neoforge_loader_version_range=[7,)
+-neoforge_minecraft_version_range=[26.3, 26.4)
++neoforge_minecraft_version_range=[26.4, 26.5)
+ 
+ # NeoForm for Common | https://projects.neoforged.net/neoforged/neoform
+-neo_form_version=26.3-1
++neo_form_version=26.4-1
+ 
+ # Gradle
+ org.gradle.jvmargs=-Xmx6G
+diff --git a/neoforge/gradle.properties b/neoforge/gradle.properties
+index b5e6082..fb8fe0d 100644
+--- a/neoforge/gradle.properties
++++ b/neoforge/gradle.properties
+@@ -1,4 +1,4 @@
+-jei_version=31.+
++jei_version=32.4.0.8
+ enable_jei=false
+ rei_version=26.3.+
+ cloth_config_version=26.3.+
+diff --git a/neoforge/src/main/java/com/christofmeg/justenoughbreeding/jei/JEIUtils.java b/neoforge/src/main/java/com/christofmeg/justenoughbreeding/jei/JEIUtils.java
+index d7fd682..d18acdd 100644
+--- a/neoforge/src/main/java/com/christofmeg/justenoughbreeding/jei/JEIUtils.java
++++ b/neoforge/src/main/java/com/christofmeg/justenoughbreeding/jei/JEIUtils.java
+@@ -154,7 +154,7 @@ public class JEIUtils {
+ 
+             if (!entityNameString.isEmpty()) {
+                 Component abbreviatedEntityName = Component.nullToEmpty(entityNameString);
+-                graphics.text(font, abbreviatedEntityName, extraX, 0, DyeColor.BLACK.getTextColor(), false);
++                graphics.text(font, abbreviatedEntityName, extraX, 0, 0xFF000000, false);
+             }
+ 
+             LivingEntity currentLivingEntity;
+diff --git a/neoforge/src/main/java/com/christofmeg/justenoughbreeding/rei/REIUtils.java b/neoforge/src/main/java/com/christofmeg/justenoughbreeding/rei/REIUtils.java
+index 6580a84..569a90f 100644
+--- a/neoforge/src/main/java/com/christofmeg/justenoughbreeding/rei/REIUtils.java
++++ b/neoforge/src/main/java/com/christofmeg/justenoughbreeding/rei/REIUtils.java
+@@ -19,6 +19,7 @@ import me.shedaniel.rei.api.client.gui.widgets.Widgets;
+ import me.shedaniel.rei.api.client.registry.display.DisplayRegistry;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.Font;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.events.GuiEventListener;
+ import net.minecraft.client.input.MouseButtonEvent;
+ import net.minecraft.network.chat.Component;
+@@ -202,6 +203,17 @@ public class REIUtils {
+         button_6.onClick(button -> MobOffsetManager.updateOffset(entity, MobOffsetManager.get(entity).scale(), MobOffsetManager.get(entity).x(), MobOffsetManager.get(entity).y() + 1));
+ 
+         widgets.add(new Widget() {
++            @Override
++            public void extractRenderState(@NotNull GuiGraphicsExtractor graphics) {
++                if (!REIUtils.showChildButtons) return;
++                button_1.extractRenderState(graphics);
++                button_2.extractRenderState(graphics);
++                button_3.extractRenderState(graphics);
++                button_4.extractRenderState(graphics);
++                button_5.extractRenderState(graphics);
++                button_6.extractRenderState(graphics);
++            }
++
+             @Override
+             public void render(@NotNull GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+                 if (!REIUtils.showChildButtons) return;
+diff --git a/settings.gradle b/settings.gradle
+index b6ad698..2b295b3 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -15,5 +15,5 @@ plugins {
+ 
+ rootProject.name = 'JustEnoughBreeding'
+ include('common')
+-include('fabric')
++// include('fabric')
+ include('neoforge')
+\ No newline at end of file

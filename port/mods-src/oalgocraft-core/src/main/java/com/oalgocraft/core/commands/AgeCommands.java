@@ -1,6 +1,6 @@
 package com.oalgocraft.core.commands;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.oalgocraft.core.events.SpawnGateEvents;
 import com.oalgocraft.core.progression.AgeState;
@@ -21,6 +21,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.PermissionProviderCheck;
 import net.minecraft.server.permissions.Permissions;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.MobSpawnEvent;
@@ -33,6 +35,9 @@ import java.util.Collection;
 
 @EventBusSubscriber(modid = "oalgocraft")
 public final class AgeCommands {
+    private static final PermissionProviderCheck<CommandSourceStack> GAMEMASTER =
+            Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER));
+
     private AgeCommands() {
     }
 
@@ -43,25 +48,25 @@ public final class AgeCommands {
                         .then(Commands.literal("get")
                                 .executes(ctx -> getSelf(ctx.getSource()))
                                 .then(Commands.argument("target", EntityArgument.player())
-                                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                                        .requires(GAMEMASTER)
                                         .executes(ctx -> getTarget(ctx.getSource(), EntityArgument.getPlayer(ctx, "target")))))
                         .then(Commands.literal("set")
-                                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                                .requires(GAMEMASTER)
                                 .then(Commands.argument("targets", EntityArgument.players())
-                                        .then(Commands.argument("age", IntegerArgumentType.integer(1, 16))
+                                        .then(Commands.argument("age", IntegerArgument.integer(1, 16))
                                                 .executes(ctx -> setTargets(ctx.getSource(), EntityArgument.getPlayers(ctx, "targets"),
-                                                        IntegerArgumentType.getInteger(ctx, "age"))))))
+                                                        IntegerArgument.getInteger(ctx, "age"))))))
                         .then(Commands.literal("unlock")
-                                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                                .requires(GAMEMASTER)
                                 .then(Commands.argument("targets", EntityArgument.players())
-                                        .then(Commands.argument("age", IntegerArgumentType.integer(1, 16))
+                                        .then(Commands.argument("age", IntegerArgument.integer(1, 16))
                                                 .executes(ctx -> unlockTargets(ctx.getSource(), EntityArgument.getPlayers(ctx, "targets"),
-                                                        IntegerArgumentType.getInteger(ctx, "age")))))))
+                                                        IntegerArgument.getInteger(ctx, "age")))))))
                 .then(Commands.literal("check")
                         .then(Commands.argument("item", IdentifierArgument.id())
                                 .executes(ctx -> checkItem(ctx.getSource(), IdentifierArgument.getId(ctx, "item").toString()))))
                 .then(Commands.literal("spawncheck")
-                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                        .requires(GAMEMASTER)
                         .then(Commands.argument("entity", IdentifierArgument.id())
                                 .then(Commands.argument("target", EntityArgument.player())
                                         .executes(ctx -> spawnCheck(ctx.getSource(), IdentifierArgument.getId(ctx, "entity"),
@@ -71,19 +76,19 @@ public final class AgeCommands {
                                 .then(Commands.argument("structure", IdentifierArgument.id())
                                         .executes(ctx -> checkStructure(ctx.getSource(), IdentifierArgument.getId(ctx, "structure")))))
                         .then(Commands.literal("here")
-                                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                                .requires(GAMEMASTER)
                                 .then(Commands.argument("target", EntityArgument.player())
                                         .executes(ctx -> structuresHere(ctx.getSource(), EntityArgument.getPlayer(ctx, "target")))))
                         .then(Commands.literal("inspect")
-                                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                                .requires(GAMEMASTER)
                                 .then(Commands.argument("target", EntityArgument.player())
                                         .executes(ctx -> inspectStructures(ctx.getSource(), EntityArgument.getPlayer(ctx, "target"))))))
                 .then(Commands.literal("dump")
-                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                        .requires(GAMEMASTER)
                         .executes(ctx -> dump(ctx.getSource())))
                 .then(Commands.literal("boss")
                         .then(Commands.literal("unlock")
-                                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                                .requires(GAMEMASTER)
                                 .then(Commands.argument("targets", EntityArgument.players())
                                         .executes(ctx -> unlockBoss(ctx.getSource(), EntityArgument.getPlayers(ctx, "targets")))))));
     }
