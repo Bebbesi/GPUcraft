@@ -4,7 +4,7 @@ OalgoCraft is a Minecraft 1.21.1 NeoForge pack built around sixteen Age chapters
 
 ## Install the client
 
-1. Install Java 21 and Minecraft **1.21.1** with **NeoForge 21.1.268** in your launcher.
+1. Install Java 21 or newer (Java 25 uses about 0.5 GB less memory, see [INSTALL.md](documentation/INSTALL.md)) and Minecraft **1.21.1** with **NeoForge 21.1.268** in your launcher.
 2. Create a fresh instance for that game and loader version, then close the launcher.
 3. Extract `OalgoCraft-1.21.1-client.zip` into the instance's game directory so that `mods`, `config`, and `kubejs` sit directly inside it. Use a clean instance to avoid conflicting old configs.
 4. Give the instance 8 GB of memory (10 GB for singleplayer) and start it. The PC needs about 2 GB of RAM more than

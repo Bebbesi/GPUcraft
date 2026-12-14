@@ -3,6 +3,9 @@
 
   python scripts/au_measure.py LABEL      # results in _build/profile/au_LABEL.json, dump copied to _build/au_LABEL_dump
 
+JAVA_HOME picks the JDK (default: java on PATH); OALGO_EXTRA_JVM adds JVM flags after user_jvm_args.txt, for
+example OALGO_EXTRA_JVM="-XX:+UseCompactObjectHeaders" (Java 25).
+
 Used to compare the pack with and without Almost Unified (documentation/UNIFICATION.md): boot time to "Done",
 recipe count from the dump, live heap after two `jcmd GC.run`, and the class/instance histogram head.
 """
@@ -18,9 +21,13 @@ while True:
         if time.time() - os.path.getmtime(LOCK) > 1500: os.remove(LOCK); continue
         print("[lock] waiting", flush=True); time.sleep(15)
 import atexit; atexit.register(lambda: os.path.exists(LOCK) and os.remove(LOCK))
+JH = os.environ.get("JAVA_HOME", "")
+JAVA = os.path.join(JH, "bin", "java.exe") if JH and os.path.exists(os.path.join(JH, "bin", "java.exe")) else "java"
+JCMD = os.path.join(JH, "bin", "jcmd.exe") if JAVA != "java" else "jcmd"
+EXTRA = os.environ.get("OALGO_EXTRA_JVM", "").split()
 args_file = glob.glob(os.path.join(S, "libraries", "net", "neoforged", "neoforge", "*", "win_args.txt"))[0]
 t0 = time.time()
-p = subprocess.Popen(["java", "@user_jvm_args.txt", "@" + os.path.relpath(args_file, S), "nogui"], cwd=S,
+p = subprocess.Popen([JAVA, "@user_jvm_args.txt", *EXTRA, "@" + os.path.relpath(args_file, S), "nogui"], cwd=S,
                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                      encoding="utf-8", errors="replace", bufsize=1)
 q, lines = queue.Queue(), []
@@ -35,8 +42,8 @@ def wait_for(rx, timeout):
         if re.search(rx, l): return l
     return None
 def send(c): p.stdin.write(c + "\n"); p.stdin.flush()
-def jcmd(*a): return subprocess.run(["jcmd", str(p.pid), *a], capture_output=True, text=True).stdout
-res = {"label": label}
+def jcmd(*a): return subprocess.run([JCMD, str(p.pid), *a], capture_output=True, text=True).stdout
+res = {"label": label, "java": JAVA, "extra_jvm": EXTRA}
 done = wait_for(r"Done \(.*\)! For help", 1200)
 res["boot_s"] = round(time.time() - t0, 1); res["ready"] = bool(done)
 if done:

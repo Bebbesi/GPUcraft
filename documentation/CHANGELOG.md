@@ -425,6 +425,23 @@ RAM (plan from a 6-analyst team; measured on the test server at the shipped 8 GB
   create_connected:brass_chute"). It happened in 1 of 6 starts with Almost Unified, 0 of 2 without. Almost Unified is
   not in the stack; the repeated start and four more worked.
 
+## Pass 11: Java 25 support (RAM pass 4) — 2026-12-14
+
+- The pack now runs on Java 21 or newer. On Java 25 or newer the OalgoCraft Launcher, `launch_client.py`,
+  `setup_test_server.py` and `server_loader.py` add `-XX:+UseCompactObjectHeaders` (8-byte object headers). Java 21
+  refuses that flag, so it is added only after reading the Java version: the launcher reads the JDK's `release` file
+  (or asks `java` when there is none), the scripts use `jvm_flags.java_major()`. `server_loader.py` also rewrites its
+  own `user_jvm_args.txt` when the server moves between Java 21 and 25, and only warns about a file you wrote
+  yourself. The server zip and the OalgoCraft Server app stay on Java 21 without the flag.
+- Measured (PERFORMANCE.md, RAM pass 4): client objects about 0.5 GB less (−8 %), server live heap 3,455 → 3,164 MB,
+  client RSS about 0.32 GB lower at 8G. Under load at 8G 2 Full GCs instead of 5; at 7G 18–21 instead of 297. 7G
+  is still too tight, so the default heap stays 8 GB. Two of eight Java 25 client starts were slow (551 and 582 s
+  instead of about 290 s), cause unknown.
+- Checked on Java 25: the 16-Age progression test, `feature_test.py`, the block sweep (42,474 ids), chunk generation,
+  Sable airships (falling, levitite and propeller platforms, `jenga`) and the client log (no new errors). The core mod builds on JDK 25 with Java 21 bytecode.
+- `au_client_measure.py --teleports N`: the client load test with a temporary datapack and the GC log, plus
+  `--jvm-arg`, and JAVA_HOME/`OALGO_EXTRA_JVM` in `au_measure.py`, to compare JDKs.
+
 ## Not verified in-game
 
 See the README's *Testing status and limits*: a survival playthrough, boss fights and balance, claiming quest rewards

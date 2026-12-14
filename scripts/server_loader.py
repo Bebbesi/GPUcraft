@@ -38,7 +38,7 @@ from typing import NoReturn
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from jvm_flags import server_args  # noqa: E402
+from jvm_flags import COMPACT_HEADERS, server_args, version_args  # noqa: E402
 from package import RUNTIME_STATE, SERVER_PROPERTIES  # noqa: E402
 
 LOCK = ROOT / "scripts" / "modlist.lock.json"
@@ -334,7 +334,22 @@ def sync_pack_files(target: Path, state: dict) -> None:
         log(f"pack files: the server's previous copy of {backed_up} updated file(s) is in {backup_root}")
 
 
-def write_server_files(target: Path, xms: int | None, xmx: int | None) -> None:
+def is_managed(target: Path) -> bool:
+    jvm = target / "user_jvm_args.txt"
+    return jvm.is_file() and jvm.read_text(encoding="utf-8", errors="replace").startswith(JVM_HEADER)
+
+
+def warn_compact_headers(target: Path, major: int) -> None:
+    jvm = target / "user_jvm_args.txt"
+    text = jvm.read_text(encoding="utf-8", errors="replace") if jvm.is_file() else ""
+    if major < 25 and re.search(r"(?m)^\s*" + re.escape(COMPACT_HEADERS), text):
+        log(f"user_jvm_args.txt: WARNING it has {COMPACT_HEADERS}, which Java {major} refuses: remove it or use Java 25")
+
+
+def write_server_files(target: Path, xms: int | None, xmx: int | None, major: int) -> None:
+    """server.properties if missing, and user_jvm_args.txt: rewritten when the heap is given, when there is none, or
+    when the loader's own file was written for another Java (-XX:+UseCompactObjectHeaders needs Java 25, and Java 21
+    refuses to start with it). A file the server owner wrote is never changed."""
     props = target / "server.properties"
     if not props.is_file():
         props.write_text(SERVER_PROPERTIES, encoding="utf-8")
@@ -343,7 +358,10 @@ def write_server_files(target: Path, xms: int | None, xmx: int | None) -> None:
     text = jvm.read_text(encoding="utf-8", errors="replace") if jvm.is_file() else ""
     managed = text.startswith(JVM_HEADER)
     has_heap = re.search(r"(?m)^\s*-Xmx", text) is not None
-    if xms is None and xmx is None and (managed or has_heap):
+    has_compact = re.search(r"(?m)^\s*" + re.escape(COMPACT_HEADERS), text) is not None
+    if not managed:
+        warn_compact_headers(target, major)
+    if xms is None and xmx is None and (managed and has_compact == bool(version_args(major)) or not managed and has_heap):
         return
     old_xms = re.search(r"(?m)^-Xms(\d+)G", text)
     old_xmx = re.search(r"(?m)^-Xmx(\d+)G", text)
@@ -352,8 +370,9 @@ def write_server_files(target: Path, xms: int | None, xmx: int | None) -> None:
     if new_xmx < 8:
         log(f"user_jvm_args.txt: WARNING -Xmx{new_xmx}G is below the tested minimum of 8G (documentation/SERVER.md)")
     new_xms = min(new_xms, new_xmx)
-    jvm.write_text(JVM_HEADER + "\n" + "\n".join(server_args("g1", new_xms, new_xmx)) + "\n", encoding="utf-8")
-    log(f"user_jvm_args.txt: -Xms{new_xms}G -Xmx{new_xmx}G, G1 and readTimeout settings from scripts/jvm_flags.py")
+    jvm.write_text(JVM_HEADER + "\n" + "\n".join(server_args("g1", new_xms, new_xmx, major)) + "\n", encoding="utf-8")
+    log(f"user_jvm_args.txt: -Xms{new_xms}G -Xmx{new_xmx}G, G1 and readTimeout settings from scripts/jvm_flags.py"
+        + (f", compact object headers (Java {major})" if version_args(major) else ""))
 
 
 def ensure_eula(target: Path, accept: bool) -> None:
@@ -442,10 +461,13 @@ def main() -> int:
             state["neoforge"] = version
             state["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
             save_state(target, state)
-        write_server_files(target, a.xms, a.xmx)
+        write_server_files(target, a.xms, a.xmx, major)
         log("install/update done")
-    elif a.xms is not None or a.xmx is not None:
-        write_server_files(target, a.xms, a.xmx)
+    elif a.xms is not None or a.xmx is not None or is_managed(target):
+        # start-only: a file the loader wrote follows the Java version; a file you wrote is left alone
+        write_server_files(target, a.xms, a.xmx, major)
+    else:
+        warn_compact_headers(target, major)
     if a.no_start:
         return 0
     ensure_eula(target, a.accept_eula)

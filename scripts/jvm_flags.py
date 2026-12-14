@@ -9,8 +9,15 @@ Profiles (pick with --profile or OALGO_JVM_PROFILE):
   zgc     Generational ZGC (JDK 21 needs -XX:+ZGenerational): sub-millisecond pauses, more RAM headroom.
 Every profile adds -Dneoforge.readTimeout=300 (slow first chunk on a 400-mod server) and string deduplication
 off/on is left to the GC defaults except where noted. Measured results are in documentation/PERFORMANCE.md.
+
+Java 25 or newer also gets -XX:+UseCompactObjectHeaders (8-byte object headers instead of 12): live heap 8% lower
+on the server and 0.57 GB lower in the client (documentation/PERFORMANCE.md, RAM pass 4). Java 21 refuses the flag
+and does not start, so every caller passes the major version of the Java that will run the game.
 """
 import argparse
+import os
+import re
+import subprocess
 
 G1 = ["-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200", "-XX:+UnlockExperimentalVMOptions",
       "-XX:+DisableExplicitGC", "-XX:G1NewSizePercent=30", "-XX:G1MaxNewSizePercent=40", "-XX:G1HeapRegionSize=8M",
@@ -24,9 +31,38 @@ COMMON = ["-Dneoforge.readTimeout=300"]
 SHRINK = ["-XX:MinHeapFreeRatio=20", "-XX:MaxHeapFreeRatio=40"]
 # Server only. Must stay in the working directory: the JVM refuses to start if the log's directory is missing.
 GC_LOG = "-Xlog:gc*,gc+ergo+heap=debug:file=gc.log:time,uptime,level,tags:filecount=5,filesize=20M"
+COMPACT_HEADERS = "-XX:+UseCompactObjectHeaders"
 
 
-def server_args(profile="g1", xms_gb=4, xmx_gb=8):
+def java_major(java="java"):
+    """Major version of a java executable: the JAVA_VERSION line of the JDK's release file, else `java -version`.
+    Returns 0 when it cannot be read."""
+    exe = java if os.path.isfile(java) else None
+    if exe:
+        release = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(exe))), "release")
+        if os.path.isfile(release):
+            m = re.search(r'(?m)^JAVA_VERSION="(\d+)', open(release, encoding="utf-8", errors="replace").read())
+            if m:
+                return int(m.group(1))
+    try:
+        out = subprocess.run([java, "-XshowSettings:properties", "-version"], capture_output=True, text=True,
+                             timeout=60).stderr
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    m = re.search(r"java\.specification\.version = (\d+)", out)
+    return int(m.group(1)) if m else 0
+
+
+def version_args(major):
+    """Flags that only some Java versions accept."""
+    return [COMPACT_HEADERS] if major >= 25 else []
+
+
+def server_args(profile="g1", xms_gb=4, xmx_gb=8, major=21):
+    return _server_args(profile, xms_gb, xmx_gb) + version_args(major)
+
+
+def _server_args(profile, xms_gb, xmx_gb):
     if profile == "plain":
         return [f"-Xms{xms_gb}G", f"-Xmx{xmx_gb}G"] + COMMON
     if profile == "g1":
@@ -41,9 +77,10 @@ def server_args(profile="g1", xms_gb=4, xmx_gb=8):
     raise ValueError("unknown JVM profile " + profile)
 
 
-def client_args():
+def client_args(major=21):
     """G1 for the client: the server flags' young-generation sizing, with a shorter pause target so a collection
-    fits inside a frame budget more often. The heap size is set by the launcher."""
+    fits inside a frame budget more often. The heap size is set by the launcher. Keep in step with ClientGcFlags in
+    launcher/Services/MinecraftLaunchService.cs."""
     return [f for f in G1 if not f.startswith("-XX:MaxGCPauseMillis")] + ["-XX:MaxGCPauseMillis=50",
                                                                             "-XX:+UseStringDeduplication",
                                                                             "-XX:G1PeriodicGCInterval=60000",
@@ -51,11 +88,12 @@ def client_args():
                                                                             # stacks, 1.3M soft refs) after ~10 s per
                                                                             # free GB instead of ~17 min: live heap in a
                                                                             # world 7.76 -> 6.91 GB (RAM pass 3).
-                                                                            "-XX:SoftRefLRUPolicyMSPerMB=10"] + SHRINK
+                                                                            "-XX:SoftRefLRUPolicyMSPerMB=10"] + SHRINK \
+        + version_args(major)
 
 
-def user_jvm_args_text(profile="g1", xms_gb=4, xmx_gb=8):
-    return "\n".join(server_args(profile, xms_gb, xmx_gb)) + "\n"
+def user_jvm_args_text(profile="g1", xms_gb=4, xmx_gb=8, major=21):
+    return "\n".join(server_args(profile, xms_gb, xmx_gb, major)) + "\n"
 
 
 if __name__ == "__main__":
@@ -63,5 +101,6 @@ if __name__ == "__main__":
     ap.add_argument("--profile", default="g1")
     ap.add_argument("--xms", type=int, default=4)
     ap.add_argument("--xmx", type=int, default=8)
+    ap.add_argument("--java-major", type=int, default=21, help="Java major version the server will run on")
     a = ap.parse_args()
-    print(user_jvm_args_text(a.profile, a.xms, a.xmx), end="")
+    print(user_jvm_args_text(a.profile, a.xms, a.xmx, a.java_major), end="")
