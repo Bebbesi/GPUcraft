@@ -5,7 +5,39 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  agents:
+    name: Agent registry and scope
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s scripts -p test_agents.py -v
+      - run: python scripts/agents.py validate
+      - name: An agent branch stays inside its block
+        if: github.event_name == 'pull_request'
+        # Branch names go through the environment, not into the script text. The checker and the block list come
+        # from the base branch, so a pull request cannot relax its own check.
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if git cat-file -e "origin/$BASE_REF:scripts/agents.py" 2>/dev/null; then
+            git show "origin/$BASE_REF:scripts/agents.py" > "$RUNNER_TEMP/agents.py"
+            git show "origin/$BASE_REF:agents/blocks.json" > "$RUNNER_TEMP/blocks.json"
+          else
+            cp scripts/agents.py agents/blocks.json "$RUNNER_TEMP/"
+          fi
+          python "$RUNNER_TEMP/agents.py" --config "$RUNNER_TEMP/blocks.json" \
+            check-scope --base "origin/$BASE_REF" --branch "$HEAD_REF"
+
   checks:
     name: Pack file checks
     runs-on: ubuntu-latest
