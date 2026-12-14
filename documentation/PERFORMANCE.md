@@ -131,7 +131,7 @@ the mod jars would not help either: Jar-in-Jar already loads each library once. 
 heap holds about 150M mostly small objects (item stacks, block states, strings), so this saves memory without
 removing anything. Java 21 does not know the flag and refuses to start, so the OalgoCraft Launcher,
 `launch_client.py`, `setup_test_server.py` and `server_loader.py` add it only when the Java they start is 25 or newer
-(`scripts/jvm_flags.py`). The pack still runs on Java 21 exactly as before.
+(`scripts/jvm_flags.py`). Minecraft 26.4 requires Java 25, so on 26.4 the flag always applies.
 
 Client, singleplayer copy of `RamBench`, render distance 10. With "teleports", a datapack moves the player 3,000 blocks
 twice, 90 s apart, and the GC log is kept (`scripts/au_client_measure.py --teleports 2`). After two `jcmd GC.run`:

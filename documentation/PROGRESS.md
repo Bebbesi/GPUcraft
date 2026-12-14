@@ -2,7 +2,7 @@
 
 ## Completed
 
-- Minecraft 1.21.1 / NeoForge 21.1.268 instance with 428 mod jars in the source `mods/` directory (411 at the first test pass).
+- Minecraft 26.4 / NeoForge 26.4.0.32-beta target (port in progress: [PORT_26_4.md](PORT_26_4.md)); instance with 428 mod jars in the source `mods/` directory (411 at the first test pass).
 - Sixteen Age definitions and item-age mapping; new players start at Age 1. Player Age is server-authoritative and shared through the `oalgo_age` scoreboard objective.
 - Six custom dimensions and Age travel attunements.
 - Sixteen FTB Quests chapters and 338 quest definitions, each Age with a mandatory boss quest. Final quests depend on the chapter's mandatory quests and feed the team-aware Age unlock bridge.
