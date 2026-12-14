@@ -120,6 +120,10 @@ Findings:
 - Floor with this mod set: about 6.6 GB of live heap plus about 4.4 GB native, so about 11 GB. Halving the 14.7 GB
   baseline (to about 7.4 GB) needs the live heap below about 3 GB, which only removing mods can do.
 
+Resource unification (Almost Unified, pass 10) was measured the same way and doesn't change memory: client live
+heap 6,960 -> 6,855 MB and RSS 12,596 -> 12,617 MB (2 runs without, 5 with), which is within the noise. Merging
+the mod jars would not help either: Jar-in-Jar already loads each library once. See [UNIFICATION.md](UNIFICATION.md).
+
 ## What runs in the pack for performance
 
 **Server and client:**

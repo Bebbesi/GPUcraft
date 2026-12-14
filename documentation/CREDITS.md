@@ -32,6 +32,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | AI Improvements: Performance Tuning | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/DSVgwcji |
 | Alex's Mobs Continued | GPL-3.0-only | https://cdn.modrinth.com/data/kYIaHHfw |
 | Almanac | LGPL-3.0-only | https://cdn.modrinth.com/data/Gi02250Z |
+| Almost Unified | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/sdaSaQEz |
 | Alternate Current | MIT | https://cdn.modrinth.com/data/r0v8vy1s |
 | AmbientSounds | LGPL-3.0-only | https://cdn.modrinth.com/data/fM515JnW |
 | Amendments | LicenseRef-Supplementaries-Team-License-1.1 | https://cdn.modrinth.com/data/6iTJugQR |
@@ -55,6 +56,7 @@ Original OalgoCraft content (the core and branding mods, KubeJS gear, textures, 
 | Atlas Lib | LGPL-2.1-only | https://cdn.modrinth.com/data/G6VHtQr4 |
 | Atmospheric | LicenseRef-Abnormals-License | https://cdn.modrinth.com/data/U9sJOFmJ |
 | AttributeFix | LGPL-2.1-only | https://cdn.modrinth.com/data/lOOpEntO |
+| AU: Immersive Engineering | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/hCyAnqqq |
 | Autumnity | LicenseRef-Abnormals-License | https://cdn.modrinth.com/data/cRh6MJ6n |
 | Awesome Dungeon Ocean | LicenseRef-All-Rights-Reserved | https://cdn.modrinth.com/data/hn56Bq5n |
 | Azimuth API | MIT | https://cdn.modrinth.com/data/RpH8tmT1 |

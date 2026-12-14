@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Boot _server/ headless, run /oalgocraft dump, measure the live heap after full GCs, stop, and save the numbers.
+
+  python scripts/au_measure.py LABEL      # results in _build/profile/au_LABEL.json, dump copied to _build/au_LABEL_dump
+
+Used to compare the pack with and without Almost Unified (documentation/UNIFICATION.md): boot time to "Done",
+recipe count from the dump, live heap after two `jcmd GC.run`, and the class/instance histogram head.
+"""
+import glob, json, os, re, shutil, subprocess, sys, threading, time, queue
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+S = os.path.join(ROOT, "_server")
+label = sys.argv[1]
+LOCK = os.path.join(ROOT, "_build", "mcboot.lock")
+while True:
+    try:
+        fd = os.open(LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY); os.write(fd, f"au_measure pid={os.getpid()}".encode()); os.close(fd); break
+    except FileExistsError:
+        if time.time() - os.path.getmtime(LOCK) > 1500: os.remove(LOCK); continue
+        print("[lock] waiting", flush=True); time.sleep(15)
+import atexit; atexit.register(lambda: os.path.exists(LOCK) and os.remove(LOCK))
+args_file = glob.glob(os.path.join(S, "libraries", "net", "neoforged", "neoforge", "*", "win_args.txt"))[0]
+t0 = time.time()
+p = subprocess.Popen(["java", "@user_jvm_args.txt", "@" + os.path.relpath(args_file, S), "nogui"], cwd=S,
+                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                     encoding="utf-8", errors="replace", bufsize=1)
+q, lines = queue.Queue(), []
+threading.Thread(target=lambda: [q.put(l) for l in p.stdout] + [q.put(None)], daemon=True).start()
+def wait_for(rx, timeout):
+    end = time.time() + timeout
+    while time.time() < end:
+        try: l = q.get(timeout=1)
+        except queue.Empty: continue
+        if l is None: return None
+        lines.append(l)
+        if re.search(rx, l): return l
+    return None
+def send(c): p.stdin.write(c + "\n"); p.stdin.flush()
+def jcmd(*a): return subprocess.run(["jcmd", str(p.pid), *a], capture_output=True, text=True).stdout
+res = {"label": label}
+done = wait_for(r"Done \(.*\)! For help", 1200)
+res["boot_s"] = round(time.time() - t0, 1); res["ready"] = bool(done)
+if done:
+    dump = os.path.join(S, "oalgocraft_dump")
+    before = os.path.getmtime(os.path.join(dump, "recipes.tsv")) if os.path.exists(os.path.join(dump, "recipes.tsv")) else 0
+    send("oalgocraft dump")
+    end = time.time() + 300
+    while time.time() < end and (not os.path.exists(os.path.join(dump, "recipes.tsv")) or os.path.getmtime(os.path.join(dump, "recipes.tsv")) <= before):
+        wait_for(r"$^", 2)
+    wait_for(r"$^", 20)
+    for _ in range(2): jcmd("GC.run"); time.sleep(5)
+    info = jcmd("GC.heap_info"); res["heap_info"] = info
+    m = re.search(r"used (\d+)K", info); res["live_heap_mb"] = round(int(m.group(1)) / 1024) if m else None
+    hist = jcmd("GC.class_histogram").splitlines()
+    res["histogram_head"] = hist[:30]
+    tot = next((l for l in hist if l.strip().startswith("Total")), ""); res["histogram_total"] = tot.strip()
+    res["recipes"] = sum(1 for _ in open(os.path.join(dump, "recipes.tsv"), encoding="utf-8")) - 1
+    res["items"] = sum(1 for _ in open(os.path.join(dump, "items.txt"), encoding="utf-8"))
+    out = os.path.join(ROOT, "_build", f"au_{label}_dump"); shutil.rmtree(out, ignore_errors=True); shutil.copytree(dump, out)
+    send("stop")
+try: p.wait(120)
+except Exception: p.kill()
+while True:
+    try: l = q.get(timeout=1)
+    except queue.Empty: break
+    if l is None: break
+    lines.append(l)
+os.makedirs(os.path.join(ROOT, "_build", "profile"), exist_ok=True)
+os.makedirs(os.path.join(ROOT, "_build", "logs"), exist_ok=True)
+open(os.path.join(ROOT, "_build", "logs", f"au_{label}.log"), "w", encoding="utf-8").write("".join(lines))
+res["errors"] = sum(1 for l in lines if re.search(r"/(ERROR|FATAL)\]", l))
+json.dump(res, open(os.path.join(ROOT, "_build", "profile", f"au_{label}.json"), "w"), indent=1)
+print(json.dumps({k: v for k, v in res.items() if k not in ("heap_info", "histogram_head")}, indent=1))
