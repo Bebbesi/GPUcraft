@@ -5,6 +5,7 @@ import os, shutil, struct, sys, tempfile, unittest, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ci_coverage as cov  # noqa: E402
 import ci_registry as reg  # noqa: E402
+import ci_jar_checks as jars  # noqa: E402
 
 
 class Files(unittest.TestCase):
@@ -76,6 +77,14 @@ class Files(unittest.TestCase):
         self.assertIsNone(cov.rule_for("some/file.unknownext")[1])
         self.assertIs(cov.rule_for("kubejs/data/a.json")[1], cov.check_json)
         self.assertIs(cov.rule_for("config/voicespells/models/x/final.mdl")[1], cov.check_pinned)
+
+
+class JarChecks(unittest.TestCase):
+    def test_self_dependency_is_not_missing(self):
+        report = ("624 mod ids provided; missing mandatory deps: 2\n"
+                  "  esl                          needed by esl[1.0.3]\n"
+                  "  fabric_api_base              needed by vulkanmod[0,), esl[1.0]\n")
+        self.assertEqual(jars.real_missing(report), [("fabric_api_base", "vulkanmod[0,), esl[1.0]")])
 
 
 class Resolver(unittest.TestCase):

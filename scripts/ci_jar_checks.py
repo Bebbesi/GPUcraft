@@ -16,12 +16,16 @@ def run(*args):
     return p
 
 
+def real_missing(report):
+    """Missing dependencies from check_deps.py's report, without jars that only depend on themselves."""
+    missing = [(m[1], m[2]) for m in re.finditer(r"^  (\S+)\s+needed by (.+)$", report, re.M)]
+    return [(dep, by) for dep, by in missing if not all(b.split("[")[0] == dep for b in by.split(", "))]
+
+
 def main():
     failed = []
     deps = run("scripts/check_deps.py", "mods")
-    missing = [(m[1], m[2]) for m in re.finditer(r"^  (\S+)\s+needed by (.+)$", deps.stdout, re.M)
-               for m in [m]]
-    real = [(dep, by) for dep, by in missing if not all(b.split("[")[0] == dep for b in by.split(", "))]
+    real = real_missing(deps.stdout)
     if real or "missing mandatory deps:" not in deps.stdout:
         failed.append("check_deps.py: " + (", ".join(f"{d} (needed by {b})" for d, b in real) or "no report"))
     if run("scripts/check_bridge_recipes.py").returncode:

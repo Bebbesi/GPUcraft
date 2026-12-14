@@ -344,12 +344,17 @@ def pinned():
     return out
 
 
+def committed_bytes(rel):
+    """The file as git stores it, so the hash does not depend on the platform's line endings."""
+    return subprocess.run(["git", "cat-file", "blob", f":{rel}"], cwd=ROOT, capture_output=True, check=True).stdout
+
+
 def check_pinned(path):
     rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
     want = pinned().get(rel)
     if not want:
         raise Bad("third-party binary without a hash in ci/pinned.sha256 (add it after checking the file)")
-    if hashlib.sha256(open(path, "rb").read()).hexdigest() != want:
+    if hashlib.sha256(committed_bytes(rel)).hexdigest() != want:
         raise Bad("changed: does not match its hash in ci/pinned.sha256")
 
 
@@ -435,7 +440,7 @@ def pin(paths):
     table = pinned()
     for p in paths:
         rel = os.path.relpath(os.path.abspath(p), ROOT).replace(os.sep, "/")
-        table[rel] = hashlib.sha256(open(os.path.join(ROOT, rel), "rb").read()).hexdigest()
+        table[rel] = hashlib.sha256(committed_bytes(rel)).hexdigest()
     head = [l for l in open(PINNED, encoding="utf-8") if l.startswith("#")]
     with open(PINNED, "w", encoding="utf-8", newline="\n") as f:
         f.writelines(head)
