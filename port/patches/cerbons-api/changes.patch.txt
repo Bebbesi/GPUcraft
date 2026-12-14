@@ -1,0 +1,534 @@
+--- a/src/main/java/com/cerbon/cerbons_api/api/block/registry/BlockRegistry.java
++++ b/src/main/java/com/cerbon/cerbons_api/api/block/registry/BlockRegistry.java
+@@ -8,7 +8,7 @@
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+@@ -76,7 +76,7 @@
+     }
+ 
+     public ResourceKey<Block> makeId(String id) {
+-        return ResourceKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath(modId, id));
++        return ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(modId, id));
+     }
+ 
+     public Collection<RegistryEntry<Block>> getEntries() { return blockRegistry.getEntries(); }
+--- a/src/main/java/com/cerbon/cerbons_api/api/general/particle/ClientParticleBuilder.java
++++ b/src/main/java/com/cerbon/cerbons_api/api/general/particle/ClientParticleBuilder.java
+@@ -92,7 +92,7 @@
+ 
+     public void build(Vec3 pos, Vec3 vel) {
+         Minecraft client = Minecraft.getInstance();
+-        Camera camera = client.gameRenderer.getMainCamera();
++        Camera camera = client.gameRenderer.mainCamera();
+ 
+         if (camera.isInitialized()) {
+             Particle particle = client.particleEngine.createParticle(options, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
+@@ -101,9 +101,9 @@
+             if (scale != null)
+                 particle.scale(scale.apply(0f));
+ 
+-            if (color != null) {
++            if (color != null && particle instanceof net.minecraft.client.particle.SingleQuadParticle quadParticle) {
+                 Vec3 clr = color.apply(0f);
+-                particle.setColor((float) clr.x, (float) clr.y, (float) clr.z);
++                quadParticle.setColor((float) clr.x, (float) clr.y, (float) clr.z);
+             }
+ 
+             if (age != null)
+--- a/src/main/java/com/cerbon/cerbons_api/api/general/particle/SimpleParticle.java
++++ b/src/main/java/com/cerbon/cerbons_api/api/general/particle/SimpleParticle.java
+@@ -2,18 +2,17 @@
+ 
+ import com.cerbon.cerbons_api.api.static_utilities.RandomUtils;
+ import com.cerbon.cerbons_api.api.static_utilities.VecUtils;
+-import com.mojang.blaze3d.vertex.VertexConsumer;
+ import net.minecraft.client.Camera;
+-import net.minecraft.client.particle.ParticleRenderType;
+-import net.minecraft.client.particle.TextureSheetParticle;
++import net.minecraft.client.particle.SingleQuadParticle;
++import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.phys.Vec3;
+ import org.jetbrains.annotations.NotNull;
+-import org.joml.Vector3f;
++import org.joml.Quaternionf;
+ 
+ import java.util.function.Function;
+ 
+-public class SimpleParticle extends TextureSheetParticle {
++public class SimpleParticle extends SingleQuadParticle {
+     private final ParticleContext particleContext;
+     private final IParticleGeometry particleGeometry;
+     private final boolean cycleSprites;
+@@ -31,7 +30,13 @@
+     public float ageRatio = 1f;
+ 
+     public SimpleParticle(ParticleContext particleContext, int particleAge, IParticleGeometry particleGeometry, boolean cycleSprites, boolean doCollision) {
+-        super(particleContext.level(), particleContext.pos().x(), particleContext.pos().y(), particleContext.pos().z());
++        super(
++                particleContext.level(),
++                particleContext.pos().x(),
++                particleContext.pos().y(),
++                particleContext.pos().z(),
++                particleContext.spriteSet().first()
++        );
+         this.particleContext = particleContext;
+         this.lifetime = particleAge;
+         this.particleGeometry = particleGeometry;
+@@ -46,8 +51,8 @@
+     }
+ 
+     @Override
+-    public @NotNull ParticleRenderType getRenderType() {
+-        return ParticleRenderType.PARTICLE_SHEET_OPAQUE;
++    protected @NotNull SingleQuadParticle.Layer getLayer() {
++        return SingleQuadParticle.Layer.OPAQUE_TERRAIN;
+     }
+ 
+     public @NotNull Vec3 getPos() {
+@@ -70,7 +75,6 @@
+         setVelocityFromOverride(velocityOverride);
+         setPositionFromOverride(positionOverride);
+         setRotationFromOverride(rotationOverride);
+-
+     }
+ 
+     private void setRotationFromOverride(Function<SimpleParticle, Float> rotationOverride) {
+@@ -79,6 +83,8 @@
+         float rot = rotationOverride.apply(this);
+         prevRotation = rotation;
+         rotation = rot;
++        this.oRoll = prevRotation;
++        this.roll = rotation;
+     }
+ 
+     private void setVelocityFromOverride(Function<SimpleParticle, Vec3> velocityOverride) {
+@@ -145,49 +151,20 @@
+         if (rotationOverride != null) {
+             rotation = rotationOverride.apply(this);
+             prevRotation = rotationOverride.apply(this);
++            this.oRoll = prevRotation;
++            this.roll = rotation;
+         }
+     }
+ 
+     @Override
+-    protected int getLightColor(float partialTick) {
+-        return brightnessOverride != null ? brightnessOverride.apply(ageRatio) : super.getLightColor(partialTick);
++    protected int getLightCoords(float partialTick) {
++        return brightnessOverride != null ? brightnessOverride.apply(ageRatio) : super.getLightCoords(partialTick);
+     }
+ 
+     @Override
+-    public void render(VertexConsumer vertexConsumer, @NotNull Camera camera, float partialTicks) {
+-        Vector3f[] vector3fs = particleGeometry.getGeometry(
+-                camera,
+-                partialTicks,
+-                xo, yo, zo,
+-                x, y, z,
+-                getQuadSize(partialTicks),
+-                Mth.lerp(partialTicks, prevRotation, rotation)
+-        );
+-
+-        float l = this.getU0();
+-        float m = this.getU1();
+-        float n = this.getV0();
+-        float o = this.getV1();
+-        float p = getLightColor(partialTicks);
+-
+-        vertexConsumer.addVertex(
+-                vector3fs[0].x(), vector3fs[0].y(),
+-                vector3fs[0].z()
+-        ).setUv(m, o).setColor(rCol, gCol, bCol, alpha).setLight((int) p);
+-
+-        vertexConsumer.addVertex(
+-                vector3fs[1].x(), vector3fs[1].y(),
+-                vector3fs[1].z()
+-        ).setUv(m, n).setColor(rCol, gCol, bCol, alpha).setLight((int) p);
+-
+-        vertexConsumer.addVertex(
+-                vector3fs[2].x(), vector3fs[2].y(),
+-                vector3fs[2].z()
+-        ).setUv(l, n).setColor(rCol, gCol, bCol, alpha).setLight((int) p);
+-
+-        vertexConsumer.addVertex(
+-                vector3fs[3].x(), vector3fs[3].y(),
+-                vector3fs[3].z()
+-        ).setUv(l, o).setColor(rCol, gCol, bCol, alpha).setLight((int) p);
++    public void extract(@NotNull QuadParticleRenderState state, @NotNull Camera camera, float partialTicks) {
++        this.oRoll = prevRotation;
++        this.roll = rotation;
++        super.extract(state, camera, partialTicks);
+     }
+-}+}
+--- a/src/main/java/com/cerbon/cerbons_api/api/general/particle/SimpleParticleProvider.java
++++ b/src/main/java/com/cerbon/cerbons_api/api/general/particle/SimpleParticleProvider.java
+@@ -5,6 +5,7 @@
+ import net.minecraft.client.particle.ParticleProvider;
+ import net.minecraft.client.particle.SpriteSet;
+ import net.minecraft.core.particles.SimpleParticleType;
++import net.minecraft.util.RandomSource;
+ import net.minecraft.world.phys.Vec3;
+ import org.jetbrains.annotations.NotNull;
+ import org.jetbrains.annotations.Nullable;
+@@ -22,7 +23,7 @@
+ 
+     @Nullable
+     @Override
+-    public Particle createParticle(@NotNull SimpleParticleType type, @NotNull ClientLevel level, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed) {
++    public Particle createParticle(@NotNull SimpleParticleType type, @NotNull ClientLevel level, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed, @NotNull RandomSource random) {
+         return particleProvider.apply(new ParticleContext(spriteSet, level, new Vec3(x, y, z), new Vec3(xSpeed, ySpeed, zSpeed), true));
+     }
+-}+}
+--- a/src/main/java/com/cerbon/cerbons_api/api/item/registry/ItemRegistry.java
++++ b/src/main/java/com/cerbon/cerbons_api/api/item/registry/ItemRegistry.java
+@@ -8,7 +8,7 @@
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.Item;
+@@ -51,7 +51,7 @@
+     }
+ 
+     public RegistryEntry<Item> registerArmor(ArmorType armorType, ArmorMaterial material, UnaryOperator<Item.Properties> itemProperties) {
+-        String materialName = material.assetId().location().getPath();
++        String materialName = material.assetId().identifier().getPath();
+         String id = materialName + "_" + armorType.getSerializedName();
+         return registerItem(() -> new Item(itemProperties.apply(new Item.Properties().humanoidArmor(material, armorType)).setId(makeId(id))), id);
+     }
+@@ -103,7 +103,7 @@
+     }
+ 
+     public ResourceKey<Item> makeId(String id) {
+-        return ResourceKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(modId, id));
++        return ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(modId, id));
+     }
+ 
+     public Collection<RegistryEntry<Item>> getEntries() { return itemRegistry.getEntries(); }
+--- a/src/main/java/com/cerbon/cerbons_api/api/network/Dispatcher.java
++++ b/src/main/java/com/cerbon/cerbons_api/api/network/Dispatcher.java
+@@ -102,7 +102,7 @@
+      * @param <T>    The type
+      */
+     public static <T> void sendToClientsLoadingPos(T packet, ServerLevel level, ChunkPos pos) {
+-        sendToClientsLoadingChunk(packet, level.getChunk(pos.x, pos.z));
++        sendToClientsLoadingChunk(packet, level.getChunk(pos.x(), pos.z()));
+     }
+ 
+     /**
+@@ -114,7 +114,7 @@
+      * @param <T>    The type
+      */
+     public static <T> void sendToClientsLoadingPos(T packet, ServerLevel level, BlockPos pos) {
+-        sendToClientsLoadingPos(packet, level, new ChunkPos(pos));
++        sendToClientsLoadingPos(packet, level, ChunkPos.containing(pos));
+     }
+ 
+     /**
+--- a/src/main/java/com/cerbon/cerbons_api/api/network/INetworkHandler.java
++++ b/src/main/java/com/cerbon/cerbons_api/api/network/INetworkHandler.java
+@@ -99,7 +99,7 @@
+      * @param <T>    The type
+      */
+     default <T> void sendToClientsLoadingPos(T packet, ServerLevel level, ChunkPos pos) {
+-        sendToClientsLoadingChunk(packet, level.getChunk(pos.x, pos.z));
++        sendToClientsLoadingChunk(packet, level.getChunk(pos.x(), pos.z()));
+     }
+ 
+     /**
+@@ -111,7 +111,7 @@
+      * @param <T>    The type
+      */
+     default <T> void sendToClientsLoadingPos(T packet, ServerLevel level, BlockPos pos) {
+-        sendToClientsLoadingPos(packet, level, new ChunkPos(pos));
++        sendToClientsLoadingPos(packet, level, ChunkPos.containing(pos));
+     }
+ 
+     /**
+--- a/src/main/java/com/cerbon/cerbons_api/api/registry/RegistryEntry.java
++++ b/src/main/java/com/cerbon/cerbons_api/api/registry/RegistryEntry.java
+@@ -1,6 +1,6 @@
+ package com.cerbon.cerbons_api.api.registry;
+ 
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.function.Supplier;
+ 
+@@ -9,5 +9,5 @@
+     @Override
+     T get();
+ 
+-    ResourceLocation getId();
++    Identifier getId();
+ }
+--- a/src/main/java/com/cerbon/cerbons_api/api/static_utilities/Geometries.java
++++ b/src/main/java/com/cerbon/cerbons_api/api/static_utilities/Geometries.java
+@@ -22,7 +22,7 @@
+             float scale,
+             float rotation
+     ) {
+-        Vec3 vec3 = camera.getPosition();
++        Vec3 vec3 = camera.position();
+         float f = (float) (Mth.lerp(tickDelta, prevPosX, x) - vec3.x());
+         float g = (float) (Mth.lerp(tickDelta, prevPosY, y) - vec3.y());
+         float h = (float) (Mth.lerp(tickDelta, prevPosZ, z) - vec3.z());
+@@ -58,7 +58,7 @@
+             float scale,
+             float rotation
+     ) {
+-        Vec3 vec3 = camera.getPosition();
++        Vec3 vec3 = camera.position();
+         float f = (float) (Mth.lerp(tickDelta, prevPosX, x) - vec3.x());
+         float g = (float) (Mth.lerp(tickDelta, prevPosY, y) - vec3.y());
+         float h = (float) (Mth.lerp(tickDelta, prevPosZ, z) - vec3.z());
+--- a/src/main/java/com/cerbon/cerbons_api/api/static_utilities/MathUtils.java
++++ b/src/main/java/com/cerbon/cerbons_api/api/static_utilities/MathUtils.java
+@@ -250,7 +250,7 @@
+         assert ratio >= 0;
+         assert maxAge > 0;
+ 
+-        float currentTime = Mth.clamp((time + partialTicks) / maxAge, 0f, 1f);
++        float currentTime = Math.clamp((time + partialTicks) / maxAge, 0f, 1f);
+         return Math.max(0f, currentTime - ratio) / (1 - ratio);
+     }
+ 
+--- a/src/main/java/com/cerbon/cerbons_api/api/static_utilities/RegistryUtils.java
++++ b/src/main/java/com/cerbon/cerbons_api/api/static_utilities/RegistryUtils.java
+@@ -2,7 +2,7 @@
+ 
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.effect.MobEffect;
+ import net.minecraft.world.entity.EntityType;
+@@ -14,11 +14,11 @@
+ public class RegistryUtils {
+ 
+     public static Block getBlockByKey(String key) {
+-        return BuiltInRegistries.BLOCK.getValue(ResourceLocation.tryParse(key));
++        return BuiltInRegistries.BLOCK.getValue(Identifier.tryParse(key));
+     }
+ 
+     public static Item getItemByKey(String key) {
+-        return BuiltInRegistries.ITEM.getValue(ResourceLocation.tryParse(key));
++        return BuiltInRegistries.ITEM.getValue(Identifier.tryParse(key));
+     }
+ 
+     public static @NotNull String getItemKeyAsString(Item item) {
+@@ -26,14 +26,14 @@
+     }
+ 
+     public static MobEffect getMobEffectByKey(String key) {
+-        return BuiltInRegistries.MOB_EFFECT.getValue(ResourceLocation.tryParse(key));
++        return BuiltInRegistries.MOB_EFFECT.getValue(Identifier.tryParse(key));
+     }
+ 
+     public static EntityType<?> getEntityTypeByKey(String key) {
+-        return BuiltInRegistries.ENTITY_TYPE.getValue(ResourceLocation.tryParse(key));
++        return BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.tryParse(key));
+     }
+ 
+     public static Structure getStructureByKey(String key, ServerLevel serverLevel) {
+-        return serverLevel.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(ResourceLocation.tryParse(key));
++        return serverLevel.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(Identifier.tryParse(key));
+     }
+ }
+--- a/src/main/java/com/cerbon/cerbons_api/api/static_utilities/SoundUtils.java
++++ b/src/main/java/com/cerbon/cerbons_api/api/static_utilities/SoundUtils.java
+@@ -17,7 +17,7 @@
+     }
+ 
+     public static void playSound(ServerLevel level, Vec3 pos, SoundEvent soundEvent, SoundSource soundSource, float volume, double range, Player except) {
+-        playSound(level, pos, soundEvent, soundSource, volume, randomPitch(level.random), range, except);
++        playSound(level, pos, soundEvent, soundSource, volume, randomPitch(level.getRandom()), range, except);
+     }
+ 
+     public static void playSound(ServerLevel level, Vec3 pos, SoundEvent soundEvent, SoundSource soundSource, float volume, float pitch, double range, Player except) {
+@@ -29,7 +29,7 @@
+                 pos.z,
+                 range,
+                 level.dimension(),
+-                new ClientboundSoundPacket(holder, soundSource, pos.x, pos.y, pos.z, volume, pitch, level.random.nextLong())
++                new ClientboundSoundPacket(holder, soundSource, pos.x, pos.y, pos.z, volume, pitch, level.getRandom().nextLong())
+         );
+     }
+ 
+--- a/src/main/java/com/cerbon/cerbons_api/mixin/multipart_entities/client/MultiplayerGameModeMixin.java
++++ b/src/main/java/com/cerbon/cerbons_api/mixin/multipart_entities/client/MultiplayerGameModeMixin.java
+@@ -33,13 +33,13 @@
+             ensureHasSentCarriedItem();
+ 
+             Minecraft client = Minecraft.getInstance();
+-            final Vec3 pos = client.cameraEntity.getEyePosition(client.getDeltaTracker().getGameTimeDeltaTicks());
+-            final Vec3 dir = client.cameraEntity.getViewVector(client.getDeltaTracker().getGameTimeDeltaTicks());
++            final Vec3 pos = client.getCameraEntity().getEyePosition(client.getDeltaTracker().getGameTimeDeltaTicks());
++            final Vec3 dir = client.getCameraEntity().getViewVector(client.getDeltaTracker().getGameTimeDeltaTicks());
+             final double reach = client.player.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE);
+             String part = multipartAwareEntity.getBounds().raycast(pos, pos.add(dir.scale(reach)));
+             if (part == null) return;
+ 
+-            Dispatcher.sendToServer(new MultipartEntityInteractionC2SPacket(target.getId(), part, InteractionHand.MAIN_HAND, client.cameraEntity.isShiftKeyDown(), PlayerInteractMultipartEntity.InteractionType.ATTACK));
++            Dispatcher.sendToServer(new MultipartEntityInteractionC2SPacket(target.getId(), part, InteractionHand.MAIN_HAND, client.getCameraEntity().isShiftKeyDown(), PlayerInteractMultipartEntity.InteractionType.ATTACK));
+ 
+             if (localPlayerMode == GameType.SPECTATOR) return;
+             multipartAwareEntity.setNextDamagedPart(part);
+@@ -56,13 +56,13 @@
+             ensureHasSentCarriedItem();
+ 
+             Minecraft client = Minecraft.getInstance();
+-            final Vec3 pos = client.cameraEntity.getEyePosition(client.getDeltaTracker().getGameTimeDeltaTicks());
+-            final Vec3 dir = client.cameraEntity.getViewVector(client.getDeltaTracker().getGameTimeDeltaTicks());
++            final Vec3 pos = client.getCameraEntity().getEyePosition(client.getDeltaTracker().getGameTimeDeltaTicks());
++            final Vec3 dir = client.getCameraEntity().getViewVector(client.getDeltaTracker().getGameTimeDeltaTicks());
+             final double reach = client.player.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE);;
+             String part = multipartAwareEntity.getBounds().raycast(pos, pos.add(dir.scale(reach)));
+             if (part == null) return;
+ 
+-            Dispatcher.sendToServer(new MultipartEntityInteractionC2SPacket(entity.getId(), part, hand, client.cameraEntity.isShiftKeyDown(), PlayerInteractMultipartEntity.InteractionType.INTERACT));
++            Dispatcher.sendToServer(new MultipartEntityInteractionC2SPacket(entity.getId(), part, hand, client.getCameraEntity().isShiftKeyDown(), PlayerInteractMultipartEntity.InteractionType.INTERACT));
+ 
+             if (localPlayerMode != GameType.SPECTATOR)
+                 cir.setReturnValue(multipartAwareEntity.interact(player, hand, part));
+--- a/src/main/java/com/cerbon/cerbons_api/neoforge/CerbonsAPINeoForge.java
++++ b/src/main/java/com/cerbon/cerbons_api/neoforge/CerbonsAPINeoForge.java
+@@ -10,7 +10,7 @@
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.common.Mod;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+-import net.neoforged.fml.loading.FMLLoader;
++import net.neoforged.fml.loading.FMLEnvironment;
+ 
+ @Mod(Constants.MOD_ID)
+ public class CerbonsAPINeoForge {
+@@ -22,7 +22,7 @@
+         NeoForgeAttachments.register(modEventBus);
+ 
+         modEventBus.addListener(this::commonSetupEvent);
+-        handler = new NeoForgeNetworkHandler(FMLLoader.getDist().isClient() ? Side.CLIENT : Side.SERVER);
++        handler = new NeoForgeNetworkHandler(FMLEnvironment.getDist().isClient() ? Side.CLIENT : Side.SERVER);
+         modEventBus.register(handler);
+     }
+ 
+--- a/src/main/java/com/cerbon/cerbons_api/neoforge/platform/NeoForgeMenuTypeHelper.java
++++ b/src/main/java/com/cerbon/cerbons_api/neoforge/platform/NeoForgeMenuTypeHelper.java
+@@ -32,6 +32,8 @@
+         if (extraDataForge == null)
+             throw new IllegalArgumentException("extraDataForge must not be null for NeoForge environment");
+ 
+-        player.openMenu(menuProvider, extraDataForge::accept);
++        if (player instanceof ServerPlayer serverPlayer) {
++            serverPlayer.openMenu(menuProvider);
++        }
+     }
+ }
+--- a/src/main/java/com/cerbon/cerbons_api/neoforge/platform/NeoForgePlatformHelper.java
++++ b/src/main/java/com/cerbon/cerbons_api/neoforge/platform/NeoForgePlatformHelper.java
+@@ -2,7 +2,7 @@
+ 
+ import com.cerbon.cerbons_api.platform.services.IPlatformHelper;
+ import net.neoforged.fml.ModList;
+-import net.neoforged.fml.loading.FMLLoader;
++import net.neoforged.fml.loading.FMLEnvironment;
+ import net.neoforged.fml.loading.FMLPaths;
+ import net.neoforged.neoforge.data.loading.DatagenModLoader;
+ 
+@@ -27,7 +27,7 @@
+ 
+     @Override
+     public boolean isClientDist() {
+-        return FMLLoader.getDist().isClient();
++        return FMLEnvironment.getDist().isClient();
+     }
+ 
+     @Override
+@@ -37,6 +37,6 @@
+ 
+     @Override
+     public boolean isDevelopmentEnvironment() {
+-        return !FMLLoader.isProduction();
++        return !FMLEnvironment.isProduction();
+     }
+ }
+--- a/src/main/java/com/cerbon/cerbons_api/neoforge/registry/NeoForgeRegistryEntry.java
++++ b/src/main/java/com/cerbon/cerbons_api/neoforge/registry/NeoForgeRegistryEntry.java
+@@ -1,7 +1,7 @@
+ package com.cerbon.cerbons_api.neoforge.registry;
+ 
+ import com.cerbon.cerbons_api.api.registry.RegistryEntry;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ 
+ public class NeoForgeRegistryEntry<R, T extends R> implements RegistryEntry<T> {
+@@ -17,7 +17,7 @@
+     }
+ 
+     @Override
+-    public ResourceLocation getId() {
++    public Identifier getId() {
+         return object.getId();
+     }
+ }
+--- a/src/main/java/com/cerbon/cerbons_api/packet/custom/MultipartEntityInteractionC2SPacket.java
++++ b/src/main/java/com/cerbon/cerbons_api/packet/custom/MultipartEntityInteractionC2SPacket.java
+@@ -8,14 +8,14 @@
+ import net.minecraft.network.FriendlyByteBuf;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.Entity;
+ 
+ public class MultipartEntityInteractionC2SPacket {
+-    public static final ResourceLocation CHANNEL = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "multipart_entity_interaction");
++    public static final Identifier CHANNEL = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "multipart_entity_interaction");
+     public static final StreamCodec<FriendlyByteBuf, MultipartEntityInteractionC2SPacket> STREAM_CODEC = StreamCodec.ofMember(MultipartEntityInteractionC2SPacket::write, MultipartEntityInteractionC2SPacket::new);
+ 
+     private final int entityId;
+@@ -61,7 +61,7 @@
+         if (entity == null) return;
+ 
+         switch (packet.interactionType) {
+-            case INTERACT -> entity.interact(serverPlayer, packet.hand);
++            case INTERACT -> entity.interact(serverPlayer, packet.hand, entity.position());
+             case ATTACK -> setNextDamagedPart(serverPlayer, entity, packet.part);
+             default -> throw new RuntimeException();
+         }
+--- a/src/main/resources/cerbons_api-common.mixins.json
++++ b/src/main/resources/cerbons_api-common.mixins.json
+@@ -2,7 +2,7 @@
+   "required": true,
+   "minVersion": "0.8",
+   "package": "com.cerbon.cerbons_api.mixin",
+-  "compatibilityLevel": "JAVA_17",
++  "compatibilityLevel": "JAVA_25",
+   "mixins": [
+     "multipart_entities.AABBMixin",
+     "multipart_entities.EntityMixin",
+--- a/src/main/resources/cerbons_api.mixins.json
++++ b/src/main/resources/cerbons_api.mixins.json
+@@ -2,7 +2,7 @@
+   "required": true,
+   "minVersion": "0.8",
+   "package": "com.cerbon.cerbons_api.neoforge.mixin",
+-  "compatibilityLevel": "JAVA_17",
++  "compatibilityLevel": "JAVA_25",
+   "mixins": [
+   ],
+   "client": [

@@ -1,0 +1,709 @@
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/chunkloading/ChunkManager.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/chunkloading/ChunkManager.java
+@@ -1,30 +1,44 @@
+ package rbasamoyai.ritchiesprojectilelib.chunkloading;
+ 
++import java.util.LongSummaryStatistics;
+ import java.util.Map;
++import java.util.stream.LongStream;
+ 
+-import org.jetbrains.annotations.NotNull;
+-
++import com.mojang.serialization.Codec;
++import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+ import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
+ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+ import it.unimi.dsi.fastutil.longs.LongSet;
+ import net.minecraft.core.BlockPos;
+-/*? if >=1.21 {*/import net.minecraft.core.HolderLookup;/*?}*/
+ import net.minecraft.core.SectionPos;
+-import net.minecraft.nbt.CompoundTag;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerChunkCache;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.server.level.TicketType;
+-/*? if >=1.21 {*/import net.minecraft.util.datafix.DataFixTypes;/*?}*/
++import net.minecraft.util.datafix.DataFixTypes;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.chunk.ChunkAccess;
+-import net.minecraft.world.level.chunk/*? if >=1.21 {*/.status/*?}*/.ChunkStatus;
+ import net.minecraft.world.level.chunk.LevelChunk;
+ import net.minecraft.world.level.chunk.ProtoChunk;
++import net.minecraft.world.level.chunk.status.ChunkStatus;
+ import net.minecraft.world.level.saveddata.SavedData;
++import net.minecraft.world.level.saveddata.SavedDataType;
++import rbasamoyai.ritchiesprojectilelib.RitchiesProjectileLib;
+ import rbasamoyai.ritchiesprojectilelib.config.RPLConfigs;
+ 
+ public class ChunkManager extends SavedData {
++
++	public static final Codec<ChunkManager> CODEC = RecordCodecBuilder.create(instance -> instance.group(
++		Codec.LONG_STREAM.fieldOf("LoadedChunks").forGetter(m -> LongStream.of(m.chunks.toLongArray()))
++	).apply(instance, stream -> new ChunkManager(new LongOpenHashSet(stream.toArray()))));
++
++	public static final SavedDataType<ChunkManager> TYPE = new SavedDataType<>(
++		Identifier.fromNamespaceAndPath(RitchiesProjectileLib.MOD_ID, "chunk_manager"),
++		ChunkManager::new,
++		CODEC,
++		DataFixTypes.SAVED_DATA_FORCED_CHUNKS
++	);
+ 
+ 	private final LongOpenHashSet chunks;
+ 	private final LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
+@@ -33,38 +47,19 @@
+ 
+ 	public ChunkManager() { this(new LongOpenHashSet()); }
+ 
+-    //? if >=1.21 {
+-    public static SavedData.Factory<ChunkManager> factory() {
+-        return new SavedData.Factory(ChunkManager::new, (tag, provider) -> load((CompoundTag) tag, (HolderLookup.Provider) provider), DataFixTypes.SAVED_DATA_FORCED_CHUNKS);
+-    } //todo: check if this is actually the correct way to do this
+-    //?}
+-
+-    public ChunkManager(LongOpenHashSet chunks) {
+-        this.chunks = chunks;
++	public ChunkManager(LongOpenHashSet chunks) {
++		this.chunks = chunks;
+ 		this.inQueue = new LongOpenHashSet(this.chunks);
+ 		for (long packedPos : this.chunks)
+ 			this.queue.enqueue(packedPos);
+-    }
+-
+-    public static ChunkManager load(CompoundTag tag/*? if >=1.21 {*/, HolderLookup.Provider registries/*?}*/) {
+-		long[] arr = tag.getLongArray("LoadedChunks");
+-		LongOpenHashSet chunks = new LongOpenHashSet(arr);
+-		return new ChunkManager(chunks);
+ 	}
+-
+-	@Override
+-    @NotNull
+-	public CompoundTag save(CompoundTag tag/*? if >=1.21 {*/, HolderLookup.Provider registries/*?}*/) {
+-        tag.putLongArray("LoadedChunks", this.chunks.toLongArray());
+-        return tag;
+-    }
+ 
+ 	/**
+ 	 * Use {@link rbasamoyai.ritchiesprojectilelib.RitchiesProjectileLib#queueForceLoad(ServerLevel, int, int)}.
+ 	 */
+ 	@Deprecated
+ 	public void queueForceLoad(ChunkPos pos) {
+-		long packedPos = pos.toLong();
++		long packedPos = pos.pack();
+ 		if (this.inQueue.add(packedPos)) {
+ 			this.queue.enqueue(packedPos);
+ 			this.chunks.add(packedPos);
+@@ -73,26 +68,25 @@
+ 	}
+ 
+ 	public void tick(ServerLevel level) {
+-		LongSet vanillaForcedChunks = level.getForcedChunks();
++		LongSet vanillaForcedChunks = level.getForceLoadedChunks();
+ 		int MAX_SIZE = RPLConfigs.server().maxChunksForceLoaded.get();
+-        if (MAX_SIZE <= 0)
+-            MAX_SIZE = Integer.MAX_VALUE;
++		if (MAX_SIZE <= 0)
++			MAX_SIZE = Integer.MAX_VALUE;
+ 		int MAX_CHUNKS_PROCESSED = RPLConfigs.server().maxChunksLoadedEachTick.get();
+ 		int DEFAULT_AGE = RPLConfigs.server().projectileChunkAge.get();
+-        int ENTITY_LOAD_TIMEOUT_AGE = -RPLConfigs.server().entityLoadTimeout.get() - 1;
++		int ENTITY_LOAD_TIMEOUT_AGE = -RPLConfigs.server().entityLoadTimeout.get() - 1;
+ 
+ 		LongOpenHashSet expired = new LongOpenHashSet();
+ 		for (Map.Entry<Long, Integer> entry : this.loaded.long2IntEntrySet()) {
+ 			long packedPos = entry.getKey();
+-            int age = entry.getValue();
+-            if (age <= -1) {
+-                // Inefficient but less accessor boilerplate
+-                ChunkPos cpos = new ChunkPos(packedPos);
+-                BlockPos bpos = new BlockPos(SectionPos.sectionToBlockCoord(cpos.x), 0, SectionPos.sectionToBlockCoord(cpos.z));
+-                if (level.isPositionEntityTicking(bpos))
+-                    age = DEFAULT_AGE;
+-            }
+-            int newAge = age - 1;
++			int age = entry.getValue();
++			if (age <= -1) {
++				ChunkPos cpos = ChunkPos.unpack(packedPos);
++				BlockPos bpos = new BlockPos(SectionPos.sectionToBlockCoord(cpos.x()), 0, SectionPos.sectionToBlockCoord(cpos.z()));
++				if (level.isPositionEntityTicking(bpos))
++					age = DEFAULT_AGE;
++			}
++			int newAge = age - 1;
+ 			entry.setValue(newAge);
+ 			if (newAge == 0 || newAge <= ENTITY_LOAD_TIMEOUT_AGE)
+ 				expired.add(packedPos);
+@@ -106,7 +100,7 @@
+ 				break;
+ 			long packedPos = this.queue.dequeueLong();
+ 			this.inQueue.remove(packedPos);
+-			ChunkPos chunkPos = new ChunkPos(packedPos);
++			ChunkPos chunkPos = ChunkPos.unpack(packedPos);
+ 			if (this.loaded.containsKey(packedPos) && this.loaded.get(packedPos) > -1) {
+ 				this.loaded.put(packedPos, DEFAULT_AGE);
+ 				expired.remove(packedPos);
+@@ -119,7 +113,7 @@
+ 		}
+ 
+ 		for (long packedPos : expired) {
+-			level.getChunkSource().updateChunkForced(new ChunkPos(packedPos), false);
++			level.getChunkSource().updateChunkForced(ChunkPos.unpack(packedPos), false);
+ 			this.loaded.remove(packedPos);
+ 			if (!this.inQueue.contains(packedPos))
+ 				this.chunks.remove(packedPos);
+@@ -131,19 +125,17 @@
+ 		this.setDirty();
+ 	}
+ 
+-	// Largely modeled after CraftBukkit World#loadChunk
+-
+ 	private static boolean loadChunkNoGenerate(ServerLevel level, ChunkPos cpos) {
+ 		ServerChunkCache source = level.getChunkSource();
+-		ChunkAccess immediate = source.getChunkNow(cpos.x, cpos.z);
++		ChunkAccess immediate = source.getChunkNow(cpos.x(), cpos.z());
+ 		if (immediate != null)
+ 			return true;
+-		ChunkAccess access = source.getChunk(cpos.x, cpos.z, ChunkStatus.EMPTY, true);
++		ChunkAccess access = source.getChunk(cpos.x(), cpos.z(), ChunkStatus.EMPTY, true);
+ 		if (access instanceof ProtoChunk) {
+-			source.removeRegionTicket(TicketType.UNKNOWN, cpos, -11, cpos);
+-			access = source.getChunk(cpos.x, cpos.z, ChunkStatus.FULL, true);
++			source.removeTicketWithRadius(TicketType.UNKNOWN, cpos, -11);
++			access = source.getChunk(cpos.x(), cpos.z(), ChunkStatus.FULL, true);
+ 		}
+-        return access instanceof LevelChunk;
+-    }
++		return access instanceof LevelChunk;
++	}
+ 
+ }
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/config/RPLConfigs.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/config/RPLConfigs.java
+@@ -58,7 +58,7 @@
+ 	}
+ 	public static Server server() { return SERVER; }
+ 	public static void registerConfigs(BiConsumer<ModConfig.Type, ModConfigSpec> cons) {
+-		cons.accept(ModConfig.Type.SERVER, serverSpec);
++		cons.accept(ModConfig.Type.SYNCED, serverSpec);
+ 	}
+ 
+ 	public static void onModConfigLoad(ModConfig modConfig) {
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/effects/screen_shake/RPLScreenShakeHandlerClient.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/effects/screen_shake/RPLScreenShakeHandlerClient.java
+@@ -4,19 +4,19 @@
+ 
+ import it.unimi.dsi.fastutil.objects.Object2ReferenceOpenHashMap;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.entity.player.Player;
+ import rbasamoyai.ritchiesprojectilelib.RitchiesProjectileLib;
+ 
+ public class RPLScreenShakeHandlerClient {
+ 
+-    private static final Map<ResourceLocation, ModScreenShakeHandler> HANDLERS = new Object2ReferenceOpenHashMap<>();
++    private static final Map<Identifier, ModScreenShakeHandler> HANDLERS = new Object2ReferenceOpenHashMap<>();
+ 
+-    public static final ResourceLocation DEFAULT_HANDLER_ID = RitchiesProjectileLib.resource("shake_handler");
++    public static final Identifier DEFAULT_HANDLER_ID = RitchiesProjectileLib.resource("shake_handler");
+     public static final ModScreenShakeHandler.Impl DEFAULT_HANDLER = registerModScreenShakeHandler(DEFAULT_HANDLER_ID, new ModScreenShakeHandler.Impl());
+ 
+-    public static <T extends ModScreenShakeHandler> T registerModScreenShakeHandler(ResourceLocation id, T handler) {
++    public static <T extends ModScreenShakeHandler> T registerModScreenShakeHandler(Identifier id, T handler) {
+         if (HANDLERS.containsKey(id))
+             throw new IllegalStateException("Ritchie's Projectile Library screen shake handler already has registered handler entry '" + id + "'");
+         HANDLERS.put(id, handler);
+@@ -58,7 +58,7 @@
+      * @param modHandlerId the id of the mod screen shake handler to handle the effect
+      * @param effect the screen shake effect
+      */
+-    public static void addShakeEffect(ResourceLocation modHandlerId, ScreenShakeEffect effect) {
++    public static void addShakeEffect(Identifier modHandlerId, ScreenShakeEffect effect) {
+         if (!HANDLERS.containsKey(modHandlerId))
+             return;
+         HANDLERS.get(modHandlerId).addEffect(effect);
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/EnvExecute.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/EnvExecute.java
+@@ -1,11 +1,13 @@
+ package rbasamoyai.ritchiesprojectilelib;
+-
+-import dev.architectury.injectables.annotations.ExpectPlatform;
+ 
+ import java.util.function.Supplier;
+ 
++import rbasamoyai.ritchiesprojectilelib.neoforge.EnvExecuteImpl;
++
+ public class EnvExecute {
+ 
+-	@ExpectPlatform public static void executeOnClient(Supplier<Runnable> sup) { throw new AssertionError(); }
++	public static void executeOnClient(Supplier<Runnable> sup) {
++		EnvExecuteImpl.executeOnClient(sup);
++	}
+ 
+ }
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/mixin/ServerEntityMixin.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/mixin/ServerEntityMixin.java
+@@ -26,24 +26,24 @@
+ 
+ 	@Inject(method = "sendChanges", at = @At("HEAD"))
+ 	private void ritchiesprojectilelib$sendChanges$0(CallbackInfo ci) {
+-		if (this.entity.getType().is(RPLTags.PRECISE_MOTION)) {
++		if (this.entity.getType().builtInRegistryHolder().is(RPLTags.PRECISE_MOTION)) {
+ 			Vec3 pos = this.entity.position();
+ 			Vec3 vel = this.entity.getDeltaMovement();
+ 			RPLNetwork.sendToClientTracking(new ClientboundPreciseMotionSyncPacket(this.entity.getId(), pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, this.entity.getYRot(), this.entity.getXRot(), this.entity.onGround(), 3), this.entity);
+-			this.entity.hasImpulse = false;
++			this.entity.needsSync = false;
+ 		}
+ 	}
+ 
+     @WrapOperation(method = "sendChanges", at = @At(value = "INVOKE", target = "Ljava/util/function/Consumer;accept(Ljava/lang/Object;)V", ordinal = 2))
+     private void ritchiesprojectilelib$sendChanges$1(Consumer<Packet<?>> instance, Object t, Operation<Void> original) {
+         // Not strictly necessary if the entity does not enable velocity updates (this.trackDelta == true)
+-        if (!this.entity.getType().is(RPLTags.PRECISE_MOTION))
++        if (!this.entity.getType().builtInRegistryHolder().is(RPLTags.PRECISE_MOTION))
+             original.call(instance, t);
+     }
+ 
+     @WrapOperation(method = "sendChanges", at = @At(value = "INVOKE", target = "Ljava/util/function/Consumer;accept(Ljava/lang/Object;)V", ordinal = 3))
+     private void ritchiesprojectilelib$sendChanges$2(Consumer<Packet<?>> instance, Object t, Operation<Void> original) {
+-        if (!this.entity.getType().is(RPLTags.PRECISE_MOTION))
++        if (!this.entity.getType().builtInRegistryHolder().is(RPLTags.PRECISE_MOTION))
+             original.call(instance, t);
+     }
+ 
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/neoforge/EnvExecuteImpl.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/neoforge/EnvExecuteImpl.java
+@@ -8,7 +8,7 @@
+ public class EnvExecuteImpl {
+ 
+ 	public static void executeOnClient(Supplier<Runnable> sup) {
+-        if (FMLEnvironment.dist.isClient()) {
++        if (FMLEnvironment.getDist().isClient()) {
+             sup.get().run();
+         }
+     }
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/network/ClientboundShakeScreenPacket.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/network/ClientboundShakeScreenPacket.java
+@@ -3,14 +3,14 @@
+ import javax.annotation.Nullable;
+ 
+ import net.minecraft.network.FriendlyByteBuf;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import rbasamoyai.ritchiesprojectilelib.EnvExecute;
+ import rbasamoyai.ritchiesprojectilelib.effects.screen_shake.ScreenShakeEffect;
+ 
+-public record ClientboundShakeScreenPacket(@Nullable ResourceLocation modHandlerId, ScreenShakeEffect effect) implements RootPacket {
++public record ClientboundShakeScreenPacket(@Nullable Identifier modHandlerId, ScreenShakeEffect effect) implements RootPacket {
+ 
+     public ClientboundShakeScreenPacket(FriendlyByteBuf buf) {
+-        this(buf.readBoolean() ? buf.readResourceLocation() : null, new ScreenShakeEffect(buf.readVarInt(), buf.readFloat(),
++        this(buf.readBoolean() ? buf.readIdentifier() : null, new ScreenShakeEffect(buf.readVarInt(), buf.readFloat(),
+             buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readDouble(), buf.readDouble(), buf.readDouble()));
+     }
+ 
+@@ -22,7 +22,7 @@
+     public void rootEncode(FriendlyByteBuf buf) {
+         buf.writeBoolean(this.modHandlerId != null);
+         if (this.modHandlerId != null)
+-            buf.writeResourceLocation(this.modHandlerId);
++            buf.writeIdentifier(this.modHandlerId);
+         buf.writeVarInt(this.effect.duration)
+             .writeFloat(this.effect.yawMagnitude)
+             .writeFloat(this.effect.pitchMagnitude)
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/network/neoforge/RPLNetworkImpl.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/network/neoforge/RPLNetworkImpl.java
+@@ -2,6 +2,8 @@
+ 
+ import static rbasamoyai.ritchiesprojectilelib.network.RPLNetwork.VERSION;
+ 
++import net.minecraft.client.Minecraft;
++import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
+ import net.minecraft.server.MinecraftServer;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.entity.Entity;
+@@ -9,25 +11,30 @@
+ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.neoforge.network.PacketDistributor;
+ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+-import net.neoforged.neoforge.network.handling.DirectionalPayloadHandler;
+ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
++import rbasamoyai.ritchiesprojectilelib.EnvExecute;
+ import rbasamoyai.ritchiesprojectilelib.RitchiesProjectileLib;
+ import rbasamoyai.ritchiesprojectilelib.network.RootPacket;
+ 
+ @EventBusSubscriber(modid = RitchiesProjectileLib.MOD_ID)
+ public class RPLNetworkImpl {
+ 
+-    @SubscribeEvent
+-    public static void register(final RegisterPayloadHandlersEvent event) {
+-        final PayloadRegistrar registrar = event.registrar(VERSION);
+-		registrar.commonBidirectional(NeoForgePacket.TYPE, NeoForgePacket.STREAM_CODEC, new DirectionalPayloadHandler<>(NeoForgePacket::handle, NeoForgePacket::handle));
+-    }
++	@SubscribeEvent
++	public static void register(final RegisterPayloadHandlersEvent event) {
++		final PayloadRegistrar registrar = event.registrar(VERSION);
++		registrar.commonBidirectional(NeoForgePacket.TYPE, NeoForgePacket.STREAM_CODEC, NeoForgePacket::handle);
++	}
+ 
+-    public static void sidedInit() {
++	public static void sidedInit() {
+ 	}
+ 
+ 	public static void sendToServer(RootPacket pkt) {
+-		PacketDistributor.sendToServer(new NeoForgePacket(pkt));
++		EnvExecute.executeOnClient(() -> () -> {
++			var conn = Minecraft.getInstance().getConnection();
++			if (conn != null) {
++				conn.send(new ServerboundCustomPayloadPacket(new NeoForgePacket(pkt)));
++			}
++		});
+ 	}
+ 
+ 	public static void sendToClientPlayer(RootPacket pkt, ServerPlayer player) {
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/network/RPLClientHandlers.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/network/RPLClientHandlers.java
+@@ -26,7 +26,7 @@
+ 
+ 		int lerpSteps = packet.lerpSteps();
+ 		if (lerpSteps < 1) lerpSteps = 3;
+-		entity.lerpTo(packet.x(), packet.y(), packet.z(), packet.yRot(), packet.xRot(), lerpSteps/*? if <1.21 {*//*, false*//*?}*/);
++		entity.moveOrInterpolateTo(new net.minecraft.world.phys.Vec3(packet.x(), packet.y(), packet.z()), packet.yRot(), packet.xRot());
+ 		entity.setDeltaMovement(packet.dx(), packet.dy(), packet.dz());
+ 		entity.setOnGround(packet.onGround());
+ 	}
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/network/RPLNetwork.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/network/RPLNetwork.java
+@@ -2,7 +2,6 @@
+ 
+ import java.util.function.Function;
+ 
+-import dev.architectury.injectables.annotations.ExpectPlatform;
+ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+ import it.unimi.dsi.fastutil.objects.Object2IntMap;
+@@ -11,6 +10,7 @@
+ import net.minecraft.server.MinecraftServer;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.entity.Entity;
++import rbasamoyai.ritchiesprojectilelib.network.neoforge.RPLNetworkImpl;
+ 
+ public class RPLNetwork {
+ 
+@@ -24,12 +24,12 @@
+ 		addMsg(id++, ClientboundCheckChannelVersionPacket.class, ClientboundCheckChannelVersionPacket::new);
+ 		addMsg(id++, ClientboundPreciseMotionSyncPacket.class, ClientboundPreciseMotionSyncPacket::new);
+ 		addMsg(id++, ClientboundShakeScreenPacket.class, ClientboundShakeScreenPacket::new);
+-        addMsg(id++, ClientboundSyncBurstSubProjectilesPacket.class, ClientboundSyncBurstSubProjectilesPacket::decode);
++		addMsg(id++, ClientboundSyncBurstSubProjectilesPacket.class, ClientboundSyncBurstSubProjectilesPacket::decode);
+ 
+ 		sidedInit();
+ 	}
+ 
+-	@ExpectPlatform public static void sidedInit() { throw new AssertionError(); }
++	public static void sidedInit() { RPLNetworkImpl.sidedInit(); }
+ 
+ 	private static <T extends RootPacket> void addMsg(int id, Class<T> clazz, Function<FriendlyByteBuf, T> decoder) {
+ 		TYPE_TO_ID.put(clazz, id);
+@@ -52,12 +52,12 @@
+ 		sendToClientPlayer(new ClientboundCheckChannelVersionPacket(VERSION), player);
+ 	}
+ 
+-	@ExpectPlatform public static void sendToServer(RootPacket pkt) { throw new AssertionError(); }
++	public static void sendToServer(RootPacket pkt) { RPLNetworkImpl.sendToServer(pkt); }
+ 
+-	@ExpectPlatform public static void sendToClientPlayer(RootPacket pkt, ServerPlayer player) { throw new AssertionError(); }
++	public static void sendToClientPlayer(RootPacket pkt, ServerPlayer player) { RPLNetworkImpl.sendToClientPlayer(pkt, player); }
+ 
+-	@ExpectPlatform public static void sendToClientTracking(RootPacket pkt, Entity tracked) { throw new AssertionError(); }
++	public static void sendToClientTracking(RootPacket pkt, Entity tracked) { RPLNetworkImpl.sendToClientTracking(pkt, tracked); }
+ 
+-	@ExpectPlatform public static void sendToClientAll(RootPacket pkt, MinecraftServer server) { throw new AssertionError(); }
++	public static void sendToClientAll(RootPacket pkt, MinecraftServer server) { RPLNetworkImpl.sendToClientAll(pkt, server); }
+ 
+ }
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/projectile_burst/ProjectileBurst.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/projectile_burst/ProjectileBurst.java
+@@ -15,6 +15,8 @@
+ import net.minecraft.world.entity.projectile.Projectile;
+ import net.minecraft.world.level.ClipContext;
+ import net.minecraft.world.level.Level;
++import net.minecraft.world.level.storage.ValueInput;
++import net.minecraft.world.level.storage.ValueOutput;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.gameevent.GameEvent;
+ import net.minecraft.world.phys.AABB;
+@@ -33,22 +35,19 @@
+ 	protected ProjectileBurst(EntityType<? extends ProjectileBurst> entityType, Level level) { super(entityType, level); }
+ 
+ 	@Override
+-	protected void addAdditionalSaveData(CompoundTag tag) {
+-		ListTag list = new ListTag();
++	protected void addAdditionalSaveData(ValueOutput output) {
++		ValueOutput.TypedOutputList<SubProjectile> list = output.list("SubProjectiles", SubProjectile.CODEC);
+ 		for (SubProjectile subProjectile : this.subProjectiles)
+-			list.add(subProjectile.toTag());
+-		tag.put("SubProjectiles", list);
+-		tag.putInt("Age", this.age);
++			list.add(subProjectile);
++		output.putInt("Age", this.age);
+ 	}
+ 
+ 	@Override
+-	protected void readAdditionalSaveData(CompoundTag tag) {
++	protected void readAdditionalSaveData(ValueInput input) {
+ 		this.subProjectiles.clear();
+-		ListTag list = tag.getList("SubProjectiles", Tag.TAG_COMPOUND);
+-		int sz = list.size();
+-		for (int i = 0; i < sz; ++i)
+-			this.subProjectiles.add(SubProjectile.fromTag(list.getCompound(i)));
+-		this.age = tag.getInt("Age");
++		for (SubProjectile sub : input.listOrEmpty("SubProjectiles", SubProjectile.CODEC))
++			this.subProjectiles.add(sub);
++		this.age = input.getIntOr("Age", 0);
+ 	}
+ 
+     //? if <1.21 {
+@@ -69,7 +68,7 @@
+ 
+ 	@Override
+ 	public void tick() {
+-		if (!this.level().isClientSide && (this.tickCount % 10 == 1))
++		if (!this.level().isClientSide() && (this.tickCount % 10 == 1))
+ 			this.syncAllDataToServer();
+ 		for (Iterator<SubProjectile> iter = this.subProjectiles.iterator(); iter.hasNext(); ) {
+ 			SubProjectile subProjectile = iter.next();
+@@ -148,6 +147,11 @@
+ 	}
+ 
+ 	public record SubProjectile(double[] displacement, double[] velocity) {
++		public static final com.mojang.serialization.Codec<SubProjectile> CODEC = com.mojang.serialization.codecs.RecordCodecBuilder.create(inst -> inst.group(
++			com.mojang.serialization.Codec.DOUBLE.listOf(3, 3).fieldOf("Pos").forGetter(s -> List.of(s.displacement[0], s.displacement[1], s.displacement[2])),
++			com.mojang.serialization.Codec.DOUBLE.listOf(3, 3).fieldOf("Vel").forGetter(s -> List.of(s.velocity[0], s.velocity[1], s.velocity[2]))
++		).apply(inst, (p, v) -> new SubProjectile(new double[]{ p.get(0), p.get(1), p.get(2) }, new double[]{ v.get(0), v.get(1), v.get(2) })));
++
+ 		public CompoundTag toTag() {
+ 			CompoundTag tag = new CompoundTag();
+ 			ListTag posTag = new ListTag();
+@@ -164,10 +168,10 @@
+ 		}
+ 
+ 		public static SubProjectile fromTag(CompoundTag tag) {
+-			ListTag posTag = tag.getList("Pos", Tag.TAG_DOUBLE);
+-			ListTag velTag = tag.getList("Vel", Tag.TAG_DOUBLE);
+-			return new SubProjectile(new double[]{ posTag.getDouble(0), posTag.getDouble(1), posTag.getDouble(2) },
+-				new double[]{ velTag.getDouble(0), velTag.getDouble(1), velTag.getDouble(2) });
++			ListTag posTag = tag.getListOrEmpty("Pos");
++			ListTag velTag = tag.getListOrEmpty("Vel");
++			return new SubProjectile(new double[]{ posTag.getDoubleOr(0, 0), posTag.getDoubleOr(1, 0), posTag.getDoubleOr(2, 0) },
++				new double[]{ velTag.getDoubleOr(0, 0), velTag.getDoubleOr(1, 0), velTag.getDoubleOr(2, 0) });
+ 		}
+ 	}
+ 
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/projectile_burst/ProjectileBurstCollisionContext.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/projectile_burst/ProjectileBurstCollisionContext.java
+@@ -3,6 +3,8 @@
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.item.Item;
++import net.minecraft.world.level.CollisionGetter;
++import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.material.FluidState;
+ import net.minecraft.world.phys.shapes.CollisionContext;
+ import net.minecraft.world.phys.shapes.VoxelShape;
+@@ -16,7 +18,13 @@
+ 		return this.y > (double) pos.getY() + shape.max(Direction.Axis.Y) - 1.0E-5F;
+ 	}
+ 
++	@Override
++	public VoxelShape getCollisionShape(BlockState state, CollisionGetter collisionGetter, BlockPos pos) {
++		return state.getCollisionShape(collisionGetter, pos, this);
++	}
++
+ 	@Override public boolean isHoldingItem(Item item) { return false; }
++	@Override public boolean alwaysCollideWithFluid() { return false; }
+ 	@Override public boolean canStandOnFluid(FluidState state, FluidState fluidState) { return false; }
+ 
+ }
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/projectile_burst/ProjectileBurstRenderer.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/projectile_burst/ProjectileBurstRenderer.java
+@@ -1,31 +1,53 @@
+ package rbasamoyai.ritchiesprojectilelib.projectile_burst;
+ 
++import java.util.ArrayList;
++import java.util.List;
++
+ import com.mojang.blaze3d.vertex.PoseStack;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.SubmitNodeCollector;
+ import net.minecraft.client.renderer.entity.EntityRenderer;
+ import net.minecraft.client.renderer.entity.EntityRendererProvider;
++import net.minecraft.client.renderer.entity.state.EntityRenderState;
++import net.minecraft.client.renderer.state.level.CameraRenderState;
+ 
+-public abstract class ProjectileBurstRenderer<T extends ProjectileBurst> extends EntityRenderer<T> {
++public abstract class ProjectileBurstRenderer<T extends ProjectileBurst> extends EntityRenderer<T, ProjectileBurstRenderer.SubProjectileRenderState> {
+ 
+ 	protected ProjectileBurstRenderer(EntityRendererProvider.Context context) {
+ 		super(context);
+ 	}
+ 
+ 	@Override
+-	public void render(T entity, float entityYaw, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
+-		for (ProjectileBurst.SubProjectile subProjectile : entity.getSubProjectiles()) {
++	public SubProjectileRenderState createRenderState() {
++		return new SubProjectileRenderState();
++	}
++
++	@Override
++	public void extractRenderState(T entity, SubProjectileRenderState state, float partialTick) {
++		super.extractRenderState(entity, state, partialTick);
++		state.partialTick = partialTick;
++		state.subProjectiles = new ArrayList<>(entity.getSubProjectiles());
++	}
++
++	@Override
++	public void submit(SubProjectileRenderState state, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, CameraRenderState camera) {
++		for (ProjectileBurst.SubProjectile subProjectile : state.subProjectiles) {
+ 			poseStack.pushPose();
+ 			double[] disp = subProjectile.displacement();
+ 			double[] vel = subProjectile.velocity();
+-			poseStack.translate(disp[0] + vel[0] * partialTick, disp[1] + vel[1] * partialTick, disp[2] + vel[2] * partialTick);
+-			this.renderSubProjectile(subProjectile, partialTick, poseStack, buffers, packedLight);
++			poseStack.translate(disp[0] + vel[0] * state.partialTick, disp[1] + vel[1] * state.partialTick, disp[2] + vel[2] * state.partialTick);
++			this.submitSubProjectile(subProjectile, state.partialTick, poseStack, submitNodeCollector, state.lightCoords);
+ 			poseStack.popPose();
+ 		}
+-		super.render(entity, entityYaw, partialTick, poseStack, buffers, packedLight);
++		super.submit(state, poseStack, submitNodeCollector, camera);
+ 	}
+ 
+-	protected void renderSubProjectile(ProjectileBurst.SubProjectile subProjectile, float partialTick, PoseStack poseStack,
+-									   MultiBufferSource buffer, int packedLight) {
++	protected void submitSubProjectile(ProjectileBurst.SubProjectile subProjectile, float partialTick, PoseStack poseStack,
++									   SubmitNodeCollector submitNodeCollector, int packedLight) {
++	}
++
++	public static class SubProjectileRenderState extends EntityRenderState {
++		public float partialTick;
++		public List<ProjectileBurst.SubProjectile> subProjectiles = List.of();
+ 	}
+ 
+ }
+--- a/src/main/java/rbasamoyai/ritchiesprojectilelib/RitchiesProjectileLib.java
++++ b/src/main/java/rbasamoyai/ritchiesprojectilelib/RitchiesProjectileLib.java
+@@ -3,7 +3,7 @@
+ import org.slf4j.Logger;
+ import org.slf4j.LoggerFactory;
+ 
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.level.ChunkPos;
+@@ -23,11 +23,11 @@
+         RPLNetwork.init();
+     }
+ 
+-    public static ResourceLocation resource(String path) {
++    public static Identifier resource(String path) {
+         //? if >=1.21 {
+-        return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
++        return Identifier.fromNamespaceAndPath(MOD_ID, path);
+         //?} else
+-        /*return new ResourceLocation(MOD_ID, path);*/
++        /*return new Identifier(MOD_ID, path);*/
+     }
+ 
+     public static void onPlayerJoin(ServerPlayer player) {
+@@ -35,11 +35,7 @@
+     }
+ 
+     private static ChunkManager getChunkManager(ServerLevel level) {
+-        //? if >=1.21 {
+-        return level.getDataStorage().computeIfAbsent(ChunkManager.factory(), CHUNK_MANAGER_ID);
+-        //?} else {
+-        /*return level.getDataStorage().computeIfAbsent(ChunkManager::load,ChunkManager::new, CHUNK_MANAGER_ID);
+-        *///?}
++        return level.getDataStorage().computeIfAbsent(ChunkManager.TYPE);
+     }
+ 
+     public static void onServerLevelTickEnd(ServerLevel level) {
+@@ -62,7 +58,7 @@
+     /**
+      * Shake the screen of a player from the <b>server side</b>. For client side shake effects, use {@link
+      * rbasamoyai.ritchiesprojectilelib.effects.screen_shake.RPLScreenShakeHandlerClient#addShakeEffect(ScreenShakeEffect)}
+-     * or {@link rbasamoyai.ritchiesprojectilelib.effects.screen_shake.RPLScreenShakeHandlerClient#addShakeEffect(ResourceLocation, ScreenShakeEffect)}.
++     * or {@link rbasamoyai.ritchiesprojectilelib.effects.screen_shake.RPLScreenShakeHandlerClient#addShakeEffect(Identifier, ScreenShakeEffect)}.
+      * <p>If {@code modHandlerId} is invalid on client side, the screen shake handler will not shake the screen. This
+      * <b>does not default</b> to the default handler.
+      *
+@@ -70,15 +66,15 @@
+      * @param modHandlerId the id of the mod screen shake handler to handle the effect
+      * @param effect the screen shake effect
+      */
+-    public static void shakePlayerScreen(ServerPlayer player, ResourceLocation modHandlerId, ScreenShakeEffect effect) {
++    public static void shakePlayerScreen(ServerPlayer player, Identifier modHandlerId, ScreenShakeEffect effect) {
+         RPLNetwork.sendToClientPlayer(new ClientboundShakeScreenPacket(modHandlerId, effect), player);
+     }
+ 
+     /**
+      * Shake the screen of a player from the <b>server side</b>. For client side shake effects, use {@link
+      * rbasamoyai.ritchiesprojectilelib.effects.screen_shake.RPLScreenShakeHandlerClient#addShakeEffect(ScreenShakeEffect)}
+-     * or {@link rbasamoyai.ritchiesprojectilelib.effects.screen_shake.RPLScreenShakeHandlerClient#addShakeEffect(ResourceLocation, ScreenShakeEffect)}.
+-     * <p>This is equivalent to {@code shakePlayerScreen(ServerPlayer, new ResourceLocation("ritchiesprojectilelib:shake_handler"), ScreenShakeEffect)},
++     * or {@link rbasamoyai.ritchiesprojectilelib.effects.screen_shake.RPLScreenShakeHandlerClient#addShakeEffect(Identifier, ScreenShakeEffect)}.
++     * <p>This is equivalent to {@code shakePlayerScreen(ServerPlayer, new Identifier("ritchiesprojectilelib:shake_handler"), ScreenShakeEffect)},
+      * guaranteeing that the default RPL mod screen shake handler applies the screen shake effect.
+      *
+      * @param player the server side player targeted by the effect
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -1,7 +1,10 @@
+ modLoader = "javafml"
+-loaderVersion = "[4,)"
++loaderVersion = "[13,)"
+ issueTrackerURL = "https://github.com/Wagers-of-Industrial-Warfare/RitchiesProjectileLib/issues"
+ license = "MIT License"
++
++[[mixins]]
++config = "ritchiesprojectilelib.mixins.json"
+ 
+ [[mods]]
+ modId = "ritchiesprojectilelib"
+@@ -13,14 +16,14 @@
+ 
+ [[dependencies.ritchiesprojectilelib]]
+ modId = "neoforge"
+-mandatory = true
+-versionRange = "[${neoforge_version},)"
++type = "required"
++versionRange = "[26.4.0,)"
+ ordering = "NONE"
+ side = "BOTH"
+ 
+ [[dependencies.ritchiesprojectilelib]]
+ modId = "minecraft"
+-mandatory = true
+-versionRange = "${minecraft_version}"
++type = "required"
++versionRange = "[26.4,26.5)"
+ ordering = "NONE"
+ side = "BOTH"
+--- a/src/main/resources/ritchiesprojectilelib.mixins.json
++++ b/src/main/resources/ritchiesprojectilelib.mixins.json
+@@ -2,7 +2,7 @@
+   "required": true,
+   "minVersion": "0.8",
+   "package": "rbasamoyai.ritchiesprojectilelib.mixin",
+-  "compatibilityLevel": "JAVA_17",
++  "compatibilityLevel": "JAVA_25",
+   "client": [
+   ],
+   "mixins": [
+@@ -11,4 +11,4 @@
+   "injectors": {
+     "defaultRequire": 1
+   }
+-}+}

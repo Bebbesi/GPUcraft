@@ -31,10 +31,10 @@ if ($GraphicsApiVulkan -and -not (Test-Path $optionsPath)) {
     @("onboardAccessibility:false") | Set-Content -Path $optionsPath -Encoding ASCII
 }
 
-Write-Host "[platform] Launching empty MC $($Cfg.minecraft) / NeoForge $($Cfg.neoforge_version) client with Java 25..."
+Write-Host "[platform] Launching empty MC $($Cfg.minecraft) / NeoForge $($Cfg.neoforge_version) client (user=$Username, Xmx=${MaxMemGB}G) with Java 25..."
 Push-Location $ClientGradleDir
 try {
-    & (Join-Path $ClientGradleDir "gradlew.bat") runClient --no-daemon "-Dorg.gradle.java.home=$($Cfg.jdk.install_dir)"
+    & (Join-Path $ClientGradleDir "gradlew.bat") runClient --no-daemon "-Dorg.gradle.java.home=$($Cfg.jdk.install_dir)" "-Poalgo.maxMemGB=$MaxMemGB" "-Poalgo.username=$Username"
 } finally {
     Pop-Location
 }

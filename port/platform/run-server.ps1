@@ -1,6 +1,8 @@
 param(
     [int]$MaxMemGB = 4,
     [int]$Port = 25569,
+    [string]$World = "",
+    [string]$AotCache = "",
     [switch]$Background
 )
 
@@ -22,11 +24,27 @@ if (-not (Test-Path $WinArgsFile)) {
 $argsList = @(
     "-Xms1G"
     "-Xmx${MaxMemGB}G"
+    # Java 25 LTS optimizations (verified supported on Temurin 25.0.5.1+2-LTS)
+    "-XX:+UseCompactObjectHeaders"
+    "-XX:+UseG1GC"
+    "-XX:MaxGCPauseMillis=100"
+    "-XX:+UseStringDeduplication"
+    "-XX:+DisableExplicitGC"
+    "-Dfile.encoding=UTF-8"
+    "-Dneoforge.readTimeout=300"
+)
+if ($AotCache -and (Test-Path $AotCache)) {
+    $argsList += "-XX:AOTCache=$AotCache"
+}
+$argsList += @(
     "@libraries/net/neoforged/neoforge/$($Cfg.neoforge_version)/win_args.txt"
     "nogui"
     "--port"
     "$Port"
 )
+if ($World) {
+    $argsList += @("--world", $World)
+}
 
 if ($Background) {
     $stdoutLog = Join-Path $ServerDir "stdout.log"

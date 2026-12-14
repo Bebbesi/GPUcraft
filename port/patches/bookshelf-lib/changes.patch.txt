@@ -1,0 +1,444 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 642133e..c87e5f8 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -1,3 +1,3 @@
+ plugins {
+-    id("net.darkhax.mmc") version "26.3.0.3"
++    id("net.darkhax.mmc") version "26.4.0.1"
+ }
+\ No newline at end of file
+diff --git a/common/src/main/java/net/darkhax/bookshelf/common/api/commands/PermissionLevel.java b/common/src/main/java/net/darkhax/bookshelf/common/api/commands/PermissionLevel.java
+index b93ce0b..ab006d3 100644
+--- a/common/src/main/java/net/darkhax/bookshelf/common/api/commands/PermissionLevel.java
++++ b/common/src/main/java/net/darkhax/bookshelf/common/api/commands/PermissionLevel.java
+@@ -1,7 +1,7 @@
+ package net.darkhax.bookshelf.common.api.commands;
+ 
+ import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.Commands;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.server.permissions.PermissionCheck;
+ 
+ import java.util.function.Predicate;
+@@ -11,30 +11,30 @@ public enum PermissionLevel implements Predicate<CommandSourceStack> {
+     /**
+      * All players will generally meet the requirements for this permission level.
+      */
+-    PLAYER(0, Commands.LEVEL_ALL),
++    PLAYER(0, CommandPermissionLevels.LEVEL_ALL),
+ 
+     /**
+      * These players have slightly elevated permission levels. In vanilla, they do not gain access to any additional
+      * commands, but they are able to bypass spawn chunk protection.
+      */
+-    MODERATOR(1, Commands.LEVEL_MODERATORS),
++    MODERATOR(1, CommandPermissionLevels.LEVEL_MODERATORS),
+ 
+     /**
+      * These players can execute commands that modify the world and player data. They are also allowed to use and modify
+      * command blocks.
+      */
+-    GAMEMASTER(2, Commands.LEVEL_GAMEMASTERS),
++    GAMEMASTER(2, CommandPermissionLevels.LEVEL_GAMEMASTERS),
+ 
+     /**
+      * These players can use commands related to player management. For example, they can ban, kick, op, and de-op.
+      */
+-    ADMIN(3, Commands.LEVEL_ADMINS),
++    ADMIN(3, CommandPermissionLevels.LEVEL_ADMINS),
+ 
+     /**
+      * This is the highest permission level available in vanilla Minecraft. Players with this permission level generally
+      * have no restrictions.
+      */
+-    OWNER(4, Commands.LEVEL_OWNERS);
++    OWNER(4, CommandPermissionLevels.LEVEL_OWNERS);
+ 
+     final int level;
+     final PermissionCheck check;
+diff --git a/common/src/main/java/net/darkhax/bookshelf/common/api/commands/args/FontArgument.java b/common/src/main/java/net/darkhax/bookshelf/common/api/commands/args/FontArgument.java
+index 5da1483..ce243ee 100644
+--- a/common/src/main/java/net/darkhax/bookshelf/common/api/commands/args/FontArgument.java
++++ b/common/src/main/java/net/darkhax/bookshelf/common/api/commands/args/FontArgument.java
+@@ -1,7 +1,6 @@
+ package net.darkhax.bookshelf.common.api.commands.args;
+ 
+ import com.mojang.brigadier.StringReader;
+-import com.mojang.brigadier.arguments.ArgumentType;
+ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+@@ -12,18 +11,18 @@ import net.darkhax.bookshelf.common.api.text.font.BuiltinFonts;
+ import net.darkhax.bookshelf.common.api.util.TextHelper;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+-import net.minecraft.commands.SharedSuggestionProvider;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
++import net.minecraft.commands.arguments.SerializableArgument;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ import net.minecraft.resources.Identifier;
+ 
+ import java.util.Collection;
+ import java.util.Set;
+ import java.util.concurrent.CompletableFuture;
+ 
+-public class FontArgument implements ArgumentType<Identifier> {
++public class FontArgument implements SerializableArgument.ContextFree<Identifier> {
+ 
+     public static final FontArgument ARGUMENT = new FontArgument();
+-    public static final ArgumentTypeInfo<FontArgument, ?> SERIALIZER = SingletonArgumentInfo.of(() -> ARGUMENT);
++    public static final SerializableArgument.Type<FontArgument> SERIALIZER = SerializableArgument.singletonType(ARGUMENT);
+     private static final Set<String> EXAMPLES = Set.of(BuiltinFonts.DEFAULT.identifier().toString(), BuiltinFonts.ALT.identifier().toString(), BuiltinFonts.ILLAGER.identifier().toString());
+ 
+     public static Identifier get(CommandContext<CommandSourceStack> context) {
+@@ -39,7 +38,7 @@ public class FontArgument implements ArgumentType<Identifier> {
+     }
+ 
+     public static RequiredArgumentBuilder<CommandSourceStack, Identifier> argument(String argName) {
+-        return Commands.argument(argName, ARGUMENT);
++        return Commands.argument(argName, ARGUMENT.toBrigadier());
+     }
+ 
+     @Override
+@@ -47,16 +46,21 @@ public class FontArgument implements ArgumentType<Identifier> {
+         return Identifier.read(reader);
+     }
+ 
++    @Override
++    public SerializableArgument.Type<? extends SerializableArgument.ContextFree<Identifier>> type() {
++        return SERIALIZER;
++    }
++
+     @Override
+     public Collection<String> getExamples() {
+         return EXAMPLES;
+     }
+ 
+     @Override
+-    public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
++    public CompletableFuture<Suggestions> listSuggestions(CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) {
+         if (Services.PLATFORM.isPhysicalClient()) {
+-            return SharedSuggestionProvider.suggestResource(TextHelper.getRegisteredFonts(), builder);
++            return SuggestionContext.suggestResource(TextHelper.getRegisteredFonts(), builder);
+         }
+-        return SharedSuggestionProvider.suggestResource(BuiltinFonts.FONT_IDS, builder);
++        return SuggestionContext.suggestResource(BuiltinFonts.FONT_IDS, builder);
+     }
+ }
+\ No newline at end of file
+diff --git a/common/src/main/java/net/darkhax/bookshelf/common/api/commands/args/TagArgument.java b/common/src/main/java/net/darkhax/bookshelf/common/api/commands/args/TagArgument.java
+index 12fedc1..6264880 100644
+--- a/common/src/main/java/net/darkhax/bookshelf/common/api/commands/args/TagArgument.java
++++ b/common/src/main/java/net/darkhax/bookshelf/common/api/commands/args/TagArgument.java
+@@ -1,7 +1,6 @@
+ package net.darkhax.bookshelf.common.api.commands.args;
+ 
+ import com.mojang.brigadier.StringReader;
+-import com.mojang.brigadier.arguments.ArgumentType;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import com.mojang.brigadier.suggestion.Suggestions;
+@@ -10,10 +9,11 @@ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import net.minecraft.commands.CommandBuildContext;
+ import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.SharedSuggestionProvider;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.commands.ParseContext;
++import net.minecraft.commands.arguments.SerializableArgument;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ import net.minecraft.core.Registry;
+-import net.minecraft.network.FriendlyByteBuf;
++import net.minecraft.network.RegistryFriendlyByteBuf;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+@@ -23,40 +23,46 @@ import java.util.Arrays;
+ import java.util.Collection;
+ import java.util.concurrent.CompletableFuture;
+ 
+-public class TagArgument<T> implements ArgumentType<TagKey<T>> {
++public class TagArgument<T> implements SerializableArgument<TagKey<T>> {
+ 
+-    private static final MapCodec<ResourceKey<? extends Registry<?>>> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+-            Identifier.CODEC.fieldOf("registry_name").forGetter(ResourceKey::identifier)
+-    ).apply(instance, ResourceKey::createRegistryKey));
+-    private static final StreamCodec<FriendlyByteBuf, ResourceKey<? extends Registry<?>>> STREAM = StreamCodec.of(
+-            (buf, key) -> buf.writeIdentifier(key.identifier()),
+-            buf -> ResourceKey.createRegistryKey(buf.readIdentifier())
++    private static final MapCodec<TagArgument<?>> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
++            Identifier.CODEC.fieldOf("registry_name").forGetter(t -> t.registryKey.identifier())
++    ).apply(instance, id -> new TagArgument<>(ResourceKey.createRegistryKey(id))));
++    private static final StreamCodec<RegistryFriendlyByteBuf, TagArgument<?>> STREAM = StreamCodec.of(
++            (buf, arg) -> buf.writeIdentifier(arg.registryKey.identifier()),
++            buf -> new TagArgument<>(ResourceKey.createRegistryKey(buf.readIdentifier()))
+     );
+-    public static final ArgumentSerializer<TagArgument<?>, ResourceKey<? extends Registry<?>>> SERIALIZER = new ArgumentSerializer<>(CODEC, STREAM, TagArgument::makeRaw, t -> t.registryKey);
++    public static final SerializableArgument.Type<TagArgument<?>> SERIALIZER = new SerializableArgument.Type<>(CODEC, STREAM);
+     private static final Collection<String> EXAMPLES = Arrays.asList("minecraft:dirt", "minecraft:axolotl_food", "minecraft:enchantable/bow");
+ 
+-    private final HolderLookup<T> registryLookup;
+     private final ResourceKey<? extends Registry<T>> registryKey;
+ 
+-    @SuppressWarnings({"rawtypes", "unchecked"})
+-    private static TagArgument<?> makeRaw(CommandBuildContext context, ResourceKey registryKey) {
+-        return new TagArgument<>(context, registryKey);
+-    }
+-
+-    private TagArgument(CommandBuildContext context, ResourceKey<? extends Registry<T>> registryKey) {
++    private TagArgument(ResourceKey<? extends Registry<T>> registryKey) {
+         this.registryKey = registryKey;
+-        this.registryLookup = context.lookupOrThrow(registryKey);
+     }
+ 
+     @Override
+-    public TagKey<T> parse(StringReader reader) throws CommandSyntaxException {
++    public TagKey<T> parse(StringReader reader, ParseContext context) throws CommandSyntaxException {
+         final Identifier tagId = Identifier.read(reader);
+         return TagKey.create(this.registryKey, tagId);
+     }
+ 
+     @Override
+-    public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
+-        return SharedSuggestionProvider.suggestResource(this.registryLookup.listTagIds().map(TagKey::location), builder);
++    public SerializableArgument.Type<? extends SerializableArgument<TagKey<T>>> type() {
++        return castType();
++    }
++
++    @SuppressWarnings("unchecked")
++    private SerializableArgument.Type<? extends SerializableArgument<TagKey<T>>> castType() {
++        return (SerializableArgument.Type<? extends SerializableArgument<TagKey<T>>>) (Object) SERIALIZER;
++    }
++
++    @Override
++    public CompletableFuture<Suggestions> listSuggestions(CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) {
++        return SuggestionContext.suggestResource(
++                context.getSource().holderLookups().lookupOrThrow(this.registryKey).listTagIds().map(TagKey::location),
++                builder
++        );
+     }
+ 
+     @Override
+@@ -65,7 +71,7 @@ public class TagArgument<T> implements ArgumentType<TagKey<T>> {
+     }
+ 
+     public static <T> TagArgument<T> arg(CommandBuildContext context, ResourceKey<? extends Registry<T>> registry) {
+-        return new TagArgument<>(context, registry);
++        return new TagArgument<>(registry);
+     }
+ 
+     @SuppressWarnings("unchecked")
+diff --git a/common/src/main/java/net/darkhax/bookshelf/common/api/menu/slot/InputSlot.java b/common/src/main/java/net/darkhax/bookshelf/common/api/menu/slot/InputSlot.java
+index fcd045c..e24f958 100644
+--- a/common/src/main/java/net/darkhax/bookshelf/common/api/menu/slot/InputSlot.java
++++ b/common/src/main/java/net/darkhax/bookshelf/common/api/menu/slot/InputSlot.java
+@@ -22,7 +22,7 @@ public class InputSlot extends Slot {
+     }
+ 
+     public InputSlot(Container container, int slot, int x, int y, Identifier emptyTexture, Predicate<ItemStack> canPlace) {
+-        super(container, slot, x, y);
++        super(container, slot, x, y, Slot.Section.INPUT);
+         this.emptyTexture = emptyTexture;
+         this.canPlace = canPlace;
+     }
+diff --git a/common/src/main/java/net/darkhax/bookshelf/common/api/menu/slot/OutputSlot.java b/common/src/main/java/net/darkhax/bookshelf/common/api/menu/slot/OutputSlot.java
+index 3a0d6a3..847bde8 100644
+--- a/common/src/main/java/net/darkhax/bookshelf/common/api/menu/slot/OutputSlot.java
++++ b/common/src/main/java/net/darkhax/bookshelf/common/api/menu/slot/OutputSlot.java
+@@ -22,7 +22,7 @@ public class OutputSlot extends Slot {
+     }
+ 
+     public OutputSlot(Container potContainer, int slot, int x, int y, @Nullable BiConsumer<Player, ItemStack> takeFunc) {
+-        super(potContainer, slot, x, y);
++        super(potContainer, slot, x, y, Slot.Section.RESULT);
+         this.takeFunc = takeFunc;
+     }
+ 
+diff --git a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/EnchantCommand.java b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/EnchantCommand.java
+index 993e1ea..daf8fb1 100644
+--- a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/EnchantCommand.java
++++ b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/EnchantCommand.java
+@@ -23,8 +23,8 @@ public class EnchantCommand {
+ 
+     public static LiteralArgumentBuilder<CommandSourceStack> build(CommandBuildContext context) {
+         final LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("enchant").requires(PermissionLevel.GAMEMASTER);
+-        root.then(Commands.argument("enchantment", ResourceArgument.resource(context, Registries.ENCHANTMENT)).then(Commands.argument("level", IntegerArgumentType.integer(0)).executes(EnchantCommand::enchantItem)));
+-        root.then(Commands.argument("target", EntityArgument.entity()).then(Commands.argument("enchantment", ResourceArgument.resource(context, Registries.ENCHANTMENT)).then(Commands.argument("level", IntegerArgumentType.integer(0)).executes(EnchantCommand::enchantItem))));
++        root.then(Commands.argument("enchantment", ResourceArgument.resource(Registries.ENCHANTMENT)).then(Commands.argument("level", IntegerArgumentType.integer(0)).executes(EnchantCommand::enchantItem)));
++        root.then(Commands.argument("target", EntityArgument.entity()).then(Commands.argument("enchantment", ResourceArgument.resource(Registries.ENCHANTMENT)).then(Commands.argument("level", IntegerArgumentType.integer(0)).executes(EnchantCommand::enchantItem))));
+         return root;
+     }
+ 
+diff --git a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/RenameCommand.java b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/RenameCommand.java
+index 0b99d2b..5446c74 100644
+--- a/common/src/main/java/net/darkhax/bookshelf/common/impl/command/RenameCommand.java
++++ b/common/src/main/java/net/darkhax/bookshelf/common/impl/command/RenameCommand.java
+@@ -14,7 +14,7 @@ import net.minecraft.world.entity.LivingEntity;
+ public class RenameCommand {
+ 
+     public static LiteralArgumentBuilder<CommandSourceStack> build(CommandBuildContext context) {
+-        return Commands.literal("rename").requires(PermissionLevel.GAMEMASTER).then(Commands.argument("new_name", ComponentArgument.textComponent(context)).executes(ctx -> {
++        return Commands.literal("rename").requires(PermissionLevel.GAMEMASTER).then(Commands.argument("new_name", ComponentArgument.textComponent()).executes(ctx -> {
+             final Component newName = ComponentArgument.getRawComponent(ctx, "new_name");
+             if (ctx.getSource().getEntity() instanceof LivingEntity living && !living.getMainHandItem().isEmpty()) {
+                 living.getMainHandItem().set(DataComponents.CUSTOM_NAME, newName);
+diff --git a/common/src/main/java/net/darkhax/bookshelf/common/impl/registry/adapter/CommandArgumentAdapter.java b/common/src/main/java/net/darkhax/bookshelf/common/impl/registry/adapter/CommandArgumentAdapter.java
+index f3b9cbf..9bccddd 100644
+--- a/common/src/main/java/net/darkhax/bookshelf/common/impl/registry/adapter/CommandArgumentAdapter.java
++++ b/common/src/main/java/net/darkhax/bookshelf/common/impl/registry/adapter/CommandArgumentAdapter.java
+@@ -1,26 +1,23 @@
+ package net.darkhax.bookshelf.common.impl.registry.adapter;
+ 
+-import com.mojang.brigadier.arguments.ArgumentType;
+ import net.darkhax.bookshelf.common.api.registry.RegistrationContext;
+ import net.darkhax.bookshelf.common.api.registry.adapters.GenericRegistryAdapter;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
++import net.minecraft.commands.arguments.SerializableArgument;
+ import net.minecraft.resources.Identifier;
+ 
+ import java.util.function.BiConsumer;
+ import java.util.function.Supplier;
+ 
+-public class CommandArgumentAdapter extends GenericRegistryAdapter<CommandArgumentAdapter.TypeInfo<?>> {
++public class CommandArgumentAdapter extends GenericRegistryAdapter<CommandArgumentAdapter.TypeInfo> {
+ 
+-    public CommandArgumentAdapter(RegistrationContext context, BiConsumer<Identifier, Supplier<TypeInfo<?>>> registryFunc) {
++    public CommandArgumentAdapter(RegistrationContext context, BiConsumer<Identifier, Supplier<TypeInfo>> registryFunc) {
+         super(context, registryFunc);
+     }
+ 
+-    @SuppressWarnings({"rawtypes", "unchecked"})
+-    public <A extends ArgumentType<?>, T extends ArgumentTypeInfo.Template<A>> void add(String id, Class argumentClass, ArgumentTypeInfo<A, T> info) {
+-        this.add(id, new TypeInfo<>(argumentClass, info));
++    public void add(String id, Class<?> argumentClass, SerializableArgument.Type<?> info) {
++        this.add(id, new TypeInfo(argumentClass, info));
+     }
+ 
+-    public record TypeInfo<A extends ArgumentType<?>>(Class<? extends ArgumentType<?>> argType,
+-                                                      ArgumentTypeInfo<A, ?> typeIfo) {
++    public record TypeInfo(Class<?> argType, SerializableArgument.Type<?> typeIfo) {
+     }
+ }
+\ No newline at end of file
+diff --git a/neoforge/src/main/java/net/darkhax/bookshelf/neoforge/impl/util/NeoForgeRegistryHelper.java b/neoforge/src/main/java/net/darkhax/bookshelf/neoforge/impl/util/NeoForgeRegistryHelper.java
+index 4e0a280..df1d872 100644
+--- a/neoforge/src/main/java/net/darkhax/bookshelf/neoforge/impl/util/NeoForgeRegistryHelper.java
++++ b/neoforge/src/main/java/net/darkhax/bookshelf/neoforge/impl/util/NeoForgeRegistryHelper.java
+@@ -9,10 +9,11 @@ import net.darkhax.bookshelf.common.api.service.Services;
+ import net.darkhax.bookshelf.common.impl.BookshelfMod;
+ import net.darkhax.bookshelf.common.impl.registry.adapter.*;
+ import net.darkhax.bookshelf.neoforge.impl.data.NeoForgeIngredient;
++import net.minecraft.client.core.registries.ClientRegistries;
+ import net.minecraft.client.gui.screens.MenuScreens;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfos;
++import net.minecraft.commands.arguments.SerializableArgument;
+ import net.minecraft.core.Registry;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+@@ -22,8 +23,6 @@ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.ModContainer;
+ import net.neoforged.fml.ModList;
+ import net.neoforged.fml.javafmlmod.FMLModContainer;
+-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+ import net.neoforged.neoforge.common.NeoForge;
+ import net.neoforged.neoforge.common.crafting.IngredientType;
+ import net.neoforged.neoforge.event.RegisterCommandsEvent;
+@@ -51,10 +50,6 @@ public final class NeoForgeRegistryHelper {
+             this.modBus.addListener(this::registerContent);
+             this.setupCommandRegistration();
+             this.content.definePackets(new PacketAdapter(this.context, Services.NETWORK::register));
+-            if (Services.PLATFORM.isPhysicalClient()) {
+-                this.modBus.addListener(this::bindMenuScreens);
+-                this.modBus.addListener(this::registerRenderers);
+-            }
+         }
+         else {
+             BookshelfMod.LOG.debug("Content provider {} is disabled.", content);
+@@ -84,6 +79,10 @@ public final class NeoForgeRegistryHelper {
+         this.adaptRegistry(event, Registries.LOOT_POOL_ENTRY_TYPE, this.content::defineLootEntryTypes);
+         event.register(Registries.MENU, helper -> this.content.defineMenuType(new MenuTypeAdapter(this.context, (key, factory) -> helper.register(key, new MenuType<>(factory.get()::create, FeatureFlags.VANILLA_SET)))));
+         this.adaptRegistry(event, Registries.SOUND_EVENT, this.content::defineSounds, SoundEventAdapter::new);
++        if (Services.PLATFORM.isPhysicalClient()) {
++            this.bindMenuScreens(event);
++            this.registerRenderers(event);
++        }
+     }
+ 
+     private void setupCommandRegistration() {
+@@ -96,13 +95,17 @@ public final class NeoForgeRegistryHelper {
+     }
+ 
+     @SuppressWarnings({"unchecked", "rawtypes"})
+-    private void bindMenuScreens(RegisterMenuScreensEvent event) {
+-        final MenuScreenAdapter adapter = new MenuScreenAdapter((type, factory) -> event.register(type, (MenuScreens.ScreenConstructor) factory::create));
+-        this.content.defineMenuScreens(adapter);
++    private void bindMenuScreens(RegisterEvent event) {
++        event.register(ClientRegistries.MENU_SCREEN, helper -> {
++            final MenuScreenAdapter adapter = new MenuScreenAdapter((type, factory) -> helper.register(BuiltInRegistries.MENU.getKey(type), (MenuScreens.ScreenConstructor) factory::create));
++            this.content.defineMenuScreens(adapter);
++        });
+     }
+ 
+-    private void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+-        this.content.defineBlockRenderers(new BlockEntityRendererAdapter(event::registerBlockEntityRenderer));
++    @SuppressWarnings({"unchecked", "rawtypes"})
++    private void registerRenderers(RegisterEvent event) {
++        event.register(ClientRegistries.BLOCK_ENTITY_RENDERER, helper ->
++                this.content.defineBlockRenderers(new BlockEntityRendererAdapter((type, provider) -> helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type), provider))));
+     }
+ 
+     private <T> void adaptRegistry(RegisterEvent event, ResourceKey<Registry<T>> registry, Consumer<GameRegistryAdapter<T>> contentProvider) {
+@@ -126,10 +129,8 @@ public final class NeoForgeRegistryHelper {
+         return NeoForgeIngredient.makeIngredientType(id, type.codec(), type.stream());
+     }
+ 
+-    @SuppressWarnings({"rawtypes", "unchecked"})
+-    private static void registerCommandArgument(RegisterEvent.RegisterHelper<ArgumentTypeInfo<?, ?>> helper, Identifier key, CommandArgumentAdapter.TypeInfo type) {
++    private static void registerCommandArgument(RegisterEvent.RegisterHelper<SerializableArgument.Type<?>> helper, Identifier key, CommandArgumentAdapter.TypeInfo type) {
+         helper.register(key, type.typeIfo());
+-        ArgumentTypeInfos.registerByClass(type.argType(), type.typeIfo());
+     }
+ 
+     private static IEventBus getModBus(String modid) {
+diff --git a/neoforge/src/main/resources/META-INF/neoforge.mods.toml b/neoforge/src/main/resources/META-INF/neoforge.mods.toml
+index bd0cf8c..7a56fbe 100644
+--- a/neoforge/src/main/resources/META-INF/neoforge.mods.toml
++++ b/neoforge/src/main/resources/META-INF/neoforge.mods.toml
+@@ -4,12 +4,12 @@ issueTrackerURL = "https://github.com/Darkhax-Minecraft/Bookshelf/issues"
+ 
+ [[mods]]
+ modId = "bookshelf"
+-version = "26.3.0.0"
++version = "26.4.0.0"
+ displayName = "Bookshelf"
+-updateJSONURL = "https://updates.blamejared.com/get?n=bookshelf&gv=26.3&ml=neoforge"
++updateJSONURL = "https://updates.blamejared.com/get?n=bookshelf&gv=26.4&ml=neoforge"
+ displayURL = "https://www.curseforge.com/minecraft/mc-mods/bookshelf"
+ iconFile = "logo_bookshelf.png"
+-credits = "This project is made possible with Patreon support from players like you. Thank you! lothrazar, techsquirrel, Tobias Ward, noobanidus"
++credits = "This project is made possible with Patreon support from players like you. Thank you! "
+ authors = "Darkhax"
+ description = "Bookshelf is a library mod that provides code, frameworks, and utilities for other mods. Many mods make use of Bookshelf and are powered by its code."
+ 
+@@ -22,14 +22,14 @@ config = "bookshelf.neoforge.mixins.json"
+ [[dependencies.bookshelf]]
+ modId = "minecraft"
+ type = "required"
+-versionRange = "26.3"
++versionRange = "26.4"
+ ordering = "NONE"
+ side = "BOTH"
+ 
+ [[dependencies.bookshelf]]
+ modId = "neoforge"
+ type = "required"
+-versionRange = "[26.3.0.34-beta,)"
++versionRange = "[26.4.0.4-beta,)"
+ ordering = "NONE"
+ side = "BOTH"
+ 

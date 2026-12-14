@@ -705,3 +705,22 @@ La pack 1.21.1 resta completamente invariata.
 | `noisiumforked` | LGPL-3.0-only | **PASS (build + server)** | `noisium-neoforge-26.4-2.8.5+mc26.4-neoforge.jar` (`17.6 KB`, 0 errori). Portati `ChainedBlockSourceMixin` (`SequenceRule.compile`), `NoiseChunkGeneratorMixin` / `LithiumNoiseChunkGeneratorMixin` (`ChunkTerrainBuilder.fillChunk`/`setBlock`). Rimossi mixin obsoleti. Smoke-test server: `Done (3.278s)!`, 0 errori mixin. Patch: `port/patches/noisiumforked/changes.patch.txt`. |
 | `farmers-delight` | MIT | **Parziale (WIP upstream)** | 16 file migrati (`advancements` split + `BasketInvWrapper`/`CookingPotItemHandler` su `ResourceHandler<ItemResource>`). Branch `26.1` (`22fe987`) ancora incompleto con 1.000+ errori. Patch: `port/patches/farmers-delight/changes.patch.txt`. |
 | `nourished` | MIT | **Parziale (bloccato su `MariesLib`)** | Toolchain 26.4 + 92 file `ResourceLocation` -> `Identifier` migrati. **Hard blocker**: dipende da `MariesLib` (`LGPL-3.0`, 1.21.1-only, 708 file su 7 moduli, importato da 264/415 file). 810 errori residui. Patch: `port/patches/nourished/changes.patch.txt`. |
+
+### Risultati Wave 3 + Revisione `scassaballe` (2026-12-14)
+- **BUMP Modrinth (`port/BUMP_REPORT.md`, `port/modlist.26.4.lock.json`)**: **108/108** jar NeoForge 26.4 scaricati e verificati SHA-512 (**+4** nuovi client-only: `sodium`, `sodium-extra`, `reeses-sodium-options`, `immediatelyfast`).
+  - **Server dedicato 26.4 boot test**: **PASS** (`Done (9.377s)!`, 54.3s) con **74 jar insieme** (**69 `BUMP`** server-side + **5 portati**: `Mekanism*` ×4 e `noisiumforked`).
+  - **Quarantenati (18)**: `just-hammers` (manca `nanitelibrary`), `oalgocraft-core` (`curios` `[18.0,)` -> fixato in `[18.0.0-beta,)`), `torchmaster` (`CommandTorchmaster` lambda vs `PermissionProviderCheck`), 5 mod con `NoClassDefFoundError: IContainerFactory` su `.32-beta`, 10 mod worldgen con deadlock `createReferences` (`formations*` ×3, `dungeons-and-taverns*` ×6, `trek`).
+- **8 nuovi jar open-source compilati** in `_build/port-26-jars/` (**16 totali** + **108 `BUMP`** = **124 jar MC 26.4**):
+  - `appliedenergistics2-26.4.0-homebaked.jar` (`LGPL-3.0`, branch `26.4`, 0 patch)
+  - `Bookshelf-neoforge-MC26.4-26.4.0.0.jar` (`LGPL-2.1-only`, 0 GL)
+  - `AttributeFix-neoforge-MC26.4-26.4.0.0.jar` (`LGPL-2.1-only`, 0 Java edit)
+  - `EnchantmentDescriptions-neoforge-MC26.4-26.4.0.0.jar` (`LGPL-2.1-only`, 0 Java edit)
+  - `getittogetherdrops-neoforge-26.4-1.4.jar` (`MIT`, fix 1 riga `SERVER` -> `SYNCED`)
+  - `ritchiesprojectilelib-neoforge-26.4-2.1.2+mc26.4-neoforge.jar` (`MIT`, 0 GL)
+  - `CerbonsAPI-NeoForge-26.4-1.5.0+mc26.4-neoforge.jar` (`LGPL-3.0-only`, 0 GL)
+  - `Atlas-Lib-26.4-1.1.14.jar` (`LGPL-2.1-only`, 0 GL)
+- **Fix `scassaballe` applicati (`port/REVIEW_SCASSABALLE.md`)**:
+  - `oalgocraft-core`: cache `hiddenStacks` in `AgeJeiPlugin` (ripristino item JEI all'avanzamento di Age), `CoreEvents` (guardia `Integer.parseInt`, `CustomName` componente MC 26.x, `hasAllRelics` single-pass bitmask), `neoforge.mods.toml` (`curios [18.0.0-beta,)`).
+  - `oalgocraft-client`: `TitleScreenMixin` (pan via UV offset zero overdraw Vulkan + `START_NANOS`), `TitleButtonMixin` (singolo `Minecraft.getInstance()`, `isHovered() || isFocused()`).
+  - `port/platform/`: flag Java 25 LTS verificati su Temurin `25.0.5.1+2-LTS` (`-XX:+UseCompactObjectHeaders`, `-XX:+UseStringDeduplication`, `-XX:+DisableExplicitGC`, `-Dneoforge.readTimeout=300`, `-Dfile.encoding=UTF-8`, supporto `-AotCache`), fix `run-client.ps1` (`client-harness/build.gradle` via `-Poalgo.maxMemGB` / `-Poalgo.username` al posto di `JAVA_TOOL_OPTIONS` / `--args`).
+- **Scartati/rinviati**: `hybrid-api` (ARR nonostante Modrinth indicasse MIT), `playeranimator` (94/102 compilati, 20 errori mixin client), `trimmed` (rewrite `BakedModel`/`KeyResolvers`), `yungs-api` (90 errori worldgen), `formicapi`/`azimuth-api` (dipendono da Create), `common-storage-lib`/`platform`/`dragonlib` (Architectury Loom / Vulkan rewrite).

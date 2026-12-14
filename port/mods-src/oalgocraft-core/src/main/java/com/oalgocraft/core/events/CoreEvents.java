@@ -282,7 +282,13 @@ public final class CoreEvents {
     }
 
     private static void useAttunement(ServerPlayer player, ItemStack stack, PlayerInteractEvent.RightClickItem event) {
-        int age = Integer.parseInt(BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().substring("attunement_age".length()));
+        String suffix = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().substring("attunement_age".length());
+        int age;
+        try {
+            age = Integer.parseInt(suffix);
+        } catch (NumberFormatException ignored) {
+            return;
+        }
         ResourceKey<Level> key = ATTUNEMENT_DIMENSIONS.get(age);
         if (key == null) return;
         ResourceKey<Level> target = player.level().dimension().equals(key) ? Level.OVERWORLD : key;
@@ -339,7 +345,7 @@ public final class CoreEvents {
                 .withSuppressedOutput()
                 .withCallback((success, val) -> { if (success) result.set(val > 0 ? val : 1); });
         player.level().getServer().getCommands().performPrefixedCommand(source,
-                "summon cataclysm:ender_guardian ~ ~1 ~ {CustomName:'\"The Singularity\"',CustomNameVisible:1b,PersistenceRequired:1b,"
+                "summon cataclysm:ender_guardian ~ ~1 ~ {CustomName:\"The Singularity\",CustomNameVisible:1b,PersistenceRequired:1b,"
                         + "attributes:[{id:\"minecraft:max_health\",base:4000.0d},{id:\"minecraft:attack_damage\",base:60.0d},"
                         + "{id:\"minecraft:armor\",base:30.0d},{id:\"minecraft:armor_toughness\",base:20.0d},"
                         + "{id:\"minecraft:knockback_resistance\",base:1.0d}],Health:4000.0f}");
@@ -353,12 +359,25 @@ public final class CoreEvents {
         event.setCancellationResult(InteractionResult.SUCCESS);
     }
 
+    private static final java.util.Map<String, Integer> RELIC_BITS = java.util.stream.IntStream.rangeClosed(1, 16)
+            .boxed()
+            .collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    age -> "oalgocraft:relic_" + com.oalgocraft.core.progression.AgeKeys.key(age),
+                    age -> 1 << (age - 1)));
+
     private static boolean hasAllRelics(ServerPlayer player) {
-        for (int age = 1; age <= 16; age++) {
-            String id = "oalgocraft:relic_" + com.oalgocraft.core.progression.AgeKeys.key(age);
-            if (countItem(player.getInventory(), id) < 1) return false;
+        int mask = 0;
+        var inv = player.getInventory();
+        for (int i = 0, n = inv.getContainerSize(); i < n; i++) {
+            ItemStack stack = inv.getItem(i);
+            if (stack.isEmpty()) continue;
+            Integer bit = RELIC_BITS.get(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            if (bit != null) {
+                mask |= bit;
+                if (mask == 0xFFFF) return true;
+            }
         }
-        return true;
+        return false;
     }
 
     private static void removeAllRelics(ServerPlayer player) {
