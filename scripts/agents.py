@@ -12,7 +12,7 @@
 Shared state lives on the git remote: the branch agent/<block> is the lock on a block (one agent at a time), tasks are
 one file each in agents/tasks/, and everything else is read from the open pull requests. Nothing here merges.
 """
-import argparse, json, os, subprocess, sys, uuid
+import argparse, json, os, shutil, subprocess, sys, uuid
 
 PREFIX = "agent/"
 TASKS = "agents/tasks/"
@@ -247,7 +247,23 @@ def cmd_claim(cfg, a):
         print(f"{task['title']}\n{task['description']}")
 
 
+# Ignored files the local tests need and a fresh worktree lacks. Copies, never links: a link would let a cleanup or a
+# download in the worktree delete or overwrite the files of the main checkout.
+LOCAL_DATA = ("_build/registry", "modsrc/oalgocraft-core/gradle/wrapper/gradle-wrapper.jar",
+              "modsrc/oalgocraft-client/gradle/wrapper/gradle-wrapper.jar")
+
+
+def provision(source, target):
+    for name in LOCAL_DATA:
+        src, dst = os.path.join(source, name), os.path.join(target, name)
+        if os.path.exists(src) and not os.path.exists(dst):
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            (shutil.copytree if os.path.isdir(src) else shutil.copy2)(src, dst)
+
+
 def run_tests(cfg, block_id, local=False):
+    if local:
+        provision(main_checkout(), root())
     tests = block_of(cfg, block_id)["tests"]
     results = []
     for cmd in tests.get("static", []) + (tests.get("local", []) if local else []):

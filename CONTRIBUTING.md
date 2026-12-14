@@ -33,10 +33,9 @@ Rules:
 - Commits are small and each pull request does one task.
 - A task is done only when you have run what proves it. Say in the PR what you could not run.
 - A new behaviour or bug fix comes with a test or check that fails without it.
-- A worktree has no `mods/`, `_client/` or `_build/` (not in git). `test --local` reads `{main}/mods` from the main
-  checkout; never write there. `python scripts/ci_compile_jars.py` downloads the jars needed to compile the Java mods.
-- Some validators need game data that only the main checkout has: run `python scripts/agents.py test --local`, and
-  list in the PR any local test you could not run.
+- A worktree has no `mods/`, `_client/` or `_build/` (not in git). `python scripts/agents.py test --local` copies the
+  registry dump and Gradle wrappers from the main checkout and reads `{main}/mods`. Never write to the main checkout,
+  and never link its folders into a worktree. List in the PR any local test you could not run.
 
 ## Tasks and status
 

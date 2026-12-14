@@ -44,6 +44,19 @@ class Pure(unittest.TestCase):
         self.assertEqual(agents.next_task(tasks, "a")["id"], "one")
 
 
+class Provision(unittest.TestCase):
+    def test_local_data_is_copied_not_linked(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(remove, tmp)
+        source, target = os.path.join(tmp, "main"), os.path.join(tmp, "work")
+        os.makedirs(os.path.join(source, "_build", "registry"))
+        with open(os.path.join(source, "_build", "registry", "items.txt"), "w") as f:
+            f.write("x")
+        agents.provision(source, target)
+        remove(os.path.join(target, "_build"))
+        self.assertTrue(os.path.exists(os.path.join(source, "_build", "registry", "items.txt")))
+
+
 class Repo(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
