@@ -1,0 +1,74 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.150'
+}
+
+version = mod_version
+group = 'net.oalgocraft'
+base { archivesName = 'oalgocraft-client' }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
+
+processResources {
+    def props = [mod_id: 'oalgocraft_client', mod_version: mod_version, neo_version: neo_version,
+                 minecraft_version: minecraft_version]
+    inputs.properties props
+    filesMatching('META-INF/neoforge.mods.toml') { expand props }
+}
+
+// Debug switches forwarded to the game as -Doalgocraft.* system properties, e.g.
+//   gw.cmd runClient -Poalgocraft.autoscreenshot=true -Poalgocraft.autoquit=true
+def oalgoDebugProps = ['oalgocraft.autoscreenshot', 'oalgocraft.autoquit', 'oalgocraft.autoworld',
+                       'oalgocraft.autoreturn', 'oalgocraft.autodelay', 'oalgocraft.worldwait']
+
+neoForge {
+    version = neo_version
+
+    runs {
+        // Dev client with only this mod (game dir: run/)
+        client {
+            client()
+            gameDirectory = project.file('run')
+        }
+        // Full-pack client smoke test (game dir: run-full/, mods hard-linked by prepare_fullpack.py)
+        fullpack {
+            client()
+            gameDirectory = project.file('run-full')
+            jvmArguments.addAll('-Xmx5G', '-Xms2G')
+            // Like a production client: dev runs otherwise load every mod's GameTests (one references an absent mod)
+            systemProperty 'neoforge.enableGameTest', 'false'
+            // gw.cmd runFullpack -Poalgocraft.join=localhost:25565  -> joins the test server straight away
+            if (project.hasProperty('oalgocraft.join')) programArguments.addAll('--quickPlayMultiplayer', project.property('oalgocraft.join').toString())
+        }
+        // Dedicated server with this mod present, to prove it is harmless there (port 25567)
+        server {
+            server()
+            gameDirectory = project.file('run-server')
+            programArgument '--nogui'
+        }
+        configureEach {
+            logLevel = org.slf4j.event.Level.INFO
+            oalgoDebugProps.each { p -> if (project.hasProperty(p)) systemProperty p, project.property(p).toString() }
+        }
+    }
+
+    mods {
+        oalgocraft_client { sourceSet(sourceSets.main) }
+    }
+}
+
+// Copies the built jar into the pack's mods/ folder (replacing older oalgocraft-client-*.jar only).
+tasks.register('installToPack') {
+    dependsOn tasks.named('jar')
+    doLast {
+        def modsDir = file('../../mods')
+        fileTree(modsDir) { include 'oalgocraft-client-*.jar' }.each { it.delete() }
+        copy { from tasks.named('jar').get().archiveFile; into modsDir }
+        println "installed ${tasks.named('jar').get().archiveFile.get().asFile.name} -> ${modsDir.canonicalPath}"
+    }
+}

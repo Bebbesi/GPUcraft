@@ -672,3 +672,29 @@ Da risolvere per primi: senza di questi il pack non funziona, anche se pochi mod
 |---|---|---|---|---|---|---|---|---|
 | VulkanModNeoForge | vulkanmodneoforge | sì | 0 |  | 1.21.3 | 2026-06-29 | 26.4 ha Vulkan nativo | LGPL-3.0-only |
 | Forgified Fabric API | forgified-fabric-api | no | 0 |  | 26.2 | 2026-10-23 | serviva a VulkanMod; tenere solo se altri la richiedono | Apache-2.0 |
+
+---
+
+## Risultati Wave 1 (2026-12-14)
+
+### Piattaforma 26.4 verificata (`port/platform/`)
+- **JDK 25 portable**: Temurin `jdk-25.0.5.1+2` (SHA-256 verificato) in `_build/jdk25` (git-ignored).
+- **Coordinate**: `net.neoforged:neoforge:26.4.0.32-beta`, `neoform:26.4-1`, `loader/earlydisplay:13.0.0`, `moddev-gradle:2.0.150`, **Gradle `9.9.4`** (`8.14.3` fallisce su JDK 25 con class file major version 69).
+- **Server dedicato vuoto (0 mod)**: **PASS** (`Done (4.180s)!` sulla porta `25569`).
+- **Client vuoto (0 mod)**: **PASS** — confermato backend Vulkan nativo di Mojang: `Using graphics backend Vulkan, using drivers: 1.4.357 NVIDIA 621.47`, `NVIDIA GeForce RTX 3070`, `lwjgl-sdl` al posto di GLFW. (Solo `EARLYDISPLAY` usa una finestra GL 3.3 transitoria prima dell'avvio Vulkan.)
+- **Lock separato**: `port/modlist.26.4.lock.json` inizializzato.
+
+### Mod portati e compilati (`_build/port-26-jars/`, git-ignored)
+| Jar | Licenza | Esito | Note |
+|---|---|---|---|
+| `oalgocraft-client-1.0.0-mc26.4.jar` | proprio | **PASS** | 0 errori, 0 warning, 0 chiamate GL dirette (`GuiGraphicsExtractor` / `GuiPipeline.TEXTURED`). `LoadingLogoTextureMixin` rimosso nella copia 26.4 (`VanillaTextureProvider2d`). |
+| `oalgocraft-core-1.0.0-mc26.4.jar` | proprio | **PASS** | 0 errori, **20/20 test JUnit passati** (`AgeRulesTest` 15/15, `StructureRulesTest` 5/5). Guardie temporanee documentate per FTB Quests/Architectury, Accessories, Curios `IItemHandler` e `AgeCommands.writeRecipes`. |
+| `Mekanism-26.4-10.8.0.homebaked.jar` (+ Additions, Generators, Tools) | MIT | **PASS** | Compilati direttamente dal branch ufficiale `26.4` di `mekanism/Mekanism` (0 patch, 0 GL). |
+| `torchmaster-neoforge-26.4-26.4.0-port.jar` | MIT | **PASS** | Portato dal branch `mc/1.21.9` con 12 API update puliti (`port/patches/torchmaster/`). |
+
+### Mod analizzati ma non ancora compilabili / bloccati da licenza (`port/PORT_TRIAGE.md` e `port/patches/<slug>/README.md`)
+- **Errori API / porting grande**: `farmers-delight` (MIT, 100+ errori su `26.1`: `net.neoforged.neoforge.items` rimosso, renderer/eventi/recipe book cambiati), `noisiumforked` (LGPL-3.0, 8 errori su `dev/26.2`: refactor MC 26.4 su worldgen), `nourished` (MIT, 420 file su 1.21.1), `kubejs` (LGPL-3.0, 913 file su 26.1.2), `rhino` (MPL-2.0, 315 file).
+- **Dipendenze/tooling mancanti**: `mousetweaks-x-accessories-fix` (MIT, attende `accessories`), `rustic-delight` (CC0-1.0, attende `farmers-delight`), `owo-lib` (MIT, `neo-loom` + `forgified-fabric-api` non ancora su 26.4), `modelfix` (GPL-3.0, Architectury Loom + pipeline modelli Vulkan).
+- **Bloccati per licenza (non portati né redistribuiti)**: `ftb-library` / `ftb-teams` / `ftb-quests` / `ftb-xmod-compat` (ARR, fermi a 26.1.2 su `maven.ftb.dev`), `skills` (`pufmat/skillsmod`, ARR sul branch `26.3`), `almostunified` (ARR), `create-ultimate-factory` (ARR), `create` (codice MIT, asset ARR, 114 GL), `enderscape` (codice MIT, asset ARR), `tfmg-community-edition` (`MIT-NON-AI`), `l_enders-cataclysm` (`CC-BY-NC-ND-4.0`).
+
+La pack 1.21.1 resta completamente invariata.
