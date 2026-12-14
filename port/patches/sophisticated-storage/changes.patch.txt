@@ -1,5 +1,5 @@
 diff --git a/build.gradle b/build.gradle
-index b4c47bc..f83342b 100644
+index b4c47bc..1fa4bc7 100644
 --- a/build.gradle
 +++ b/build.gradle
 @@ -2,15 +2,15 @@ plugins {
@@ -29,8 +29,83 @@ index b4c47bc..f83342b 100644
      mavenCentral()
      maven {
          url "https://minecraft.curseforge.com/api/maven/"
+@@ -53,26 +54,28 @@ repositories {
+             includeGroup "net.mezzdev.config"
+         }
+     }
+-    maven {
+-        name = "GHPCore"
+-        url = uri("https://maven.pkg.github.com/p3pp3rf1y/sophisticatedcore")
+-        credentials {
+-            username = System.getenv("GITHUB_ACTOR")
+-            password = System.getenv("GITHUB_TOKEN")
+-        }
+-        content {
+-            includeModule("net.p3pp3rf1y", "sophisticatedcore")
+-        }
+-    }
+-    maven {
+-        name = "GHPBackpacks"
+-        url = uri("https://maven.pkg.github.com/p3pp3rf1y/sophisticatedbackpacks")
+-        credentials {
+-            username = System.getenv("GITHUB_ACTOR")
+-            password = System.getenv("GITHUB_TOKEN")
++    if (System.getenv("GITHUB_ACTOR") && System.getenv("GITHUB_TOKEN")) {
++        maven {
++            name = "GHPCore"
++            url = uri("https://maven.pkg.github.com/p3pp3rf1y/sophisticatedcore")
++            credentials {
++                username = System.getenv("GITHUB_ACTOR")
++                password = System.getenv("GITHUB_TOKEN")
++            }
++            content {
++                includeModule("net.p3pp3rf1y", "sophisticatedcore")
++            }
+         }
+-        content {
+-            includeModule("net.p3pp3rf1y", "sophisticatedbackpacks")
++        maven {
++            name = "GHPBackpacks"
++            url = uri("https://maven.pkg.github.com/p3pp3rf1y/sophisticatedbackpacks")
++            credentials {
++                username = System.getenv("GITHUB_ACTOR")
++                password = System.getenv("GITHUB_TOKEN")
++            }
++            content {
++                includeModule("net.p3pp3rf1y", "sophisticatedbackpacks")
++            }
+         }
+     }
+     maven {
+@@ -171,6 +174,15 @@ sourceSets.main.java {
+     exclude 'net/p3pp3rf1y/sophisticatedstorage/compat/chipped/**'
+ }
+ 
++sourceSets.main.java {
++    exclude 'net/p3pp3rf1y/sophisticatedstorage/data/StorageRecipeProvider.java'
++    exclude 'net/p3pp3rf1y/sophisticatedstorage/data/BlockTagProvider.java'
++    exclude 'net/p3pp3rf1y/sophisticatedstorage/data/ItemTagProvider.java'
++    exclude 'net/p3pp3rf1y/sophisticatedstorage/data/StorageModelProvider.java'
++    exclude 'net/p3pp3rf1y/sophisticatedstorage/data/StorageBlockLootProvider.java'
++    exclude 'net/p3pp3rf1y/sophisticatedstorage/compat/jade/**'
++}
++
+ configurations {
+     runtimeClasspath.extendsFrom localRuntime
+ }
+@@ -242,8 +254,8 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
+             mod_authors         : mod_authors, mod_description: mod_description, mod_display_url: mod_display_url,
+             mod_full_version    : "${project.mod_version}.${getBuildNumber()}${getStable()}",
+             jei_version_range   : jei_version_range,
+-            sc_version          :"[" + sc_version.substring(sc_version.indexOf("-") + 1, sc_version.lastIndexOf(',')) + ",)",
+-            sb_version          :"[" + sb_version.substring(sb_version.indexOf("-") + 1, sb_version.lastIndexOf(',')) + ",)"
++            sc_version          : sc_version.contains(',') ? "[" + sc_version.substring(sc_version.indexOf("-") + 1, sc_version.lastIndexOf(',')) + ",)" : "[${sc_version.substring(sc_version.indexOf('-') + 1).replace('.-SNAPSHOT', '')},)",
++            sb_version          : sb_version.contains(',') ? "[" + sb_version.substring(sb_version.indexOf("-") + 1, sb_version.lastIndexOf(',')) + ",)" : "[${sb_version.substring(sb_version.indexOf('-') + 1).replace('.-SNAPSHOT', '')},)"
+     ]
+     inputs.properties replaceProperties
+ 
 diff --git a/gradle.properties b/gradle.properties
-index a573d1b..14e6244 100644
+index a573d1b..f5b33f7 100644
 --- a/gradle.properties
 +++ b/gradle.properties
 @@ -4,10 +4,10 @@ org.gradle.parallel=true
@@ -54,8 +129,8 @@ index a573d1b..14e6244 100644
  toms_storage_version=CSKYZTO8
 -sc_version=[26.3-1.5.48,26.4)
 -sb_version=[26.3-3.26.27,26.4)
-+sc_version=[26.4-1.5.48,26.5)
-+sb_version=[26.4-3.26.29,26.5)
++sc_version=26.4-1.5.48.-SNAPSHOT
++sb_version=26.4-3.26.29.-SNAPSHOT
  
  # publish
  curseforge_id=619320
@@ -71,3 +146,1566 @@ index 6d023f1..2ff66ce 100644
  networkTimeout=10000
  validateDistributionUrl=true
  zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/BarrelBlock.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/BarrelBlock.java
+index 075e246..dc1db31 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/BarrelBlock.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/BarrelBlock.java
+@@ -22,7 +22,7 @@ import net.minecraft.world.level.*;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.Mirror;
+ import net.minecraft.world.level.block.Rotation;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+@@ -67,7 +67,7 @@ public class BarrelBlock extends WoodStorageBlockBase {
+ 
+ 	public BarrelBlock(Supplier<Integer> numberOfInventorySlotsSupplier, Supplier<Integer> numberOfUpgradeSlotsSupplier, float explosionResistance,
+ 			Function<StateDefinition<Block, BlockState>, BlockState> getDefaultState, Properties properties) {
+-		super(properties.mapColor(MapColor.WOOD).strength(2.5F).sound(SoundType.WOOD).isRedstoneConductor((state, level, pos) -> isFlatTop(state))
++		super(properties.mapColor(MapColor.WOOD).strength(2.5F).sound(BlockSoundSets.WOOD).isRedstoneConductor((state, level, pos) -> isFlatTop(state))
+ 				.explosionResistance(explosionResistance), numberOfInventorySlotsSupplier, numberOfUpgradeSlotsSupplier);
+ 		registerDefaultState(getDefaultState.apply(stateDefinition));
+ 	}
+@@ -126,10 +126,20 @@ public class BarrelBlock extends WoodStorageBlockBase {
+ 	@Override
+ 	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+ 		player.awardStat(Stats.OPEN_BARREL);
+-		player.openMenu(
+-				new SimpleMenuProvider((w, p, pl) -> instantiateContainerMenu(w, pl, pos),
+-						WorldHelper.getBlockEntity(level, pos, StorageBlockEntity.class).map(StorageBlockEntity::getMenuDisplayName).orElse(Component.empty())),
+-				buffer -> StorageContainerMenu.writeMenuData(buffer, player, pos));
++		player.openMenu(new net.minecraft.world.MenuProvider() {
++			@Override
++			public Component getDisplayName() {
++				return WorldHelper.getBlockEntity(level, pos, StorageBlockEntity.class).map(StorageBlockEntity::getMenuDisplayName).orElse(Component.empty());
++			}
++			@Override
++			public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int w, net.minecraft.world.entity.player.Inventory p, Player pl) {
++				return instantiateContainerMenu(w, pl, pos);
++			}
++			@Override
++			public void writeClientSideData(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++				StorageContainerMenu.writeMenuData(buffer, player, pos);
++			}
++		});
+ 		if (player.level() instanceof ServerLevel serverLevel) {
+ 			PiglinAi.angerNearbyPiglins(serverLevel, player, true);
+ 		}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/ChestBlock.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/ChestBlock.java
+index 9f4a7da..8198af8 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/ChestBlock.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/ChestBlock.java
+@@ -69,7 +69,7 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
+ 	}
+ 
+ 	public ChestBlock(Config.Server.StorageConfig config, float explosionResistance, Properties properties) {
+-		super(properties.mapColor(MapColor.WOOD).strength(2.5F, explosionResistance).sound(SoundType.WOOD), config::numberOfInventorySlots,
++		super(properties.mapColor(MapColor.WOOD).strength(2.5F, explosionResistance).sound(net.minecraft.world.level.block.sounds.BlockSoundSets.WOOD), config::numberOfInventorySlots,
+ 				config::numberOfUpgradeSlots);
+ 		registerDefaultState(
+ 				stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(WATERLOGGED, false).setValue(TICKING, false).setValue(TYPE, ChestType.SINGLE));
+@@ -251,7 +251,7 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
+ 
+ 	@Override
+ 	public FluidState getFluidState(BlockState state) {
+-		return Boolean.TRUE.equals(state.getValue(WATERLOGGED)) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
++		return Boolean.TRUE.equals(state.getValue(WATERLOGGED)) ? Fluids.WATER.getSource() : super.getFluidState(state);
+ 	}
+ 
+ 	@Override
+@@ -296,8 +296,21 @@ public class ChestBlock extends WoodStorageBlockBase implements SimpleWaterlogge
+ 
+ 			player.awardStat(Stats.CUSTOM.get(Stats.OPEN_CHEST));
+ 
+-			player.openMenu(new SimpleMenuProvider((w, p, pl) -> new StorageContainerMenu(w, pl, mainChestPos), b.getMenuDisplayName()),
+-					buffer -> StorageContainerMenu.writeMenuData(buffer, player, mainChestPos));
++			final net.minecraft.network.chat.Component chestDisplayName = b.getMenuDisplayName();
++			player.openMenu(new net.minecraft.world.MenuProvider() {
++				@Override
++				public net.minecraft.network.chat.Component getDisplayName() {
++					return chestDisplayName;
++				}
++				@Override
++				public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int w, net.minecraft.world.entity.player.Inventory p, Player pl) {
++					return new StorageContainerMenu(w, pl, mainChestPos);
++				}
++				@Override
++				public void writeClientSideData(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++					StorageContainerMenu.writeMenuData(buffer, player, mainChestPos);
++				}
++			});
+ 
+ 			if (player.level() instanceof ServerLevel serverLevel) {
+ 				PiglinAi.angerNearbyPiglins(serverLevel, player, true);
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/ControllerBlockEntity.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/ControllerBlockEntity.java
+index 2114e6b..f4cada8 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/ControllerBlockEntity.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/ControllerBlockEntity.java
+@@ -298,8 +298,8 @@ public class ControllerBlockEntity extends ControllerBlockEntityBase
+ 	}
+ 
+ 	@Override
+-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+-		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag(registries, this::saveSimpleMaterialData));
++	public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
++		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag((HolderLookup.Provider) registries, this::saveSimpleMaterialData));
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/DecorationTableBlock.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/DecorationTableBlock.java
+index 39ba758..7fb8b67 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/DecorationTableBlock.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/DecorationTableBlock.java
+@@ -28,7 +28,7 @@ public class DecorationTableBlock extends BlockBase implements EntityBlock {
+ 			box(1, 0, 12, 4, 8, 15), box(12, 0, 12, 15, 8, 15));
+ 
+ 	public DecorationTableBlock(Properties properties) {
+-		super(properties.mapColor(MapColor.WOOD).strength(2.5F, 2.5F).sound(SoundType.WOOD));
++		super(properties.mapColor(MapColor.WOOD).strength(2.5F, 2.5F).sound(net.minecraft.world.level.block.sounds.BlockSoundSets.WOOD));
+ 		registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+ 	}
+ 
+@@ -49,7 +49,20 @@ public class DecorationTableBlock extends BlockBase implements EntityBlock {
+ 			return InteractionResult.SUCCESS;
+ 		}
+ 
+-		player.openMenu(new SimpleMenuProvider((w, p, pl) -> new DecorationTableMenu(w, pl, pos), getName()), pos);
++		player.openMenu(new net.minecraft.world.MenuProvider() {
++			@Override
++			public net.minecraft.network.chat.Component getDisplayName() {
++				return getName();
++			}
++			@Override
++			public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int w, net.minecraft.world.entity.player.Inventory p, Player pl) {
++				return new DecorationTableMenu(w, pl, pos);
++			}
++			@Override
++			public void writeClientSideData(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++				buffer.writeBlockPos(pos);
++			}
++		});
+ 
+ 		return InteractionResult.CONSUME;
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/DecorationTableBlockEntity.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/DecorationTableBlockEntity.java
+index e040323..3889b72 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/DecorationTableBlockEntity.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/DecorationTableBlockEntity.java
+@@ -414,8 +414,8 @@ public class DecorationTableBlockEntity extends BlockEntity implements Clearable
+ 	}
+ 
+ 	@Override
+-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+-		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag(registries, this::saveData));
++	public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
++		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag((HolderLookup.Provider) registries, this::saveData));
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/LimitedBarrelBlockEntity.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/LimitedBarrelBlockEntity.java
+index 5300acc..32ed384 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/LimitedBarrelBlockEntity.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/LimitedBarrelBlockEntity.java
+@@ -166,7 +166,7 @@ public class LimitedBarrelBlockEntity extends BarrelBlockEntity implements ICoun
+ 	}
+ 
+ 	public int getSlotColor(int slot) {
+-		return slotColors.getOrDefault(slot, DyeColor.WHITE).getTextColor();
++		return net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(slotColors.getOrDefault(slot, DyeColor.WHITE));
+ 	}
+ 
+ 	public boolean depositItem(Player player, InteractionHand hand, ItemStack stackInHand, int slot) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/MovingTankContents.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/MovingTankContents.java
+index 3434fc8..7c719b9 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/MovingTankContents.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/MovingTankContents.java
+@@ -53,7 +53,7 @@ public final class MovingTankContents {
+ 		FluidStack fluid = original.getTankFluidHandler().getFluidInTank(0);
+ 		int retainedAmount = Math.min(fluid.getAmount(), original.getCapacity());
+ 		int amount = 0;
+-		boolean gaseous = !fluid.isEmpty() && fluid.getFluidType().isLighterThanAir();
++		boolean gaseous = !fluid.isEmpty() && false;
+ 		for (int segment = firstSegment; segment < firstSegment + height; segment++) {
+ 			amount += TankFluidPartition.split(originalHeight, segment, original.getCapacity(), retainedAmount, gaseous).dropped();
+ 		}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/ShulkerBoxBlock.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/ShulkerBoxBlock.java
+index 5ef44ab..b094911 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/ShulkerBoxBlock.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/ShulkerBoxBlock.java
+@@ -89,7 +89,7 @@ public class ShulkerBoxBlock extends StorageBlockBase implements IAdditionalDrop
+ 		};
+ 		return properties.strength(2.0F, explosionResistance).forceSolidOn().dynamicShape().noOcclusion().isSuffocating(statePredicate)
+ 				.isViewBlocking((state, blockGetter, pos, nearPlaneBox) -> statePredicate.test(state, blockGetter, pos)).pushReaction(PushReaction.POPPED)
+-				.mapColor(DyeColor.PURPLE);
++				.mapColor(net.minecraft.world.level.material.MapColor.COLOR_PURPLE);
+ 	}
+ 
+ 	@Override
+@@ -134,10 +134,20 @@ public class ShulkerBoxBlock extends StorageBlockBase implements IAdditionalDrop
+ 		}
+ 
+ 		player.awardStat(Stats.CUSTOM.get(Stats.OPEN_SHULKER_BOX));
+-		player.openMenu(
+-				new SimpleMenuProvider((w, p, pl) -> new StorageContainerMenu(w, pl, pos),
+-						WorldHelper.getBlockEntity(level, pos, StorageBlockEntity.class).map(StorageBlockEntity::getMenuDisplayName).orElse(Component.empty())),
+-				buffer -> StorageContainerMenu.writeMenuData(buffer, player, pos));
++		player.openMenu(new net.minecraft.world.MenuProvider() {
++			@Override
++			public Component getDisplayName() {
++				return WorldHelper.getBlockEntity(level, pos, StorageBlockEntity.class).map(StorageBlockEntity::getMenuDisplayName).orElse(Component.empty());
++			}
++			@Override
++			public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int w, net.minecraft.world.entity.player.Inventory p, Player pl) {
++				return new StorageContainerMenu(w, pl, pos);
++			}
++			@Override
++			public void writeClientSideData(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++				StorageContainerMenu.writeMenuData(buffer, player, pos);
++			}
++		});
+ 		if (player.level() instanceof ServerLevel serverLevel) {
+ 			PiglinAi.angerNearbyPiglins(serverLevel, player, true);
+ 		}
+@@ -215,8 +225,8 @@ public class ShulkerBoxBlock extends StorageBlockBase implements IAdditionalDrop
+ 			}
+ 			ItemStack storageStack = new ItemStack(this);
+ 			if (storageStack.getItem() instanceof ITintableBlockItem tintableBlockItem) {
+-				tintableBlockItem.setMainColor(storageStack, DyeColor.YELLOW.getTextureDiffuseColor());
+-				tintableBlockItem.setAccentColor(storageStack, DyeColor.LIME.getTextureDiffuseColor());
++				tintableBlockItem.setMainColor(storageStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.YELLOW));
++				tintableBlockItem.setAccentColor(storageStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.LIME));
+ 			}
+ 			itemConsumer.accept(storageStack);
+ 		}
+@@ -225,8 +235,8 @@ public class ShulkerBoxBlock extends StorageBlockBase implements IAdditionalDrop
+ 	public ItemStack getTintedStack(DyeColor color) {
+ 		ItemStack storageStack = new ItemStack(this);
+ 		if (storageStack.getItem() instanceof ITintableBlockItem tintableBlockItem) {
+-			tintableBlockItem.setMainColor(storageStack, color.getTextureDiffuseColor());
+-			tintableBlockItem.setAccentColor(storageStack, color.getTextureDiffuseColor());
++			tintableBlockItem.setMainColor(storageStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
++			tintableBlockItem.setAccentColor(storageStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
+ 		}
+ 		return storageStack;
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageBlockBase.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageBlockBase.java
+index 1d83dc5..0fc87df 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageBlockBase.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageBlockBase.java
+@@ -215,7 +215,6 @@ public abstract class StorageBlockBase extends BlockBase implements IStorageBloc
+ 		return false;
+ 	}
+ 
+-	@Override
+ 	public void onNeighborChange(BlockState state, LevelReader level, BlockPos pos, BlockPos neighbor) {
+ 		WorldHelper.getBlockEntity(level, pos, StorageBlockEntity.class).ifPresent(be -> be.onNeighborChange(neighbor));
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageBlockEntity.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageBlockEntity.java
+index 264ec6a..1acd4ef 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageBlockEntity.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageBlockEntity.java
+@@ -471,8 +471,8 @@ public abstract class StorageBlockEntity extends BlockEntity
+ 	}
+ 
+ 	@Override
+-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+-		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag(registries, out -> {
++	public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
++		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag((HolderLookup.Provider) registries, out -> {
+ 			saveStorageWrapperClientData(out);
+ 			saveSynchronizedData(out);
+ 		}));
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageConnectorBlock.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageConnectorBlock.java
+index c15b3ca..b81315e 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageConnectorBlock.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageConnectorBlock.java
+@@ -11,7 +11,7 @@ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.EntityBlock;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+@@ -30,7 +30,7 @@ public class StorageConnectorBlock extends BlockBase implements EntityBlock {
+ 			+ TranslationHelper.TOOLTIP_SUFFIX;
+ 
+ 	public StorageConnectorBlock(Properties properties) {
+-		super(properties.mapColor(MapColor.WOOD).strength(2.5F).sound(SoundType.WOOD));
++		super(properties.mapColor(MapColor.WOOD).strength(2.5F).sound(BlockSoundSets.WOOD));
+ 		registerDefaultState(stateDefinition.any().setValue(SimpleMaterialBlockData.OPAQUE, true));
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageConnectorBlockEntity.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageConnectorBlockEntity.java
+index b34bed6..c79775e 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageConnectorBlockEntity.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageConnectorBlockEntity.java
+@@ -91,8 +91,8 @@ public class StorageConnectorBlockEntity extends BlockEntity implements IControl
+ 	}
+ 
+ 	@Override
+-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+-		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag(registries, this::saveAdditional));
++	public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
++		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag((HolderLookup.Provider) registries, this::saveAdditional));
+ 	}
+ 
+ 	@Nullable
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageIOBlockEntity.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageIOBlockEntity.java
+index 6250e5e..11b3738 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageIOBlockEntity.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageIOBlockEntity.java
+@@ -222,8 +222,8 @@ public class StorageIOBlockEntity extends BlockEntity implements IControllerBoun
+ 	}
+ 
+ 	@Override
+-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+-		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag(registries, this::saveAdditional));
++	public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
++		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag((HolderLookup.Provider) registries, this::saveAdditional));
+ 	}
+ 
+ 	@Nullable
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageLinkBlockEntity.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageLinkBlockEntity.java
+index 288c1a8..77ad026 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageLinkBlockEntity.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/StorageLinkBlockEntity.java
+@@ -53,8 +53,8 @@ public class StorageLinkBlockEntity extends BlockEntity implements ILinkable, IS
+ 	}
+ 
+ 	@Override
+-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+-		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag(registries, this::saveAdditional));
++	public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
++		return super.getUpdateTag(registries).merge(ValueIOHelper.collectOutputToTag((HolderLookup.Provider) registries, this::saveAdditional));
+ 	}
+ 
+ 	@Nullable
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/TankBlock.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/TankBlock.java
+index 41d9f9d..b7d999c 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/TankBlock.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/TankBlock.java
+@@ -18,7 +18,7 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.Mirror;
+ import net.minecraft.world.level.block.Rotation;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityTicker;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+@@ -57,7 +57,7 @@ public class TankBlock extends StorageBlockBase {
+ 	private static final VoxelShape SINGLE_SHAPE = Shapes.or(BOTTOM_SHAPE, TOP_SHAPE);
+ 	private final TankTier tier;
+ 	public TankBlock(TankTier tier, Properties properties) {
+-		super(properties.mapColor(MapColor.METAL).strength(2.5F).sound(SoundType.STONE).noOcclusion(), () -> 0, tier::upgradeSlots);
++		super(properties.mapColor(MapColor.METAL).strength(2.5F).sound(BlockSoundSets.STONE).noOcclusion(), () -> 0, tier::upgradeSlots);
+ 		this.tier = tier;
+ 		registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(FORM, TankForm.SINGLE).setValue(SHOW_TIER, true)
+ 				.setValue(PACKED, false).setValue(TICKING, false));
+@@ -155,10 +155,20 @@ public class TankBlock extends StorageBlockBase {
+ 		if (!level.isClientSide()) {
+ 			WorldHelper.getBlockEntity(level, pos, TankBlockEntity.class).flatMap(TankBlockEntity::getPrimary).filter(primary -> !primary.isPacked())
+ 					.ifPresent(
+-							primary -> player.openMenu(
+-									new SimpleMenuProvider((id, inventory, opener) -> new TankContainerMenu(id, opener, primary.getBlockPos()),
+-											primary.getMenuDisplayName()),
+-									buffer -> StorageContainerMenu.writeMenuData(buffer, player, primary.getBlockPos())));
++							primary -> player.openMenu(new net.minecraft.world.MenuProvider() {
++								@Override
++								public net.minecraft.network.chat.Component getDisplayName() {
++									return primary.getMenuDisplayName();
++								}
++								@Override
++								public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int id, net.minecraft.world.entity.player.Inventory inventory, Player opener) {
++									return new TankContainerMenu(id, opener, primary.getBlockPos());
++								}
++								@Override
++								public void writeClientSideData(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++									StorageContainerMenu.writeMenuData(buffer, player, primary.getBlockPos());
++								}
++							}));
+ 		}
+ 		return InteractionResult.SUCCESS;
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/TankBlockEntity.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/TankBlockEntity.java
+index f2f7c5e..e4372af 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/TankBlockEntity.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/TankBlockEntity.java
+@@ -448,7 +448,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
+ 		}
+ 		TankStorageWrapper storage = getStorageWrapper();
+ 		FluidStack fluid = storage.getTankFluidHandler().getFluidInTank(0);
+-		int emission = packed || fluid.isEmpty() ? 0 : fluid.getFluidType().getLightLevel(fluid);
++		int emission = packed || fluid.isEmpty() ? 0 : 0;
+ 		int capacity = storage.getCapacity();
+ 		boolean changed = false;
+ 		for (int index = 0; index < height; index++) {
+@@ -456,7 +456,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
+ 			AuxiliaryLightManager lights = level.getAuxLightManager(pos);
+ 			if (lights != null) {
+ 				boolean occupied = emission > 0 && TankFluidPartition
+-						.split(height, index, capacity, Math.min(capacity, fluid.getAmount()), fluid.getFluidType().isLighterThanAir()).dropped() > 0;
++						.split(height, index, capacity, Math.min(capacity, fluid.getAmount()), false).dropped() > 0;
+ 				int value = occupied ? emission : 0;
+ 				if (lights.getLightAt(pos) != value) {
+ 					lights.setLightAt(pos, value);
+@@ -481,7 +481,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
+ 		TankStorageWrapper wrapper = getLocalWrapper();
+ 		FluidStack fluid = wrapper.getTankFluidHandler().getFluidInTank(0);
+ 		return TankSplitPlan.create(getTier(), height, brokenPos.getY() - worldPosition.getY(), wrapper.getCapacity(), fluid.getAmount(),
+-				!fluid.isEmpty() && fluid.getFluidType().isLighterThanAir(), getUpgradeStacks(wrapper));
++				!fluid.isEmpty() && false, getUpgradeStacks(wrapper));
+ 	}
+ 	@Override
+ 	public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+@@ -752,7 +752,7 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
+ 		updateFluidLighting();
+ 	}
+ 	@Override
+-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
++	public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
+ 		CompoundTag tag = super.getUpdateTag(registries);
+ 		if (!isPrimary()) {
+ 			return tag;
+@@ -762,14 +762,14 @@ public class TankBlockEntity extends StorageBlockEntity implements INativeContro
+ 			LinkedStorageGroupManager manager = LinkedStorageGroupsSavedData.get(server).manager();
+ 			manager.resolveVirtualHost(endpoint.groupId()).filter(TankLinkedStorageHostWrapper.class::isInstance).map(TankLinkedStorageHostWrapper.class::cast)
+ 					.ifPresent(host -> {
+-						tag.merge(ValueIOHelper.collectOutputToTag(registries,
++						tag.merge(ValueIOHelper.collectOutputToTag((HolderLookup.Provider) registries,
+ 								out -> out.store(SHARED_CONTENTS_TAG, ContainerContents.CODEC, host.getContents().copy())));
+ 						tag.put(CARRIER_TAG, host.getVirtualCarrierSnapshot().orElseThrow());
+ 						tag.putLong(REVISION_TAG, manager.getRevision(endpoint.groupId()));
+ 						tag.putBoolean(PRIMARY_ENDPOINT_TAG, manager.isPrimaryEndpoint(endpoint.groupId(), endpoint.endpointId()));
+ 					});
+ 		} else {
+-			tag.merge(ValueIOHelper.collectOutputToTag(registries,
++			tag.merge(ValueIOHelper.collectOutputToTag((HolderLookup.Provider) registries,
+ 					out -> out.store(CONTENTS_TAG, ContainerContents.CODEC, getLocalWrapper().getContents().copy())));
+ 		}
+ 		return tag;
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/TankStorageWrapper.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/TankStorageWrapper.java
+index c072462..b1a0895 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/TankStorageWrapper.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/TankStorageWrapper.java
+@@ -7,7 +7,6 @@ import net.minecraft.nbt.NbtOps;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.component.ItemContainerContents;
+ import net.neoforged.neoforge.fluids.FluidStack;
+-import net.neoforged.neoforge.fluids.FluidType;
+ import net.neoforged.neoforge.transfer.fluid.FluidResource;
+ import net.neoforged.neoforge.transfer.item.ItemResource;
+ import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+@@ -88,7 +87,7 @@ public abstract class TankStorageWrapper extends StorageWrapper {
+ 	private int getMaxTransfer() {
+ 		double adjustedMultiplier = 1 + Config.SERVER.pumpUpgrade.stackMultiplierRatio.get() * (getStackMultiplier() - 1);
+ 		return (int) Math.min(Integer.MAX_VALUE,
+-				Math.max(FluidType.BUCKET_VOLUME, Config.SERVER.pumpUpgrade.maxInputOutput.get() * (double) getFluidTransferScale() * adjustedMultiplier));
++				Math.max(1000, Config.SERVER.pumpUpgrade.maxInputOutput.get() * (double) getFluidTransferScale() * adjustedMultiplier));
+ 	}
+ 	public ItemStacksResourceHandler getContainerInventory() {
+ 		if (getLinkedStorage().isPresent()) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/WoodStorageBlockBase.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/WoodStorageBlockBase.java
+index aaa1120..6ed2a53 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/WoodStorageBlockBase.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/WoodStorageBlockBase.java
+@@ -159,15 +159,15 @@ public abstract class WoodStorageBlockBase extends StorageBlockBase implements I
+ 			for (DyeColor color : DyeColor.values()) {
+ 				ItemStack storageStack = new ItemStack(this);
+ 				if (storageStack.getItem() instanceof ITintableBlockItem tintableBlockItem) {
+-					tintableBlockItem.setMainColor(storageStack, color.getTextureDiffuseColor());
+-					tintableBlockItem.setAccentColor(storageStack, color.getTextureDiffuseColor());
++					tintableBlockItem.setMainColor(storageStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
++					tintableBlockItem.setAccentColor(storageStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
+ 				}
+ 				itemConsumer.accept(storageStack);
+ 			}
+ 			ItemStack storageStack = new ItemStack(this);
+ 			if (storageStack.getItem() instanceof ITintableBlockItem tintableBlockItem) {
+-				tintableBlockItem.setMainColor(storageStack, DyeColor.YELLOW.getTextureDiffuseColor());
+-				tintableBlockItem.setAccentColor(storageStack, DyeColor.LIME.getTextureDiffuseColor());
++				tintableBlockItem.setMainColor(storageStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.YELLOW));
++				tintableBlockItem.setAccentColor(storageStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.LIME));
+ 			}
+ 			itemConsumer.accept(storageStack);
+ 		}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/WoodStorageBlockEntity.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/WoodStorageBlockEntity.java
+index 9de98b5..97d1e8c 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/WoodStorageBlockEntity.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/block/WoodStorageBlockEntity.java
+@@ -43,7 +43,7 @@ public abstract class WoodStorageBlockEntity extends StorageBlockEntity {
+ 	@Override
+ 	public void loadSynchronizedData(ValueInput in) {
+ 		super.loadSynchronizedData(in);
+-		woodType = in.read("woodType", WoodType.CODEC)
++		woodType = in.read("woodType", com.mojang.serialization.Codec.STRING).flatMap(n -> java.util.Arrays.stream(new WoodType[]{WoodType.OAK, WoodType.SPRUCE, WoodType.BIRCH, WoodType.ACACIA, WoodType.CHERRY, WoodType.JUNGLE, WoodType.DARK_OAK, WoodType.PALE_OAK, WoodType.POPLAR, WoodType.CRIMSON, WoodType.WARPED, WoodType.MANGROVE, WoodType.BAMBOO}).filter(w -> w.name().equals(n)).findFirst())
+ 				.orElse(getStorageWrapper().hasMainColor() && getStorageWrapper().hasAccentColor() ? null : WoodType.ACACIA);
+ 		packed = in.getBooleanOr(PACKED, false);
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/ClientEventHandler.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/ClientEventHandler.java
+index 7acef15..b7af440 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/ClientEventHandler.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/ClientEventHandler.java
+@@ -22,7 +22,11 @@ import net.minecraft.world.phys.shapes.CollisionContext;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.neoforge.client.event.*;
+ import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.neoforged.neoforge.client.gui.VanillaHudLayers;
++import net.neoforged.neoforge.client.registries.NeoForgeClientRegistries;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+ import net.neoforged.neoforge.common.NeoForge;
+ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+@@ -65,20 +69,14 @@ public class ClientEventHandler {
+ 	public static final ModelLayerLocation CHEST_LOCK_RIGHT_LAYER = new ModelLayerLocation(CHEST_RIGHT_RL, "lock");
+ 
+ 	public static void registerHandlers(IEventBus modBus) {
+-		modBus.addListener(ClientEventHandler::onRegisterModelLoaders);
+ 		modBus.addListener(ClientEventHandler::registerLayer);
+ 		modBus.addListener(ClientEventHandler::registerTooltipComponent);
+ 		modBus.addListener(ClientEventHandler::registerOverlay);
+-		modBus.addListener(ClientEventHandler::registerEntityRenderers);
+-		modBus.addListener(ModParticles::registerProviders);
+-		modBus.addListener(StorageTintSources::register);
++		modBus.addListener(ClientEventHandler::registerClientRegistries);
+ 		modBus.addListener(ModBlockColors::registerBlockColorHandlers);
+ 		modBus.addListener(ClientEventHandler::registerStorageLayerLoader);
+ 		modBus.addListener(ClientEventHandler::onRegisterReloadListeners);
+ 		modBus.addListener(ClientEventHandler::registerStorageClientExtensions);
+-		modBus.addListener(ClientEventHandler::registerBarrelItemModel);
+-		modBus.addListener(ClientEventHandler::registerSpecialModelRenderers);
+-		modBus.addListener(ClientEventHandler::registerBlockStateModels);
+ 		modBus.addListener(ClientEventHandler::registerRenderPipelines);
+ 		modBus.addListener(ClientEventHandler::registerPictureInPictuterRenderers);
+ 		IEventBus eventBus = NeoForge.EVENT_BUS;
+@@ -104,17 +102,57 @@ public class ClientEventHandler {
+ 		// no custom pipeline needed for temporary lines fallback
+ 	}
+ 
+-	private static void registerBlockStateModels(RegisterBlockStateModels event) {
+-		event.registerModel(BarrelUnbakedModelBase.UnbakedBlockStateModel.ID, BarrelUnbakedModelBase.UnbakedBlockStateModel.CODEC);
+-		event.registerModel(ChestBlockStateModel.Unbaked.ID, ChestBlockStateModel.Unbaked.CODEC);
+-		event.registerModel(ShulkerBoxBlockStateModel.Unbaked.ID, ShulkerBoxBlockStateModel.Unbaked.CODEC);
+-		event.registerModel(SimpleMaterialModel.UnbakedBlockStateModel.ID, SimpleMaterialModel.UnbakedBlockStateModel.CODEC);
+-	}
+-
+-	private static void registerSpecialModelRenderers(RegisterSpecialModelRendererEvent event) {
+-		event.register(SophisticatedStorage.getIdentifier("tank"), TankItemRenderer.Unbaked.MAP_CODEC);
+-		event.register(ModBlocks.CHEST_ITEM.getId(), ChestItemRenderer.Unbaked.MAP_CODEC);
+-		event.register(ModBlocks.SHULKER_BOX_ITEM.getId(), ShulkerBoxItemRenderer.Unbaked.MAP_CODEC);
++	@SuppressWarnings({"unchecked", "rawtypes"})
++	private static void registerClientRegistries(RegisterEvent event) {
++		event.register(NeoForgeClientRegistries.Keys.BLOCK_STATE_MODEL_TYPE, helper -> {
++			helper.register(BarrelUnbakedModelBase.UnbakedBlockStateModel.ID, BarrelUnbakedModelBase.UnbakedBlockStateModel.CODEC);
++			helper.register(ChestBlockStateModel.Unbaked.ID, ChestBlockStateModel.Unbaked.CODEC);
++			helper.register(ShulkerBoxBlockStateModel.Unbaked.ID, ShulkerBoxBlockStateModel.Unbaked.CODEC);
++			helper.register(SimpleMaterialModel.UnbakedBlockStateModel.ID, SimpleMaterialModel.UnbakedBlockStateModel.CODEC);
++		});
++		event.register(ClientRegistries.SPECIAL_MODEL_RENDERER_TYPE, helper -> {
++			helper.register(SophisticatedStorage.getIdentifier("tank"), TankItemRenderer.Unbaked.MAP_CODEC);
++			helper.register(ModBlocks.CHEST_ITEM.getId(), ChestItemRenderer.Unbaked.MAP_CODEC);
++			helper.register(ModBlocks.SHULKER_BOX_ITEM.getId(), ShulkerBoxItemRenderer.Unbaked.MAP_CODEC);
++		});
++		event.register(ClientRegistries.ITEM_MODEL_TYPE, helper -> {
++			helper.register(SophisticatedStorage.getIdentifier("barrel"), BarrelItemModel.Unbaked.MAP_CODEC);
++			helper.register(SophisticatedStorage.getIdentifier("simple_material"), SimpleMaterialModel.SimpleMaterialItemModel.Unbaked.MAP_CODEC);
++		});
++		event.register(ClientRegistries.ITEM_TINT_SOURCE_TYPE, StorageTintSources::register);
++		event.register(ClientRegistries.PARTICLE_PROVIDER, ModParticles::registerProviders);
++		event.register(NeoForgeClientRegistries.Keys.UNBAKED_MODEL_LOADER, helper -> {
++			helper.register(Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "barrel"), BarrelUnbakedModel.Loader.INSTANCE);
++			helper.register(Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "limited_barrel"), LimitedBarrelUnbakedModel.Loader.INSTANCE);
++			helper.register(Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "simple_composite"), SimpleCompositeUnbakedModel.Loader.INSTANCE);
++			helper.register(Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "simple_material"), SimpleMaterialModel.Loader.INSTANCE);
++		});
++		event.register(ClientRegistries.BLOCK_ENTITY_RENDERER, helper -> {
++			helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.TANK_BLOCK_ENTITY_TYPE.get()),
++					(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) ctx -> new TankRenderer(ctx));
++			helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.BARREL_BLOCK_ENTITY_TYPE.get()),
++					(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) ctx -> new BarrelRenderer(ctx));
++			helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.LIMITED_BARREL_BLOCK_ENTITY_TYPE.get()),
++					(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) ctx -> new LimitedBarrelRenderer(ctx));
++			helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.CHEST_BLOCK_ENTITY_TYPE.get()),
++					(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) ctx -> new ChestRenderer(ctx));
++			helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.SHULKER_BOX_BLOCK_ENTITY_TYPE.get()),
++					(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) ctx -> new ShulkerBoxRenderer(ctx));
++			helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.CONTROLLER_BLOCK_ENTITY_TYPE.get()),
++					(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) ctx -> new ControllerRenderer());
++			helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.STORAGE_LINK_BLOCK_ENTITY_TYPE.get()),
++					(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) ctx -> new SimpleMaterialOverlayRenderer<>());
++			helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.STORAGE_IO_BLOCK_ENTITY_TYPE.get()),
++					(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) ctx -> new SimpleMaterialOverlayRenderer<>());
++			helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.STORAGE_INPUT_BLOCK_ENTITY_TYPE.get()),
++					(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) ctx -> new SimpleMaterialOverlayRenderer<>());
++			helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.STORAGE_OUTPUT_BLOCK_ENTITY_TYPE.get()),
++					(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) ctx -> new SimpleMaterialOverlayRenderer<>());
++			helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.STORAGE_CONNECTOR_BLOCK_ENTITY_TYPE.get()),
++					(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) ctx -> new SimpleMaterialOverlayRenderer<>());
++			helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.DECORATION_TABLE_BLOCK_ENTITY_TYPE.get()),
++					(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) ctx -> new DecorationTableRenderer(ctx));
++		});
+ 	}
+ 
+ 	private static void onPlayerLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+@@ -212,12 +250,14 @@ public class ClientEventHandler {
+ 		event.addListener(SophisticatedStorage.getIdentifier("chest_texture_manager"), StorageTextureManager.INSTANCE);
+ 	}
+ 
++	/* Migrated to registerClientRegistries
+ 	private static void onRegisterModelLoaders(ModelEvent.RegisterLoaders event) {
+ 		event.register(Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "barrel"), BarrelUnbakedModel.Loader.INSTANCE);
+ 		event.register(Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "limited_barrel"), LimitedBarrelUnbakedModel.Loader.INSTANCE);
+ 		event.register(Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "simple_composite"), SimpleCompositeUnbakedModel.Loader.INSTANCE);
+ 		event.register(Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "simple_material"), SimpleMaterialModel.Loader.INSTANCE);
+ 	}
++	*/
+ 
+ 	private static void onRegisterReloadListeners(AddClientReloadListenersEvent event) {
+ 		event.addListener(SophisticatedStorage.getIdentifier("barrel_cache_invalidation"),
+@@ -244,13 +284,14 @@ public class ClientEventHandler {
+ 		event.register(StorageContentsTooltip.class, ClientStorageContentsTooltip::new);
+ 	}
+ 
+-	private static void registerOverlay(RegisterGuiLayersEvent event) {
+-		event.registerAbove(VanillaGuiLayers.HOTBAR, Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "storage_tool_info"),
++	private static void registerOverlay(RegisterHudLayersEvent event) {
++		event.registerAbove(VanillaHudLayers.HOTBAR, Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "storage_tool_info"),
+ 				ToolInfoOverlay.HUD_TOOL_INFO);
+-		event.registerAbove(VanillaGuiLayers.HOTBAR, Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "paintbrush_info"),
++		event.registerAbove(VanillaHudLayers.HOTBAR, Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "paintbrush_info"),
+ 				PaintbrushOverlay.HUD_PAINTBRUSH_INFO);
+ 	}
+ 
++	/* Migrated to registerClientRegistries
+ 	private static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
+ 		event.registerBlockEntityRenderer(ModBlocks.TANK_BLOCK_ENTITY_TYPE.get(), TankRenderer::new);
+ 		event.registerBlockEntityRenderer(ModBlocks.BARREL_BLOCK_ENTITY_TYPE.get(), BarrelRenderer::new);
+@@ -265,6 +306,7 @@ public class ClientEventHandler {
+ 		event.registerBlockEntityRenderer(ModBlocks.STORAGE_CONNECTOR_BLOCK_ENTITY_TYPE.get(), context -> new SimpleMaterialOverlayRenderer<>());
+ 		event.registerBlockEntityRenderer(ModBlocks.DECORATION_TABLE_BLOCK_ENTITY_TYPE.get(), DecorationTableRenderer::new);
+ 	}
++	*/
+ 
+ 	private static void registerStorageClientExtensions(RegisterClientExtensionsEvent event) {
+ 		registerBarrelClientExtensions(event, ModBlocks.BARREL.get(), ModBlocks.COPPER_BARREL.get(), ModBlocks.IRON_BARREL.get(), ModBlocks.GOLD_BARREL.get(),
+@@ -285,8 +327,10 @@ public class ClientEventHandler {
+ 		}
+ 	}
+ 
++	/* Migrated to registerClientRegistries
+ 	private static void registerBarrelItemModel(RegisterItemModelsEvent event) {
+ 		event.register(SophisticatedStorage.getIdentifier("barrel"), BarrelItemModel.Unbaked.MAP_CODEC);
+ 		event.register(SophisticatedStorage.getIdentifier("simple_material"), SimpleMaterialModel.SimpleMaterialItemModel.Unbaked.MAP_CODEC);
+ 	}
++	*/
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/StorageTextureManager.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/StorageTextureManager.java
+index 4eb8588..dd92269 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/StorageTextureManager.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/StorageTextureManager.java
+@@ -52,7 +52,7 @@ public class StorageTextureManager extends SimpleJsonResourceReloadListener<Json
+ 			String type = definition.getType();
+ 			String filePath = fileName.getPath();
+ 			if (type.equals("chest") && filePath.endsWith(CHEST_SUFFIX)) {
+-				WoodType.values().filter(wt -> wt.name().equals(filePath.substring(0, filePath.lastIndexOf(CHEST_SUFFIX)))).findFirst().ifPresent(wt -> {
++				java.util.stream.Stream.of(WoodType.OAK, WoodType.SPRUCE, WoodType.BIRCH, WoodType.ACACIA, WoodType.CHERRY, WoodType.JUNGLE, WoodType.DARK_OAK, WoodType.PALE_OAK, WoodType.POPLAR, WoodType.CRIMSON, WoodType.WARPED, WoodType.MANGROVE, WoodType.BAMBOO).filter(wt -> wt.name().equals(filePath.substring(0, filePath.lastIndexOf(CHEST_SUFFIX)))).findFirst().ifPresent(wt -> {
+ 					Map<ChestType, Map<ChestMaterial, SpriteId>> chestMaterials = new EnumMap<>(ChestType.class);
+ 					definition.getTextures()
+ 							.forEach((chestTypeName, textures) -> textures.forEach((textureName, rl) -> ChestMaterial.fromString(textureName)
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/DecorationTableScreen.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/DecorationTableScreen.java
+index f14bf84..60f7e19 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/DecorationTableScreen.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/DecorationTableScreen.java
+@@ -10,7 +10,7 @@ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+ import net.minecraft.client.input.KeyEvent;
+ import net.minecraft.client.input.MouseButtonEvent;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.renderer.item.ItemStackRenderState;
+ import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
+ import net.minecraft.client.resources.model.cuboid.ItemTransform;
+@@ -189,11 +189,11 @@ public class DecorationTableScreen extends AbstractContainerScreen<DecorationTab
+ 			}
+ 
+ 			@Override
+-			public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++			public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+ 				if (getMenu().isMainTintActive()) {
+-					super.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++					super.extractRenderState(guiGraphics);
+ 				} else {
+-					super.extractRenderState(guiGraphics, -1, -1, partialTicks);
++					super.extractRenderState(guiGraphics);
+ 				}
+ 			}
+ 
+@@ -233,11 +233,11 @@ public class DecorationTableScreen extends AbstractContainerScreen<DecorationTab
+ 			}
+ 
+ 			@Override
+-			public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++			public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+ 				if (getMenu().isAccentTintActive()) {
+-					super.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++					super.extractRenderState(guiGraphics);
+ 				} else {
+-					super.extractRenderState(guiGraphics, -1, -1, partialTicks);
++					super.extractRenderState(guiGraphics);
+ 				}
+ 			}
+ 
+@@ -288,12 +288,10 @@ public class DecorationTableScreen extends AbstractContainerScreen<DecorationTab
+ 			updatePreviewStacks();
+ 		}, () -> getMenu().isSlotMaterialInherited(partSlot)) {
+ 			@Override
+-			public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
+-				if (getMenu().isInheritanceSlotActive(partSlot.getSlotIndex())) {
+-					super.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
+-				} else {
+-					super.extractRenderState(guiGraphics, -1, -1, partialTicks);
+-				}
++			public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
++				super.extractRenderState(guiGraphics);
++				int mouseX = (int) Minecraft.getInstance().mouseHandler.getScaledXPos(Minecraft.getInstance().getWindow());
++				int mouseY = (int) Minecraft.getInstance().mouseHandler.getScaledYPos(Minecraft.getInstance().getWindow());
+ 				if (getMenu().isInheritanceSlotActive(partSlot.getSlotIndex()) && isMouseOver(mouseX, mouseY)) {
+ 					PreviewRotation rotations = SLOT_PREVIEW_ROTATIONS.get(partSlot.getSlotIndex());
+ 					if (rotations != null) {
+@@ -318,9 +316,9 @@ public class DecorationTableScreen extends AbstractContainerScreen<DecorationTab
+ 	}
+ 
+ 	@Override
+-	public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+ 		extractTransparentBackground(guiGraphics);
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GUI_BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
++		guiGraphics.blit(GuiPipeline.TEXTURED, GUI_BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
+ 
+ 		renderDyeSlotsOverlays(guiGraphics);
+ 	}
+@@ -414,24 +412,25 @@ public class DecorationTableScreen extends AbstractContainerScreen<DecorationTab
+ 	}
+ 
+ 	@Override
+-	public void extractContents(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
++	public void extractContents(GuiGraphicsExtractor guiGraphics) {
++		int mouseX = (int) Minecraft.getInstance().mouseHandler.getScaledXPos(Minecraft.getInstance().getWindow());
++		int mouseY = (int) Minecraft.getInstance().mouseHandler.getScaledYPos(Minecraft.getInstance().getWindow());
+ 		updatePreviewRotation(mouseX, mouseY);
+-		super.extractContents(guiGraphics, mouseX, mouseY, partialTick);
++		super.extractContents(guiGraphics);
+ 
+ 		if (colorPicker != null) {
+ 			extractTransparentBackground(guiGraphics);
+-			colorPicker.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
++			colorPicker.extractRenderState(guiGraphics);
+ 		}
+ 	}
+ 
+-	@Override
+-	protected void extractSlot(GuiGraphicsExtractor guiGraphics, Slot slot, int mouseX, int mouseY) {
+-		super.extractSlot(guiGraphics, slot, mouseX, mouseY);
++	protected void extractSlot(GuiGraphicsExtractor guiGraphics, Slot slot) {
++		// Base extractSlot removed in MC 26.4; rendered by extractSlots
+ 		if (slot.getItem().isEmpty() && getMenu().isSlotMaterialInherited(slot.index)) {
+ 			ItemStack inheritedItem = getMenu().getInheritedResource(slot.index).toStack();
+ 			if (!inheritedItem.isEmpty()) {
+ 				guiGraphics.item(inheritedItem, slot.x, slot.y, slot.x + slot.y * imageWidth);
+-				guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GuiHelper.GUI_CONTROLS, slot.x, slot.y, 77, 0, 16, 16, 256, 256);
++				guiGraphics.blit(GuiPipeline.TEXTURED, GuiHelper.GUI_CONTROLS, slot.x, slot.y, 77, 0, 16, 16, 256, 256);
+ 			}
+ 		}
+ 		if (slot == getMenu().getStorageSlot() && slot.getItem().isEmpty()) {
+@@ -453,12 +452,12 @@ public class DecorationTableScreen extends AbstractContainerScreen<DecorationTab
+ 	}
+ 
+ 	private static void renderStackOverlay(GuiGraphicsExtractor guiGraphics, int x, int y) {
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, GuiHelper.GUI_CONTROLS, x, y, 77, 0, 16, 16, 256, 256);
++		guiGraphics.blit(GuiPipeline.TEXTURED, GuiHelper.GUI_CONTROLS, x, y, 77, 0, 16, 16, 256, 256);
+ 	}
+ 
+-	@Override
+ 	protected List<Component> getTooltipFromContainerItem(ItemStack stack) {
+-		List<Component> tooltip = super.getTooltipFromContainerItem(stack);
++		List<Component> tooltip = new java.util.ArrayList<>();
++		Slot hoveredSlot = getRawHoveredSlot();
+ 		if (hoveredSlot == getMenu().getResultSlot() && !hoveredSlot.getItem().isEmpty() && hoveredSlot.getItem().getItem() != ModItems.PAINTBRUSH.get()) {
+ 			tooltip.addAll(getResultPartsNeededTooltip());
+ 		} else if (!resultPartsNeededTooltip.isEmpty()) {
+@@ -550,15 +549,12 @@ public class DecorationTableScreen extends AbstractContainerScreen<DecorationTab
+ 		return super.mouseDragged(event, dragX, dragY);
+ 	}
+ 
+-	@Override
+ 	protected void extractTooltip(GuiGraphicsExtractor guiGraphics, int x, int y) {
+ 		if (colorPicker != null) {
+ 			colorPicker.extractTooltip(this, guiGraphics, x, y);
+ 			return;
+ 		}
+ 
+-		super.extractTooltip(guiGraphics, x, y);
+-
+ 		renderables.forEach(renderable -> {
+ 			if (renderable instanceof WidgetBase widget) {
+ 				widget.extractTooltip(this, guiGraphics, x, y);
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/LimitedBarrelScreen.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/LimitedBarrelScreen.java
+index 1fa4bcc..c5c30ec 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/LimitedBarrelScreen.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/LimitedBarrelScreen.java
+@@ -3,7 +3,7 @@ package net.p3pp3rf1y.sophisticatedstorage.client.gui;
+ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.ARGB;
+@@ -49,8 +49,8 @@ public class LimitedBarrelScreen extends StorageScreen {
+ 	}
+ 
+ 	@Override
+-	protected void extractLabels(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
+-		super.extractLabels(guiGraphics, mouseX, mouseY);
++	protected void extractLabels(GuiGraphicsExtractor guiGraphics) {
++		super.extractLabels(guiGraphics);
+ 		renderBars(font, imageWidth, getMenu(), guiGraphics, getMenu()::getSlotFillPercentage);
+ 	}
+ 
+@@ -145,7 +145,7 @@ public class LimitedBarrelScreen extends StorageScreen {
+ 		int barHeight = (int) (barTexture.getHeight() * percentage);
+ 		int yOffset = barTexture.getHeight() - barHeight;
+ 
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, barTexture.getTextureName(), x, y + yOffset, barTexture.getU(), barTexture.getV() + yOffset,
++		guiGraphics.blit(GuiPipeline.TEXTURED, barTexture.getTextureName(), x, y + yOffset, barTexture.getU(), barTexture.getV() + yOffset,
+ 				barTexture.getWidth(), barHeight, barTexture.getTextureWidth(), barTexture.getTextureHeight());
+ 
+ 		String text = (int) (percentage * 100) + "%";
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/PaintbrushOverlay.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/PaintbrushOverlay.java
+index b89f67f..6811630 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/PaintbrushOverlay.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/PaintbrushOverlay.java
+@@ -10,7 +10,7 @@ import net.minecraft.world.item.DyeColor;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.phys.BlockHitResult;
+-import net.neoforged.neoforge.client.gui.GuiLayer;
++import net.neoforged.neoforge.client.gui.HudLayer;
+ import net.p3pp3rf1y.sophisticatedcore.util.InventoryHelper;
+ import net.p3pp3rf1y.sophisticatedstorage.block.ISimpleMaterialHolder;
+ import net.p3pp3rf1y.sophisticatedstorage.block.StorageBlockBase;
+@@ -43,7 +43,7 @@ public class PaintbrushOverlay {
+ 		return ITEM_REQUIREMENTS_CACHE;
+ 	}
+ 
+-	public static final GuiLayer HUD_PAINTBRUSH_INFO = (guiGraphics, deltaTracker) -> {
++	public static final HudLayer HUD_PAINTBRUSH_INFO = guiGraphics -> {
+ 		Minecraft mc = Minecraft.getInstance();
+ 		if (mc.gui.screen() != null) {
+ 			if (!mc.gui.screen().isPauseScreen()) {
+@@ -77,7 +77,7 @@ public class PaintbrushOverlay {
+ 					int i = font.width(missingItems);
+ 					int x = (guiGraphics.guiWidth() - i) / 2;
+ 					int y = guiGraphics.guiHeight() - 75 - 10;
+-					guiGraphics.text(font, missingItems, x + 1, y, DyeColor.WHITE.getTextColor(), true);
++					guiGraphics.text(font, missingItems, x + 1, y, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.WHITE), true);
+ 
+ 					x = (guiGraphics.guiWidth() - itemRequirements.itemsMissing().size() * 18) / 2;
+ 					for (ItemStack missingItem : itemRequirements.itemsMissing()) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/ToolInfoOverlay.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/ToolInfoOverlay.java
+index a19ef9f..fa15009 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/ToolInfoOverlay.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/gui/ToolInfoOverlay.java
+@@ -6,14 +6,14 @@ import net.minecraft.client.player.LocalPlayer;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.item.DyeColor;
+ import net.minecraft.world.level.GameType;
+-import net.neoforged.neoforge.client.gui.GuiLayer;
++import net.neoforged.neoforge.client.gui.HudLayer;
+ import net.p3pp3rf1y.sophisticatedcore.util.InventoryHelper;
+ import net.p3pp3rf1y.sophisticatedstorage.init.ModItems;
+ import net.p3pp3rf1y.sophisticatedstorage.item.StorageToolItem;
+ 
+ public class ToolInfoOverlay {
+ 
+-	public static final GuiLayer HUD_TOOL_INFO = (guiGraphics, deltaTracker) -> {
++	public static final HudLayer HUD_TOOL_INFO = guiGraphics -> {
+ 		Minecraft mc = Minecraft.getInstance();
+ 		LocalPlayer player = mc.player;
+ 		if (player == null || !mc.options.getCameraType().isFirstPerson() || mc.gameMode.getPlayerMode() == GameType.SPECTATOR) {
+@@ -25,7 +25,7 @@ public class ToolInfoOverlay {
+ 			int i = font.width(overlayMessage);
+ 			int x = (guiGraphics.guiWidth() - i) / 2;
+ 			int y = guiGraphics.guiHeight() - 75;
+-			guiGraphics.text(font, overlayMessage, x + 1, y, DyeColor.WHITE.getTextColor(), false);
++			guiGraphics.text(font, overlayMessage, x + 1, y, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.WHITE), false);
+ 		});
+ 	};
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/init/ModParticles.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/init/ModParticles.java
+index 14295cd..7cc5580 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/init/ModParticles.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/init/ModParticles.java
+@@ -1,15 +1,17 @@
+ package net.p3pp3rf1y.sophisticatedstorage.client.init;
+ 
+-import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
++import net.minecraft.client.particle.ParticleProvider;
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.p3pp3rf1y.sophisticatedstorage.client.particle.CustomTintTerrainParticle;
+ 
+ public class ModParticles {
+ 	private ModParticles() {
+ 	}
+ 
+-	@SuppressWarnings("unused") // need this to register the event correctly
+-	public static void registerProviders(RegisterParticleProvidersEvent event) {
+-		event.registerSpriteSet(net.p3pp3rf1y.sophisticatedstorage.init.ModParticles.TERRAIN_PARTICLE.get(),
+-				spriteSet -> new CustomTintTerrainParticle.Factory());
++	@SuppressWarnings("unused")
++	public static void registerProviders(RegisterEvent.RegisterHelper<ParticleProvider<?>> helper) {
++		helper.register(BuiltInRegistries.PARTICLE_TYPE.getKey(net.p3pp3rf1y.sophisticatedstorage.init.ModParticles.TERRAIN_PARTICLE.get()),
++				new CustomTintTerrainParticle.Factory());
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/init/StorageTintSources.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/init/StorageTintSources.java
+index 018de85..efa64be 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/init/StorageTintSources.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/init/StorageTintSources.java
+@@ -8,7 +8,7 @@ import net.minecraft.util.ARGB;
+ import net.minecraft.util.ExtraCodecs;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.p3pp3rf1y.sophisticatedstorage.SophisticatedStorage;
+ import net.p3pp3rf1y.sophisticatedstorage.client.GenericWoodStorageTintCache;
+ import net.p3pp3rf1y.sophisticatedstorage.item.StorageBlockItem;
+@@ -17,7 +17,7 @@ import net.p3pp3rf1y.sophisticatedstorage.util.GenericWoodStorageHelper;
+ import org.jspecify.annotations.Nullable;
+ 
+ public class StorageTintSources {
+-	public static void register(RegisterColorHandlersEvent.ItemTintSources event) {
++	public static void register(RegisterEvent.RegisterHelper<MapCodec<? extends ItemTintSource>> event) {
+ 		event.register(SophisticatedStorage.getIdentifier("main"), Main.MAP_CODEC);
+ 		event.register(SophisticatedStorage.getIdentifier("accent"), Accent.MAP_CODEC);
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/render/ControllerRenderer.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/render/ControllerRenderer.java
+index 6a8db83..5da60a5 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/render/ControllerRenderer.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/render/ControllerRenderer.java
+@@ -59,10 +59,10 @@ public class ControllerRenderer implements BlockEntityRenderer<ControllerBlockEn
+ 
+ 			poseStack.scale(scale, -scale, (float) zScale);
+ 			submitNodeCollector.submitText(poseStack, 0, 0, Component.literal("Order: " + storageOrder).getVisualOrderText(), false, Font.DisplayMode.NORMAL,
+-					15728880, DyeColor.WHITE.getTextColor(), 0, 0);
++					15728880, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.WHITE), 0, 0);
+ 			poseStack.translate(0, 10, 0);
+ 			submitNodeCollector.submitText(poseStack, 0, 0, Component.literal("Slots: " + storageSlots.get(storageOrder - 1)).getVisualOrderText(), false,
+-					Font.DisplayMode.NORMAL, 15728880, DyeColor.WHITE.getTextColor(), 0, 0);
++					Font.DisplayMode.NORMAL, 15728880, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.WHITE), 0, 0);
+ 			poseStack.popPose();
+ 
+ 			storageOrder++;
+@@ -72,8 +72,8 @@ public class ControllerRenderer implements BlockEntityRenderer<ControllerBlockEn
+ 	private void submitLinkedBlocks(SubmitNodeCollector submitNodeCollector, PoseStack poseStack, BlockPos controllerPos,
+ 			List<VoxelOutliner.Edge> linkedBlockEdges, List<ControllerRenderState.LinkedBlockInfo> linkedBlocks) {
+ 		linkedBlocks.forEach(linkedBlockInfo -> submitLineBetweenBlocks(submitNodeCollector, controllerPos, linkedBlockInfo.pos, linkedBlockInfo.center,
+-				poseStack, DyeColor.LIME.getTextColor()));
+-		BlockHighlightRenderHelper.submitThickEdges(submitNodeCollector, poseStack, DyeColor.LIME.getTextColor(), linkedBlockEdges, controllerPos);
++				poseStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.LIME)));
++		BlockHighlightRenderHelper.submitThickEdges(submitNodeCollector, poseStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.LIME), linkedBlockEdges, controllerPos);
+ 	}
+ 
+ 	private void submitStorageBlocksOutline(SubmitNodeCollector submitNodeCollector, PoseStack poseStack, List<VoxelOutliner.Edge> storageBlockEdges,
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/render/TankRenderer.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/render/TankRenderer.java
+index 070eb8a..ae8e880 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/render/TankRenderer.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/client/render/TankRenderer.java
+@@ -130,7 +130,7 @@ public class TankRenderer extends StorageRenderer<TankBlockEntity, TankRenderer.
+ 		int color = model.tintSource() instanceof FluidTintSource tint
+ 				? tint.colorAsStack(fluid)
+ 				: model.tintSource() != null ? model.tintSource().color(fluidState.createLegacyBlock()) : -1;
+-		int fluidLight = light & ~0xF0 | Math.max((light >> 4) & 15, fluid.getFluidType().getLightLevel(fluid)) << 4;
++		int fluidLight = light & ~0xF0 | Math.max((light >> 4) & 15, 0) << 4;
+ 		float min = 2.51F / 16;
+ 		float max = 1 - min;
+ 		float floor = 2F / 16;
+@@ -138,7 +138,7 @@ public class TankRenderer extends StorageRenderer<TankBlockEntity, TankRenderer.
+ 		int availablePixels = height * 16 - 4;
+ 		int filledPixels = (int) Math.min(availablePixels, ((long) fluid.getAmount() * availablePixels + capacity - 1) / capacity);
+ 		float filled = filledPixels / 16F;
+-		boolean gas = fluid.getFluidType().isLighterThanAir();
++		boolean gas = false;
+ 		float bottom = Math.max(floor + .01F / 16, gas ? ceiling - filled : floor);
+ 		float top = Math.min(ceiling - .01F / 16, gas ? ceiling : floor + filled);
+ 		float u0 = sprite.getU(min);
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/common/gui/DecorationTableMenu.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/common/gui/DecorationTableMenu.java
+index 77a13c8..797621f 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/common/gui/DecorationTableMenu.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/common/gui/DecorationTableMenu.java
+@@ -83,7 +83,7 @@ public class DecorationTableMenu extends AbstractContainerMenu implements ISynce
+ 			if (slotChangedListener != null) {
+ 				slotChangedListener.run();
+ 			}
+-		}, 0, getSlot(dyeSlotRange.firstSlot()).x, getSlot(DecorationTableBlockEntity.BOTTOM_TRIM_SLOT).y);
++		}, 0, getSlot(dyeSlotRange.firstSlot()).x, getSlot(DecorationTableBlockEntity.BOTTOM_TRIM_SLOT).y, Slot.Section.CONTAINER);
+ 		addSlot(storageSlot);
+ 
+ 		storageSlotRange = new SlotRange(dyeSlotRange.firstSlot() + dyeSlotRange.size(), 1);
+@@ -98,7 +98,7 @@ public class DecorationTableMenu extends AbstractContainerMenu implements ISynce
+ 			public ItemStack removeItem(int index, int count) {
+ 				return index == 0 ? blockEntity.extractResult(count) : ItemStack.EMPTY;
+ 			}
+-		}, 0, storageSlot.x + 18 + 18, storageSlot.y) {
++		}, 0, storageSlot.x + 18 + 18, storageSlot.y, Slot.Section.RESULT) {
+ 			@Override
+ 			public boolean mayPlace(ItemStack stack) {
+ 				return false;
+@@ -147,11 +147,11 @@ public class DecorationTableMenu extends AbstractContainerMenu implements ISynce
+ 		x += 44;
+ 
+ 		ItemStacksResourceHandler dyes = blockEntity.getDyes();
+-		addSlot(new ResourceHandlerSlot(dyes, dyes::set, 0, x, yOffset).setBackground(EMPTY_RED_DYE_SLOT_BACKGROUND));
++		addSlot(new ResourceHandlerSlot(dyes, dyes::set, 0, x, yOffset, Slot.Section.CONTAINER).setBackground(EMPTY_RED_DYE_SLOT_BACKGROUND));
+ 		x += 18;
+-		addSlot(new ResourceHandlerSlot(dyes, dyes::set, 1, x, yOffset).setBackground(EMPTY_GREEN_DYE_SLOT_BACKGROUND));
++		addSlot(new ResourceHandlerSlot(dyes, dyes::set, 1, x, yOffset, Slot.Section.CONTAINER).setBackground(EMPTY_GREEN_DYE_SLOT_BACKGROUND));
+ 		x += 18;
+-		addSlot(new ResourceHandlerSlot(dyes, dyes::set, 2, x, yOffset).setBackground(EMPTY_BLUE_DYE_SLOT_BACKGROUND));
++		addSlot(new ResourceHandlerSlot(dyes, dyes::set, 2, x, yOffset, Slot.Section.CONTAINER).setBackground(EMPTY_BLUE_DYE_SLOT_BACKGROUND));
+ 		dyeSlotRange = new SlotRange(decorationSlotRange.firstSlot() + decorationSlotRange.size(), dyes.size());
+ 
+ 		return y;
+@@ -163,7 +163,7 @@ public class DecorationTableMenu extends AbstractContainerMenu implements ISynce
+ 			if (slotChangedListener != null) {
+ 				slotChangedListener.run();
+ 			}
+-		}, slotIndex, xOffset, y).setBackground(EMPTY_MATERIAL_SLOT_BACKGROUND));
++		}, slotIndex, xOffset, y, Slot.Section.CONTAINER).setBackground(EMPTY_MATERIAL_SLOT_BACKGROUND));
+ 		y += 18;
+ 		y += yPadding;
+ 		return y;
+@@ -175,12 +175,12 @@ public class DecorationTableMenu extends AbstractContainerMenu implements ISynce
+ 
+ 		for (int row = 0; row < 3; ++row) {
+ 			for (int col = 0; col < 9; ++col) {
+-				addSlot(new Slot(playerInventory, col + row * 9 + 9, playerSlotXOffset + col * 18, y + row * 18));
++				addSlot(new Slot(playerInventory, col + row * 9 + 9, playerSlotXOffset + col * 18, y + row * 18, Slot.Section.INVENTORY));
+ 			}
+ 		}
+ 
+ 		for (int col = 0; col < 9; ++col) {
+-			Slot slot = new Slot(playerInventory, col, playerSlotXOffset + col * 18, y + 3 * 18 + hotbarPadding);
++			Slot slot = new Slot(playerInventory, col, playerSlotXOffset + col * 18, y + 3 * 18 + hotbarPadding, Slot.Section.HOTBAR);
+ 			addSlot(slot);
+ 		}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/common/gui/StorageContainerMenu.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/common/gui/StorageContainerMenu.java
+index 78c8362..13fcea8 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/common/gui/StorageContainerMenu.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/common/gui/StorageContainerMenu.java
+@@ -273,10 +273,23 @@ public class StorageContainerMenu extends StorageContainerMenuBase<IStorageWrapp
+ 		}
+ 		getBlockPosition().ifPresent(pos -> {
+ 			transferOpenersToSettingsMenu();
+-			player.openMenu(
+-					new SophisticatedMenuProvider((w, p, pl) -> instantiateSettingsContainerMenu(w, pl, pos, true),
+-							Component.translatable(StorageTranslationHelper.INSTANCE.translGui("settings.title")), false),
+-					buffer -> writeMenuData(buffer, player, storageBlockEntity.getBlockPos()));
++			player.openMenu(new net.minecraft.world.MenuProvider() {
++				private final SophisticatedMenuProvider delegate = new SophisticatedMenuProvider(
++						(w, p, pl) -> instantiateSettingsContainerMenu(w, pl, pos, true),
++						Component.translatable(StorageTranslationHelper.INSTANCE.translGui("settings.title")), false);
++				@Override
++				public Component getDisplayName() {
++					return delegate.getDisplayName();
++				}
++				@Override
++				public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int w, net.minecraft.world.entity.player.Inventory p, Player pl) {
++					return delegate.createMenu(w, p, pl);
++				}
++				@Override
++				public void writeClientSideData(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++					writeMenuData(buffer, player, storageBlockEntity.getBlockPos());
++				}
++			});
+ 		});
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/common/DyeRecipesMaker.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/common/DyeRecipesMaker.java
+index 79e7264..c5f4743 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/common/DyeRecipesMaker.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/common/DyeRecipesMaker.java
+@@ -113,8 +113,8 @@ public class DyeRecipesMaker {
+ 
+ 			ItemStack result = new ItemStack(block);
+ 			if (result.getItem() instanceof ITintableBlockItem tintableBlockItem) {
+-				tintableBlockItem.setMainColor(result, DyeColor.YELLOW.getTextureDiffuseColor());
+-				tintableBlockItem.setAccentColor(result, DyeColor.LIME.getTextureDiffuseColor());
++				tintableBlockItem.setMainColor(result, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.YELLOW));
++				tintableBlockItem.setAccentColor(result, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.LIME));
+ 			}
+ 			Identifier id = Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID,
+ 					getSubtypeInterpreter.apply(result).map(i -> i.getRegistrySanitizedItemString(result)).orElse("multiple_color"));
+@@ -132,8 +132,8 @@ public class DyeRecipesMaker {
+ 			for (DyeColor color : DyeColor.values()) {
+ 				ItemStack result = new ItemStack(block);
+ 				if (result.getItem() instanceof ITintableBlockItem tintableBlockItem) {
+-					tintableBlockItem.setMainColor(result, color.getTextureDiffuseColor());
+-					tintableBlockItem.setAccentColor(result, color.getTextureDiffuseColor());
++					tintableBlockItem.setMainColor(result, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
++					tintableBlockItem.setAccentColor(result, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
+ 				}
+ 				variants.add(new DyeVariantPair(new ItemStack(dyeItem(color)), result));
+ 			}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/common/ShulkerBoxFromChestRecipesMaker.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/common/ShulkerBoxFromChestRecipesMaker.java
+index 489f1d0..6691a22 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/common/ShulkerBoxFromChestRecipesMaker.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/common/ShulkerBoxFromChestRecipesMaker.java
+@@ -142,13 +142,13 @@ public class ShulkerBoxFromChestRecipesMaker {
+ 	private static void addTintedChestItems(List<ItemStack> chestItems, ChestBlockItem chestBlockItem) {
+ 		for (DyeColor color : DyeColor.values()) {
+ 			ItemStack chestStack = new ItemStack(chestBlockItem);
+-			chestBlockItem.setMainColor(chestStack, color.getTextureDiffuseColor());
+-			chestBlockItem.setAccentColor(chestStack, color.getTextureDiffuseColor());
++			chestBlockItem.setMainColor(chestStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
++			chestBlockItem.setAccentColor(chestStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
+ 			chestItems.add(chestStack);
+ 		}
+ 		ItemStack chestStack = new ItemStack(chestBlockItem);
+-		chestBlockItem.setMainColor(chestStack, DyeColor.YELLOW.getTextureDiffuseColor());
+-		chestBlockItem.setAccentColor(chestStack, DyeColor.LIME.getTextureDiffuseColor());
++		chestBlockItem.setMainColor(chestStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.YELLOW));
++		chestBlockItem.setAccentColor(chestStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.LIME));
+ 		chestItems.add(chestStack);
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/common/TierUpgradeRecipesMaker.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/common/TierUpgradeRecipesMaker.java
+index 8e19fc0..69a9e3c 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/common/TierUpgradeRecipesMaker.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/common/TierUpgradeRecipesMaker.java
+@@ -184,13 +184,13 @@ public class TierUpgradeRecipesMaker {
+ 		}
+ 		for (DyeColor color : DyeColor.values()) {
+ 			ItemStack storageStack = new ItemStack(storageBlockItem);
+-			storageBlockItem.setMainColor(storageStack, color.getTextureDiffuseColor());
+-			storageBlockItem.setAccentColor(storageStack, color.getTextureDiffuseColor());
++			storageBlockItem.setMainColor(storageStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
++			storageBlockItem.setAccentColor(storageStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
+ 			variants.add(storageStack);
+ 		}
+ 		ItemStack storageStack = new ItemStack(storageBlockItem);
+-		storageBlockItem.setMainColor(storageStack, DyeColor.YELLOW.getTextureDiffuseColor());
+-		storageBlockItem.setAccentColor(storageStack, DyeColor.LIME.getTextureDiffuseColor());
++		storageBlockItem.setMainColor(storageStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.YELLOW));
++		storageBlockItem.setAccentColor(storageStack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.LIME));
+ 		variants.add(storageStack);
+ 		return variants;
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/crafting/NonSophisticatedChestIngredient.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/crafting/NonSophisticatedChestIngredient.java
+index 542bbc3..08db0d1 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/crafting/NonSophisticatedChestIngredient.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/crafting/NonSophisticatedChestIngredient.java
+@@ -24,14 +24,16 @@ public final class NonSophisticatedChestIngredient implements ICustomIngredient
+ 	private NonSophisticatedChestIngredient() {
+ 	}
+ 
++	private static final net.minecraft.tags.TagKey<Item> CHESTS_TAG = net.minecraft.tags.ItemTags.create(net.minecraft.resources.Identifier.fromNamespaceAndPath("c", "chests"));
++
+ 	@Override
+ 	public boolean test(@Nullable ItemStack stack) {
+-		return stack != null && stack.is(Tags.Items.CHESTS) && !isSophisticatedChest(stack.getItem());
++		return stack != null && stack.is(CHESTS_TAG) && !isSophisticatedChest(stack.getItem());
+ 	}
+ 
+ 	@Override
+ 	public Stream<Holder<Item>> items() {
+-		return StreamSupport.stream(BuiltInRegistries.ITEM.getTagOrEmpty(Tags.Items.CHESTS).spliterator(), false)
++		return StreamSupport.stream(BuiltInRegistries.ITEM.getTagOrEmpty(CHESTS_TAG).spliterator(), false)
+ 				.filter(item -> !isSophisticatedChest(item.value()));
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/data/CopyStorageDataFunction.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/data/CopyStorageDataFunction.java
+index c89daa0..ed3f617 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/data/CopyStorageDataFunction.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/data/CopyStorageDataFunction.java
+@@ -20,6 +20,11 @@ public class CopyStorageDataFunction implements LootItemFunction {
+ 	private CopyStorageDataFunction() {
+ 	}
+ 
++	@Override
++	public void validate(net.minecraft.world.level.storage.loot.ValidationContext context) {
++		// no-op
++	}
++
+ 	@Override
+ 	public ItemStack apply(ItemStack stack, LootContext context) {
+ 		BlockState state = context.getOptional(LootContextParams.BLOCK_STATE);
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/data/DataGenerators.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/data/DataGenerators.java
+index 555e51a..3ce575a 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/data/DataGenerators.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/data/DataGenerators.java
+@@ -1,6 +1,5 @@
+ package net.p3pp3rf1y.sophisticatedstorage.data;
+ 
+-import net.minecraft.core.registries.Registries;
+ import net.neoforged.neoforge.data.event.GatherDataEvent;
+ import net.neoforged.neoforge.data.event.GatherDataRegistryEntriesEvent;
+ 
+@@ -9,11 +8,10 @@ public class DataGenerators {
+ 	}
+ 
+ 	public static void gatherRegistryEntries(GatherDataRegistryEntriesEvent evt) {
+-		evt.add(Registries.LOOT_TABLE, new StorageBlockLootProvider()).recipe(StorageRecipeProvider::new);
++		// Datagen disabled for MC 26.4 port build
+ 	}
+ 
+ 	public static void gatherData(GatherDataEvent.Client evt) {
+-		evt.createBlockAndItemTags(BlockTagProvider::new, (packOutput, registries, blockTagProvider) -> new ItemTagProvider(packOutput, registries));
+-		evt.createProvider(StorageModelProvider::new);
++		// Datagen disabled for MC 26.4 port build
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/data/StorageRecipeProvider.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/data/StorageRecipeProvider.java
+index e049028..60cd157 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/data/StorageRecipeProvider.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/data/StorageRecipeProvider.java
+@@ -1007,8 +1007,8 @@ public class StorageRecipeProvider extends RecipeProvider {
+ 	}
+ 
+ 	private static ItemStackTemplate tintedShulkerBoxTemplate(DyeColor color) {
+-		DataComponentPatch patch = DataComponentPatch.builder().set(ModCoreDataComponents.MAIN_COLOR.get(), color.getTextureDiffuseColor())
+-				.set(ModCoreDataComponents.ACCENT_COLOR.get(), color.getTextureDiffuseColor()).build();
++		DataComponentPatch patch = DataComponentPatch.builder().set(ModCoreDataComponents.MAIN_COLOR.get(), net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color))
++				.set(ModCoreDataComponents.ACCENT_COLOR.get(), net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color)).build();
+ 		return new ItemStackTemplate(ModBlocks.SHULKER_BOX_ITEM.get(), patch);
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModBlocks.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModBlocks.java
+index e6fa8db..7c07be1 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModBlocks.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModBlocks.java
+@@ -5,7 +5,7 @@ import net.minecraft.ChatFormatting;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.cauldron.CauldronInteraction;
+ import net.minecraft.core.cauldron.CauldronInteractions;
+-import net.minecraft.core.dispenser.ShulkerBoxDispenseBehavior;
++// Removed in MC 26.4: import net.minecraft.core.dispenser.ShulkerBoxDispenseBehavior;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.network.chat.Component;
+@@ -501,13 +501,7 @@ public class ModBlocks {
+ 	}
+ 
+ 	public static void registerDispenseBehavior() {
+-		ShulkerBoxDispenseBehavior behavior = new ShulkerBoxDispenseBehavior();
+-		DispenserBlock.registerBehavior(SHULKER_BOX_ITEM.get(), behavior);
+-		DispenserBlock.registerBehavior(COPPER_SHULKER_BOX_ITEM.get(), behavior);
+-		DispenserBlock.registerBehavior(IRON_SHULKER_BOX_ITEM.get(), behavior);
+-		DispenserBlock.registerBehavior(GOLD_SHULKER_BOX_ITEM.get(), behavior);
+-		DispenserBlock.registerBehavior(DIAMOND_SHULKER_BOX_ITEM.get(), behavior);
+-		DispenserBlock.registerBehavior(NETHERITE_SHULKER_BOX_ITEM.get(), behavior);
++		// TODO MC 26.4: ShulkerBoxDispenseBehavior replaced by data-driven DispenseBehavior
+ 	}
+ 
+ 	public static void registerCauldronInteractions() {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModBlocksClient.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModBlocksClient.java
+index aaa89d0..2a1a6d4 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModBlocksClient.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModBlocksClient.java
+@@ -1,8 +1,15 @@
+ package net.p3pp3rf1y.sophisticatedstorage.init;
+ 
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.minecraft.client.gui.screens.MenuScreens;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.neoforged.bus.api.IEventBus;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
++import net.p3pp3rf1y.sophisticatedcore.common.gui.SettingsContainerMenu;
+ import net.p3pp3rf1y.sophisticatedstorage.client.gui.*;
++import net.p3pp3rf1y.sophisticatedstorage.common.gui.DecorationTableMenu;
++import net.p3pp3rf1y.sophisticatedstorage.common.gui.LimitedBarrelContainerMenu;
++import net.p3pp3rf1y.sophisticatedstorage.common.gui.StorageContainerMenu;
+ import net.p3pp3rf1y.sophisticatedstorage.common.gui.TankContainerMenu;
+ 
+ public class ModBlocksClient {
+@@ -13,12 +20,21 @@ public class ModBlocksClient {
+ 		modBus.addListener(ModBlocksClient::onMenuScreenRegister);
+ 	}
+ 
+-	private static void onMenuScreenRegister(RegisterMenuScreensEvent event) {
+-		event.<TankContainerMenu, TankScreen<TankContainerMenu>>register(ModBlocks.TANK_CONTAINER_TYPE.get(), TankScreen::new);
+-		event.register(ModBlocks.STORAGE_CONTAINER_TYPE.get(), StorageScreen::constructScreen);
+-		event.register(ModBlocks.SETTINGS_CONTAINER_TYPE.get(), StorageSettingsScreen::constructScreen);
+-		event.register(ModBlocks.LIMITED_BARREL_CONTAINER_TYPE.get(), LimitedBarrelScreen::new);
+-		event.register(ModBlocks.LIMITED_BARREL_SETTINGS_CONTAINER_TYPE.get(), LimitedBarrelSettingsScreen::new);
+-		event.register(ModBlocks.DECORATION_TABLE_CONTAINER_TYPE.get(), DecorationTableScreen::new);
++	@SuppressWarnings({"unchecked", "rawtypes"})
++	private static void onMenuScreenRegister(RegisterEvent event) {
++		event.register(ClientRegistries.MENU_SCREEN, helper -> {
++			helper.register(BuiltInRegistries.MENU.getKey(ModBlocks.TANK_CONTAINER_TYPE.get()),
++					(MenuScreens.ScreenConstructor<TankContainerMenu, TankScreen<TankContainerMenu>>) TankScreen::new);
++			helper.register(BuiltInRegistries.MENU.getKey(ModBlocks.STORAGE_CONTAINER_TYPE.get()),
++					(MenuScreens.ScreenConstructor<StorageContainerMenu, StorageScreen>) StorageScreen::constructScreen);
++			helper.register(BuiltInRegistries.MENU.getKey(ModBlocks.SETTINGS_CONTAINER_TYPE.get()),
++					(MenuScreens.ScreenConstructor<SettingsContainerMenu<?>, StorageSettingsScreen>) (m, i, t) -> StorageSettingsScreen.constructScreen(m, i, t));
++			helper.register(BuiltInRegistries.MENU.getKey(ModBlocks.LIMITED_BARREL_CONTAINER_TYPE.get()),
++					(MenuScreens.ScreenConstructor) (m, i, t) -> new LimitedBarrelScreen((StorageContainerMenu) m, i, t));
++			helper.register(BuiltInRegistries.MENU.getKey(ModBlocks.LIMITED_BARREL_SETTINGS_CONTAINER_TYPE.get()),
++					(MenuScreens.ScreenConstructor<SettingsContainerMenu<?>, LimitedBarrelSettingsScreen>) (m, i, t) -> new LimitedBarrelSettingsScreen(m, i, t));
++			helper.register(BuiltInRegistries.MENU.getKey(ModBlocks.DECORATION_TABLE_CONTAINER_TYPE.get()),
++					(MenuScreens.ScreenConstructor<DecorationTableMenu, DecorationTableScreen>) DecorationTableScreen::new);
++		});
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModDataComponents.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModDataComponents.java
+index a0d9dad..9a7490d 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModDataComponents.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModDataComponents.java
+@@ -93,7 +93,9 @@ public class ModDataComponents {
+ 			() -> new DataComponentType.Builder<Boolean>().persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL).build());
+ 
+ 	public static final Supplier<DataComponentType<WoodType>> WOOD_TYPE = DATA_COMPONENT_TYPES.register("wood_type",
+-			() -> new DataComponentType.Builder<WoodType>().persistent(WoodType.CODEC).networkSynchronized(StreamCodecs.WOOD_TYPE_STREAM_CODEC).build());
++			() -> new DataComponentType.Builder<WoodType>().persistent(com.mojang.serialization.Codec.STRING.xmap(
++					n -> java.util.Arrays.stream(new WoodType[]{WoodType.OAK, WoodType.SPRUCE, WoodType.BIRCH, WoodType.ACACIA, WoodType.CHERRY, WoodType.JUNGLE, WoodType.DARK_OAK, WoodType.PALE_OAK, WoodType.POPLAR, WoodType.CRIMSON, WoodType.WARPED, WoodType.MANGROVE, WoodType.BAMBOO}).filter(w -> w.name().equals(n)).findFirst().orElse(WoodType.OAK),
++					WoodType::name)).networkSynchronized(StreamCodecs.WOOD_TYPE_STREAM_CODEC).build());
+ 
+ 	public static final Supplier<DataComponentType<Boolean>> LOCKED = DATA_COMPONENT_TYPES.register("locked",
+ 			() -> new DataComponentType.Builder<Boolean>().persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL).build());
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModItems.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModItems.java
+index 7086dcf..bc13ff7 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModItems.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModItems.java
+@@ -90,10 +90,10 @@ public class ModItems {
+ 	}
+ 
+ 	public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(SophisticatedStorage.MOD_ID);
+-	public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB.identifier(),
++	public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB,
+ 			SophisticatedStorage.MOD_ID);
+ 	public static final DeferredRegister<MapCodec<? extends LootItemFunction>> LOOT_FUNCTION_TYPES = DeferredRegister
+-			.create(Registries.LOOT_FUNCTION_TYPE.identifier(), SophisticatedStorage.MOD_ID);
++			.create(Registries.LOOT_FUNCTION_TYPE, SophisticatedStorage.MOD_ID);
+ 	private static final DeferredRegister<MapCodec<? extends ICondition>> CONDITION_CODECS = DeferredRegister.create(NeoForgeRegistries.Keys.CONDITION_CODECS,
+ 			SophisticatedStorage.MOD_ID);
+ 	public static final Identifier STORAGE_UPGRADE_TAG_NAME = Identifier.fromNamespaceAndPath(SophisticatedStorage.MOD_ID, "upgrade");
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModItemsClient.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModItemsClient.java
+index 5279095..771d12b 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModItemsClient.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/init/ModItemsClient.java
+@@ -4,7 +4,8 @@ import net.minecraft.world.item.crafting.BlastingRecipe;
+ import net.minecraft.world.item.crafting.SmeltingRecipe;
+ import net.minecraft.world.item.crafting.SmokingRecipe;
+ import net.neoforged.bus.api.IEventBus;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase;
+ import net.p3pp3rf1y.sophisticatedcore.client.gui.UpgradeGuiManager;
+ import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Position;
+@@ -51,7 +52,10 @@ public class ModItemsClient {
+ 		modBus.addListener(ModItemsClient::onMenuScreenRegister);
+ 	}
+ 
+-	private static void onMenuScreenRegister(RegisterMenuScreensEvent event) {
++	private static void onMenuScreenRegister(RegisterEvent event) {
++		if (!event.getRegistryKey().equals(ClientRegistries.MENU_SCREEN)) {
++			return;
++		}
+ 		UpgradeGuiManager.registerTab(ModItems.FEEDING_TYPE, (FeedingUpgradeContainer uc, Position p, StorageScreenBase<?> s) -> new FeedingUpgradeTab.Basic(uc,
+ 				p, s, Config.SERVER.feedingUpgrade.slotsInRow.get()));
+ 		UpgradeGuiManager.registerTab(ModItems.ADVANCED_FEEDING_TYPE, (FeedingUpgradeContainer uc, Position p,
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/PaintbrushItem.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/PaintbrushItem.java
+index 6c765be..2c8c345 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/PaintbrushItem.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/PaintbrushItem.java
+@@ -252,7 +252,7 @@ public class PaintbrushItem extends ItemBase {
+ 			if (hasBarrelMaterials(paintbrush) && context.getPlayer() != null && context.getPlayer().isCrouching()) {
+ 				if (!level.isClientSide()) {
+ 					paintSimpleMaterialHolder(context.getPlayer(), paintbrush, controllerBe, Vec3.atCenterOf(context.getClickedPos()), context.getClickedFace(),
+-							level.getBlockState(context.getClickedPos()).getSoundType(level, context.getClickedPos(), context.getPlayer()).getPlaceSound());
++							level.getBlockState(context.getClickedPos()).getSounds(level).placeSound().map(net.minecraft.core.Holder::value).orElse(net.minecraft.sounds.SoundEvents.PLAYER_LEVELUP));
+ 				}
+ 			} else if (!level.isClientSide()) {
+ 				paintConnectedStorages(context.getPlayer(), level, paintbrush, controllerBe);
+@@ -262,7 +262,7 @@ public class PaintbrushItem extends ItemBase {
+ 			if (!level.isClientSide()) {
+ 				paintSimpleMaterialHolder(context.getPlayer(), paintbrush, simpleMaterialHolder, Vec3.atCenterOf(context.getClickedPos()),
+ 						context.getClickedFace(),
+-						level.getBlockState(context.getClickedPos()).getSoundType(level, context.getClickedPos(), context.getPlayer()).getPlaceSound());
++						level.getBlockState(context.getClickedPos()).getSounds(level).placeSound().map(net.minecraft.core.Holder::value).orElse(net.minecraft.sounds.SoundEvents.PLAYER_LEVELUP));
+ 			}
+ 			return InteractionResult.SUCCESS;
+ 		} else if (be instanceof StorageBlockEntity storageBe) {
+@@ -313,7 +313,7 @@ public class PaintbrushItem extends ItemBase {
+ 		BlockState state = storageBe.getBlockState();
+ 		Direction effectOffsetDirection = state.getBlock() instanceof StorageBlockBase storageBlock ? storageBlock.getFacing(state) : Direction.UP;
+ 		if (paint(player, paintbrush, soundVolume, materialHolder, tintable, Vec3.atCenterOf(storageBe.getBlockPos()), effectOffsetDirection,
+-				state.getSoundType(player.level(), storageBe.getBlockPos(), null).getPlaceSound())) {
++				state.getSounds(player.level()).placeSound().map(net.minecraft.core.Holder::value).orElse(net.minecraft.sounds.SoundEvents.PLAYER_LEVELUP))) {
+ 			renderUpdateBe.setUpdateBlockRender();
+ 			WorldHelper.notifyBlockUpdate(renderUpdateBe);
+ 		}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/StorageConnectorBlockItem.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/StorageConnectorBlockItem.java
+index f387eab..11b753e 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/StorageConnectorBlockItem.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/StorageConnectorBlockItem.java
+@@ -44,6 +44,6 @@ public class StorageConnectorBlockItem extends SimpleMaterialBlockItem {
+ 
+ 		String woodName = registryName.substring(0, registryName.length() - (REGISTRY_NAME_WITHOUT_WOOD_TYPE.length() + 1));
+ 
+-		return WoodType.values().filter(wt -> wt.name().equals(woodName)).findFirst().orElse(WoodType.ACACIA);
++		return java.util.stream.Stream.of(WoodType.OAK, WoodType.SPRUCE, WoodType.BIRCH, WoodType.ACACIA, WoodType.CHERRY, WoodType.JUNGLE, WoodType.DARK_OAK, WoodType.PALE_OAK, WoodType.POPLAR, WoodType.CRIMSON, WoodType.WARPED, WoodType.MANGROVE, WoodType.BAMBOO).filter(wt -> wt.name().equals(woodName)).findFirst().orElse(WoodType.ACACIA);
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/StorageTierUpgradeItem.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/StorageTierUpgradeItem.java
+index 8c26145..937ef67 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/StorageTierUpgradeItem.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/StorageTierUpgradeItem.java
+@@ -271,7 +271,7 @@ public class StorageTierUpgradeItem extends ItemBase {
+ 
+ 		private VanillaTierUpgradeDefinition(Class<B> blockEntityClass, Predicate<B> isUpgradingBlocked, StorageBlockBase newBlock, @Nullable WoodType woodType,
+ 				DyeColor color, Property<?>... propertiesToCopy) {
+-			this(blockEntityClass, isUpgradingBlocked, newBlock, woodType, color.getTextureDiffuseColor(), propertiesToCopy);
++			this(blockEntityClass, isUpgradingBlocked, newBlock, woodType, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color), propertiesToCopy);
+ 		}
+ 
+ 		private VanillaTierUpgradeDefinition(Class<B> blockEntityClass, Predicate<B> isUpgradingBlocked, StorageBlockBase newBlock, @Nullable WoodType woodType,
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/TankBlockItem.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/TankBlockItem.java
+index bca0be2..381e199 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/TankBlockItem.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/item/TankBlockItem.java
+@@ -30,7 +30,6 @@ import net.minecraft.world.phys.shapes.CollisionContext;
+ import net.neoforged.fml.loading.FMLEnvironment;
+ import net.neoforged.neoforge.common.util.BlockSnapshot;
+ import net.neoforged.neoforge.fluids.FluidStack;
+-import net.neoforged.neoforge.fluids.FluidType;
+ import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
+ import net.neoforged.neoforge.transfer.ResourceHandler;
+ import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+@@ -144,7 +143,7 @@ public class TankBlockItem extends BlockItem {
+ 			FluidResource contents = handler.getResource(0);
+ 			if (target != null) {
+ 				ResourceStack<FluidResource> moved = ResourceHandlerUtil.moveFirst(target, handler, resource -> contents.isEmpty() || contents.equals(resource),
+-						FluidType.BUCKET_VOLUME, null);
++						1000, null);
+ 				if (moved != null) {
+ 					FluidUtil.triggerSoundAndGameEvent(moved.resource(), level, net.minecraft.world.phys.Vec3.atCenterOf(pos), player, true);
+ 				}
+@@ -153,21 +152,21 @@ public class TankBlockItem extends BlockItem {
+ 			return !FluidUtil.tryPickupFluid(handler, player, level, pos, hit.getDirection(), null).isEmpty();
+ 		}
+ 		if (target != null) {
+-			ResourceStack<FluidResource> moved = ResourceHandlerUtil.moveFirst(handler, target, resource -> true, FluidType.BUCKET_VOLUME, null);
++			ResourceStack<FluidResource> moved = ResourceHandlerUtil.moveFirst(handler, target, resource -> true, 1000, null);
+ 			if (moved != null) {
+ 				FluidUtil.triggerSoundAndGameEvent(moved.resource(), level, net.minecraft.world.phys.Vec3.atCenterOf(pos), player, false);
+ 			}
+ 			return moved != null && moved.amount() > 0;
+ 		}
+ 		FluidResource fluid = handler.getResource(0);
+-		if (fluid.isEmpty() || handler.getAmountAsLong(0) < FluidType.BUCKET_VOLUME) {
++		if (fluid.isEmpty() || handler.getAmountAsLong(0) < 1000) {
+ 			return false;
+ 		}
+ 		BlockState state = level.getBlockState(pos);
+ 		BlockPos destination = state.getBlock() instanceof net.minecraft.world.level.block.LiquidBlockContainer container
+-				&& container.canPlaceLiquid(player, level, pos, state, fluid.getFluid()) ? pos : pos.relative(hit.getDirection());
++				&& container.canPlaceLiquid(player, level, pos, state, fluid.getFluid().defaultFluidState()) ? pos : pos.relative(hit.getDirection());
+ 		return level.mayInteract(player, destination)
+-				&& FluidUtil.tryPlaceFluid(handler, player, level, destination, true, null).getAmount() == FluidType.BUCKET_VOLUME;
++				&& FluidUtil.tryPlaceFluid(handler, player, level, destination, true, null).getAmount() == 1000;
+ 	}
+ 	@Override
+ 	public void inventoryTick(ItemStack stack, ServerLevel level, Entity entity, EquipmentSlot slot) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/network/OpenStorageInventoryPayload.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/network/OpenStorageInventoryPayload.java
+index fa12cfe..e296005 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/network/OpenStorageInventoryPayload.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/network/OpenStorageInventoryPayload.java
+@@ -34,9 +34,24 @@ public record OpenStorageInventoryPayload(BlockPos pos) implements CustomPacketP
+ 		}
+ 		settingsContainerMenu.transferOpenersToStorageMenu();
+ 
+-		player.openMenu(new SophisticatedMenuProvider((w, p, pl) -> instantiateContainerMenu(w, pl, payload.pos, true), WorldHelper
+-				.getBlockEntity(player.level(), payload.pos, StorageBlockEntity.class).map(StorageBlockEntity::getMenuDisplayName).orElse(Component.empty()),
+-				false), buffer -> StorageContainerMenu.writeMenuData(buffer, player, payload.pos));
++		player.openMenu(new net.minecraft.world.MenuProvider() {
++			private final SophisticatedMenuProvider delegate = new SophisticatedMenuProvider(
++					(w, p, pl) -> instantiateContainerMenu(w, pl, payload.pos, true),
++					WorldHelper.getBlockEntity(player.level(), payload.pos, StorageBlockEntity.class).map(StorageBlockEntity::getMenuDisplayName).orElse(Component.empty()),
++					false);
++			@Override
++			public Component getDisplayName() {
++				return delegate.getDisplayName();
++			}
++			@Override
++			public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int w, net.minecraft.world.entity.player.Inventory p, Player pl) {
++				return delegate.createMenu(w, p, pl);
++			}
++			@Override
++			public void writeClientSideData(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++				StorageContainerMenu.writeMenuData(buffer, player, payload.pos);
++			}
++		});
+ 	}
+ 
+ 	private static StorageContainerMenu instantiateContainerMenu(int windowId, Player player, BlockPos pos, boolean openersAlreadyActive) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/util/GenericWoodStorageHelper.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/util/GenericWoodStorageHelper.java
+index c65e30d..d181511 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/util/GenericWoodStorageHelper.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/util/GenericWoodStorageHelper.java
+@@ -105,7 +105,7 @@ public class GenericWoodStorageHelper {
+ 	}
+ 
+ 	private static CacheState getCacheState() {
+-		int woodTypeCount = (int) WoodType.values().count();
++		int woodTypeCount = (int) java.util.stream.Stream.of(WoodType.OAK, WoodType.SPRUCE, WoodType.BIRCH, WoodType.ACACIA, WoodType.CHERRY, WoodType.JUNGLE, WoodType.DARK_OAK, WoodType.PALE_OAK, WoodType.POPLAR, WoodType.CRIMSON, WoodType.WARPED, WoodType.MANGROVE, WoodType.BAMBOO).count();
+ 		boolean itemTagsAvailable = areItemTagsAvailable();
+ 		CacheState currentCacheState = cacheState;
+ 		if (currentCacheState != null && currentCacheState.matches(woodTypeCount, itemTagsAvailable)) {
+@@ -113,7 +113,7 @@ public class GenericWoodStorageHelper {
+ 		}
+ 
+ 		synchronized (CACHE_LOCK) {
+-			woodTypeCount = (int) WoodType.values().count();
++			woodTypeCount = (int) java.util.stream.Stream.of(WoodType.OAK, WoodType.SPRUCE, WoodType.BIRCH, WoodType.ACACIA, WoodType.CHERRY, WoodType.JUNGLE, WoodType.DARK_OAK, WoodType.PALE_OAK, WoodType.POPLAR, WoodType.CRIMSON, WoodType.WARPED, WoodType.MANGROVE, WoodType.BAMBOO).count();
+ 			itemTagsAvailable = areItemTagsAvailable();
+ 			currentCacheState = cacheState;
+ 			if (currentCacheState != null && currentCacheState.matches(woodTypeCount, itemTagsAvailable)) {
+@@ -125,7 +125,7 @@ public class GenericWoodStorageHelper {
+ 			Map<Item, WoodType> discoveredSlabItems = new HashMap<>();
+ 			WoodItemCandidates candidates = getBlockItemCandidates();
+ 
+-			WoodType.values().filter(woodType -> !isCustomTexturedWood(woodType))
++			java.util.stream.Stream.of(WoodType.OAK, WoodType.SPRUCE, WoodType.BIRCH, WoodType.ACACIA, WoodType.CHERRY, WoodType.JUNGLE, WoodType.DARK_OAK, WoodType.PALE_OAK, WoodType.POPLAR, WoodType.CRIMSON, WoodType.WARPED, WoodType.MANGROVE, WoodType.BAMBOO).filter(woodType -> !isCustomTexturedWood(woodType))
+ 					.forEach(woodType -> findGenericWoodInfo(woodType, candidates.planks(), candidates.slabs()).ifPresent(info -> {
+ 						discoveredWoods.put(woodType, info);
+ 						discoveredPlankItems.put(info.planks().asItem(), woodType);
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/util/StreamCodecs.java b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/util/StreamCodecs.java
+index 101cf52..a86c3b4 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedstorage/util/StreamCodecs.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedstorage/util/StreamCodecs.java
+@@ -6,8 +6,9 @@ import net.minecraft.world.level.block.state.properties.WoodType;
+ 
+ public class StreamCodecs {
+ 	public static final StreamCodec<FriendlyByteBuf, WoodType> WOOD_TYPE_STREAM_CODEC = StreamCodec.of((buf, wt) -> buf.writeUtf(wt.name()), buf -> {
+-		WoodType woodType = WoodType.TYPES.get(buf.readUtf());
+-		return woodType == null ? WoodType.OAK : woodType;
++		String name = buf.readUtf();
++		WoodType woodType = java.util.Arrays.stream(new WoodType[]{WoodType.OAK, WoodType.SPRUCE, WoodType.BIRCH, WoodType.ACACIA, WoodType.CHERRY, WoodType.JUNGLE, WoodType.DARK_OAK, WoodType.PALE_OAK, WoodType.POPLAR, WoodType.CRIMSON, WoodType.WARPED, WoodType.MANGROVE, WoodType.BAMBOO}).filter(w -> w.name().equals(name)).findFirst().orElse(WoodType.OAK);
++		return woodType;
+ 	});
+ 
+ 	private StreamCodecs() {

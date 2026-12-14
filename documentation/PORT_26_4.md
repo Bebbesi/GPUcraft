@@ -776,3 +776,20 @@ La pack 1.21.1 resta completamente invariata.
   - Successivamente fixati e verificati live su JDK 26 (`Done (3.717s)!`, `rc=0`) tutti e 4 i bloccanti Wave 5: `ftb-library`, `ftb-teams`, `puffish_skills`, `almostunified`.
 - **11 Bundle JAR per categoria** (`_build/port-26-merged/`, `split_packages: 0`): `AE2-Suite`, `Compass-Suite`, `Darkhax-Suite`, `FTB-Core-Suite`, `Fuzs-Suite`, `Mekanism-Suite`, `Moogs-Suite`, `Performance-Bundle`, `Puffish-Suite`, `QoL-Bundle`, `Xaero-Suite`.
 - **QA Patch**: **77/77** `changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF puliti, percorsi relativi.
+
+### Risultati Wave 7 (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **183 jar** (**57** propri/portati + **108** `BUMP` base + **18** `BUMP` extra).
+- **Test integrazione server JDK 26 + Bundle JAR + AOT Cache (`port/INTEGRATION_TEST_W7_JDK26.md`)**: **PASS** (`rc=0`) con **101 jar insieme** (**7/9 suite mergiate live**: `Mekanism-Suite`, `Darkhax-Suite`, `FTB-Core-Suite`, `Fuzs-Suite`, `Puffish-Suite`, `Moogs-Suite`, `Xaero-Suite` + `ae2`, `almostunified`, `puffish_skills`, `ftb_teams`, `servercore`, `easy_mob_farm`, `modularrouters`, `oalgocraft-core`, `torchmaster`, **7.646 advancement**).
+  - No-AOT: Wall `99.625s`, MC `Done (15.043s)!`
+  - **AOT (`190.6 MB`):** Wall **`96.877s` (−2.8%)**, MC **`Done (11.699s)!` (−22.2%)**.
+  - Quarantenati (10 + swap `AE2-Suite`→`ae2`): `improved_village_placement`/`ctov` (manca `lithostitched`), `alternate_current` (`ServerLevelMixin`), `pipez`/`easy-villagers` (`IContainerFactory`), `immersive_aircraft`/`ae2wtlib` (`ClientRegistries` in `RegisterEvent`), `Aquaculture`/`battle-towers`/`Compass-Suite` (schema registry/advancement pre-26.4), `carryon` (`PermissionProviderCheck`).
+- **5 nuovi jar compilati (0 GL/GLFW)**:
+  - `sophisticatedbackpacks-26.4-3.26.29.-SNAPSHOT.jar` (409 classi)
+  - `sophisticatedstorage-26.4-1.5.140.-SNAPSHOT.jar` (479 classi)
+  - `pickupnotifier-v26.4.0-mc26.4.x+neoforge.jar` (35 classi)
+  - `mutantmonsters-v26.4.0-mc26.4.x+neoforge.jar` (194 classi)
+  - `StorageDrawers-neoforge-26.4.0.2.jar` (385 classi)
+- **Suite JAR aggiornate** (`_build/port-26-merged/`, `split_packages: 0`):
+  - **NUOVA `Sophisticated-Suite-26.4.jar`** (3→1, **1.759 classi**, 0 warning).
+  - **RICOSTRUITA `Fuzs-Suite-26.4.jar`** (6→1, **980 classi**).
+- **Patch salvate pronte a riprendere**: `libipn`, `inventory-profiles-next`, `simplebackups`, `immersive-optimization`, `repurposed-structures-forge`, `immersive-armors`, `immersive-machinery`, `re-avaritia`, `open-parties-and-claims`.

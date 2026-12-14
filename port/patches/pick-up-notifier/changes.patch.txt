@@ -1,3 +1,175 @@
+diff --git a/Common/src/main/java/fuzs/pickupnotifier/common/client/PickUpNotifierClient.java b/Common/src/main/java/fuzs/pickupnotifier/common/client/PickUpNotifierClient.java
+index e664159..0b22f2e 100644
+--- a/Common/src/main/java/fuzs/pickupnotifier/common/client/PickUpNotifierClient.java
++++ b/Common/src/main/java/fuzs/pickupnotifier/common/client/PickUpNotifierClient.java
+@@ -3,10 +3,13 @@ package fuzs.pickupnotifier.common.client;
+ import fuzs.pickupnotifier.common.PickUpNotifier;
+ import fuzs.pickupnotifier.common.client.handler.DrawEntriesHandler;
+ import fuzs.puzzleslib.common.api.client.core.v1.ClientModConstructor;
+-import fuzs.puzzleslib.common.api.client.core.v1.context.GuiLayersContext;
++import fuzs.puzzleslib.common.api.client.core.v2.context.HudLayersContext;
+ import fuzs.puzzleslib.common.api.client.event.v1.ClientTickEvents;
+ import fuzs.puzzleslib.common.api.client.event.v1.entity.player.ClientPlayerCopyCallback;
+ import fuzs.puzzleslib.common.api.client.event.v1.entity.player.ClientPlayerNetworkEvents;
++import net.minecraft.client.DeltaTracker;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ 
+ public class PickUpNotifierClient implements ClientModConstructor {
+ 
+@@ -22,9 +25,22 @@ public class PickUpNotifierClient implements ClientModConstructor {
+     }
+ 
+     @Override
+-    public void onRegisterGuiLayers(GuiLayersContext context) {
+-        context.registerGuiLayer(GuiLayersContext.STATUS_EFFECTS,
++    public void onRegisterHudLayers(HudLayersContext context) {
++        context.registerHudLayer(HudLayersContext.STATUS_EFFECTS,
+                 PickUpNotifier.id("pick_up_entries"),
+-                DrawEntriesHandler.INSTANCE::renderPickUpEntries);
++                new HudLayersContext.Layer() {
++                    private DeltaTracker deltaTracker;
++
++                    @Override
++                    public void extractRenderState(GuiGraphicsExtractor graphics) {
++                        DrawEntriesHandler.INSTANCE.renderPickUpEntries(graphics,
++                                this.deltaTracker != null ? this.deltaTracker : Minecraft.getInstance().getDeltaTracker());
++                    }
++
++                    @Override
++                    public void update(DeltaTracker deltaTracker) {
++                        this.deltaTracker = deltaTracker;
++                    }
++                });
+     }
+ }
+diff --git a/Common/src/main/java/fuzs/pickupnotifier/common/client/gui/entry/DisplayEntry.java b/Common/src/main/java/fuzs/pickupnotifier/common/client/gui/entry/DisplayEntry.java
+index 0fe043c..22fc70e 100644
+--- a/Common/src/main/java/fuzs/pickupnotifier/common/client/gui/entry/DisplayEntry.java
++++ b/Common/src/main/java/fuzs/pickupnotifier/common/client/gui/entry/DisplayEntry.java
+@@ -104,7 +104,7 @@ public abstract class DisplayEntry<T> {
+ 
+     public final float getRelativeRemainingTicks(float partialTick) {
+         float moveTime = PickUpNotifier.CONFIG.get(ClientConfig.class).behavior.getMoveTime();
+-        return Mth.clamp((this.remainingTicks - partialTick) / moveTime, 0.0F, 1.0F);
++        return Math.clamp((this.remainingTicks - partialTick) / moveTime, 0.0F, 1.0F);
+     }
+ 
+     public abstract DisplayEntry<?> mergeWith(DisplayEntry<?> otherDisplayEntry);
+@@ -141,7 +141,7 @@ public abstract class DisplayEntry<T> {
+     private void renderBg(GuiGraphicsExtractor guiGraphics, Font font, int posX, int posY, float alpha) {
+         switch (PickUpNotifier.CONFIG.get(ClientConfig.class).display.entryBackground) {
+             case CHAT -> {
+-                int backgroundOpacity = ARGB.color(ARGB.as8BitChannel(Mth.clamp(
++                int backgroundOpacity = ARGB.color(ARGB.as8BitChannel(Math.clamp(
+                         Minecraft.getInstance().options.textBackgroundOpacity().get().floatValue() * alpha,
+                         0.0F,
+                         1.0F)), 0);
+diff --git a/Common/src/main/java/fuzs/pickupnotifier/common/client/gui/entry/ExperienceDisplayEntry.java b/Common/src/main/java/fuzs/pickupnotifier/common/client/gui/entry/ExperienceDisplayEntry.java
+index c7eb0bb..df30ae8 100644
+--- a/Common/src/main/java/fuzs/pickupnotifier/common/client/gui/entry/ExperienceDisplayEntry.java
++++ b/Common/src/main/java/fuzs/pickupnotifier/common/client/gui/entry/ExperienceDisplayEntry.java
+@@ -6,7 +6,7 @@ import fuzs.pickupnotifier.common.config.ClientConfig;
+ import fuzs.pickupnotifier.common.config.CombineEntries;
+ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.renderer.SubmitNodeCollector;
+ import net.minecraft.client.renderer.entity.state.ExperienceOrbRenderState;
+ import net.minecraft.client.renderer.state.level.CameraRenderState;
+@@ -55,7 +55,7 @@ public final class ExperienceDisplayEntry extends DisplayEntry<Component> {
+         int textureX = textureOffset % 4 * 16;
+         int textureY = textureOffset / 4 * 16;
+         int textureColor = getExperienceOrbColor(this.tickCount / 2.0F, ARGB.as8BitChannel(alpha));
+-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED,
++        guiGraphics.blit(GuiPipeline.TEXTURED,
+                 EXPERIENCE_ORB_LOCATION,
+                 posX,
+                 posY,
+diff --git a/Common/src/main/java/fuzs/pickupnotifier/common/client/handler/DrawEntriesHandler.java b/Common/src/main/java/fuzs/pickupnotifier/common/client/handler/DrawEntriesHandler.java
+index a0280dc..eab51ac 100644
+--- a/Common/src/main/java/fuzs/pickupnotifier/common/client/handler/DrawEntriesHandler.java
++++ b/Common/src/main/java/fuzs/pickupnotifier/common/client/handler/DrawEntriesHandler.java
+@@ -137,7 +137,7 @@ public class DrawEntriesHandler {
+         ScreenRectangle screenRectangle = getScreenRectangleIntersection(originalRectangle, elementRectangle);
+         int elementArea = elementRectangle.width() * elementRectangle.height();
+         int intersectionArea = screenRectangle.width() * screenRectangle.height();
+-        return Mth.clamp(intersectionArea / (float) elementArea, 0.0F, 1.0F);
++        return Math.clamp(intersectionArea / (float) elementArea, 0.0F, 1.0F);
+     }
+ 
+     private static ScreenRectangle getScreenRectangleIntersection(ScreenRectangle originalRectangle, ScreenRectangle elementRectangle) {
+diff --git a/Common/src/main/java/fuzs/pickupnotifier/common/client/util/DisplayEntryRenderHelper.java b/Common/src/main/java/fuzs/pickupnotifier/common/client/util/DisplayEntryRenderHelper.java
+index 1417ff5..07afc36 100644
+--- a/Common/src/main/java/fuzs/pickupnotifier/common/client/util/DisplayEntryRenderHelper.java
++++ b/Common/src/main/java/fuzs/pickupnotifier/common/client/util/DisplayEntryRenderHelper.java
+@@ -5,7 +5,7 @@ import fuzs.pickupnotifier.common.PickUpNotifier;
+ import fuzs.pickupnotifier.common.config.ClientConfig;
+ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.MutableComponent;
+ import net.minecraft.resources.Identifier;
+@@ -80,13 +80,13 @@ public class DisplayEntryRenderHelper {
+         int y0 = y - 3 - 9;
+         int paddedWidth = width + 3 + 3 + 18;
+         int paddedHeight = height + 3 + 3 + 18;
+-        guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED,
++        guiGraphics.blitSprite(GuiPipeline.TEXTURED,
+                 BACKGROUND_SPRITE,
+                 x0,
+                 y0,
+                 paddedWidth,
+                 paddedHeight,
+                 color);
+-        guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, FRAME_SPRITE, x0, y0, paddedWidth, paddedHeight, color);
++        guiGraphics.blitSprite(GuiPipeline.TEXTURED, FRAME_SPRITE, x0, y0, paddedWidth, paddedHeight, color);
+     }
+ }
+diff --git a/Common/src/main/java/fuzs/pickupnotifier/common/mixin/client/ClientPacketListenerMixin.java b/Common/src/main/java/fuzs/pickupnotifier/common/mixin/client/ClientPacketListenerMixin.java
+index 50f7e28..337f541 100644
+--- a/Common/src/main/java/fuzs/pickupnotifier/common/mixin/client/ClientPacketListenerMixin.java
++++ b/Common/src/main/java/fuzs/pickupnotifier/common/mixin/client/ClientPacketListenerMixin.java
+@@ -28,6 +28,6 @@ abstract class ClientPacketListenerMixin extends ClientCommonPacketListenerImpl
+                     target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/network/PacketProcessor;)V",
+                     shift = At.Shift.AFTER))
+     public void handleTakeItemEntity(ClientboundTakeItemEntityPacket packet, CallbackInfo callback) {
+-        AddEntriesHandler.onEntityPickup(this.level, packet.getItemId(), packet.getPlayerId(), packet.getAmount());
++        AddEntriesHandler.onEntityPickup(this.level, packet.itemId(), packet.playerId(), packet.amount());
+     }
+ }
+diff --git a/Common/src/main/java/fuzs/pickupnotifier/common/mixin/client/GuiRendererMixin.java b/Common/src/main/java/fuzs/pickupnotifier/common/mixin/client/GuiRendererMixin.java
+index bc11303..93ec9cf 100644
+--- a/Common/src/main/java/fuzs/pickupnotifier/common/mixin/client/GuiRendererMixin.java
++++ b/Common/src/main/java/fuzs/pickupnotifier/common/mixin/client/GuiRendererMixin.java
+@@ -1,9 +1,9 @@
+ package fuzs.pickupnotifier.common.mixin.client;
+ 
+ import fuzs.pickupnotifier.common.client.gui.render.state.TransparentGuiItemRenderState;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.gui.render.GuiItemAtlas;
+ import net.minecraft.client.gui.render.GuiRenderer;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
+ import net.minecraft.util.ARGB;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -20,11 +20,11 @@ abstract class GuiRendererMixin {
+ 
+     @ModifyArgs(method = "submitBlitFromItemAtlas",
+                 at = @At(value = "INVOKE",
+-                         target = "Lnet/minecraft/client/renderer/state/gui/BlitRenderState;<init>(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/client/gui/render/TextureSetup;Lorg/joml/Matrix3x2fc;IIIIFFFFILnet/minecraft/client/gui/navigation/ScreenRectangle;Lnet/minecraft/client/gui/navigation/ScreenRectangle;)V"))
++                         target = "Lnet/minecraft/client/renderer/state/gui/BlitRenderState;<init>(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/client/gui/render/TextureSetup;Lorg/joml/Matrix3x2fc;IIIIFFFFILnet/minecraft/client/gui/navigation/ScreenRectangle;Lnet/minecraft/client/gui/navigation/ScreenRectangle;)V"))
+     private void submitBlitFromItemAtlas(Args args, GuiItemRenderState itemState, GuiItemAtlas.SlotView slotView) {
+         float alpha = TransparentGuiItemRenderState.class.cast(itemState).pickupnotifier$getAlpha();
+         if (alpha != 1.0F) {
+-            args.set(0, RenderPipelines.GUI_TEXTURED);
++            args.set(0, GuiPipeline.TEXTURED);
+             args.set(11, ARGB.color(alpha, args.get(11)));
+         }
+     }
 diff --git a/gradle.properties b/gradle.properties
 index eb594ca..bded4d1 100755
 --- a/gradle.properties
