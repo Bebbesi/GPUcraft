@@ -743,4 +743,9 @@ La pack 1.21.1 resta completamente invariata.
 - **Da sistemare / rinviati (`port/REVIEW_SCASSABALLE_W4.md`)**:
   - 3 jar Wave 3 quarantenati al boot server: `Atlas-Lib` (`FuelHandler` senza `@SubscribeEvent`), `rpl` (`ServerEntityMixin` `InjectionError`), `Bookshelf` (`PermissionLevel` vs `PermissionProviderCheck`).
   - Test runtime server/client dei 6 nuovi jar Wave 4 non ancora eseguito.
-  - Bloccati su rewrite API: `applied-mekanistics` (Mekanism `10.8` + AE2 `26.4`), `better-library`, `effortless-building`; `macaws-doors`/`macaws-fences-and-walls` fermi a `1.20.4` su GitHub.
+  - Bloccati su rewrite API: `applied-mekanistics` (Mekanism `10.8` + AE2 `26.4`), `effortless-building`; `macaws-doors`/`macaws-fences-and-walls` fermi a `1.20.4` su GitHub.
+
+### Aggiornamento Wave 4 — Porting `better-library` e `farmers-delight` (2026-12-14)
+- **2 nuovi jar open-source compilati per MC 26.4 / NeoForge `26.4.0.32-beta`** (**24 jar propri/portati totali**, **0** chiamate OpenGL/GLFW/GlStateManager):
+  - `better_lib-neoforge-26.4-2.1.3.jar` (`MIT`, da `Reggarfgod/Better_Lib` branch `Multi-Ver` @ `0390813`): portate 31 file (`Gradle 9.6.0`, `ModDevGradle 2.0.150`, `GatherDataEvent` `event.addProvider`/`event.registries()`, `GuiGraphicsExtractor`/`extractRenderState`, `TextureProvider`, `Math.clamp`, visibilità widget). Patch: `port/patches/better-library/changes.patch.txt`.
+  - `FarmersDelight-26.4-1.3.3-fix8.jar` (`MIT`, da `BuaichiZY/FarmersDelight_26_Neo.ver` branch `26.2` @ `0066398`): portati 90 file (`ModDevGradle 2.0.150`, `JEI 32.4.0.8`, `ResourceHandlerRecipeInput` + `ItemStacksResourceHandler`, `GuiGraphicsExtractor`/`RegisterHudLayersEvent`, worldgen, blocchi/item/loot/mixin; escluse integrazioni opzionali `crafttweaker`/`emi`/`data`). Patch: `port/patches/farmers-delight/changes.patch.txt`.
