@@ -1,0 +1,433 @@
+﻿diff --git "a/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked\\common\\src\\main\\java\\io\\github\\steveplays28\\noisium\\mixin\\ChainedBlockSourceMixin.java" "b/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked-nf26.4\\src\\main\\java\\io\\github\\steveplays28\\noisium\\mixin\\ChainedBlockSourceMixin.java"
+index 45c874c..398b1e8 100644
+--- "a/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked\\common\\src\\main\\java\\io\\github\\steveplays28\\noisium\\mixin\\ChainedBlockSourceMixin.java"
++++ "b/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked-nf26.4\\src\\main\\java\\io\\github\\steveplays28\\noisium\\mixin\\ChainedBlockSourceMixin.java"
+@@ -1,38 +1,53 @@
+ package io.github.steveplays28.noisium.mixin;
+ 
+ import net.minecraft.world.level.block.state.BlockState;
+-import net.minecraft.world.level.levelgen.DensityFunction;
+-import net.minecraft.world.level.levelgen.NoiseChunk;
+-import net.minecraft.world.level.levelgen.material.MaterialRuleList;
+-import org.jetbrains.annotations.Nullable;
++import net.minecraft.world.level.levelgen.material.MaterialRuleContext;
++import net.minecraft.world.level.levelgen.material.rule.MaterialRule;
++import net.minecraft.world.level.levelgen.material.rule.RuleEvaluator;
++import net.minecraft.world.level.levelgen.material.rule.SequenceRule;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Overwrite;
+ import org.spongepowered.asm.mixin.Shadow;
+ 
+-@Mixin(MaterialRuleList.class)
++import java.util.List;
++
++/**
++ * Ported from MaterialRuleList to MC 26.4's SequenceRule.
++ */
++@Mixin(SequenceRule.class)
+ public abstract class ChainedBlockSourceMixin {
+ 	@Shadow
+ 	@Final
+-	private NoiseChunk.BlockStateFiller[] materialRuleList;
++	private List<MaterialRule> sequence;
+ 
+ 	/**
+-	 * @author Steveplays28
+-	 * @reason Micro-optimisation
++	 * @author Steveplays28 (ported to MC 26.4)
++	 * @reason Micro-optimisation: indexed loop over compiled rule evaluators
+ 	 */
+ 	@Overwrite
+-	@Nullable
+ 	@SuppressWarnings("ForLoopReplaceableByForEach")
+-	public BlockState calculate(DensityFunction.FunctionContext pos) {
+-		for (int i = 0; i < this.materialRuleList.length; i++) {
+-			BlockState blockState = this.materialRuleList[i].calculate(pos);
+-			if (blockState == null) {
+-				continue;
+-			}
++	public RuleEvaluator compile(MaterialRuleContext context) {
++		if (this.sequence.size() == 1) {
++			return this.sequence.getFirst().compile(context);
++		}
+ 
+-			return blockState;
++		RuleEvaluator[] compiled = new RuleEvaluator[this.sequence.size()];
++		for (int i = 0; i < compiled.length; i++) {
++			compiled[i] = this.sequence.get(i).compile(context);
+ 		}
+ 
+-		return null;
++		return (blockX, blockY, blockZ) -> {
++			for (int i = 0; i < compiled.length; i++) {
++				BlockState state = compiled[i].tryApply(blockX, blockY, blockZ);
++				if (state == null) {
++					continue;
++				}
++
++				return state;
++			}
++
++			return null;
++		};
+ 	}
+-}
+\ No newline at end of file
++}
+
+diff --git "a/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked\\common\\src\\main\\java\\io\\github\\steveplays28\\noisium\\mixin\\NoiseChunkGeneratorMixin.java" "b/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked-nf26.4\\src\\main\\java\\io\\github\\steveplays28\\noisium\\mixin\\NoiseChunkGeneratorMixin.java"
+index 7a22dd5..ab19523 100644
+--- "a/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked\\common\\src\\main\\java\\io\\github\\steveplays28\\noisium\\mixin\\NoiseChunkGeneratorMixin.java"
++++ "b/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked-nf26.4\\src\\main\\java\\io\\github\\steveplays28\\noisium\\mixin\\NoiseChunkGeneratorMixin.java"
+@@ -1,81 +1,97 @@
+ package io.github.steveplays28.noisium.mixin;
+ 
+-import net.minecraft.world.level.StructureManager;
+-import net.minecraft.world.level.biome.BiomeSource;
++import net.minecraft.core.Holder;
++import net.minecraft.core.SectionPos;
++import net.minecraft.world.level.biome.Biome;
++import net.minecraft.world.level.biome.Biomes;
+ import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.chunk.BlockColumn;
++import net.minecraft.world.level.chunk.CarvingMask;
+ import net.minecraft.world.level.chunk.ChunkAccess;
+-import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.chunk.LevelChunkSection;
+-import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+-import net.minecraft.world.level.levelgen.NoiseSettings;
+-import net.minecraft.world.level.levelgen.RandomState;
+-import net.minecraft.world.level.levelgen.blending.Blender;
++import net.minecraft.world.level.levelgen.Aquifer;
++import net.minecraft.world.level.levelgen.ChunkTerrainBuilder;
++import net.minecraft.world.level.levelgen.NoiseChunk;
++import net.minecraft.world.level.levelgen.NoiseColumn;
++import net.minecraft.world.level.levelgen.SurfaceExtensions;
++import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
++import net.minecraft.world.level.levelgen.material.MaterialRuleContext;
+ import org.jetbrains.annotations.NotNull;
+-import org.jetbrains.annotations.Nullable;
++import org.jspecify.annotations.Nullable;
++import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Overwrite;
+ import org.spongepowered.asm.mixin.Shadow;
+-import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+-@Mixin(NoiseBasedChunkGenerator.class)
+-public abstract class NoiseChunkGeneratorMixin extends ChunkGenerator {
++/**
++ * Ported from NoiseBasedChunkGenerator.doFill / lambda$fillFromNoise$0 to MC 26.4's ChunkTerrainBuilder.
++ */
++@Mixin(ChunkTerrainBuilder.class)
++public abstract class NoiseChunkGeneratorMixin {
+ 	@Shadow
+-	protected abstract ChunkAccess doFill(Blender blender, StructureManager structureAccessor, RandomState noiseConfig, ChunkAccess chunk, int minimumCellY, int cellHeight);
++	@Final
++	private MaterialRuleContext ruleContext;
+ 
+-	public NoiseChunkGeneratorMixin(BiomeSource biomeSource) {
+-		super(biomeSource);
+-	}
+-
+-	@Redirect(method = "doFill(Lnet/minecraft/world/level/levelgen/blending/Blender;Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/world/level/levelgen/RandomState;Lnet/minecraft/world/level/chunk/ChunkAccess;II)Lnet/minecraft/world/level/chunk/ChunkAccess;", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/LevelChunkSection;setBlockState(IIILnet/minecraft/world/level/block/state/BlockState;Z)Lnet/minecraft/world/level/block/state/BlockState;"))
+-	private BlockState noisium$populateNoiseWrapSetBlockStateOperation(@NotNull LevelChunkSection chunkSection, int chunkSectionBlockPosX, int chunkSectionBlockPosY, int chunkSectionBlockPosZ, @NotNull BlockState blockState, boolean lock) {
+-		LevelChunkSectionAccessor chunkSectionAccessor = (LevelChunkSectionAccessor) (Object) chunkSection;
+-
+-		// Update the non empty block count to avoid issues with MC's lighting engine and other systems not recognising the direct palette storage set
+-		// See ChunkSection#setBlockState
+-		chunkSectionAccessor.noisium$setNonEmptyBlockCount((short) (chunkSectionAccessor.noisium$getNonEmptyBlockCount() + 1));
+-
+-		if (!blockState.getFluidState().isEmpty()) {
+-			chunkSectionAccessor.noisium$setTickingFluidCount((short) (chunkSectionAccessor.noisium$getTickingFluidCount() + 1));
+-		}
+-
+-		if (blockState.isRandomlyTicking()) {
+-			chunkSectionAccessor.noisium$setTickingBlockCount((short) (chunkSectionAccessor.noisium$getTickingBlockCount() + 1));
+-		}
++	@Shadow
++	@Final
++	private SurfaceExtensions surfaceExtensions;
+ 
+-		// Set the blockstate directly using swapUnsafe for MC 1.21.9+ (similar to biome optimization)
+-		chunkSection.getStates().getAndSetUnchecked(chunkSectionBlockPosX, chunkSectionBlockPosY, chunkSectionBlockPosZ, blockState);
++	@Shadow
++	public abstract void fillColumn(ChunkAccess chunk, NoiseColumn column, int blockX, int blockZ, CarvingMask.@Nullable Column carvingColumn, Aquifer aquifer);
+ 
+-		return blockState;
+-	}
++	@Shadow
++	protected abstract BlockColumn createBlockColumn(ChunkAccess chunk, int blockX, int blockZ, CarvingMask.@Nullable Column carvingColumn);
+ 
+ 	/**
+-	 * @author Steveplays28
+-	 * @reason Improved chunk locking and unlocking speed by getting the chunk section array directly from the chunk
+-	 * and by replacing {@code foreach} with {@code fori}.
++	 * @author Steveplays28 (ported to MC 26.4)
++	 * @reason Reuse chunk.getSections() array with reverse indexed loops and recalculate section block counts once per section after unchecked writes.
+ 	 */
+ 	@Overwrite
+-	private @Nullable ChunkAccess lambda$fillFromNoise$0(@NotNull ChunkAccess chunk, int generationShapeHeightFloorDiv, @NotNull NoiseSettings generationShapeConfig, int minimumY, @NotNull Blender blender, @NotNull StructureManager structureAccessor, @NotNull RandomState noiseConfig, int minimumYFloorDiv) {
+-		final int startingChunkSectionIndex = chunk.getSectionIndex(
+-				generationShapeHeightFloorDiv * generationShapeConfig.getCellHeight() - 1 + minimumY);
+-		final int minimumYChunkSectionIndex = chunk.getSectionIndex(minimumY);
+-		// Get the chunk section array from the chunk directly instead of constructing it manually
+-		@NotNull final var chunkSections = chunk.getSections();
+-		for (int chunkSectionIndex = startingChunkSectionIndex; chunkSectionIndex >= minimumYChunkSectionIndex; --chunkSectionIndex) {
+-			chunkSections[chunkSectionIndex].acquire();
++	public void fillChunk(ChunkAccess chunk, NoiseChunk noiseChunk, @Nullable CarvingMask carvingMask) {
++		DensityVolume volume = noiseChunk.volume();
++		@NotNull final LevelChunkSection[] sections = chunk.getSections();
++		for (int i = sections.length - 1; i >= 0; --i) {
++			sections[i].acquire();
+ 		}
+ 
+-		@Nullable ChunkAccess chunkWithNoise;
+ 		try {
+-			chunkWithNoise = this.doFill(
+-					blender, structureAccessor, noiseConfig, chunk, minimumYFloorDiv, generationShapeHeightFloorDiv);
++			for (int x = 0; x < volume.sizeX(); x++) {
++				int blockX = volume.blockX(x);
++
++				for (int z = 0; z < volume.sizeZ(); z++) {
++					int blockZ = volume.blockZ(z);
++					NoiseColumn column = noiseChunk.prepareColumn(x, z);
++					int initialHeight = column.topBlockY() + 1;
++					Holder<Biome> surfaceBiome = chunk.getBiome(blockX, initialHeight, blockZ);
++					if (surfaceBiome.is(Biomes.ERODED_BADLANDS)) {
++						this.surfaceExtensions.extendErodedBadlands(column, blockX, blockZ);
++					}
++
++					CarvingMask.Column carvingColumn = carvingMask != null ? carvingMask.getColumn(x, z) : null;
++					this.fillColumn(chunk, column, blockX, blockZ, carvingColumn, noiseChunk.aquifer());
++					if (surfaceBiome.is(Biomes.FROZEN_OCEAN) || surfaceBiome.is(Biomes.DEEP_FROZEN_OCEAN)) {
++						BlockColumn blockColumn = this.createBlockColumn(chunk, blockX, blockZ, carvingColumn);
++						this.surfaceExtensions
++								.extendFrozenOcean(this.ruleContext.getMinSurfaceLevel(), surfaceBiome.value(), blockColumn, blockX, blockZ, initialHeight);
++					}
++				}
++			}
+ 		} finally {
+-			// Replace an enhanced for loop with a fori loop and reuse the chunk sections array used when locking the chunk sections
+-			for (int chunkSectionIndex = startingChunkSectionIndex; chunkSectionIndex >= minimumYChunkSectionIndex; --chunkSectionIndex) {
+-				chunkSections[chunkSectionIndex].release();
++			for (int i = sections.length - 1; i >= 0; --i) {
++				final LevelChunkSection section = sections[i];
++				section.recalcBlockCounts();
++				section.release();
+ 			}
+ 		}
++	}
+ 
+-		return chunkWithNoise;
++	/**
++	 * @author Steveplays28 (ported to MC 26.4)
++	 * @reason Write directly into the locked PalettedContainer without per-block count updates (recalculated once per section in fillChunk).
++	 */
++	@Overwrite
++	private static void setBlock(ChunkAccess chunk, int x, int blockY, int z, BlockState block) {
++		LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(blockY));
++		section.getStates().getAndSetUnchecked(x, SectionPos.sectionRelative(blockY), z, block);
+ 	}
+-}
+\ No newline at end of file
++}
+
+diff --git "a/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked\\common\\src\\main\\java\\io\\github\\steveplays28\\noisium\\mixin\\compat\\lithium\\LithiumNoiseChunkGeneratorMixin.java" "b/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked-nf26.4\\src\\main\\java\\io\\github\\steveplays28\\noisium\\mixin\\compat\\lithium\\LithiumNoiseChunkGeneratorMixin.java"
+index 6ed0b63..4b2f698 100644
+--- "a/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked\\common\\src\\main\\java\\io\\github\\steveplays28\\noisium\\mixin\\compat\\lithium\\LithiumNoiseChunkGeneratorMixin.java"
++++ "b/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked-nf26.4\\src\\main\\java\\io\\github\\steveplays28\\noisium\\mixin\\compat\\lithium\\LithiumNoiseChunkGeneratorMixin.java"
+@@ -1,70 +1,97 @@
+ package io.github.steveplays28.noisium.mixin.compat.lithium;
+ 
+-import net.minecraft.world.level.StructureManager;
+-import net.minecraft.world.level.biome.BiomeSource;
++import net.minecraft.core.Holder;
++import net.minecraft.core.SectionPos;
++import net.minecraft.world.level.biome.Biome;
++import net.minecraft.world.level.biome.Biomes;
+ import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.chunk.BlockColumn;
++import net.minecraft.world.level.chunk.CarvingMask;
+ import net.minecraft.world.level.chunk.ChunkAccess;
+-import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.chunk.LevelChunkSection;
+-import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+-import net.minecraft.world.level.levelgen.NoiseSettings;
+-import net.minecraft.world.level.levelgen.RandomState;
+-import net.minecraft.world.level.levelgen.blending.Blender;
++import net.minecraft.world.level.levelgen.Aquifer;
++import net.minecraft.world.level.levelgen.ChunkTerrainBuilder;
++import net.minecraft.world.level.levelgen.NoiseChunk;
++import net.minecraft.world.level.levelgen.NoiseColumn;
++import net.minecraft.world.level.levelgen.SurfaceExtensions;
++import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
++import net.minecraft.world.level.levelgen.material.MaterialRuleContext;
+ import org.jetbrains.annotations.NotNull;
+-import org.jetbrains.annotations.Nullable;
++import org.jspecify.annotations.Nullable;
++import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Overwrite;
+ import org.spongepowered.asm.mixin.Shadow;
+-import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+-@Mixin(NoiseBasedChunkGenerator.class)
+-public abstract class LithiumNoiseChunkGeneratorMixin extends ChunkGenerator {
++/**
++ * Lithium-compatible variant targeting MC 26.4's ChunkTerrainBuilder.
++ */
++@Mixin(ChunkTerrainBuilder.class)
++public abstract class LithiumNoiseChunkGeneratorMixin {
+ 	@Shadow
+-	protected abstract ChunkAccess doFill(Blender blender, StructureManager structureAccessor, RandomState noiseConfig, ChunkAccess chunk, int minimumCellY, int cellHeight);
++	@Final
++	private MaterialRuleContext ruleContext;
+ 
+-	public LithiumNoiseChunkGeneratorMixin(BiomeSource biomeSource) {
+-		super(biomeSource);
+-	}
++	@Shadow
++	@Final
++	private SurfaceExtensions surfaceExtensions;
+ 
+-	@Redirect(method = "doFill(Lnet/minecraft/world/level/levelgen/blending/Blender;Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/world/level/levelgen/RandomState;Lnet/minecraft/world/level/chunk/ChunkAccess;II)Lnet/minecraft/world/level/chunk/ChunkAccess;", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/LevelChunkSection;setBlockState(IIILnet/minecraft/world/level/block/state/BlockState;Z)Lnet/minecraft/world/level/block/state/BlockState;"))
+-	private BlockState noisium$populateNoiseWrapSetBlockStateOperation(@NotNull LevelChunkSection chunkSection, int chunkSectionBlockPosX, int chunkSectionBlockPosY, int chunkSectionBlockPosZ, @NotNull BlockState blockState, boolean lock) {
+-		// Set the blockstate directly using swapUnsafe for MC 1.21.9+ (similar to biome optimization)
+-		chunkSection.getStates().getAndSetUnchecked(chunkSectionBlockPosX, chunkSectionBlockPosY, chunkSectionBlockPosZ, blockState);
++	@Shadow
++	public abstract void fillColumn(ChunkAccess chunk, NoiseColumn column, int blockX, int blockZ, CarvingMask.@Nullable Column carvingColumn, Aquifer aquifer);
+ 
+-		return blockState;
+-	}
++	@Shadow
++	protected abstract BlockColumn createBlockColumn(ChunkAccess chunk, int blockX, int blockZ, CarvingMask.@Nullable Column carvingColumn);
+ 
+ 	/**
+-	 * @author Steveplays28
+-	 * @reason Improved chunk locking and unlocking speed by getting the chunk section array directly from the chunk
+-	 * and by replacing {@code foreach} with {@code fori}.
++	 * @author Steveplays28 (ported to MC 26.4)
++	 * @reason Reuse chunk.getSections() array with reverse indexed loops and recalculate section block counts once per section for Lithium compatibility.
+ 	 */
+ 	@Overwrite
+-	private @Nullable ChunkAccess lambda$fillFromNoise$0(@NotNull ChunkAccess chunk, int generationShapeHeightFloorDiv, @NotNull NoiseSettings generationShapeConfig, int minimumY, @NotNull Blender blender, @NotNull StructureManager structureAccessor, @NotNull RandomState noiseConfig, int minimumYFloorDiv) {
+-		final int startingChunkSectionIndex = chunk.getSectionIndex(
+-				generationShapeHeightFloorDiv * generationShapeConfig.getCellHeight() - 1 + minimumY);
+-		final int minimumYChunkSectionIndex = chunk.getSectionIndex(minimumY);
+-		// Get the chunk section array from the chunk directly instead of constructing it manually
+-		@NotNull final var chunkSections = chunk.getSections();
+-		for (int chunkSectionIndex = startingChunkSectionIndex; chunkSectionIndex >= minimumYChunkSectionIndex; --chunkSectionIndex) {
+-			chunkSections[chunkSectionIndex].acquire();
++	public void fillChunk(ChunkAccess chunk, NoiseChunk noiseChunk, @Nullable CarvingMask carvingMask) {
++		DensityVolume volume = noiseChunk.volume();
++		@NotNull final LevelChunkSection[] sections = chunk.getSections();
++		for (int i = sections.length - 1; i >= 0; --i) {
++			sections[i].acquire();
+ 		}
+ 
+-		@Nullable ChunkAccess chunkWithNoise;
+ 		try {
+-			chunkWithNoise = this.doFill(
+-					blender, structureAccessor, noiseConfig, chunk, minimumYFloorDiv, generationShapeHeightFloorDiv);
++			for (int x = 0; x < volume.sizeX(); x++) {
++				int blockX = volume.blockX(x);
++
++				for (int z = 0; z < volume.sizeZ(); z++) {
++					int blockZ = volume.blockZ(z);
++					NoiseColumn column = noiseChunk.prepareColumn(x, z);
++					int initialHeight = column.topBlockY() + 1;
++					Holder<Biome> surfaceBiome = chunk.getBiome(blockX, initialHeight, blockZ);
++					if (surfaceBiome.is(Biomes.ERODED_BADLANDS)) {
++						this.surfaceExtensions.extendErodedBadlands(column, blockX, blockZ);
++					}
++
++					CarvingMask.Column carvingColumn = carvingMask != null ? carvingMask.getColumn(x, z) : null;
++					this.fillColumn(chunk, column, blockX, blockZ, carvingColumn, noiseChunk.aquifer());
++					if (surfaceBiome.is(Biomes.FROZEN_OCEAN) || surfaceBiome.is(Biomes.DEEP_FROZEN_OCEAN)) {
++						BlockColumn blockColumn = this.createBlockColumn(chunk, blockX, blockZ, carvingColumn);
++						this.surfaceExtensions
++								.extendFrozenOcean(this.ruleContext.getMinSurfaceLevel(), surfaceBiome.value(), blockColumn, blockX, blockZ, initialHeight);
++					}
++				}
++			}
+ 		} finally {
+-			// Replace an enhanced for loop with a fori loop and reuse the chunk sections array used when locking the chunk sections
+-			// Also run calculateCounts() on every chunk section to add Lithium compatibility
+-			for (int chunkSectionIndex = startingChunkSectionIndex; chunkSectionIndex >= minimumYChunkSectionIndex; --chunkSectionIndex) {
+-				@NotNull final var chunkSection = chunkSections[chunkSectionIndex];
+-				chunkSection.recalcBlockCounts();
+-				chunkSection.release();
++			for (int i = sections.length - 1; i >= 0; --i) {
++				final LevelChunkSection section = sections[i];
++				section.recalcBlockCounts();
++				section.release();
+ 			}
+ 		}
++	}
+ 
+-		return chunkWithNoise;
++	/**
++	 * @author Steveplays28 (ported to MC 26.4)
++	 * @reason Write directly into the locked PalettedContainer without per-block count updates (recalculated once per section in fillChunk).
++	 */
++	@Overwrite
++	private static void setBlock(ChunkAccess chunk, int x, int blockY, int z, BlockState block) {
++		LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(blockY));
++		section.getStates().getAndSetUnchecked(x, SectionPos.sectionRelative(blockY), z, block);
+ 	}
+ }
+
+diff --git "a/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked\\common\\src\\main\\java\\io\\github\\steveplays28\\noisium\\util\\ModUtil.java" "b/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked-nf26.4\\src\\main\\java\\io\\github\\steveplays28\\noisium\\util\\ModUtil.java"
+index fd053e4..6d69864 100644
+--- "a/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked\\common\\src\\main\\java\\io\\github\\steveplays28\\noisium\\util\\ModUtil.java"
++++ "b/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked-nf26.4\\src\\main\\java\\io\\github\\steveplays28\\noisium\\util\\ModUtil.java"
+@@ -1,13 +1,25 @@
+ package io.github.steveplays28.noisium.util;
+ 
+-import net.fabricmc.loader.api.FabricLoader;
++import net.neoforged.fml.ModList;
++import net.neoforged.fml.loading.FMLLoader;
+ 
+ @SuppressWarnings("unused")
+ public abstract class ModUtil {
+ 	/**
+-	 * Checks if a mod is present during loading.
++	 * Checks if a mod is present during loading (safe during mixin config phase).
+ 	 */
+ 	public static boolean isModPresent(String id) {
+-		return FabricLoader.getInstance().isModLoaded(id);
++		try {
++			ModList list = ModList.get();
++			if (list != null) {
++				return list.isLoaded(id);
++			}
++			var current = FMLLoader.getCurrentOrNull();
++			if (current != null && current.getLoadingModList() != null) {
++				return current.getLoadingModList().getModFileById(id) != null;
++			}
++		} catch (Throwable ignored) {
++		}
++		return false;
+ 	}
+ }
+
+diff --git "a/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked\\common\\src\\main\\resources\\noisium-common.mixins.json" "b/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked-nf26.4\\src\\main\\resources\\noisium-common.mixins.json"
+index 9b7af1e..471023d 100644
+--- "a/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked\\common\\src\\main\\resources\\noisium-common.mixins.json"
++++ "b/C:\\Users\\SHC\\Desktop\\bebbe\\_build\\port-src\\noisiumforked-nf26.4\\src\\main\\resources\\noisium-common.mixins.json"
+@@ -6,9 +6,6 @@
+   "plugin": "io.github.steveplays28.noisium.mixin.NoisiumMixinPlugin",
+   "mixins": [
+     "ChainedBlockSourceMixin",
+-    "ChunkSectionMixin",
+-    "GenerationShapeConfigMixin",
+-    "LevelChunkSectionAccessor",
+     "NoiseChunkGeneratorMixin",
+     "compat.lithium.LithiumNoiseChunkGeneratorMixin"
+   ],
+
+

@@ -698,3 +698,10 @@ Da risolvere per primi: senza di questi il pack non funziona, anche se pochi mod
 - **Bloccati per licenza (non portati né redistribuiti)**: `ftb-library` / `ftb-teams` / `ftb-quests` / `ftb-xmod-compat` (ARR, fermi a 26.1.2 su `maven.ftb.dev`), `skills` (`pufmat/skillsmod`, ARR sul branch `26.3`), `almostunified` (ARR), `create-ultimate-factory` (ARR), `create` (codice MIT, asset ARR, 114 GL), `enderscape` (codice MIT, asset ARR), `tfmg-community-edition` (`MIT-NON-AI`), `l_enders-cataclysm` (`CC-BY-NC-ND-4.0`).
 
 La pack 1.21.1 resta completamente invariata.
+
+### Risultati Wave 2 (2026-12-14)
+| Mod | Licenza | Esito | Note |
+|---|---|---|---|
+| `noisiumforked` | LGPL-3.0-only | **PASS (build + server)** | `noisium-neoforge-26.4-2.8.5+mc26.4-neoforge.jar` (`17.6 KB`, 0 errori). Portati `ChainedBlockSourceMixin` (`SequenceRule.compile`), `NoiseChunkGeneratorMixin` / `LithiumNoiseChunkGeneratorMixin` (`ChunkTerrainBuilder.fillChunk`/`setBlock`). Rimossi mixin obsoleti. Smoke-test server: `Done (3.278s)!`, 0 errori mixin. Patch: `port/patches/noisiumforked/changes.patch.txt`. |
+| `farmers-delight` | MIT | **Parziale (WIP upstream)** | 16 file migrati (`advancements` split + `BasketInvWrapper`/`CookingPotItemHandler` su `ResourceHandler<ItemResource>`). Branch `26.1` (`22fe987`) ancora incompleto con 1.000+ errori. Patch: `port/patches/farmers-delight/changes.patch.txt`. |
+| `nourished` | MIT | **Parziale (bloccato su `MariesLib`)** | Toolchain 26.4 + 92 file `ResourceLocation` -> `Identifier` migrati. **Hard blocker**: dipende da `MariesLib` (`LGPL-3.0`, 1.21.1-only, 708 file su 7 moduli, importato da 264/415 file). 810 errori residui. Patch: `port/patches/nourished/changes.patch.txt`. |

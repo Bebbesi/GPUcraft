@@ -1,0 +1,421 @@
+﻿diff --git a/build.gradle b/build.gradle
+index f0b8de0..f693b01 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -3,7 +3,7 @@ plugins {
+ //    id 'eclipse'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.141'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ tasks.named('wrapper', Wrapper).configure {
+@@ -110,15 +110,9 @@ dependencies {
+     // JEI
+     compileOnly "mezz.jei:jei-${jei_minecraft}-common-api:${jei_version}"
+     compileOnly "mezz.jei:jei-${jei_minecraft}-neoforge-api:${jei_version}"
+-    localRuntime "mezz.jei:jei-${jei_minecraft}-neoforge:${jei_version}"
+ 
+-    // EMI
+-//    compileOnly "dev.emi:emi-neoforge:${emi_version}:api"
+-//    runtimeOnly "dev.emi:emi-neoforge:${emi_version}"
+-
+-    // AppleSkin
++    // AppleSkin (compileOnly against mc26.3 API until mc26.4 is published)
+     compileOnly "squeek.appleskin:appleskin-neoforge:${appleskin_version}:api"
+-    runtimeOnly "squeek.appleskin:appleskin-neoforge:${appleskin_version}"
+ 
+ //    def ctDep = "com.blamejared.crafttweaker:CraftTweaker-neoforge-${crafttweaker_minecraft}:${crafttweaker_version}"
+ //    compileOnly ctDep
+diff --git a/gradle.properties b/gradle.properties
+index 258a379..abda3d4 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -6,10 +6,10 @@ org.gradle.caching=true
+ org.gradle.configuration-cache=true
+ 
+ # Minecraft
+-minecraft_version=26.1.2
+-minecraft_version_range=[26.1,26.1.2)
+-neo_version=26.1.2.30-beta
+-neo_version_range=[26.1.2.30-beta,)
++minecraft_version=26.4
++minecraft_version_range=[26.4,27.0)
++neo_version=26.4.0.32-beta
++neo_version_range=[26.4.0.32-beta,)
+ loader_version_range=[1,)
+ 
+ # Mod Info
+@@ -21,10 +21,10 @@ mod_authors=vectorwing
+ mod_description=A cozy farming and cooking expansion for Minecraft!
+ 
+ # Dependency Info
+-jei_minecraft=26.1.2
+-jei_version=29.5.0.26
++jei_minecraft=26.4
++jei_version=32.4.0.8
+ emi_version=1.1.22+1.21.1
+-appleskin_version=mc26.1-3.0.9
++appleskin_version=mc26.3-3.0.10
+ crafttweaker_minecraft=1.21
+ crafttweaker_version=20.0.21
+ crafttweaker_ap_version=3.0.0.15
+diff --git a/src/main/java/vectorwing/farmersdelight/common/advancement/CuttingBoardTrigger.java b/src/main/java/vectorwing/farmersdelight/common/advancement/CuttingBoardTrigger.java
+index 52c89e3..104d99a 100644
+--- a/src/main/java/vectorwing/farmersdelight/common/advancement/CuttingBoardTrigger.java
++++ b/src/main/java/vectorwing/farmersdelight/common/advancement/CuttingBoardTrigger.java
+@@ -2,10 +2,10 @@ package vectorwing.farmersdelight.common.advancement;
+ 
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+-import net.minecraft.advancements.Criterion;
+-import net.minecraft.advancements.criterion.ContextAwarePredicate;
+-import net.minecraft.advancements.criterion.EntityPredicate;
+-import net.minecraft.advancements.criterion.SimpleCriterionTrigger;
++import net.minecraft.advancements.triggers.Criterion;
++import net.minecraft.advancements.predicates.ContextAwarePredicate;
++import net.minecraft.advancements.predicates.EntityPredicate;
++import net.minecraft.advancements.triggers.SimpleCriterionTrigger;
+ import net.minecraft.server.level.ServerPlayer;
+ import vectorwing.farmersdelight.common.registry.ModAdvancements;
+ 
+diff --git a/src/main/java/vectorwing/farmersdelight/common/block/entity/inventory/BasketInvWrapper.java b/src/main/java/vectorwing/farmersdelight/common/block/entity/inventory/BasketInvWrapper.java
+index 3c1628d..7f1261d 100644
+--- a/src/main/java/vectorwing/farmersdelight/common/block/entity/inventory/BasketInvWrapper.java
++++ b/src/main/java/vectorwing/farmersdelight/common/block/entity/inventory/BasketInvWrapper.java
+@@ -1,33 +1,62 @@
+ package vectorwing.farmersdelight.common.block.entity.inventory;
+ 
+-import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.items.wrapper.InvWrapper;
++import net.neoforged.neoforge.transfer.ResourceHandler;
++import net.neoforged.neoforge.transfer.item.ItemResource;
+ import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
++import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+ import vectorwing.farmersdelight.common.block.entity.Basket;
+ 
+-public class BasketInvWrapper extends VanillaContainerWrapper
++public class BasketInvWrapper implements ResourceHandler<ItemResource>
+ {
+-    protected final Basket basket;
+-
+-    public BasketInvWrapper(Basket basket) {
+-        super(basket);
+-        this.basket = basket;
+-    }
+-
+-    @Override
+-    public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+-        if (simulate) {
+-            return super.insertItem(slot, stack, true);
+-        } else {
+-            boolean wasEmpty = basket.isEmpty();
+-            int originalCount = stack.getCount();
+-            stack = super.insertItem(slot, stack, false);
+-            if (wasEmpty && originalCount > stack.getCount()) {
+-                if (!basket.isOnCustomCooldown()) {
+-                    basket.setCooldown(8);
+-                }
+-            }
+-            return stack;
+-        }
+-    }
++	protected final Basket basket;
++	private final ResourceHandler<ItemResource> delegate;
++
++	public BasketInvWrapper(Basket basket) {
++		this.basket = basket;
++		this.delegate = VanillaContainerWrapper.of(basket);
++	}
++
++	@Override
++	public int size() {
++		return delegate.size();
++	}
++
++	@Override
++	public ItemResource getResource(int index) {
++		return delegate.getResource(index);
++	}
++
++	@Override
++	public long getAmountAsLong(int index) {
++		return delegate.getAmountAsLong(index);
++	}
++
++	@Override
++	public long getCapacityAsLong(int index, ItemResource resource) {
++		return delegate.getCapacityAsLong(index, resource);
++	}
++
++	@Override
++	public boolean isValid(int index, ItemResource resource) {
++		return delegate.isValid(index, resource);
++	}
++
++	@Override
++	public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
++		boolean wasEmpty = basket.isEmpty();
++		int inserted = delegate.insert(index, resource, amount, transaction);
++		if (wasEmpty && inserted > 0 && !basket.isOnCustomCooldown()) {
++			transaction.addCloseCallback((t, result) -> {
++				if (result.wasCommitted() && !basket.isOnCustomCooldown()) {
++					basket.setCooldown(8);
++				}
++			});
++		}
++		return inserted;
++	}
++
++	@Override
++	public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
++		return delegate.extract(index, resource, amount, transaction);
++	}
+ }
+diff --git a/src/main/java/vectorwing/farmersdelight/common/block/entity/inventory/CookingPotItemHandler.java b/src/main/java/vectorwing/farmersdelight/common/block/entity/inventory/CookingPotItemHandler.java
+index b188237..ad8f8d6 100644
+--- a/src/main/java/vectorwing/farmersdelight/common/block/entity/inventory/CookingPotItemHandler.java
++++ b/src/main/java/vectorwing/farmersdelight/common/block/entity/inventory/CookingPotItemHandler.java
+@@ -1,63 +1,65 @@
+ package vectorwing.farmersdelight.common.block.entity.inventory;
+ 
+ import net.minecraft.core.Direction;
+-import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.items.IItemHandler;
++import net.neoforged.neoforge.transfer.ResourceHandler;
++import net.neoforged.neoforge.transfer.item.ItemResource;
++import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+ 
+-import javax.annotation.Nonnull;
+ import javax.annotation.Nullable;
+ 
+-public class CookingPotItemHandler implements IItemHandler
++public class CookingPotItemHandler implements ResourceHandler<ItemResource>
+ {
+ 	private static final int SLOTS_INPUT = 6;
+ 	private static final int SLOT_CONTAINER_INPUT = 7;
+ 	private static final int SLOT_MEAL_OUTPUT = 8;
+-	private final IItemHandler itemHandler;
++	private final ResourceHandler<ItemResource> itemHandler;
+ 	private final Direction side;
+ 
+-	public CookingPotItemHandler(IItemHandler itemHandler, @Nullable Direction side) {
++	public CookingPotItemHandler(ResourceHandler<ItemResource> itemHandler, @Nullable Direction side) {
+ 		this.itemHandler = itemHandler;
+ 		this.side = side;
+ 	}
+ 
+ 	@Override
+-	public boolean isItemValid(int slot, @Nonnull ItemStack stack) {
+-		return itemHandler.isItemValid(slot, stack);
++	public int size() {
++		return itemHandler.size();
+ 	}
+ 
+ 	@Override
+-	public int getSlots() {
+-		return itemHandler.getSlots();
++	public ItemResource getResource(int slot) {
++		return itemHandler.getResource(slot);
+ 	}
+ 
+ 	@Override
+-	@Nonnull
+-	public ItemStack getStackInSlot(int slot) {
+-		return itemHandler.getStackInSlot(slot);
++	public long getAmountAsLong(int slot) {
++		return itemHandler.getAmountAsLong(slot);
+ 	}
+ 
+ 	@Override
+-	@Nonnull
+-	public ItemStack insertItem(int slot, @Nonnull ItemStack stack, boolean simulate) {
+-		if (side == null || side.equals(Direction.UP)) {
+-			return slot < SLOTS_INPUT ? itemHandler.insertItem(slot, stack, simulate) : stack;
+-		} else {
+-			return slot == SLOT_CONTAINER_INPUT ? itemHandler.insertItem(slot, stack, simulate) : stack;
+-		}
++	public long getCapacityAsLong(int slot, ItemResource resource) {
++		return itemHandler.getCapacityAsLong(slot, resource);
+ 	}
+ 
+ 	@Override
+-	@Nonnull
+-	public ItemStack extractItem(int slot, int amount, boolean simulate) {
++	public boolean isValid(int slot, ItemResource resource) {
++		return itemHandler.isValid(slot, resource);
++	}
++
++	@Override
++	public int insert(int slot, ItemResource resource, int amount, TransactionContext transaction) {
+ 		if (side == null || side.equals(Direction.UP)) {
+-			return slot < SLOTS_INPUT ? itemHandler.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
++			return slot < SLOTS_INPUT ? itemHandler.insert(slot, resource, amount, transaction) : 0;
+ 		} else {
+-			return slot == SLOT_MEAL_OUTPUT ? itemHandler.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
++			return slot == SLOT_CONTAINER_INPUT ? itemHandler.insert(slot, resource, amount, transaction) : 0;
+ 		}
+ 	}
+ 
+ 	@Override
+-	public int getSlotLimit(int slot) {
+-		return itemHandler.getSlotLimit(slot);
++	public int extract(int slot, ItemResource resource, int amount, TransactionContext transaction) {
++		if (side == null || side.equals(Direction.UP)) {
++			return slot < SLOTS_INPUT ? itemHandler.extract(slot, resource, amount, transaction) : 0;
++		} else {
++			return slot == SLOT_MEAL_OUTPUT ? itemHandler.extract(slot, resource, amount, transaction) : 0;
++		}
+ 	}
+ }
+diff --git a/src/main/java/vectorwing/farmersdelight/common/item/ConsumableItem.java b/src/main/java/vectorwing/farmersdelight/common/item/ConsumableItem.java
+index e3ede83..b84de41 100644
+--- a/src/main/java/vectorwing/farmersdelight/common/item/ConsumableItem.java
++++ b/src/main/java/vectorwing/farmersdelight/common/item/ConsumableItem.java
+@@ -1,7 +1,7 @@
+ package vectorwing.farmersdelight.common.item;
+ 
+ import net.minecraft.ChatFormatting;
+-import net.minecraft.advancements.CriteriaTriggers;
++import net.minecraft.advancements.triggers.CriteriaTriggers;
+ import net.minecraft.core.component.DataComponents;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.Component;
+diff --git a/src/main/java/vectorwing/farmersdelight/common/item/SkilletItem.java b/src/main/java/vectorwing/farmersdelight/common/item/SkilletItem.java
+index 033130c..77be54c 100644
+--- a/src/main/java/vectorwing/farmersdelight/common/item/SkilletItem.java
++++ b/src/main/java/vectorwing/farmersdelight/common/item/SkilletItem.java
+@@ -1,6 +1,6 @@
+ package vectorwing.farmersdelight.common.item;
+ 
+-import net.minecraft.advancements.CriteriaTriggers;
++import net.minecraft.advancements.triggers.CriteriaTriggers;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.registries.Registries;
+diff --git a/src/main/java/vectorwing/farmersdelight/common/registry/ModAdvancements.java b/src/main/java/vectorwing/farmersdelight/common/registry/ModAdvancements.java
+index 98865db..487bcdd 100644
+--- a/src/main/java/vectorwing/farmersdelight/common/registry/ModAdvancements.java
++++ b/src/main/java/vectorwing/farmersdelight/common/registry/ModAdvancements.java
+@@ -1,6 +1,6 @@
+ package vectorwing.farmersdelight.common.registry;
+ 
+-import net.minecraft.advancements.CriterionTrigger;
++import net.minecraft.advancements.triggers.CriterionTrigger;
+ import net.minecraft.core.registries.Registries;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+ import vectorwing.farmersdelight.FarmersDelight;
+diff --git a/src/main/java/vectorwing/farmersdelight/common/utility/MathUtils.java b/src/main/java/vectorwing/farmersdelight/common/utility/MathUtils.java
+index bc90ad6..70df23b 100644
+--- a/src/main/java/vectorwing/farmersdelight/common/utility/MathUtils.java
++++ b/src/main/java/vectorwing/farmersdelight/common/utility/MathUtils.java
+@@ -1,7 +1,6 @@
+ package vectorwing.farmersdelight.common.utility;
+ 
+ import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+ import net.neoforged.neoforge.transfer.ResourceHandler;
+ import net.neoforged.neoforge.transfer.item.ItemResource;
+ 
+diff --git a/src/main/java/vectorwing/farmersdelight/data/LootModifiers.java b/src/main/java/vectorwing/farmersdelight/data/LootModifiers.java
+index b4d2e21..2bbcce7 100644
+--- a/src/main/java/vectorwing/farmersdelight/data/LootModifiers.java
++++ b/src/main/java/vectorwing/farmersdelight/data/LootModifiers.java
+@@ -1,6 +1,7 @@
+ package vectorwing.farmersdelight.data;
+ 
+-import net.minecraft.advancements.criterion.*;
++import net.minecraft.advancements.predicates.*;
++import net.minecraft.advancements.triggers.*;
+ import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.core.component.predicates.DataComponentPredicates;
+diff --git a/src/main/java/vectorwing/farmersdelight/data/advancement/FDAdvancementGenerator.java b/src/main/java/vectorwing/farmersdelight/data/advancement/FDAdvancementGenerator.java
+index 91d57fe..f466d2e 100644
+--- a/src/main/java/vectorwing/farmersdelight/data/advancement/FDAdvancementGenerator.java
++++ b/src/main/java/vectorwing/farmersdelight/data/advancement/FDAdvancementGenerator.java
+@@ -1,7 +1,8 @@
+ package vectorwing.farmersdelight.data.advancement;
+ 
+ import net.minecraft.advancements.*;
+-import net.minecraft.advancements.criterion.*;
++import net.minecraft.advancements.predicates.*;
++import net.minecraft.advancements.triggers.*;
+ import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.core.registries.Registries;
+diff --git a/src/main/java/vectorwing/farmersdelight/data/builder/CookingPotRecipeBuilder.java b/src/main/java/vectorwing/farmersdelight/data/builder/CookingPotRecipeBuilder.java
+index 3cca531..1647645 100644
+--- a/src/main/java/vectorwing/farmersdelight/data/builder/CookingPotRecipeBuilder.java
++++ b/src/main/java/vectorwing/farmersdelight/data/builder/CookingPotRecipeBuilder.java
+@@ -4,10 +4,10 @@ import net.minecraft.MethodsReturnNonnullByDefault;
+ import net.minecraft.advancements.Advancement;
+ import net.minecraft.advancements.AdvancementRequirements;
+ import net.minecraft.advancements.AdvancementRewards;
+-import net.minecraft.advancements.Criterion;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.ItemPredicate;
+-import net.minecraft.advancements.critereon.RecipeUnlockedTrigger;
++import net.minecraft.advancements.triggers.Criterion;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
++import net.minecraft.advancements.triggers.RecipeUnlockedTrigger;
+ import net.minecraft.core.NonNullList;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.data.recipes.RecipeBuilder;
+diff --git a/src/main/java/vectorwing/farmersdelight/data/builder/CuttingBoardRecipeBuilder.java b/src/main/java/vectorwing/farmersdelight/data/builder/CuttingBoardRecipeBuilder.java
+index 9fee163..3d61cde 100644
+--- a/src/main/java/vectorwing/farmersdelight/data/builder/CuttingBoardRecipeBuilder.java
++++ b/src/main/java/vectorwing/farmersdelight/data/builder/CuttingBoardRecipeBuilder.java
+@@ -1,7 +1,7 @@
+ package vectorwing.farmersdelight.data.builder;
+ 
+ import com.mojang.logging.annotations.MethodsReturnNonnullByDefault;
+-import net.minecraft.advancements.Criterion;
++import net.minecraft.advancements.triggers.Criterion;
+ import net.minecraft.core.NonNullList;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.data.recipes.RecipeBuilder;
+diff --git a/src/main/java/vectorwing/farmersdelight/data/loot/FDBlockLoot.java b/src/main/java/vectorwing/farmersdelight/data/loot/FDBlockLoot.java
+index 171c013..27368f9 100644
+--- a/src/main/java/vectorwing/farmersdelight/data/loot/FDBlockLoot.java
++++ b/src/main/java/vectorwing/farmersdelight/data/loot/FDBlockLoot.java
+@@ -1,9 +1,9 @@
+ package vectorwing.farmersdelight.data.loot;
+ 
+-import net.minecraft.advancements.critereon.BlockPredicate;
+-import net.minecraft.advancements.critereon.ItemPredicate;
+-import net.minecraft.advancements.critereon.LocationPredicate;
+-import net.minecraft.advancements.critereon.StatePropertiesPredicate;
++import net.minecraft.advancements.predicates.BlockPredicate;
++import net.minecraft.advancements.predicates.ItemPredicate;
++import net.minecraft.advancements.predicates.LocationPredicate;
++import net.minecraft.advancements.predicates.StatePropertiesPredicate;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.core.component.DataComponents;
+diff --git a/src/main/java/vectorwing/farmersdelight/data/recipe/CraftingRecipes.java b/src/main/java/vectorwing/farmersdelight/data/recipe/CraftingRecipes.java
+index 1b38317..3d4d249 100644
+--- a/src/main/java/vectorwing/farmersdelight/data/recipe/CraftingRecipes.java
++++ b/src/main/java/vectorwing/farmersdelight/data/recipe/CraftingRecipes.java
+@@ -1,6 +1,6 @@
+ package vectorwing.farmersdelight.data.recipe;
+ 
+-import net.minecraft.advancements.criterion.InventoryChangeTrigger;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
+ import net.minecraft.core.HolderGetter;
+ import net.minecraft.data.recipes.*;
+ import net.minecraft.tags.ItemTags;
+diff --git a/src/main/java/vectorwing/farmersdelight/data/recipe/SmeltingRecipes.java b/src/main/java/vectorwing/farmersdelight/data/recipe/SmeltingRecipes.java
+index aa76b37..bf1a2a6 100644
+--- a/src/main/java/vectorwing/farmersdelight/data/recipe/SmeltingRecipes.java
++++ b/src/main/java/vectorwing/farmersdelight/data/recipe/SmeltingRecipes.java
+@@ -1,6 +1,6 @@
+ package vectorwing.farmersdelight.data.recipe;
+ 
+-import net.minecraft.advancements.criterion.InventoryChangeTrigger;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.RecipeOutput;

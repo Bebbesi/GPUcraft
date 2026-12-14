@@ -1,0 +1,3067 @@
+diff --git a/build.gradle b/build.gradle
+index a2aa57c..ffb0afc 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -3,7 +3,7 @@ plugins {
+     id 'eclipse'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.141'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ version = mod_version
+@@ -13,16 +13,11 @@ base {
+     archivesName = mod_id
+ }
+ 
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+ neoForge {
+     version = project.neo_version
+ 
+-    parchment {
+-        mappingsVersion = project.parchment_mappings_version
+-        minecraftVersion = project.parchment_minecraft_version
+-    }
+-
+     runs {
+         client {
+             client()
+@@ -92,13 +87,16 @@ repositories
+ 
+     maven
+     {
+-    name = 'GitHubPackages'
+-    url = 'https://maven.pkg.github.com/kgbcupcake/MariesLib'
+-    credentials {
+-        username = System.getenv('GITHUB_ACTOR') ?: project.findProperty('gpr.user')
+-        password = System.getenv('GITHUB_TOKEN') ?: project.findProperty('gpr.key')
++        name = 'GitHubPackages'
++        url = 'https://maven.pkg.github.com/kgbcupcake/MariesLib'
++        content {
++            includeGroup 'dev.marie.MariesLib'
++        }
++        credentials {
++            username = System.getenv('GITHUB_ACTOR') ?: project.findProperty('gpr.user')
++            password = System.getenv('GITHUB_TOKEN') ?: project.findProperty('gpr.key')
++        }
+     }
+-   }
+ 
+     maven {
+         name = 'Modonomicon'
+diff --git a/gradle.properties b/gradle.properties
+index 99bf232..697f4d0 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -2,11 +2,11 @@ org.gradle.jvmargs=-Xmx4G
+ org.gradle.daemon=false
+ 
+ # Minecraft & NeoForge
+-minecraft_version=1.21.1
+-minecraft_version_range=[1.21.1,]
+-neo_version=21.1.229
+-neo_version_range=[21.1.228,)
+-loader_version_range=[4,)
++minecraft_version=26.4
++minecraft_version_range=[26.4,)
++neo_version=26.4.0.32-beta
++neo_version_range=[26.4.0.32-beta,)
++loader_version_range=[13,)
+ 
+ # Mappings
+ parchment_minecraft_version=1.21.1
+@@ -22,10 +22,10 @@ mod_authors=Marie
+ mod_description=Nourished is a nutrition mod for NeoForge 1.21.1that tracks 5 food groups, rewards a varied diet, and applies balance buffs and neglect penalties. Includes an on-screen HUD, diet screen, and configurable modules for servers and modpacks. Requires MariesLib beta.
+ 
+ # Dependencies
+-cloth_config_version=15.0.140
+-kubejs_version=2101.7.2-build.295
+-jei_version=19.57.0.446
+-modonomicon_version=1.120.5
++cloth_config_version=26.4.173
++kubejs_version=26.1.2-8.0.9
++jei_version=32.4.0.8
++modonomicon_version=2.28.0
+ maries_framework_version=0.1.2-beta.1
+ maries_framework_version_range=[0.1.2-beta.3,)
+ maries_lib_version=0.1.2-beta.3
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index b52fb7e..88babec 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.0-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ retries=0
+ retryBackOffMs=500
+diff --git a/src/main/java/dev/maire/nourished/api/NourishedAPI.java b/src/main/java/dev/maire/nourished/api/NourishedAPI.java
+index 5ff5749..7de9a69 100644
+--- a/src/main/java/dev/maire/nourished/api/NourishedAPI.java
++++ b/src/main/java/dev/maire/nourished/api/NourishedAPI.java
+@@ -33,7 +33,7 @@ import dev.maire.nourished.api.impl.RegistrationBatch.Kind;
+ import dev.maire.nourished.core.network.ModNetworking;
+ import dev.maire.nourished.core.nutrition.NutrientRegistry;
+ import dev.marie.framework.util.MarieRegistryUtils;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.entity.player.Player;
+ import net.neoforged.neoforge.common.NeoForge;
+@@ -56,10 +56,10 @@ import java.util.Map;
+ @ApiStatus.Stable
+ public final class NourishedAPI {
+ 
+-    private static final ResourceLocation API_MODIFIER_SOURCE = ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "api");
++    private static final Identifier API_MODIFIER_SOURCE = Identifier.fromNamespaceAndPath(Nourished.MODID, "api");
+ 
+     /** MarieLib tracker id for the calories daily tracker (see {@link #getYesterdayCalories(Player)}). */
+-    public static final ResourceLocation CALORIES_TRACKER_ID = ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "calories");
++    public static final Identifier CALORIES_TRACKER_ID = Identifier.fromNamespaceAndPath(Nourished.MODID, "calories");
+ 
+     private NourishedAPI() {}
+ 
+@@ -262,7 +262,7 @@ public final class NourishedAPI {
+      * @throws IllegalArgumentException if the nutrient key is not registered
+      */
+     @ApiStatus.Stable
+-    public static void registerSourceClassification(ResourceLocation sourceId, String valueKey, float amount) {
++    public static void registerSourceClassification(Identifier sourceId, String valueKey, float amount) {
+         if (RegistrationBatch.stage(Kind.FOOD, new RegistrationBatch.FoodClassification(sourceId == null ? null : sourceId.toString(), valueKey, amount))) return;
+         if (!MarieAPIState.isRegistrationAllowed()) throw new IllegalStateException("NourishedAPI registration is closed — register during mod initialization only.");
+         dev.marie.framework.util.MarieValidation.requireNonNullId(sourceId, "NourishedAPI.registerSourceClassification");
+@@ -276,9 +276,9 @@ public final class NourishedAPI {
+         dev.marie.framework.api.marieapi.MarieAPI.registerSourceClassification(sourceId, valueKey, amount);
+     }
+ 
+-    /** Alias for {@link #registerSourceClassification(ResourceLocation, String, float)}. */
++    /** Alias for {@link #registerSourceClassification(Identifier, String, float)}. */
+     @ApiStatus.Stable
+-    public static void registerSource(ResourceLocation sourceId, String valueKey, float amount) {
++    public static void registerSource(Identifier sourceId, String valueKey, float amount) {
+         registerSourceClassification(sourceId, valueKey, amount);
+     }
+ 
+diff --git a/src/main/java/dev/maire/nourished/api/event/NourishedRegisterEvent.java b/src/main/java/dev/maire/nourished/api/event/NourishedRegisterEvent.java
+index afcc8af..ba3f425 100644
+--- a/src/main/java/dev/maire/nourished/api/event/NourishedRegisterEvent.java
++++ b/src/main/java/dev/maire/nourished/api/event/NourishedRegisterEvent.java
+@@ -11,7 +11,7 @@ import dev.marie.framework.api.progression.ProfileDefinition;
+ import dev.marie.framework.api.source.SourcePairSynergy;
+ import dev.marie.framework.api.value.ValueDefinition;
+ import dev.marie.framework.compat.CompatDefinition;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.bus.api.Event;
+ import net.neoforged.fml.event.IModBusEvent;
+ 
+@@ -33,7 +33,7 @@ public final class NourishedRegisterEvent extends Event implements IModBusEvent
+         batch.submit(Kind.NUTRIENT, definition);
+     }
+ 
+-    public void registerFood(ResourceLocation itemId, String nutrientKey, float amount) {
++    public void registerFood(Identifier itemId, String nutrientKey, float amount) {
+         batch.submit(Kind.FOOD, new FoodClassification(itemId == null ? null : itemId.toString(), nutrientKey, amount));
+     }
+ 
+diff --git a/src/main/java/dev/maire/nourished/api/impl/RegistrationPhase.java b/src/main/java/dev/maire/nourished/api/impl/RegistrationPhase.java
+index 7da3459..8ea586e 100644
+--- a/src/main/java/dev/maire/nourished/api/impl/RegistrationPhase.java
++++ b/src/main/java/dev/maire/nourished/api/impl/RegistrationPhase.java
+@@ -16,7 +16,7 @@ import dev.marie.framework.api.progression.ProfileDefinition;
+ import dev.marie.framework.api.source.SourcePairSynergy;
+ import dev.marie.framework.api.value.ValueDefinition;
+ import dev.marie.framework.compat.CompatDefinition;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.fml.ModList;
+ 
+ import java.util.ArrayList;
+@@ -95,7 +95,7 @@ public final class RegistrationPhase {
+             case NUTRIENT -> NourishedAPI.registerValue((ValueDefinition) def);
+             case FOOD -> {
+                 FoodClassification food = (FoodClassification) def;
+-                NourishedAPI.registerSourceClassification(ResourceLocation.parse(food.sourceId()), food.valueKey(), food.amount());
++                NourishedAPI.registerSourceClassification(Identifier.parse(food.sourceId()), food.valueKey(), food.amount());
+             }
+             case COMPAT -> NourishedAPI.registerCompatEntry((CompatDefinition) def);
+             case EFFECT -> NourishedAPI.registerCustomEffect((ThresholdEffect) def);
+diff --git a/src/main/java/dev/maire/nourished/client/ClientEvents.java b/src/main/java/dev/maire/nourished/client/ClientEvents.java
+index caf889a..773d5ed 100644
+--- a/src/main/java/dev/maire/nourished/client/ClientEvents.java
++++ b/src/main/java/dev/maire/nourished/client/ClientEvents.java
+@@ -27,7 +27,7 @@ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.Style;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.Items;
+@@ -87,7 +87,7 @@ public final class ClientEvents {
+         if (stack.isEmpty()) {
+             return;
+         }
+-        ResourceLocation itemId = MarieRegistryUtils.itemKey(stack.getItem());
++        Identifier itemId = MarieRegistryUtils.itemKey(stack.getItem());
+         List<Component> nourishedLines = itemId != null && NutrientClassificationLookup.isExcluded(itemId.toString())
+                 ? excludedTooltipLines(itemId.toString())
+                 : MarieTooltipHelper.getTooltipLines(stack);
+diff --git a/src/main/java/dev/maire/nourished/client/ClientNetworkCallbacks.java b/src/main/java/dev/maire/nourished/client/ClientNetworkCallbacks.java
+index 1a051a9..dbab90e 100644
+--- a/src/main/java/dev/maire/nourished/client/ClientNetworkCallbacks.java
++++ b/src/main/java/dev/maire/nourished/client/ClientNetworkCallbacks.java
+@@ -36,7 +36,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+ import java.util.ArrayList;
+ import java.util.List;
+ 
+-@EventBusSubscriber(modid = Nourished.MODID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
++@EventBusSubscriber(modid = Nourished.MODID, value = Dist.CLIENT)
+ public final class ClientNetworkCallbacks {
+ 
+     private ClientNetworkCallbacks() {}
+diff --git a/src/main/java/dev/maire/nourished/client/colors/NourishedColorSlots.java b/src/main/java/dev/maire/nourished/client/colors/NourishedColorSlots.java
+index 5be6845..fdf34f8 100644
+--- a/src/main/java/dev/maire/nourished/client/colors/NourishedColorSlots.java
++++ b/src/main/java/dev/maire/nourished/client/colors/NourishedColorSlots.java
+@@ -14,7 +14,7 @@ import dev.marie.framework.ui.api.MarieModuleSettings;
+ import dev.marie.framework.ui.api.MarieToolbox;
+ import dev.maire.nourished.client.UiStatePersistence;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ /**
+  * Binds this mod's registered colors to MariesLib's toolbox color slots, so the in-game picker edits the same
+@@ -131,7 +131,7 @@ public final class NourishedColorSlots {
+     }
+ 
+     private static ColorKey key(String modId, String path) {
+-        return ColorKey.of(ResourceLocation.fromNamespaceAndPath(modId, path));
++        return ColorKey.of(Identifier.fromNamespaceAndPath(modId, path));
+     }
+ 
+     private static String text(String key) {
+diff --git a/src/main/java/dev/maire/nourished/client/colors/NourishedColors.java b/src/main/java/dev/maire/nourished/client/colors/NourishedColors.java
+index bb7b9fa..acc9571 100644
+--- a/src/main/java/dev/maire/nourished/client/colors/NourishedColors.java
++++ b/src/main/java/dev/maire/nourished/client/colors/NourishedColors.java
+@@ -6,7 +6,7 @@ import dev.marie.framework.color.ColorKey;
+ import dev.marie.framework.color.MarieColors;
+ import dev.marie.framework.ui.Theme;
+ import dev.marie.framework.ui.ThemeKey;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.LinkedHashMap;
+ import java.util.Map;
+@@ -146,7 +146,7 @@ public final class NourishedColors {
+     }
+ 
+     private static ColorKey key(String path) {
+-        return ColorKey.of(ResourceLocation.fromNamespaceAndPath(Nourished.MODID, path));
++        return ColorKey.of(Identifier.fromNamespaceAndPath(Nourished.MODID, path));
+     }
+ 
+     /** Registers every color above with its default. Call from mod init and again on reload, like the other definitions. */
+diff --git a/src/main/java/dev/maire/nourished/client/config/EffectBuilderWidget.java b/src/main/java/dev/maire/nourished/client/config/EffectBuilderWidget.java
+index 015dc92..e0f7a0a 100644
+--- a/src/main/java/dev/maire/nourished/client/config/EffectBuilderWidget.java
++++ b/src/main/java/dev/maire/nourished/client/config/EffectBuilderWidget.java
+@@ -13,7 +13,7 @@ import net.minecraft.client.gui.components.toasts.ToastComponent;
+ import net.minecraft.client.gui.screens.ConfirmScreen;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.effect.MobEffect;
+ 
+@@ -61,7 +61,7 @@ public final class EffectBuilderWidget extends TooltipListEntry<Object> {
+         if (mobEffectIds == null) {
+             List<String> list = new ArrayList<>();
+             for (MobEffect me : BuiltInRegistries.MOB_EFFECT) {
+-                ResourceLocation key = BuiltInRegistries.MOB_EFFECT.getKey(me);
++                Identifier key = BuiltInRegistries.MOB_EFFECT.getKey(me);
+                 if (key != null) {
+                     list.add(key.toString());
+                 }
+diff --git a/src/main/java/dev/maire/nourished/client/config/EffectCardActions.java b/src/main/java/dev/maire/nourished/client/config/EffectCardActions.java
+index 4bfca58..abee77b 100644
+--- a/src/main/java/dev/maire/nourished/client/config/EffectCardActions.java
++++ b/src/main/java/dev/maire/nourished/client/config/EffectCardActions.java
+@@ -5,7 +5,7 @@ import dev.maire.nourished.core.diagnostics.NourishedDiagnostics;
+ import dev.maire.nourished.core.effect.EffectRegistry;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -44,7 +44,7 @@ final class EffectCardActions {
+             return false;
+         }
+         try {
+-            ResourceLocation.parse(id);
++            Identifier.parse(id);
+             return true;
+         } catch (Exception ignored) {
+             return false;
+@@ -59,9 +59,9 @@ final class EffectCardActions {
+         if (!card.isEffectIdValid()) {
+             return;
+         }
+-        ResourceLocation rl;
++        Identifier rl;
+         try {
+-            rl = ResourceLocation.parse(card.effectEdit.getValue().trim());
++            rl = Identifier.parse(card.effectEdit.getValue().trim());
+         } catch (Exception e) {
+             return;
+         }
+diff --git a/src/main/java/dev/maire/nourished/client/config/FoodScannerRow.java b/src/main/java/dev/maire/nourished/client/config/FoodScannerRow.java
+index 7d5d716..d69c31d 100644
+--- a/src/main/java/dev/maire/nourished/client/config/FoodScannerRow.java
++++ b/src/main/java/dev/maire/nourished/client/config/FoodScannerRow.java
+@@ -11,7 +11,7 @@ import net.minecraft.client.gui.components.Button;
+ import net.minecraft.client.gui.components.Tooltip;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.crafting.RecipeManager;
+@@ -21,7 +21,7 @@ import java.util.List;
+ 
+ /** One scanned food in the scanner list, with its cycling nutrient assignment. */
+ final class FoodScannerRow {
+-    final ResourceLocation itemId;
++    final Identifier itemId;
+     final String fallbackValue;
+     final boolean uncertain;
+     final float confidenceSpread;
+@@ -31,7 +31,7 @@ final class FoodScannerRow {
+     final Button nutrientButton;
+     final Button editButton;
+ 
+-    FoodScannerRow(ResourceLocation itemId,
++    FoodScannerRow(Identifier itemId,
+                    String fallbackValue,
+                    String dominant,
+                    boolean uncertain,
+@@ -66,7 +66,7 @@ final class FoodScannerRow {
+             float spread = result != null ? result.confidenceSpread() : 0f;
+             List<ClassificationSignal> signals = result != null ? result.topSignals(3) : List.of();
+ 
+-            ResourceLocation itemId = hit.itemId();
++            Identifier itemId = hit.itemId();
+             out.add(new FoodScannerRow(itemId, hit.fallbackValue(), dominant, uncertain, spread, signals, keys,
+                     () -> openItemEditor(itemId)));
+         }
+@@ -74,7 +74,7 @@ final class FoodScannerRow {
+     }
+ 
+     /** Opens MarieLib's generic item value editor for a scanned row, so a value can be inspected/overridden without leaving this screen. */
+-    private static void openItemEditor(ResourceLocation itemId) {
++    private static void openItemEditor(Identifier itemId) {
+         Minecraft mc = Minecraft.getInstance();
+         Item item = BuiltInRegistries.ITEM.get(itemId);
+         if (item == null) {
+diff --git a/src/main/java/dev/maire/nourished/client/config/NourishedImportExport.java b/src/main/java/dev/maire/nourished/client/config/NourishedImportExport.java
+index 6291367..3f0600e 100644
+--- a/src/main/java/dev/maire/nourished/client/config/NourishedImportExport.java
++++ b/src/main/java/dev/maire/nourished/client/config/NourishedImportExport.java
+@@ -20,7 +20,7 @@ import dev.marie.framework.config.FeatureFlagCache;
+ import dev.marie.framework.config.PresetRegistry;
+ import dev.marie.framework.util.MarieJsonUtils;
+ import dev.marie.framework.util.MarieValidation;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.neoforge.common.ModConfigSpec;
+ 
+ import java.io.ByteArrayInputStream;
+@@ -311,7 +311,7 @@ public final class NourishedImportExport {
+ 
+     /** {@link ColorKey} string for a nutrient key, matching the mapping {@code ColorHexRowWidget}/{@code MarieAPI.resolveColor} use. */
+     private static String nutrientColorRegistryKey(String key) {
+-        return ColorKey.of(ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "nutrient." + key)).id().toString();
++        return ColorKey.of(Identifier.fromNamespaceAndPath(Nourished.MODID, "nutrient." + key)).id().toString();
+     }
+ 
+     private static JsonArray exportNutrientColors() {
+diff --git a/src/main/java/dev/maire/nourished/client/config/categories/HudAndDisplayCategory.java b/src/main/java/dev/maire/nourished/client/config/categories/HudAndDisplayCategory.java
+index 64a0e21..8135cd0 100644
+--- a/src/main/java/dev/maire/nourished/client/config/categories/HudAndDisplayCategory.java
++++ b/src/main/java/dev/maire/nourished/client/config/categories/HudAndDisplayCategory.java
+@@ -20,7 +20,7 @@ import net.minecraft.client.gui.GuiGraphics;
+ import net.minecraft.client.gui.components.Button;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -186,11 +186,11 @@ public final class HudAndDisplayCategory {
+     }
+ 
+     private static ColorKey nutrientColorKey(String valueKey) {
+-        return ColorKey.of(ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "nutrient." + valueKey));
++        return ColorKey.of(Identifier.fromNamespaceAndPath(Nourished.MODID, "nutrient." + valueKey));
+     }
+ 
+     private static ColorKey nutrientTooltipColorKey(String valueKey) {
+-        return ColorKey.of(ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "tooltip." + valueKey));
++        return ColorKey.of(Identifier.fromNamespaceAndPath(Nourished.MODID, "tooltip." + valueKey));
+     }
+ 
+     static final class HudQuickActionsListEntry extends TooltipListEntry<Object> {
+diff --git a/src/main/java/dev/maire/nourished/client/config/categories/widgets/compat/DetectedTabState.java b/src/main/java/dev/maire/nourished/client/config/categories/widgets/compat/DetectedTabState.java
+index 11bf416..23207f6 100644
+--- a/src/main/java/dev/maire/nourished/client/config/categories/widgets/compat/DetectedTabState.java
++++ b/src/main/java/dev/maire/nourished/client/config/categories/widgets/compat/DetectedTabState.java
+@@ -19,7 +19,7 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
+ import net.minecraft.client.renderer.texture.DynamicTexture;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+@@ -62,7 +62,7 @@ public final class DetectedTabState {
+     private final Button detectedSortCategoryButton;
+ 
+     private final Map<String, int[]> detectedFoodCounts = new LinkedHashMap<>();
+-    private final Map<String, ResourceLocation> modLogoCache = new LinkedHashMap<>();
++    private final Map<String, Identifier> modLogoCache = new LinkedHashMap<>();
+ 
+     private int scrollOffset;
+     private long flashUntilMs;
+@@ -517,7 +517,7 @@ public final class DetectedTabState {
+     }
+ 
+     private void renderDetectedIcon(GuiGraphics graphics, CompatReportEntry row, int x, int y) {
+-        ResourceLocation logo = resolveModLogo(row.modId()).orElse(null);
++        Identifier logo = resolveModLogo(row.modId()).orElse(null);
+         if (logo != null) {
+             graphics.blit(logo, x, y, 0, 0, 16, 16, 16, 16);
+             return;
+@@ -527,7 +527,7 @@ public final class DetectedTabState {
+         graphics.renderOutline(x, y, 16, 16, 0xAA000000);
+     }
+ 
+-    private Optional<ResourceLocation> resolveModLogo(String modId) {
++    private Optional<Identifier> resolveModLogo(String modId) {
+         if (modLogoCache.containsKey(modId)) {
+             return Optional.ofNullable(modLogoCache.get(modId));
+         }
+@@ -540,7 +540,7 @@ public final class DetectedTabState {
+         var modInfo = modContainer.get().getModInfo();
+         var modFile = modInfo.getOwningFile().getFile();
+ 
+-        ResourceLocation rl = ResourceLocation.fromNamespaceAndPath(
++        Identifier rl = Identifier.fromNamespaceAndPath(
+                 Nourished.MODID, "mod_icon/" + modId.toLowerCase(Locale.ROOT));
+ 
+         List<String> candidates = new ArrayList<>(7);
+@@ -658,7 +658,7 @@ public final class DetectedTabState {
+             int totalFood = 0;
+             int classified = 0;
+             for (Item item : BuiltInRegistries.ITEM) {
+-                ResourceLocation id = MarieRegistryUtils.itemKey(item);
++                Identifier id = MarieRegistryUtils.itemKey(item);
+                 if (id == null || !row.modId().equals(id.getNamespace())) {
+                     continue;
+                 }
+diff --git a/src/main/java/dev/maire/nourished/client/deficiency/DeficiencyView.java b/src/main/java/dev/maire/nourished/client/deficiency/DeficiencyView.java
+index 69f8be1..f62b835 100644
+--- a/src/main/java/dev/maire/nourished/client/deficiency/DeficiencyView.java
++++ b/src/main/java/dev/maire/nourished/client/deficiency/DeficiencyView.java
+@@ -21,7 +21,7 @@ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.GuiGraphics;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.Items;
+ 
+@@ -111,7 +111,7 @@ public final class DeficiencyView {
+             parts.add(Component.translatable("nourished.deficiency.tab.saturation", percent(t.saturationMultiplier() - 1f)).getString());
+         }
+         t.attributes().forEach((key, penalty) -> {
+-            ResourceLocation id = ResourceLocation.tryParse(key);
++            Identifier id = Identifier.tryParse(key);
+             var attr = id == null ? null : BuiltInRegistries.ATTRIBUTE.get(id);
+             if (attr == null) return;
+             String amount = penalty.operation().startsWith("add_value") || penalty.operation().equals("add")
+@@ -119,7 +119,7 @@ public final class DeficiencyView {
+             parts.add(Component.translatable(attr.getDescriptionId()).getString() + " " + amount);
+         });
+         for (DeficiencySettings.TierEffect e : t.effects()) {
+-            ResourceLocation id = ResourceLocation.tryParse(e.effect());
++            Identifier id = Identifier.tryParse(e.effect());
+             var effect = id == null ? null : BuiltInRegistries.MOB_EFFECT.get(id);
+             if (effect == null) continue;
+             String name = effect.getDisplayName().getString();
+diff --git a/src/main/java/dev/maire/nourished/client/hud/dynamic/HudDrawHelpers.java b/src/main/java/dev/maire/nourished/client/hud/dynamic/HudDrawHelpers.java
+index 3cf300c..ce851a5 100644
+--- a/src/main/java/dev/maire/nourished/client/hud/dynamic/HudDrawHelpers.java
++++ b/src/main/java/dev/maire/nourished/client/hud/dynamic/HudDrawHelpers.java
+@@ -12,7 +12,7 @@ import dev.maire.nourished.core.nutrition.NutrientRegistry;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphics;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.item.ItemStack;
+ 
+@@ -143,7 +143,7 @@ public final class HudDrawHelpers {
+ 
+     public static void renderIcon(GuiGraphics g, String key, int x, int y, int iconSize) {
+         // NutrientRegistry.getIconItem resolves/validates the icon id string once per distinct id and
+-        // caches the Item forever, instead of re-running ResourceLocation.tryParse and a
++        // caches the Item forever, instead of re-running Identifier.tryParse and a
+         // BuiltInRegistries.ITEM lookup on every HUD frame for every visible bar (this classic
+         // renderer draws every row every frame, same as the MarieUI NutrientBarComponent path).
+         ItemStack stack = new ItemStack(NutrientRegistry.getIconItem(key));
+diff --git a/src/main/java/dev/maire/nourished/client/hud/dynamic/modules/NutrientBarComponent.java b/src/main/java/dev/maire/nourished/client/hud/dynamic/modules/NutrientBarComponent.java
+index a732cb4..ba04e00 100644
+--- a/src/main/java/dev/maire/nourished/client/hud/dynamic/modules/NutrientBarComponent.java
++++ b/src/main/java/dev/maire/nourished/client/hud/dynamic/modules/NutrientBarComponent.java
+@@ -20,7 +20,7 @@ import dev.maire.nourished.config.NourishedClientConfig;
+ import dev.maire.nourished.core.nutrition.NutrientRegistry;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.ItemStack;
+ 
+ import java.util.Map;
+@@ -141,7 +141,7 @@ final class NutrientBarComponent implements MarieComponent {
+      * {@link NutrientRegistry#getIconItem(String)} resolves/validates the icon id string once per
+      * distinct id and caches the {@link net.minecraft.world.item.Item} forever — this only wraps
+      * that cached, already-validated item in a fresh {@link ItemStack} per call, instead of
+-     * re-running {@link ResourceLocation#tryParse} and a {@link BuiltInRegistries#ITEM} lookup on
++     * re-running {@link Identifier#tryParse} and a {@link BuiltInRegistries#ITEM} lookup on
+      * every HUD frame for every visible bar.
+      */
+     private static ItemStack resolveIconStack(String key) {
+diff --git a/src/main/java/dev/maire/nourished/client/micro/IntakeHistoryChart.java b/src/main/java/dev/maire/nourished/client/micro/IntakeHistoryChart.java
+index 205dcdc..e1adbda 100644
+--- a/src/main/java/dev/maire/nourished/client/micro/IntakeHistoryChart.java
++++ b/src/main/java/dev/maire/nourished/client/micro/IntakeHistoryChart.java
+@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.GuiGraphics;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import javax.annotation.Nullable;
+ import java.util.ArrayList;
+@@ -25,7 +25,7 @@ public final class IntakeHistoryChart {
+     private IntakeHistoryChart() {}
+ 
+     /** Oldest first, today last; empty if history is off or nothing is saved yet. */
+-    static List<Float> days(@Nullable ResourceLocation trackerId) {
++    static List<Float> days(@Nullable Identifier trackerId) {
+         var player = Minecraft.getInstance().player;
+         if (trackerId == null || player == null) return List.of();
+         List<TrackerHistoryEntry> history = MarieTracking.getTrackerHistory(player, trackerId);
+@@ -42,7 +42,7 @@ public final class IntakeHistoryChart {
+      * Days since anything counted toward {@code trackerId}: 0 = today. {@code -1} when history is off
+      * or empty; otherwise {@code -(saved days + 2)} when nothing was eaten in the saved window.
+      */
+-    public static int daysSinceEaten(@Nullable ResourceLocation trackerId) {
++    public static int daysSinceEaten(@Nullable Identifier trackerId) {
+         var player = Minecraft.getInstance().player;
+         if (trackerId == null || player == null) return -1;
+         if (MarieTracking.getCurrentTrackerValue(player, trackerId) > 0f) return 0;
+diff --git a/src/main/java/dev/maire/nourished/client/micro/MicroTopFoods.java b/src/main/java/dev/maire/nourished/client/micro/MicroTopFoods.java
+index 8a6cc9c..a3ba634 100644
+--- a/src/main/java/dev/maire/nourished/client/micro/MicroTopFoods.java
++++ b/src/main/java/dev/maire/nourished/client/micro/MicroTopFoods.java
+@@ -6,7 +6,7 @@ import dev.maire.nourished.core.micro.MicroSourceRule;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.Item;
+@@ -95,22 +95,22 @@ public final class MicroTopFoods {
+ 
+     private static boolean matches(Item item, String entry) {
+         if (entry.startsWith("#")) {
+-            ResourceLocation tag = ResourceLocation.tryParse(entry.substring(1));
++            Identifier tag = Identifier.tryParse(entry.substring(1));
+             return tag != null && item.builtInRegistryHolder().is(TagKey.create(Registries.ITEM, tag));
+         }
+-        ResourceLocation id = ResourceLocation.tryParse(entry);
++        Identifier id = Identifier.tryParse(entry);
+         return id != null && id.equals(BuiltInRegistries.ITEM.getKey(item));
+     }
+ 
+     private static List<Item> resolve(String entry) {
+         if (entry.startsWith("#")) {
+-            ResourceLocation tag = ResourceLocation.tryParse(entry.substring(1));
++            Identifier tag = Identifier.tryParse(entry.substring(1));
+             if (tag == null) return List.of();
+             List<Item> out = new ArrayList<>();
+             BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, tag)).forEach(h -> out.add(h.value()));
+             return out;
+         }
+-        ResourceLocation id = ResourceLocation.tryParse(entry);
++        Identifier id = Identifier.tryParse(entry);
+         Item item = id != null ? BuiltInRegistries.ITEM.get(id) : Items.AIR;
+         return item == Items.AIR ? List.of() : List.of(item);
+     }
+diff --git a/src/main/java/dev/maire/nourished/client/micro/NutrientDetailView.java b/src/main/java/dev/maire/nourished/client/micro/NutrientDetailView.java
+index 61ba635..b008222 100644
+--- a/src/main/java/dev/maire/nourished/client/micro/NutrientDetailView.java
++++ b/src/main/java/dev/maire/nourished/client/micro/NutrientDetailView.java
+@@ -12,7 +12,7 @@ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.GuiGraphics;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+@@ -291,7 +291,7 @@ public final class NutrientDetailView {
+     }
+ 
+     private static ItemStack icon(MicroDef def) {
+-        ResourceLocation id = ResourceLocation.tryParse(def.icon());
++        Identifier id = Identifier.tryParse(def.icon());
+         Item item = id != null ? BuiltInRegistries.ITEM.get(id) : null;
+         return item != null ? new ItemStack(item) : ItemStack.EMPTY;
+     }
+diff --git a/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/EatMoreComponent.java b/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/EatMoreComponent.java
+index fdf5b7d..4ef0786 100644
+--- a/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/EatMoreComponent.java
++++ b/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/EatMoreComponent.java
+@@ -21,7 +21,7 @@ import net.minecraft.client.gui.Font;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.item.Item;
+@@ -209,7 +209,7 @@ public final class EatMoreComponent implements MarieComponent, HeaderCollapsible
+             for (int col = 0; col < Math.min(2, neglected.size()); col++) {
+                 String categoryKey = neglected.get(col);
+                 TagKey<Item> tag = TagKey.create(Registries.ITEM,
+-                        ResourceLocation.parse(Nourished.MODID + ":nutrients/" + categoryKey));
++                        Identifier.parse(Nourished.MODID + ":nutrients/" + categoryKey));
+                 Item exampleItem = null;
+                 for (Item item : BuiltInRegistries.ITEM) {
+                     if (item.builtInRegistryHolder().is(tag)) {
+diff --git a/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/IntakeBarComponent.java b/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/IntakeBarComponent.java
+index 1cc3703..1d48099 100644
+--- a/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/IntakeBarComponent.java
++++ b/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/IntakeBarComponent.java
+@@ -19,7 +19,7 @@ import dev.maire.nourished.config.NourishedClientConfig;
+ import dev.maire.nourished.core.nutrition.NutrientRegistry;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+@@ -159,7 +159,7 @@ public final class IntakeBarComponent implements MarieComponent, SelfPositioning
+ 
+     private static ItemStack resolveIcon(String key) {
+         String iconId = NutrientRegistry.getIcon(key);
+-        Item item = BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(iconId)).orElse(Items.APPLE);
++        Item item = BuiltInRegistries.ITEM.getOptional(Identifier.tryParse(iconId)).orElse(Items.APPLE);
+         return new ItemStack(item);
+     }
+ 
+diff --git a/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/RecentMealsComponent.java b/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/RecentMealsComponent.java
+index f8381e3..09a35c6 100644
+--- a/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/RecentMealsComponent.java
++++ b/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/RecentMealsComponent.java
+@@ -21,7 +21,7 @@ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.Font;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.item.ItemStack;
+ 
+@@ -306,7 +306,7 @@ public final class RecentMealsComponent implements MarieComponent, HeaderCollaps
+                 if (count >= naturalRowCount) break;
+                 count++;
+ 
+-                ResourceLocation itemId = ResourceLocation.tryParse(id);
++                Identifier itemId = Identifier.tryParse(id);
+                 if (itemId == null) {
+                     continue;
+                 }
+diff --git a/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/SummaryBoxRenderSupport.java b/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/SummaryBoxRenderSupport.java
+index 29c5a1c..e764d4a 100644
+--- a/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/SummaryBoxRenderSupport.java
++++ b/src/main/java/dev/maire/nourished/client/screen/diet/dynamic/modules/SummaryBoxRenderSupport.java
+@@ -9,7 +9,7 @@ import dev.marie.framework.ui.api.MarieModuleSettings;
+ import dev.marie.framework.ui.geometry.Bounds;
+ import dev.maire.nourished.config.NourishedClientConfig;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+@@ -78,7 +78,7 @@ final class SummaryBoxRenderSupport {
+     }
+ 
+     void drawItem(RenderContext context, String itemId, int localX, int localY, float scale) {
+-        Item item = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(itemId)).orElse(Items.APPLE);
++        Item item = BuiltInRegistries.ITEM.getOptional(Identifier.parse(itemId)).orElse(Items.APPLE);
+         context.drawItem(new ItemStack(item), sx(localX), sy(startLocalY + localY), scale);
+     }
+ 
+diff --git a/src/main/java/dev/maire/nourished/client/screen/itemeditor/BrowseItemsScreenProvider.java b/src/main/java/dev/maire/nourished/client/screen/itemeditor/BrowseItemsScreenProvider.java
+index 8c842aa..3434203 100644
+--- a/src/main/java/dev/maire/nourished/client/screen/itemeditor/BrowseItemsScreenProvider.java
++++ b/src/main/java/dev/maire/nourished/client/screen/itemeditor/BrowseItemsScreenProvider.java
+@@ -25,7 +25,7 @@ import dev.maire.nourished.core.nutrition.SilentEatOverrideRegistry;
+ import dev.maire.nourished.modules.RawFood.core.RawFoodTierOverrideRegistry;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.crafting.RecipeManager;
+@@ -190,7 +190,7 @@ public final class BrowseItemsScreenProvider implements ItemEditorScreenProvider
+ 
+             List<ItemStack> results = new ArrayList<>();
+             for (Item item : BuiltInRegistries.ITEM) {
+-                ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
++                Identifier id = BuiltInRegistries.ITEM.getKey(item);
+                 if (id == null) {
+                     continue;
+                 }
+diff --git a/src/main/java/dev/maire/nourished/client/screen/itemeditor/BulkEditScreenProvider.java b/src/main/java/dev/maire/nourished/client/screen/itemeditor/BulkEditScreenProvider.java
+index ac29421..0666510 100644
+--- a/src/main/java/dev/maire/nourished/client/screen/itemeditor/BulkEditScreenProvider.java
++++ b/src/main/java/dev/maire/nourished/client/screen/itemeditor/BulkEditScreenProvider.java
+@@ -22,7 +22,7 @@ import dev.maire.nourished.core.nutrition.NutrientClassificationLookup;
+ import dev.maire.nourished.core.nutrition.NutrientRegistry;
+ import dev.maire.nourished.core.nutrition.SilentEatOverrideRegistry;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.crafting.RecipeManager;
+ 
+@@ -152,7 +152,7 @@ public final class BulkEditScreenProvider implements ItemEditorScreenProvider {
+             List<String> itemIds = new ArrayList<>();
+             Map<String, ItemStack> stacksById = new LinkedHashMap<>();
+             for (ItemStack stack : selected) {
+-                ResourceLocation id = MarieRegistryUtils.itemKey(stack.getItem());
++                Identifier id = MarieRegistryUtils.itemKey(stack.getItem());
+                 if (id != null) {
+                     itemIds.add(id.toString());
+                     stacksById.put(id.toString(), stack);
+diff --git a/src/main/java/dev/maire/nourished/client/screen/itemeditor/EditedItemsScreenProvider.java b/src/main/java/dev/maire/nourished/client/screen/itemeditor/EditedItemsScreenProvider.java
+index 9c0fdfc..efdba4b 100644
+--- a/src/main/java/dev/maire/nourished/client/screen/itemeditor/EditedItemsScreenProvider.java
++++ b/src/main/java/dev/maire/nourished/client/screen/itemeditor/EditedItemsScreenProvider.java
+@@ -19,7 +19,7 @@ import dev.maire.nourished.core.nutrition.NoRecentMealsOverrideRegistry;
+ import dev.maire.nourished.core.nutrition.SilentEatOverrideRegistry;
+ import dev.maire.nourished.modules.RawFood.core.RawFoodTierOverrideRegistry;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ 
+@@ -130,7 +130,7 @@ public final class EditedItemsScreenProvider implements ItemEditorScreenProvider
+ 
+         @Nullable
+         private static ItemStack resolveStack(String itemId) {
+-            ResourceLocation id = ResourceLocation.tryParse(itemId);
++            Identifier id = Identifier.tryParse(itemId);
+             if (id == null) {
+                 return null;
+             }
+diff --git a/src/main/java/dev/maire/nourished/client/screen/itemeditor/NutrientsScreenProvider.java b/src/main/java/dev/maire/nourished/client/screen/itemeditor/NutrientsScreenProvider.java
+index 4e10a45..a10e456 100644
+--- a/src/main/java/dev/maire/nourished/client/screen/itemeditor/NutrientsScreenProvider.java
++++ b/src/main/java/dev/maire/nourished/client/screen/itemeditor/NutrientsScreenProvider.java
+@@ -16,7 +16,7 @@ import dev.maire.nourished.core.micro.MicroProfileResolver;
+ import dev.maire.nourished.core.micro.MicroRegistry;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.server.IntegratedServer;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.ItemStack;
+ 
+ import javax.annotation.Nullable;
+@@ -44,7 +44,7 @@ public final class NutrientsScreenProvider implements ItemEditorScreenProvider {
+         private static final double MAX_VALUE = 3.0d;
+ 
+         @Nullable
+-        private final ResourceLocation itemId;
++        private final Identifier itemId;
+         private final ItemStack stack;
+         private final List<MicroDef> defs;
+         private final Map<String, Float> values = new LinkedHashMap<>();
+@@ -52,7 +52,7 @@ public final class NutrientsScreenProvider implements ItemEditorScreenProvider {
+         private final OptionLayout layout;
+ 
+         NutrientsScreen(@Nullable String sourceId, ItemStack stack) {
+-            this.itemId = sourceId != null ? ResourceLocation.tryParse(sourceId) : null;
++            this.itemId = sourceId != null ? Identifier.tryParse(sourceId) : null;
+             this.stack = stack;
+             this.defs = List.copyOf(MicroRegistry.defs(true));
+             this.layout = new OptionLayout("nourished-nutrients");
+@@ -82,7 +82,7 @@ public final class NutrientsScreenProvider implements ItemEditorScreenProvider {
+                 return;
+             }
+             Map<String, Float> toWrite = custom ? new LinkedHashMap<>(values) : null;
+-            ResourceLocation id = itemId;
++            Identifier id = itemId;
+             server.execute(() -> {
+                 try {
+                     MicroConfigFile.setItem(server, id, toWrite);
+diff --git a/src/main/java/dev/maire/nourished/command/NourishedNutrientCommands.java b/src/main/java/dev/maire/nourished/command/NourishedNutrientCommands.java
+index f92d23e..92bd660 100644
+--- a/src/main/java/dev/maire/nourished/command/NourishedNutrientCommands.java
++++ b/src/main/java/dev/maire/nourished/command/NourishedNutrientCommands.java
+@@ -20,7 +20,7 @@ import net.minecraft.commands.arguments.EntityArgument;
+ import net.minecraft.commands.arguments.item.ItemArgument;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.item.ItemStack;
+ 
+@@ -98,7 +98,7 @@ final class NourishedNutrientCommands {
+                                     if (key == null) return 0;
+                                     String entry = StringArgumentType.getString(ctx, "entry").trim();
+                                     String id = entry.startsWith("#") ? entry.substring(1) : entry;
+-                                    if (ResourceLocation.tryParse(id) == null) {
++                                    if (Identifier.tryParse(id) == null) {
+                                         ctx.getSource().sendFailure(Component.literal("Not an item id or #tag: " + entry));
+                                         return 0;
+                                     }
+@@ -136,7 +136,7 @@ final class NourishedNutrientCommands {
+     }
+ 
+     private static int describe(CommandSourceStack source, ItemStack stack) {
+-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
++        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+         MicroProfileResolver.Profile profile = MicroProfileResolver.resolveProfile(stack, source.getLevel());
+         if (profile.values().isEmpty()) {
+             source.sendSuccess(() -> Component.literal(id + " has no nutrients"), false);
+@@ -178,7 +178,7 @@ final class NourishedNutrientCommands {
+     private static int setValue(CommandContext<CommandSourceStack> ctx) {
+         String key = nutrient(ctx);
+         if (key == null) return 0;
+-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(ItemArgument.getItem(ctx, "item").getItem());
++        Identifier id = BuiltInRegistries.ITEM.getKey(ItemArgument.getItem(ctx, "item").getItem());
+         float amount = FloatArgumentType.getFloat(ctx, "amount");
+         Map<String, Float> existing = MicroConfigFile.itemEntry(id);
+         Map<String, Float> values = existing != null ? new LinkedHashMap<>(existing) : new LinkedHashMap<>();
+@@ -187,11 +187,11 @@ final class NourishedNutrientCommands {
+     }
+ 
+     private static int clearValue(CommandContext<CommandSourceStack> ctx) {
+-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(ItemArgument.getItem(ctx, "item").getItem());
++        Identifier id = BuiltInRegistries.ITEM.getKey(ItemArgument.getItem(ctx, "item").getItem());
+         return write(ctx.getSource(), id, null, "Cleared micros.json values for " + id);
+     }
+ 
+-    private static int write(CommandSourceStack source, ResourceLocation id, Map<String, Float> values, String message) {
++    private static int write(CommandSourceStack source, Identifier id, Map<String, Float> values, String message) {
+         try {
+             MicroConfigFile.setItem(source.getServer(), id, values);
+         } catch (IOException ex) {
+diff --git a/src/main/java/dev/maire/nourished/command/NourishedRegistrationDebugCommand.java b/src/main/java/dev/maire/nourished/command/NourishedRegistrationDebugCommand.java
+index 6d564bd..35bb7b0 100644
+--- a/src/main/java/dev/maire/nourished/command/NourishedRegistrationDebugCommand.java
++++ b/src/main/java/dev/maire/nourished/command/NourishedRegistrationDebugCommand.java
+@@ -11,7 +11,7 @@ import net.minecraft.ChatFormatting;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.item.ItemStack;
+ 
+@@ -48,7 +48,7 @@ public final class NourishedRegistrationDebugCommand {
+             source.sendFailure(Component.literal("Hold an item in your main hand."));
+             return 0;
+         }
+-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
++        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+         boolean explicit = SourceRegistry.hasAuthoritativeClassification(id);
+         Map<String, Float> mapped = SourceRegistry.getExternalClassification(id);
+         Map<String, Float> tags = FoodNutritionRegistry.getNutrientTagScores(stack.getItem());
+diff --git a/src/main/java/dev/maire/nourished/config/validation/ColorsValidator.java b/src/main/java/dev/maire/nourished/config/validation/ColorsValidator.java
+index 3ebf495..a15ab19 100644
+--- a/src/main/java/dev/maire/nourished/config/validation/ColorsValidator.java
++++ b/src/main/java/dev/maire/nourished/config/validation/ColorsValidator.java
+@@ -122,7 +122,7 @@ public final class ColorsValidator implements ConfigValidator {
+             return true;
+         }
+         // Any other color this mod registered (hud.*, diet.*, calorie_hud.* ... ) is known by its registered definition.
+-        net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.tryParse(key);
++        net.minecraft.resources.Identifier id = net.minecraft.resources.Identifier.tryParse(key);
+         return id != null && dev.marie.framework.color.ColorDefinitionRegistry.get(dev.marie.framework.color.ColorKey.of(id)) != null;
+     }
+ }
+diff --git a/src/main/java/dev/maire/nourished/config/validation/FoodOverridesValidator.java b/src/main/java/dev/maire/nourished/config/validation/FoodOverridesValidator.java
+index f7f80b9..993c6fb 100644
+--- a/src/main/java/dev/maire/nourished/config/validation/FoodOverridesValidator.java
++++ b/src/main/java/dev/maire/nourished/config/validation/FoodOverridesValidator.java
+@@ -7,7 +7,7 @@ import dev.maire.nourished.core.Nourished;
+ import dev.maire.nourished.core.nutrition.FoodOverrideRegistry;
+ import dev.maire.nourished.core.nutrition.NutrientRegistry;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -45,7 +45,7 @@ public final class FoodOverridesValidator implements ConfigValidator {
+                 }
+             }
+ 
+-            ResourceLocation itemId = ResourceLocation.tryParse(override.item());
++            Identifier itemId = Identifier.tryParse(override.item());
+             if (itemId == null || !BuiltInRegistries.ITEM.containsKey(itemId)) {
+                 findings.add(new Finding(
+                         ValidationResult.Status.WARN,
+diff --git a/src/main/java/dev/maire/nourished/core/Nourished.java b/src/main/java/dev/maire/nourished/core/Nourished.java
+index c0f6670..94aa36b 100644
+--- a/src/main/java/dev/maire/nourished/core/Nourished.java
++++ b/src/main/java/dev/maire/nourished/core/Nourished.java
+@@ -295,10 +295,10 @@ public class Nourished {
+     private static void registerColorDefinitions() {
+         for (NutrientRegistry.NutrientDef def : NutrientRegistry.getAll()) {
+             MarieColors.registerColor(ColorDefinition.of(
+-                    ColorKey.of(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(MODID, "nutrient." + def.key())),
++                    ColorKey.of(net.minecraft.resources.Identifier.fromNamespaceAndPath(MODID, "nutrient." + def.key())),
+                     def.color()));
+             MarieColors.registerColor(ColorDefinition.of(
+-                    ColorKey.of(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(MODID, "tooltip." + def.key())),
++                    ColorKey.of(net.minecraft.resources.Identifier.fromNamespaceAndPath(MODID, "tooltip." + def.key())),
+                     def.tooltipColor()));
+         }
+         ActivityDrivenNutrientRegistry.registerColors();
+@@ -324,7 +324,7 @@ public class Nourished {
+     private static void migrateNutrientColorKeys() {
+         boolean migratedAny = false;
+         for (String key : NutrientRegistry.getKeys()) {
+-            String newKey = ColorKey.of(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(MODID, "nutrient." + key))
++            String newKey = ColorKey.of(net.minecraft.resources.Identifier.fromNamespaceAndPath(MODID, "nutrient." + key))
+                     .id().toString();
+             if (ColorRegistry.getArgb(newKey).isPresent()) {
+                 continue;
+diff --git a/src/main/java/dev/maire/nourished/core/book/NourishedBookItems.java b/src/main/java/dev/maire/nourished/core/book/NourishedBookItems.java
+index b6326e0..4d59c79 100644
+--- a/src/main/java/dev/maire/nourished/core/book/NourishedBookItems.java
++++ b/src/main/java/dev/maire/nourished/core/book/NourishedBookItems.java
+@@ -3,7 +3,7 @@ package dev.maire.nourished.core.book;
+ import com.klikli_dev.modonomicon.registry.DataComponentRegistry;
+ import dev.maire.nourished.core.Nourished;
+ import net.minecraft.core.registries.Registries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.Rarity;
+ import net.neoforged.bus.api.IEventBus;
+@@ -22,7 +22,7 @@ public final class NourishedBookItems {
+     // art (normally shown only while the reading GUI is up) all the time instead of the small icon.
+     public static final DeferredHolder<Item, Item> NOURISHED_BOOK = ITEMS.register("nourished_book",
+             () -> new NourishedBookItem(new Item.Properties()
+-                    .component(DataComponentRegistry.BOOK_ID.get(), ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "nourished_guide"))
++                    .component(DataComponentRegistry.BOOK_ID.get(), Identifier.fromNamespaceAndPath(Nourished.MODID, "nourished_guide"))
+                     .component(DataComponentRegistry.BOOK_OPEN.get(), false)
+                     .rarity(Rarity.EPIC)));
+ 
+diff --git a/src/main/java/dev/maire/nourished/core/context/NourishedContextBuilder.java b/src/main/java/dev/maire/nourished/core/context/NourishedContextBuilder.java
+index 856306b..178b872 100644
+--- a/src/main/java/dev/maire/nourished/core/context/NourishedContextBuilder.java
++++ b/src/main/java/dev/maire/nourished/core/context/NourishedContextBuilder.java
+@@ -29,7 +29,7 @@ import dev.marie.framework.runtime.RuntimeResolver;
+ import dev.maire.nourished.modules.RawFood.rawInfo.RawFoodClassifier;
+ import dev.marie.framework.util.MarieRegistryUtils;
+ import net.minecraft.client.gui.screens.Screen;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.ItemStack;
+ 
+@@ -73,7 +73,7 @@ public final class NourishedContextBuilder {
+                 .heavySourceBlocker(NourishedSourceRules::isHeavyBlocked)
+                 .sourceItemFilter(() -> NourishedItems::isNutritiousFood)
+                 .sourceExclusionFilter(() -> stack -> {
+-                    ResourceLocation itemId = MarieRegistryUtils.itemKey(stack.getItem());
++                    Identifier itemId = MarieRegistryUtils.itemKey(stack.getItem());
+                     return itemId != null && NutrientClassificationLookup.isExcluded(itemId.toString());
+                 })
+                 .valueIconProvider(NutrientRegistry::getIcon)
+@@ -111,7 +111,7 @@ public final class NourishedContextBuilder {
+                 .sourceValueResolver((stack, level) ->
+                         NutrientClassificationLookup.resolveNutrientBars(stack, false, level))
+                 .sourceDeltaResolver((stack, level, payload, bars) -> {
+-                    ResourceLocation itemId = MarieRegistryUtils.itemKey(stack.getItem());
++                    Identifier itemId = MarieRegistryUtils.itemKey(stack.getItem());
+                     boolean caloriesOff = itemId != null && NoCaloriesOverrideRegistry.isCaloriesOff(itemId.toString());
+                     Integer customCalories = itemId != null
+                             ? CustomCaloriesOverrideRegistry.getOverride(itemId.toString()) : null;
+diff --git a/src/main/java/dev/maire/nourished/core/context/NourishedItems.java b/src/main/java/dev/maire/nourished/core/context/NourishedItems.java
+index 7ddf067..97dd044 100644
+--- a/src/main/java/dev/maire/nourished/core/context/NourishedItems.java
++++ b/src/main/java/dev/maire/nourished/core/context/NourishedItems.java
+@@ -2,7 +2,7 @@ package dev.maire.nourished.core.context;
+ 
+ import dev.marie.framework.api.ApiStatus;
+ import dev.maire.nourished.core.nutrition.FoodNutritionRegistry;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.ItemTags;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.ItemStack;
+@@ -30,7 +30,7 @@ public final class NourishedItems {
+         if (!hasRealFoodProperties && !explicitlyRegistered) {
+             return false;
+         }
+-        if (stack.is(ItemTags.create(ResourceLocation.parse("c:seeds")))) {
++        if (stack.is(ItemTags.create(Identifier.parse("c:seeds")))) {
+             return false;
+         }
+         return true;
+diff --git a/src/main/java/dev/maire/nourished/core/context/NourishedPlayerDataProvider.java b/src/main/java/dev/maire/nourished/core/context/NourishedPlayerDataProvider.java
+index c94985e..1a4a816 100644
+--- a/src/main/java/dev/maire/nourished/core/context/NourishedPlayerDataProvider.java
++++ b/src/main/java/dev/maire/nourished/core/context/NourishedPlayerDataProvider.java
+@@ -12,7 +12,7 @@ import dev.maire.nourished.core.Nourished;
+ import dev.maire.nourished.core.NourishedKubeIntegration;
+ import dev.maire.nourished.core.effect.NutritionEffectApplier;
+ import dev.maire.nourished.core.network.ModNetworking;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.entity.player.Player;
+ import net.neoforged.neoforge.common.NeoForge;
+@@ -22,8 +22,8 @@ final class NourishedPlayerDataProvider implements MarieDataProvider {
+ 
+     static final NourishedPlayerDataProvider INSTANCE = new NourishedPlayerDataProvider();
+ 
+-    private static final ResourceLocation API_MODIFIER_SOURCE =
+-            ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "api");
++    private static final Identifier API_MODIFIER_SOURCE =
++            Identifier.fromNamespaceAndPath(Nourished.MODID, "api");
+ 
+     @Override
+     public float getAggregateLevel(Player player) {
+diff --git a/src/main/java/dev/maire/nourished/core/context/NourishedRegistrationDelegate.java b/src/main/java/dev/maire/nourished/core/context/NourishedRegistrationDelegate.java
+index 8f28d0f..7afb7ee 100644
+--- a/src/main/java/dev/maire/nourished/core/context/NourishedRegistrationDelegate.java
++++ b/src/main/java/dev/maire/nourished/core/context/NourishedRegistrationDelegate.java
+@@ -8,7 +8,7 @@ import dev.maire.nourished.core.effect.EffectRegistry;
+ import dev.marie.framework.runtime.SourceRegistry;
+ import dev.maire.nourished.core.nutrition.NutrientRegistry;
+ import java.util.List;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ @ApiStatus.Internal
+ final class NourishedRegistrationDelegate implements MarieRegistrationDelegate {
+@@ -29,7 +29,7 @@ final class NourishedRegistrationDelegate implements MarieRegistrationDelegate {
+     }
+ 
+     @Override
+-    public void registerSourceClassification(ResourceLocation sourceId, String valueKey, float amount) {
++    public void registerSourceClassification(Identifier sourceId, String valueKey, float amount) {
+         SourceRegistry.registerClassification(sourceId, valueKey, amount);
+     }
+ }
+diff --git a/src/main/java/dev/maire/nourished/core/datapack/NourishedDatapackCallbacks.java b/src/main/java/dev/maire/nourished/core/datapack/NourishedDatapackCallbacks.java
+index ce0503a..199d5d2 100644
+--- a/src/main/java/dev/maire/nourished/core/datapack/NourishedDatapackCallbacks.java
++++ b/src/main/java/dev/maire/nourished/core/datapack/NourishedDatapackCallbacks.java
+@@ -15,7 +15,7 @@ import dev.marie.framework.data.MarieDataLoader;
+ import dev.marie.framework.registry.MarieApiRegistries;
+ import dev.marie.framework.runtime.SourceRegistry;
+ import dev.maire.nourished.core.nutrition.FoodOverrideRegistry;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.Map;
+ 
+@@ -36,7 +36,7 @@ public final class NourishedDatapackCallbacks implements MarieDataLoader.Callbac
+     }
+ 
+     @Override
+-    public void registerFoodOverride(ResourceLocation itemId, Map<String, Float> nutrients, int calories, boolean enabled) {
++    public void registerFoodOverride(Identifier itemId, Map<String, Float> nutrients, int calories, boolean enabled) {
+         FoodOverrideRegistry.acceptDatapackOverride(itemId.toString(), nutrients, calories, enabled);
+     }
+ 
+@@ -46,7 +46,7 @@ public final class NourishedDatapackCallbacks implements MarieDataLoader.Callbac
+     }
+ 
+     @Override
+-    public void registerSourceClassification(ResourceLocation itemId, String valueKey, float amount) {
++    public void registerSourceClassification(Identifier itemId, String valueKey, float amount) {
+         MarieAPI.registerSourceClassification(itemId, valueKey, amount);
+     }
+ 
+diff --git a/src/main/java/dev/maire/nourished/core/deficiency/DeficiencyNetworking.java b/src/main/java/dev/maire/nourished/core/deficiency/DeficiencyNetworking.java
+index 591d611..caaad78 100644
+--- a/src/main/java/dev/maire/nourished/core/deficiency/DeficiencyNetworking.java
++++ b/src/main/java/dev/maire/nourished/core/deficiency/DeficiencyNetworking.java
+@@ -4,7 +4,7 @@ import dev.maire.nourished.core.Nourished;
+ import net.minecraft.network.FriendlyByteBuf;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.neoforged.neoforge.network.PacketDistributor;
+ import net.neoforged.neoforge.network.handling.IPayloadHandler;
+@@ -18,7 +18,7 @@ public final class DeficiencyNetworking {
+ 
+     public record SyncDeficiency(Map<String, Integer> pressure, boolean announce) implements CustomPacketPayload {
+         public static final Type<SyncDeficiency> TYPE =
+-                new Type<>(ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "sync_deficiency"));
++                new Type<>(Identifier.fromNamespaceAndPath(Nourished.MODID, "sync_deficiency"));
+         public static final StreamCodec<FriendlyByteBuf, SyncDeficiency> STREAM_CODEC = StreamCodec.of(
+                 (buf, p) -> {
+                     buf.writeMap(p.pressure(), FriendlyByteBuf::writeUtf, FriendlyByteBuf::writeVarInt);
+diff --git a/src/main/java/dev/maire/nourished/core/deficiency/DeficiencyPenalties.java b/src/main/java/dev/maire/nourished/core/deficiency/DeficiencyPenalties.java
+index 4e99e6f..8f2cd67 100644
+--- a/src/main/java/dev/maire/nourished/core/deficiency/DeficiencyPenalties.java
++++ b/src/main/java/dev/maire/nourished/core/deficiency/DeficiencyPenalties.java
+@@ -3,7 +3,7 @@ package dev.maire.nourished.core.deficiency;
+ import dev.maire.nourished.core.Nourished;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.Difficulty;
+ import net.minecraft.world.entity.ai.attributes.Attribute;
+@@ -88,7 +88,7 @@ public final class DeficiencyPenalties {
+     private static boolean apply(ServerPlayer player, String key, DeficiencySettings.AttributePenalty penalty) {
+         AttributeInstance inst = instance(player, key);
+         if (inst == null) return false;
+-        ResourceLocation id = modifierId(key);
++        Identifier id = modifierId(key);
+         AttributeModifier existing = inst.getModifier(id);
+         AttributeModifier.Operation op = operation(penalty.operation());
+         if (existing != null && existing.amount() == penalty.amount() && existing.operation() == op) return true;
+@@ -103,16 +103,16 @@ public final class DeficiencyPenalties {
+     }
+ 
+     private static AttributeInstance instance(ServerPlayer player, String key) {
+-        ResourceLocation id = ResourceLocation.tryParse(key);
++        Identifier id = Identifier.tryParse(key);
+         if (id == null) return null;
+         Holder<Attribute> holder = BuiltInRegistries.ATTRIBUTE.getHolder(id).orElse(null);
+         return holder == null ? null : player.getAttribute(holder);
+     }
+ 
+-    private static ResourceLocation modifierId(String key) {
++    private static Identifier modifierId(String key) {
+         String path = key.toLowerCase(Locale.ROOT).replace(':', '/');
+-        ResourceLocation id = ResourceLocation.tryBuild(Nourished.MODID, "deficiency/" + path);
+-        return id != null ? id : ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "deficiency/unknown");
++        Identifier id = Identifier.tryBuild(Nourished.MODID, "deficiency/" + path);
++        return id != null ? id : Identifier.fromNamespaceAndPath(Nourished.MODID, "deficiency/unknown");
+     }
+ 
+     private static AttributeModifier.Operation operation(String name) {
+diff --git a/src/main/java/dev/maire/nourished/core/effect/EffectConflictDetector.java b/src/main/java/dev/maire/nourished/core/effect/EffectConflictDetector.java
+index 38a0aa0..cdfd972 100644
+--- a/src/main/java/dev/maire/nourished/core/effect/EffectConflictDetector.java
++++ b/src/main/java/dev/maire/nourished/core/effect/EffectConflictDetector.java
+@@ -1,7 +1,7 @@
+ package dev.maire.nourished.core.effect;
+ 
+ import dev.maire.nourished.core.Nourished;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.HashSet;
+ import java.util.Map;
+@@ -16,12 +16,12 @@ final class EffectConflictDetector {
+     static void checkAndWarn(
+             EffectRegistry.EffectDef def,
+             boolean shouldApply,
+-            Map<ResourceLocation, String> seenActiveEffects
++            Map<Identifier, String> seenActiveEffects
+     ) {
+         if (!shouldApply) {
+             return;
+         }
+-        ResourceLocation effectId = ResourceLocation.tryParse(def.effect());
++        Identifier effectId = Identifier.tryParse(def.effect());
+         if (effectId == null) {
+             return;
+         }
+diff --git a/src/main/java/dev/maire/nourished/core/effect/NutritionEffectApplier.java b/src/main/java/dev/maire/nourished/core/effect/NutritionEffectApplier.java
+index 088441d..751011e 100644
+--- a/src/main/java/dev/maire/nourished/core/effect/NutritionEffectApplier.java
++++ b/src/main/java/dev/maire/nourished/core/effect/NutritionEffectApplier.java
+@@ -11,7 +11,7 @@ import dev.maire.nourished.core.nutrition.NutrientRegistry;
+ import dev.marie.framework.util.MarieEffectUtils;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.effect.MobEffect;
+ import net.minecraft.world.effect.MobEffectInstance;
+@@ -25,7 +25,7 @@ import java.util.UUID;
+ @ApiStatus.Internal
+ public final class NutritionEffectApplier {
+     private static final Set<String> warnedPlayers = new HashSet<>();
+-    private static final Map<UUID, Set<ResourceLocation>> NOURISHED_APPLIED_EFFECTS = new HashMap<>();
++    private static final Map<UUID, Set<Identifier>> NOURISHED_APPLIED_EFFECTS = new HashMap<>();
+ 
+     public static final String MICRO_PREFIX = "micro:";
+ 
+@@ -38,14 +38,14 @@ public final class NutritionEffectApplier {
+         if (ReloadGuardListener.isReloadInProgress()) {
+             return;
+         }
+-        Map<ResourceLocation, String> seenActiveEffects = new HashMap<>();
+-        Map<ResourceLocation, EffectRegistry.EffectDef> lastSeenActiveByEffect = new HashMap<>();
+-        Map<ResourceLocation, EffectRegistry.EffectDef> firstSeenActiveByEffect = new HashMap<>();
++        Map<Identifier, String> seenActiveEffects = new HashMap<>();
++        Map<Identifier, EffectRegistry.EffectDef> lastSeenActiveByEffect = new HashMap<>();
++        Map<Identifier, EffectRegistry.EffectDef> firstSeenActiveByEffect = new HashMap<>();
+         for (EffectRegistry.EffectDef def : EffectRegistry.getAll()) {
+             Holder<MobEffect> effect = MarieEffectUtils.resolveEffect(def.effect()).orElse(null);
+             if (effect == null) continue;
+ 
+-            ResourceLocation effectId = BuiltInRegistries.MOB_EFFECT.getKey(effect.value());
++            Identifier effectId = BuiltInRegistries.MOB_EFFECT.getKey(effect.value());
+ 
+             if (!def.enabled()) {
+                 applyEffect(player, effectId, effect, false, def);
+@@ -81,8 +81,8 @@ public final class NutritionEffectApplier {
+             }
+         }
+ 
+-        for (Map.Entry<ResourceLocation, EffectRegistry.EffectDef> entry : lastSeenActiveByEffect.entrySet()) {
+-            ResourceLocation effectId = entry.getKey();
++        for (Map.Entry<Identifier, EffectRegistry.EffectDef> entry : lastSeenActiveByEffect.entrySet()) {
++            Identifier effectId = entry.getKey();
+             EffectRegistry.EffectDef first = firstSeenActiveByEffect.get(effectId);
+             EffectRegistry.EffectDef second = entry.getValue();
+             if (first == null || second == null || first.id().equals(second.id())) {
+@@ -108,13 +108,13 @@ public final class NutritionEffectApplier {
+ 
+     /** Removes every mob effect id referenced by {@link EffectRegistry} (module off or reload cleanup). */
+     public static void clearAll(ServerPlayer player) {
+-        Set<ResourceLocation> appliedByNourished = NOURISHED_APPLIED_EFFECTS.remove(player.getUUID());
++        Set<Identifier> appliedByNourished = NOURISHED_APPLIED_EFFECTS.remove(player.getUUID());
+         if (appliedByNourished == null || appliedByNourished.isEmpty()) {
+             return;
+         }
+         for (EffectRegistry.EffectDef def : EffectRegistry.getAll()) {
+             MarieEffectUtils.resolveEffect(def.effect()).ifPresent(holder -> {
+-                ResourceLocation effectId = BuiltInRegistries.MOB_EFFECT.getKey(holder.value());
++                Identifier effectId = BuiltInRegistries.MOB_EFFECT.getKey(holder.value());
+                 if (appliedByNourished.contains(effectId)) {
+                     player.removeEffect(holder);
+                 }
+@@ -126,8 +126,8 @@ public final class NutritionEffectApplier {
+         warnedPlayers.clear();
+     }
+ 
+-    private static void applyEffect(ServerPlayer player, ResourceLocation effectId, Holder<MobEffect> effect, boolean enabled, EffectRegistry.EffectDef def) {
+-        Set<ResourceLocation> ownedEffects = NOURISHED_APPLIED_EFFECTS.computeIfAbsent(player.getUUID(), ignored -> new HashSet<>());
++    private static void applyEffect(ServerPlayer player, Identifier effectId, Holder<MobEffect> effect, boolean enabled, EffectRegistry.EffectDef def) {
++        Set<Identifier> ownedEffects = NOURISHED_APPLIED_EFFECTS.computeIfAbsent(player.getUUID(), ignored -> new HashSet<>());
+         if (enabled) {
+             int durationTicks = def.durationTicks();
+             MobEffectInstance existing = player.getEffect(effect);
+diff --git a/src/main/java/dev/maire/nourished/core/handler/NourishedFoodTriggerHandler.java b/src/main/java/dev/maire/nourished/core/handler/NourishedFoodTriggerHandler.java
+index c660b58..d352bc4 100644
+--- a/src/main/java/dev/maire/nourished/core/handler/NourishedFoodTriggerHandler.java
++++ b/src/main/java/dev/maire/nourished/core/handler/NourishedFoodTriggerHandler.java
+@@ -19,7 +19,7 @@ import dev.maire.nourished.core.nutrition.FoodNutritionRegistry;
+ import dev.maire.nourished.core.nutrition.NoRecentMealsOverrideRegistry;
+ import dev.maire.nourished.core.nutrition.NutrientRegistry;
+ import dev.maire.nourished.core.nutrition.SilentEatOverrideRegistry;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.MinecraftServer;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.InteractionHand;
+@@ -129,7 +129,7 @@ public final class NourishedFoodTriggerHandler {
+             ItemStack stack,
+             FoodProperties food
+     ) {
+-        ResourceLocation itemId = MarieRegistryUtils.itemKey(stack);
++        Identifier itemId = MarieRegistryUtils.itemKey(stack);
+         Map<String, Float> before = snapshotNutrientLevels(player);
+         float totalBefore = NourishedAPI.getTotal(player);
+         MarieAPI.fireSourceTrigger(
+diff --git a/src/main/java/dev/maire/nourished/core/handler/NourishedGuideJoinHandler.java b/src/main/java/dev/maire/nourished/core/handler/NourishedGuideJoinHandler.java
+index 00323d6..3e05066 100644
+--- a/src/main/java/dev/maire/nourished/core/handler/NourishedGuideJoinHandler.java
++++ b/src/main/java/dev/maire/nourished/core/handler/NourishedGuideJoinHandler.java
+@@ -6,7 +6,7 @@ import dev.marie.framework.api.ApiStatus;
+ import dev.maire.nourished.config.NourishedConfig;
+ import dev.maire.nourished.core.Nourished;
+ import dev.maire.nourished.core.diet.DietAttachment;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+@@ -25,8 +25,8 @@ import java.util.Objects;
+ @ApiStatus.Internal
+ public final class NourishedGuideJoinHandler {
+ 
+-    private static final ResourceLocation NOURISHED_GUIDE_BOOK_ID =
+-            ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "nourished_guide");
++    private static final Identifier NOURISHED_GUIDE_BOOK_ID =
++            Identifier.fromNamespaceAndPath(Nourished.MODID, "nourished_guide");
+ 
+     @SubscribeEvent
+     public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+diff --git a/src/main/java/dev/maire/nourished/core/history/IntakeHistory.java b/src/main/java/dev/maire/nourished/core/history/IntakeHistory.java
+index 524772e..59e2f26 100644
+--- a/src/main/java/dev/maire/nourished/core/history/IntakeHistory.java
++++ b/src/main/java/dev/maire/nourished/core/history/IntakeHistory.java
+@@ -7,7 +7,7 @@ import dev.maire.nourished.config.NourishedConfig;
+ import dev.maire.nourished.core.Nourished;
+ import dev.maire.nourished.core.micro.MicroRegistry;
+ import dev.maire.nourished.core.nutrition.NutrientRegistry;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ 
+ import javax.annotation.Nullable;
+@@ -23,12 +23,12 @@ public final class IntakeHistory {
+     private IntakeHistory() {}
+ 
+     @Nullable
+-    public static ResourceLocation groupId(String key) {
++    public static Identifier groupId(String key) {
+         return id("intake/group/" + key);
+     }
+ 
+     @Nullable
+-    public static ResourceLocation microId(String key) {
++    public static Identifier microId(String key) {
+         return id("intake/micro/" + key);
+     }
+ 
+@@ -52,11 +52,11 @@ public final class IntakeHistory {
+         gains.forEach((key, amount) -> add(player, microId(key), amount));
+     }
+ 
+-    private static void register(@Nullable ResourceLocation id, int retention) {
++    private static void register(@Nullable Identifier id, int retention) {
+         if (id != null) MarieTracking.registerTracker(TrackerDefinition.daily(id, retention));
+     }
+ 
+-    private static void add(ServerPlayer player, @Nullable ResourceLocation id, float amount) {
++    private static void add(ServerPlayer player, @Nullable Identifier id, float amount) {
+         // only gains count; decay isn't intake. Unregistered means history is off or the key is new since the last reload
+         if (id == null || amount <= 0f || TrackerRegistry.get(id) == null) return;
+         // trackers stay registered after history is switched off live, so check the toggle too
+@@ -65,7 +65,7 @@ public final class IntakeHistory {
+     }
+ 
+     @Nullable
+-    private static ResourceLocation id(String path) {
+-        return ResourceLocation.tryBuild(Nourished.MODID, path.toLowerCase(Locale.ROOT));
++    private static Identifier id(String path) {
++        return Identifier.tryBuild(Nourished.MODID, path.toLowerCase(Locale.ROOT));
+     }
+ }
+diff --git a/src/main/java/dev/maire/nourished/core/micro/MicroConfigFile.java b/src/main/java/dev/maire/nourished/core/micro/MicroConfigFile.java
+index e2be0a8..b53559f 100644
+--- a/src/main/java/dev/maire/nourished/core/micro/MicroConfigFile.java
++++ b/src/main/java/dev/maire/nourished/core/micro/MicroConfigFile.java
+@@ -6,7 +6,7 @@ import com.google.gson.JsonElement;
+ import com.google.gson.JsonObject;
+ import dev.maire.nourished.config.NourishedConfigPaths;
+ import dev.maire.nourished.core.Nourished;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.MinecraftServer;
+ import org.jetbrains.annotations.Nullable;
+ 
+@@ -27,7 +27,7 @@ public final class MicroConfigFile {
+     private MicroConfigFile() {}
+ 
+     /** The values micros.json sets for this exact item id, or null if it has no entry. */
+-    public static @Nullable Map<String, Float> itemEntry(ResourceLocation id) {
++    public static @Nullable Map<String, Float> itemEntry(Identifier id) {
+         JsonObject root;
+         try {
+             root = read();
+@@ -66,7 +66,7 @@ public final class MicroConfigFile {
+      * Writes (or with null, removes) the item's entry, rebuilds the registry and resyncs everyone.
+      * Call on the server thread.
+      */
+-    public static void setItem(MinecraftServer server, ResourceLocation id, @Nullable Map<String, Float> values) throws IOException {
++    public static void setItem(MinecraftServer server, Identifier id, @Nullable Map<String, Float> values) throws IOException {
+         JsonObject root = read();
+         JsonObject all = root.has("values") && root.get("values").isJsonObject() ? root.getAsJsonObject("values") : new JsonObject();
+         if (values == null) {
+diff --git a/src/main/java/dev/maire/nourished/core/micro/MicroDataLoader.java b/src/main/java/dev/maire/nourished/core/micro/MicroDataLoader.java
+index 94ac970..c598354 100644
+--- a/src/main/java/dev/maire/nourished/core/micro/MicroDataLoader.java
++++ b/src/main/java/dev/maire/nourished/core/micro/MicroDataLoader.java
+@@ -10,7 +10,7 @@ import dev.marie.framework.data.DatapackDiagnostic;
+ import dev.marie.framework.data.DatapackDiagnostics;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.resources.FileToIdConverter;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.packs.resources.Resource;
+ import net.minecraft.server.packs.resources.ResourceManager;
+ import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
+@@ -62,7 +62,7 @@ public final class MicroDataLoader extends SimplePreparableReloadListener<MicroD
+         MicroRegistry.Layer packs = MicroRegistry.Layer.empty();
+         List<DatapackDiagnostic> diags = new ArrayList<>();
+         for (var e : DEFS.listMatchingResources(manager).entrySet()) {
+-            ResourceLocation id = DEFS.fileToId(e.getKey());
++            Identifier id = DEFS.fileToId(e.getKey());
+             JsonObject obj = readJson(e.getKey(), e.getValue(), diags);
+             if (obj == null) continue;
+             String key = id.getPath().substring(id.getPath().lastIndexOf('/') + 1);
+@@ -86,7 +86,7 @@ public final class MicroDataLoader extends SimplePreparableReloadListener<MicroD
+         }
+         List<MicroEffect> effects = new ArrayList<>();
+         for (var e : EFFECTS.listMatchingResources(manager).entrySet()) {
+-            ResourceLocation id = EFFECTS.fileToId(e.getKey());
++            Identifier id = EFFECTS.fileToId(e.getKey());
+             JsonObject obj = readJson(e.getKey(), e.getValue(), diags);
+             if (obj == null) continue;
+             try {
+@@ -125,7 +125,7 @@ public final class MicroDataLoader extends SimplePreparableReloadListener<MicroD
+         lastDiagnostics.forEach(report::record);
+     }
+ 
+-    private static JsonObject readJson(ResourceLocation file, Resource resource, List<DatapackDiagnostic> diags) {
++    private static JsonObject readJson(Identifier file, Resource resource, List<DatapackDiagnostic> diags) {
+         try (Reader reader = resource.openAsReader()) {
+             return GSON.fromJson(reader, JsonObject.class);
+         } catch (Exception ex) {
+@@ -134,7 +134,7 @@ public final class MicroDataLoader extends SimplePreparableReloadListener<MicroD
+         }
+     }
+ 
+-    private static String packPath(ResourceLocation file) {
++    private static String packPath(Identifier file) {
+         return "data/" + file.getNamespace() + "/" + file.getPath();
+     }
+ 
+@@ -149,7 +149,7 @@ public final class MicroDataLoader extends SimplePreparableReloadListener<MicroD
+     }
+ 
+     // same rule as MariesLib's loader: only flag ids whose mod is installed (a typo), not optional compat
+-    private static void checkItem(ResourceLocation id, String path, List<DatapackDiagnostic> diags) {
++    private static void checkItem(Identifier id, String path, List<DatapackDiagnostic> diags) {
+         if (BuiltInRegistries.ITEM.containsKey(id)) return;
+         String ns = id.getNamespace();
+         if ("minecraft".equals(ns) || ModList.get().isLoaded(ns)) {
+@@ -181,7 +181,7 @@ public final class MicroDataLoader extends SimplePreparableReloadListener<MicroD
+             if (!entry.getValue().isJsonObject()) continue;
+             String raw = entry.getKey();
+             boolean tag = raw.startsWith("#");
+-            ResourceLocation id = ResourceLocation.tryParse(tag ? raw.substring(1) : raw);
++            Identifier id = Identifier.tryParse(tag ? raw.substring(1) : raw);
+             if (id == null) {
+                 error(diags, path, raw, "Invalid nutrient value key '" + raw + "'");
+                 continue;
+diff --git a/src/main/java/dev/maire/nourished/core/micro/MicroNetworking.java b/src/main/java/dev/maire/nourished/core/micro/MicroNetworking.java
+index ffb7261..5a2b179 100644
+--- a/src/main/java/dev/maire/nourished/core/micro/MicroNetworking.java
++++ b/src/main/java/dev/maire/nourished/core/micro/MicroNetworking.java
+@@ -4,7 +4,7 @@ import dev.maire.nourished.core.Nourished;
+ import net.minecraft.network.FriendlyByteBuf;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.neoforged.neoforge.network.PacketDistributor;
+ import net.neoforged.neoforge.network.handling.IPayloadHandler;
+@@ -17,7 +17,7 @@ public final class MicroNetworking {
+ 
+     public record SyncMicroLevels(Map<String, Float> levels) implements CustomPacketPayload {
+         public static final Type<SyncMicroLevels> TYPE =
+-                new Type<>(ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "sync_micro_levels"));
++                new Type<>(Identifier.fromNamespaceAndPath(Nourished.MODID, "sync_micro_levels"));
+         public static final StreamCodec<FriendlyByteBuf, SyncMicroLevels> STREAM_CODEC = StreamCodec.of(
+                 (buf, p) -> MicroCodecs.writeFloatMap(buf, p.levels()),
+                 buf -> new SyncMicroLevels(MicroCodecs.readFloatMap(buf)));
+@@ -30,7 +30,7 @@ public final class MicroNetworking {
+ 
+     public record SyncMicroData(MicroRegistry.Snapshot snapshot) implements CustomPacketPayload {
+         public static final Type<SyncMicroData> TYPE =
+-                new Type<>(ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "sync_micro_data"));
++                new Type<>(Identifier.fromNamespaceAndPath(Nourished.MODID, "sync_micro_data"));
+         public static final StreamCodec<FriendlyByteBuf, SyncMicroData> STREAM_CODEC = StreamCodec.of(
+                 (buf, p) -> p.snapshot().write(buf),
+                 buf -> new SyncMicroData(MicroRegistry.Snapshot.read(buf)));
+diff --git a/src/main/java/dev/maire/nourished/core/micro/MicroProfileResolver.java b/src/main/java/dev/maire/nourished/core/micro/MicroProfileResolver.java
+index d348fd0..6fc5607 100644
+--- a/src/main/java/dev/maire/nourished/core/micro/MicroProfileResolver.java
++++ b/src/main/java/dev/maire/nourished/core/micro/MicroProfileResolver.java
+@@ -5,7 +5,7 @@ import dev.marie.framework.scanner.RecipeInheritanceResolver;
+ import dev.maire.nourished.core.nutrition.NutrientClassificationLookup;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.Item;
+@@ -40,8 +40,8 @@ public final class MicroProfileResolver {
+ 
+     private record RecipeSlot(RecipeManager manager, RecipeInheritanceResolver resolver) {}
+ 
+-    private static final Map<ResourceLocation, Profile> SERVER_CACHE = new ConcurrentHashMap<>();
+-    private static final Map<ResourceLocation, Profile> CLIENT_CACHE = new ConcurrentHashMap<>();
++    private static final Map<Identifier, Profile> SERVER_CACHE = new ConcurrentHashMap<>();
++    private static final Map<Identifier, Profile> CLIENT_CACHE = new ConcurrentHashMap<>();
+     private static volatile RecipeSlot serverRecipes;
+     private static volatile RecipeSlot clientRecipes;
+     private static volatile int generation;
+@@ -85,11 +85,11 @@ public final class MicroProfileResolver {
+         if (!snap.settings().enabled() || snap.defs().isEmpty()) {
+             return Profile.EMPTY;
+         }
+-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
++        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+         if (NutrientClassificationLookup.isExcluded(id.toString())) {
+             return Profile.EMPTY;
+         }
+-        Map<ResourceLocation, Profile> cache = clientSide ? CLIENT_CACHE : SERVER_CACHE;
++        Map<Identifier, Profile> cache = clientSide ? CLIENT_CACHE : SERVER_CACHE;
+         Profile cached = cache.get(id);
+         if (cached != null) {
+             return cached;
+@@ -111,10 +111,10 @@ public final class MicroProfileResolver {
+         return base * MicroRegistry.forSide(clientSide).settings().gainScale();
+     }
+ 
+-    private static Profile profileOf(ResourceLocation id, ItemStack stack, @Nullable Level level,
++    private static Profile profileOf(Identifier id, ItemStack stack, @Nullable Level level,
+                                      MicroRegistry.Snapshot snap,
+                                      @Nullable RecipeInheritanceResolver recipes,
+-                                     int depth, Set<ResourceLocation> visiting) {
++                                     int depth, Set<Identifier> visiting) {
+         // an entry that zeroes every nutrient still counts, so derivation doesn't refill it
+         Map<String, Float> explicit = explicitValues(id, stack.getItem(), snap);
+         if (explicit != null) {
+@@ -130,15 +130,15 @@ public final class MicroProfileResolver {
+         return new Profile(groupFallback(stack, level, snap), Source.GROUP);
+     }
+ 
+-    private static Map<String, Float> derive(ResourceLocation id, @Nullable Level level, MicroRegistry.Snapshot snap,
++    private static Map<String, Float> derive(Identifier id, @Nullable Level level, MicroRegistry.Snapshot snap,
+                                              RecipeInheritanceResolver recipes, int depth,
+-                                             Set<ResourceLocation> visiting) {
++                                             Set<Identifier> visiting) {
+         // each recipe is summed on its own, then alternative recipes (furnace/smoker/campfire...) are averaged
+         Map<String, Float> sum = new HashMap<>();
+         int counted = 0;
+-        for (List<ResourceLocation> recipe : recipes.getRecipes(id)) {
++        for (List<Identifier> recipe : recipes.getRecipes(id)) {
+             Map<String, Float> one = new HashMap<>();
+-            for (ResourceLocation ingredientId : recipe) {
++            for (Identifier ingredientId : recipe) {
+                 if (visiting.contains(ingredientId)) continue;
+                 Item item = BuiltInRegistries.ITEM.get(ingredientId);
+                 if (item == Items.AIR) continue;
+@@ -167,7 +167,7 @@ public final class MicroProfileResolver {
+     }
+ 
+     @Nullable
+-    private static Map<String, Float> explicitValues(ResourceLocation id, Item item, MicroRegistry.Snapshot snap) {
++    private static Map<String, Float> explicitValues(Identifier id, Item item, MicroRegistry.Snapshot snap) {
+         Map<String, Float> direct = snap.itemValues().get(id);
+         if (direct != null) {
+             return known(direct, snap);
+diff --git a/src/main/java/dev/maire/nourished/core/micro/MicroRegistry.java b/src/main/java/dev/maire/nourished/core/micro/MicroRegistry.java
+index f94d966..bf311f4 100644
+--- a/src/main/java/dev/maire/nourished/core/micro/MicroRegistry.java
++++ b/src/main/java/dev/maire/nourished/core/micro/MicroRegistry.java
+@@ -2,7 +2,7 @@ package dev.maire.nourished.core.micro;
+ 
+ import dev.maire.nourished.config.MicroConfig;
+ import net.minecraft.network.FriendlyByteBuf;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.Collection;
+ import java.util.Collections;
+@@ -26,8 +26,8 @@ public final class MicroRegistry {
+ 
+     public record Snapshot(
+             Map<String, MicroDef> defs,
+-            Map<ResourceLocation, Map<String, Float>> itemValues,
+-            Map<ResourceLocation, Map<String, Float>> tagValues,
++            Map<Identifier, Map<String, Float>> itemValues,
++            Map<Identifier, Map<String, Float>> tagValues,
+             Map<String, MicroSourceRule> sources,
+             Settings settings
+     ) {
+@@ -72,7 +72,7 @@ public final class MicroRegistry {
+             return new Snapshot(defs, items, tags, sources, settings);
+         }
+ 
+-        private static void writeValues(FriendlyByteBuf buf, Map<ResourceLocation, Map<String, Float>> values) {
++        private static void writeValues(FriendlyByteBuf buf, Map<Identifier, Map<String, Float>> values) {
+             buf.writeVarInt(values.size());
+             for (var e : values.entrySet()) {
+                 buf.writeResourceLocation(e.getKey());
+@@ -80,9 +80,9 @@ public final class MicroRegistry {
+             }
+         }
+ 
+-        private static Map<ResourceLocation, Map<String, Float>> readValues(FriendlyByteBuf buf) {
++        private static Map<Identifier, Map<String, Float>> readValues(FriendlyByteBuf buf) {
+             int size = MicroCodecs.readSize(buf);
+-            Map<ResourceLocation, Map<String, Float>> out = new LinkedHashMap<>();
++            Map<Identifier, Map<String, Float>> out = new LinkedHashMap<>();
+             for (int i = 0; i < size; i++) {
+                 out.put(buf.readResourceLocation(), MicroCodecs.readFloatMap(buf));
+             }
+@@ -93,8 +93,8 @@ public final class MicroRegistry {
+     /** One loaded layer: definitions plus item ids and tag ids mapped to nutrient values. */
+     public record Layer(
+             Map<String, MicroDef> defs,
+-            Map<ResourceLocation, Map<String, Float>> itemValues,
+-            Map<ResourceLocation, Map<String, Float>> tagValues,
++            Map<Identifier, Map<String, Float>> itemValues,
++            Map<Identifier, Map<String, Float>> tagValues,
+             Map<String, MicroSourceRule> sources
+     ) {
+         public static Layer empty() {
+@@ -119,8 +119,8 @@ public final class MicroRegistry {
+     static void rebuild(List<Layer> layers) {
+         lastLayers = List.copyOf(layers);
+         Map<String, MicroDef> defs = new LinkedHashMap<>();
+-        Map<ResourceLocation, Map<String, Float>> items = new LinkedHashMap<>();
+-        Map<ResourceLocation, Map<String, Float>> tags = new LinkedHashMap<>();
++        Map<Identifier, Map<String, Float>> items = new LinkedHashMap<>();
++        Map<Identifier, Map<String, Float>> tags = new LinkedHashMap<>();
+         Map<String, MicroSourceRule> sources = new LinkedHashMap<>();
+         for (Layer layer : layers) {
+             defs.putAll(layer.defs());
+@@ -139,8 +139,8 @@ public final class MicroRegistry {
+         MicroProfileResolver.clearCache();
+     }
+ 
+-    private static void mergeValues(Map<ResourceLocation, Map<String, Float>> into,
+-                                    Map<ResourceLocation, Map<String, Float>> layer) {
++    private static void mergeValues(Map<Identifier, Map<String, Float>> into,
++                                    Map<Identifier, Map<String, Float>> layer) {
+         for (var e : layer.entrySet()) {
+             into.merge(e.getKey(), Map.copyOf(e.getValue()), (a, b) -> {
+                 Map<String, Float> merged = new LinkedHashMap<>(a);
+@@ -171,7 +171,7 @@ public final class MicroRegistry {
+     /** API hook: nutrient values for an item id or {@code #tag}; takes effect on the next datapack reload. */
+     public static void registerExternalValues(String itemOrTag, Map<String, Float> values) {
+         boolean tag = itemOrTag.startsWith("#");
+-        ResourceLocation id = ResourceLocation.tryParse(tag ? itemOrTag.substring(1) : itemOrTag);
++        Identifier id = Identifier.tryParse(tag ? itemOrTag.substring(1) : itemOrTag);
+         if (id == null) {
+             throw new IllegalArgumentException("Invalid item or tag id '" + itemOrTag + "'");
+         }
+diff --git a/src/main/java/dev/maire/nourished/core/network/ModNetworking.java b/src/main/java/dev/maire/nourished/core/network/ModNetworking.java
+index 23303db..6e95d21 100644
+--- a/src/main/java/dev/maire/nourished/core/network/ModNetworking.java
++++ b/src/main/java/dev/maire/nourished/core/network/ModNetworking.java
+@@ -12,7 +12,7 @@ import net.minecraft.network.FriendlyByteBuf;
+ import net.minecraft.network.codec.ByteBufCodecs;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.fml.loading.FMLEnvironment;
+@@ -148,7 +148,7 @@ public class ModNetworking {
+     public record SyncDietPayload(TrackingData diet) implements CustomPacketPayload {
+ 
+         public static final CustomPacketPayload.Type<SyncDietPayload> TYPE =
+-                new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "sync_diet"));
++                new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(Nourished.MODID, "sync_diet"));
+ 
+         public static final StreamCodec<FriendlyByteBuf, SyncDietPayload> STREAM_CODEC =
+                 StreamCodec.composite(
+@@ -183,11 +183,11 @@ public class ModNetworking {
+     ) implements CustomPacketPayload {
+ 
+         /** Present only when this sync was triggered by an actual eat event; null otherwise. */
+-        public record FoodEatenDelta(ResourceLocation itemId, float calorieDelta, Map<String, Float> nutrientDeltas) {}
++        public record FoodEatenDelta(Identifier itemId, float calorieDelta, Map<String, Float> nutrientDeltas) {}
+ 
+         public static final CustomPacketPayload.Type<SyncDietDeltaPayload> TYPE =
+                 new CustomPacketPayload.Type<>(
+-                        ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "sync_diet_delta"));
++                        Identifier.fromNamespaceAndPath(Nourished.MODID, "sync_diet_delta"));
+ 
+         private static final StreamCodec<FriendlyByteBuf, Map<String, Float>> NUTRIENT_MAP_CODEC =
+                 StreamCodec.of(
+@@ -275,7 +275,7 @@ public class ModNetworking {
+ 
+         public static final CustomPacketPayload.Type<SyncActivityLogEntryPayload> TYPE =
+                 new CustomPacketPayload.Type<>(
+-                        ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "sync_activity_log_entry"));
++                        Identifier.fromNamespaceAndPath(Nourished.MODID, "sync_activity_log_entry"));
+ 
+         public static final StreamCodec<FriendlyByteBuf, SyncActivityLogEntryPayload> STREAM_CODEC =
+                 StreamCodec.of(
+diff --git a/src/main/java/dev/maire/nourished/core/network/sync/SyncNourishedConfigSnapshot.java b/src/main/java/dev/maire/nourished/core/network/sync/SyncNourishedConfigSnapshot.java
+index 6faf642..f256f43 100644
+--- a/src/main/java/dev/maire/nourished/core/network/sync/SyncNourishedConfigSnapshot.java
++++ b/src/main/java/dev/maire/nourished/core/network/sync/SyncNourishedConfigSnapshot.java
+@@ -6,7 +6,7 @@ import dev.marie.framework.api.ApiStatus;
+ import net.minecraft.network.FriendlyByteBuf;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.HashMap;
+ import java.util.Map;
+@@ -41,7 +41,7 @@ public record SyncNourishedConfigSnapshot(
+ 
+     public static final CustomPacketPayload.Type<SyncNourishedConfigSnapshot> TYPE =
+             new CustomPacketPayload.Type<>(
+-                    ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "sync_config_snapshot"));
++                    Identifier.fromNamespaceAndPath(Nourished.MODID, "sync_config_snapshot"));
+ 
+     private static final StreamCodec<FriendlyByteBuf, Map<String, Double>> DECAY_OVERRIDES_CODEC =
+             StreamCodec.of(
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/FoodFamilyResolver.java b/src/main/java/dev/maire/nourished/core/nutrition/FoodFamilyResolver.java
+index 8330179..956c77d 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/FoodFamilyResolver.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/FoodFamilyResolver.java
+@@ -3,7 +3,7 @@ package dev.maire.nourished.core.nutrition;
+ import dev.marie.framework.api.ApiStatus;
+ import dev.marie.framework.registry.AbstractRegistry;
+ import dev.marie.framework.scanner.TokenStemmer;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.HashSet;
+ import java.util.List;
+@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
+ public final class FoodFamilyResolver {
+ 
+     // ConcurrentHashMap: resolve() may be hit from multiple threads during gameplay; computeIfAbsent is safe here.
+-    private static final Map<ResourceLocation, String> CACHE = new ConcurrentHashMap<>();
++    private static final Map<Identifier, String> CACHE = new ConcurrentHashMap<>();
+ 
+     private static final class Core extends AbstractRegistry<String, String[]> {
+         Core() {
+@@ -61,12 +61,12 @@ public final class FoodFamilyResolver {
+      * Resolves an item to its food family, or null if no match.
+      * Results are cached permanently for the session.
+      */
+-    public static String resolve(ResourceLocation itemId) {
++    public static String resolve(Identifier itemId) {
+         if (itemId == null) return null;
+         return CACHE.computeIfAbsent(itemId, FoodFamilyResolver::doResolve);
+     }
+ 
+-    private static String doResolve(ResourceLocation itemId) {
++    private static String doResolve(Identifier itemId) {
+         Set<String> tokens = tokenize(itemId.getPath());
+         for (String family : INSTANCE.keys()) {
+             String[] keywords = INSTANCE.get(family);
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/FoodNutritionRegistry.java b/src/main/java/dev/maire/nourished/core/nutrition/FoodNutritionRegistry.java
+index 43b453a..67bbd12 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/FoodNutritionRegistry.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/FoodNutritionRegistry.java
+@@ -18,7 +18,7 @@ import dev.maire.nourished.config.NourishedConfig;
+ import dev.maire.nourished.core.Nourished;
+ import dev.maire.nourished.core.nutrition.curve.NutrientCurveRegistry;
+ import net.minecraft.core.component.DataComponents;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.entity.LivingEntity;
+@@ -121,7 +121,7 @@ public final class FoodNutritionRegistry {
+     }
+ 
+     private static Map<String, Float> collectNutrientTagMatches(Item item) {
+-        ResourceLocation itemId = item.builtInRegistryHolder().key().location();
++        Identifier itemId = item.builtInRegistryHolder().key().location();
+         Map<String, Float> matches = new LinkedHashMap<>();
+         var holder = item.builtInRegistryHolder();
+ 
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/NutrientClassificationLookup.java b/src/main/java/dev/maire/nourished/core/nutrition/NutrientClassificationLookup.java
+index 4c7bcb4..0348cbf 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/NutrientClassificationLookup.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/NutrientClassificationLookup.java
+@@ -7,7 +7,7 @@ import dev.marie.framework.scanner.ExcludedItemsRegistry;
+ import dev.marie.framework.scanner.ScannerSpecRegistry;
+ import dev.marie.framework.util.MarieRegistryUtils;
+ import net.minecraft.core.component.DataComponents;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+@@ -60,7 +60,7 @@ public final class NutrientClassificationLookup {
+     }
+ 
+     public static Map<String, Float> resolveBars(Item item) {
+-        ResourceLocation itemId = MarieRegistryUtils.itemKey(item);
++        Identifier itemId = MarieRegistryUtils.itemKey(item);
+         if (itemId == null) {
+             return Map.of();
+         }
+@@ -102,7 +102,7 @@ public final class NutrientClassificationLookup {
+ 
+     private static Map<String, Float> resolveNutrientBars(
+             ItemStack stack, boolean warnIfUnmatched, @Nullable RecipeManager recipeManager, boolean honorExclusion) {
+-        ResourceLocation itemId = MarieRegistryUtils.itemKey(stack.getItem());
++        Identifier itemId = MarieRegistryUtils.itemKey(stack.getItem());
+ 
+         Optional<FoodOverrideRegistry.FoodOverride> override = itemId != null
+                 ? getEffectiveOverride(itemId.toString())
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/NutrientDefaults.java b/src/main/java/dev/maire/nourished/core/nutrition/NutrientDefaults.java
+index 77852b5..ce03600 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/NutrientDefaults.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/NutrientDefaults.java
+@@ -4,7 +4,7 @@ import com.google.gson.JsonObject;
+ import dev.maire.nourished.core.Nourished;
+ import dev.maire.nourished.core.nutrition.NutrientRegistry.NutrientDef;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.io.IOException;
+ import java.io.InputStream;
+@@ -80,11 +80,11 @@ final class NutrientDefaults {
+ 
+     static String resolveIcon(String key) {
+         String normalizedKey = Objects.requireNonNull(key, "key");
+-        ResourceLocation candidate = ResourceLocation.tryParse(normalizedKey);
++        Identifier candidate = Identifier.tryParse(normalizedKey);
+         if (candidate != null && BuiltInRegistries.ITEM.containsKey(candidate)) {
+             return candidate.toString();
+         }
+-        ResourceLocation minecraftCandidate = ResourceLocation.tryParse("minecraft:" + normalizedKey);
++        Identifier minecraftCandidate = Identifier.tryParse("minecraft:" + normalizedKey);
+         if (minecraftCandidate != null && BuiltInRegistries.ITEM.containsKey(minecraftCandidate)) {
+             return minecraftCandidate.toString();
+         }
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/NutrientFullExporter.java b/src/main/java/dev/maire/nourished/core/nutrition/NutrientFullExporter.java
+index 4813e24..0d8a002 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/NutrientFullExporter.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/NutrientFullExporter.java
+@@ -7,7 +7,7 @@ import com.google.gson.GsonBuilder;
+ import dev.maire.nourished.core.Nourished;
+ import dev.marie.framework.export.RegistryExporter;
+ import dev.marie.framework.util.MarieValidation;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.Nullable;
+ 
+ import java.io.IOException;
+@@ -30,7 +30,7 @@ public final class NutrientFullExporter {
+     public static Result run() {
+         Path exportDir = NourishedConfigPaths.nutrientsExport();
+ 
+-        Map<ResourceLocation, Map<String, Object>> results =
++        Map<Identifier, Map<String, Object>> results =
+                 RegistryExporter.run("nourished_nutrients");
+         if (results.isEmpty()) {
+             Nourished.LOGGER.error("[NutrientFullExporter] Full nutrient export produced no data");
+@@ -42,7 +42,7 @@ public final class NutrientFullExporter {
+             byCategory.put(k, new ArrayList<>());
+         }
+ 
+-        for (Map.Entry<ResourceLocation, Map<String, Object>> e : results.entrySet()) {
++        for (Map.Entry<Identifier, Map<String, Object>> e : results.entrySet()) {
+             @SuppressWarnings("unchecked")
+             Map<String, Object> nutrients = (Map<String, Object>) e.getValue().get("nutrients");
+             if (nutrients == null || nutrients.isEmpty()) {
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/NutrientRegistry.java b/src/main/java/dev/maire/nourished/core/nutrition/NutrientRegistry.java
+index 4cf5a7f..7369535 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/NutrientRegistry.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/NutrientRegistry.java
+@@ -7,7 +7,7 @@ import dev.marie.framework.registry.AbstractRegistry;
+ import dev.marie.framework.util.MarieResourceLoader;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.packs.resources.ResourceManager;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.Items;
+@@ -137,7 +137,7 @@ public class NutrientRegistry {
+      * Resolves the {@link Item} backing a nutrient's icon, e.g. {@code minecraft:carrot} -&gt;
+      * {@link net.minecraft.world.item.Items#CARROT}. Parses/looks up {@link #getIcon(String)}'s
+      * result exactly once per distinct icon id string and caches the result forever, rather than
+-     * re-parsing a {@link ResourceLocation} and querying {@link BuiltInRegistries#ITEM} on every HUD
++     * re-parsing a {@link Identifier} and querying {@link BuiltInRegistries#ITEM} on every HUD
+      * frame for every visible bar (the previous behavior of {@code NutrientBarComponent}/{@code
+      * HudDrawHelpers#renderIcon}). The cache is keyed by icon id string, not nutrient key, so a
+      * config/datapack reload that changes a nutrient's icon id is picked up immediately (the new id
+@@ -148,7 +148,7 @@ public class NutrientRegistry {
+     public static Item getIconItem(String key) {
+         String iconId = getIcon(key);
+         return ICON_ITEM_CACHE.computeIfAbsent(iconId, id -> {
+-            ResourceLocation loc = ResourceLocation.tryParse(id);
++            Identifier loc = Identifier.tryParse(id);
+             return loc == null ? Items.APPLE : BuiltInRegistries.ITEM.getOptional(loc).orElse(Items.APPLE);
+         });
+     }
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/NutrientText.java b/src/main/java/dev/maire/nourished/core/nutrition/NutrientText.java
+index f03de12..47b475a 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/NutrientText.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/NutrientText.java
+@@ -6,7 +6,7 @@ import dev.marie.framework.color.MarieColors;
+ import dev.marie.framework.tooltips.TooltipMessageRegistry;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.TextColor;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.Optional;
+ 
+@@ -68,7 +68,7 @@ final class NutrientText {
+ 
+     private static Component styleTooltip(Component base, String key) {
+         int argb = MarieColors.resolveColor(ColorKey.of(
+-                ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "tooltip." + key)));
++                Identifier.fromNamespaceAndPath(Nourished.MODID, "tooltip." + key)));
+         return base.copy().withStyle(style -> style.withColor(TextColor.fromRgb(argb & 0xFFFFFF)));
+     }
+ }
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/NutrientValueSync.java b/src/main/java/dev/maire/nourished/core/nutrition/NutrientValueSync.java
+index baf4ef5..a5da414 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/NutrientValueSync.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/NutrientValueSync.java
+@@ -7,7 +7,7 @@ import dev.marie.framework.api.value.ValueDefinition;
+ import dev.marie.framework.config.FeatureFlagCache;
+ import dev.marie.framework.runtime.SourceRegistry;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+ 
+ import java.util.ArrayList;
+@@ -68,7 +68,7 @@ final class NutrientValueSync {
+             if (scores.isEmpty()) {
+                 continue;
+             }
+-            ResourceLocation itemId = item.builtInRegistryHolder().key().location();
++            Identifier itemId = item.builtInRegistryHolder().key().location();
+             for (Map.Entry<String, Float> entry : scores.entrySet()) {
+                 SourceRegistry.registerClassification(itemId, entry.getKey(), entry.getValue());
+                 count++;
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/NutrientWeightRegistry.java b/src/main/java/dev/maire/nourished/core/nutrition/NutrientWeightRegistry.java
+index 6096988..93834b1 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/NutrientWeightRegistry.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/NutrientWeightRegistry.java
+@@ -5,7 +5,7 @@ import com.google.gson.JsonElement;
+ import com.google.gson.JsonObject;
+ import dev.marie.framework.api.ApiStatus;
+ import dev.maire.nourished.core.Nourished;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.packs.resources.Resource;
+ import net.minecraft.server.packs.resources.ResourceManager;
+ 
+@@ -19,11 +19,11 @@ public final class NutrientWeightRegistry {
+ 
+     private static final Gson GSON = new Gson();
+ 
+-    private static final Map<ResourceLocation, Map<String, Float>> WEIGHTS = new ConcurrentHashMap<>();
++    private static final Map<Identifier, Map<String, Float>> WEIGHTS = new ConcurrentHashMap<>();
+ 
+     private NutrientWeightRegistry() {}
+ 
+-    public static Map<String, Float> getWeights(ResourceLocation itemId) {
++    public static Map<String, Float> getWeights(Identifier itemId) {
+         return WEIGHTS.getOrDefault(itemId, Map.of());
+     }
+ 
+@@ -38,13 +38,13 @@ public final class NutrientWeightRegistry {
+ 
+     public static void loadFromDatapack(ResourceManager resourceManager) {
+         WEIGHTS.clear();
+-        Map<ResourceLocation, Resource> resources = resourceManager.listResources(
++        Map<Identifier, Resource> resources = resourceManager.listResources(
+                 "nourished/config/weights",
+                 rl -> rl.getPath().endsWith(".json"));
+ 
+         int fileCount = 0;
+-        for (Map.Entry<ResourceLocation, Resource> entry : resources.entrySet()) {
+-            ResourceLocation fileId = entry.getKey();
++        for (Map.Entry<Identifier, Resource> entry : resources.entrySet()) {
++            Identifier fileId = entry.getKey();
+             Resource resource = entry.getValue();
+             try (Reader reader = resource.openAsReader()) {
+                 JsonObject root = GSON.fromJson(reader, JsonObject.class);
+@@ -55,9 +55,9 @@ public final class NutrientWeightRegistry {
+                 for (Map.Entry<String, JsonElement> itemEntry : root.entrySet()) {
+                     String key = itemEntry.getKey();
+                     if (key == null) continue;
+-                    ResourceLocation itemId;
++                    Identifier itemId;
+                     try {
+-                        itemId = ResourceLocation.parse(key);
++                        itemId = Identifier.parse(key);
+                     } catch (Exception e) {
+                         Nourished.LOGGER.warn("[NutrientWeightRegistry] Skipping malformed item key '{}' in {}", key, fileId);
+                         continue;
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/stages/CommunityTagStage.java b/src/main/java/dev/maire/nourished/core/nutrition/stages/CommunityTagStage.java
+index 19cf953..f87d7f1 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/stages/CommunityTagStage.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/stages/CommunityTagStage.java
+@@ -4,7 +4,7 @@ import dev.marie.framework.scan.ResolutionResult;
+ import dev.marie.framework.scan.ResolutionStageHandler;
+ import dev.marie.framework.scan.StageContext;
+ import dev.marie.framework.scanner.stages.CommunityTagResolutionStage;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import javax.annotation.Nullable;
+ 
+@@ -20,7 +20,7 @@ public final class CommunityTagStage implements ResolutionStageHandler {
+ 
+     @Override
+     @Nullable
+-    public ResolutionResult resolve(ResourceLocation itemId, StageContext ctx) {
++    public ResolutionResult resolve(Identifier itemId, StageContext ctx) {
+         return delegate.resolve(itemId, ctx);
+     }
+ }
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/stages/HardFallbackStage.java b/src/main/java/dev/maire/nourished/core/nutrition/stages/HardFallbackStage.java
+index a53722e..d01903d 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/stages/HardFallbackStage.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/stages/HardFallbackStage.java
+@@ -5,7 +5,7 @@ import dev.marie.framework.scan.ResolutionResult;
+ import dev.marie.framework.scan.RuntimeCascadeStage;
+ import dev.marie.framework.scan.ResolutionStageHandler;
+ import dev.marie.framework.scan.StageContext;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.List;
+ import java.util.Map;
+@@ -17,7 +17,7 @@ import java.util.Map;
+ public final class HardFallbackStage implements ResolutionStageHandler {
+ 
+     @Override
+-    public ResolutionResult resolve(ResourceLocation itemId, StageContext ctx) {
++    public ResolutionResult resolve(Identifier itemId, StageContext ctx) {
+         Nourished.LOGGER.debug("[RuntimeResolver] No classification for {}, returning unclassified", itemId);
+         return new ResolutionResult(
+                 Map.of(), Map.of(),
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/stages/KeywordSuffixStage.java b/src/main/java/dev/maire/nourished/core/nutrition/stages/KeywordSuffixStage.java
+index 9659497..5a4745e 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/stages/KeywordSuffixStage.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/stages/KeywordSuffixStage.java
+@@ -12,7 +12,7 @@ import dev.marie.framework.scanner.ScannerSpecRegistry;
+ import dev.marie.framework.scanner.ScannerSpecRegistry.Multipliers;
+ import dev.marie.framework.scanner.ScannerSpecRegistry.ScannerSpec;
+ import dev.marie.framework.scanner.TokenStemmer;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import javax.annotation.Nullable;
+ import java.util.ArrayList;
+@@ -63,7 +63,7 @@ public final class KeywordSuffixStage implements ResolutionStageHandler {
+ 
+     @Override
+     @Nullable
+-    public ResolutionResult resolve(ResourceLocation itemId, StageContext ctx) {
++    public ResolutionResult resolve(Identifier itemId, StageContext ctx) {
+         ScoreResult sr = scoreWithTokens(itemId, ctx);
+         if (sr.scores.isEmpty()) return null;
+ 
+@@ -193,11 +193,11 @@ public final class KeywordSuffixStage implements ResolutionStageHandler {
+             Map<String, Float> tokenWeights
+     ) {}
+ 
+-    Map<String, Float> score(ResourceLocation itemId) {
++    Map<String, Float> score(Identifier itemId) {
+         return scoreWithTokens(itemId, new StageContext(null, itemId, null, Map.of(), Set.copyOf(NutrientRegistry.getKeys()))).scores;
+     }
+ 
+-    private ScoreResult scoreWithTokens(ResourceLocation itemId, StageContext ctx) {
++    private ScoreResult scoreWithTokens(Identifier itemId, StageContext ctx) {
+         ScannerSpec spec = ScannerSpecRegistry.get();
+         Multipliers mult = spec.multipliers();
+         Map<String, Map<String, Float>> suffixWeights = spec.suffixWeights();
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/stages/NamespacePeerStage.java b/src/main/java/dev/maire/nourished/core/nutrition/stages/NamespacePeerStage.java
+index 1a87dc5..97a8125 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/stages/NamespacePeerStage.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/stages/NamespacePeerStage.java
+@@ -6,7 +6,7 @@ import dev.marie.framework.scan.ResolutionStageHandler;
+ import dev.marie.framework.scan.StageContext;
+ import dev.marie.framework.scan.StageMath;
+ import dev.marie.framework.cache.RunningAverage;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import javax.annotation.Nullable;
+ import java.util.List;
+@@ -24,7 +24,7 @@ public final class NamespacePeerStage implements ResolutionStageHandler {
+ 
+     @Override
+     @Nullable
+-    public ResolutionResult resolve(ResourceLocation itemId, StageContext ctx) {
++    public ResolutionResult resolve(Identifier itemId, StageContext ctx) {
+         String ns = itemId.getNamespace();
+         RunningAverage peerAvg = ctx.namespacePeers().get(ns);
+         if (peerAvg == null || peerAvg.count() < MIN_PEER_COUNT) return null;
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/stages/RecipeInheritanceStage.java b/src/main/java/dev/maire/nourished/core/nutrition/stages/RecipeInheritanceStage.java
+index ce16fc5..78ab460 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/stages/RecipeInheritanceStage.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/stages/RecipeInheritanceStage.java
+@@ -16,7 +16,7 @@ import dev.marie.framework.classification.TraceStepId;
+ import dev.marie.framework.classification.TraceStepStatus;
+ import net.minecraft.core.component.DataComponents;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+@@ -37,9 +37,9 @@ import java.util.Set;
+  */
+ public final class RecipeInheritanceStage implements ResolutionStageHandler {
+ 
+-    private static final Set<ResourceLocation> RECIPE_SKIP = Set.of(
+-            ResourceLocation.withDefaultNamespace("air"),
+-            ResourceLocation.withDefaultNamespace("barrier")
++    private static final Set<Identifier> RECIPE_SKIP = Set.of(
++            Identifier.withDefaultNamespace("air"),
++            Identifier.withDefaultNamespace("barrier")
+     );
+ 
+     private static final String[] PAMHC2_RECIPE_TOOL_PATH_SUFFIXES = {
+@@ -104,7 +104,7 @@ public final class RecipeInheritanceStage implements ResolutionStageHandler {
+ 
+     @Override
+     @Nullable
+-    public ResolutionResult resolve(ResourceLocation itemId, StageContext ctx) {
++    public ResolutionResult resolve(Identifier itemId, StageContext ctx) {
+         RecipeManager recipeManager = ctx.recipeManager();
+         if (recipeManager == null) {
+             ctx.setRecipeFailureReason("NULL_RECIPE_MANAGER");
+@@ -119,7 +119,7 @@ public final class RecipeInheritanceStage implements ResolutionStageHandler {
+         List<PendingStep> steps = ctx.traceOut() != null ? new ArrayList<>() : null;
+         int shareDivisor = 0;
+         try {
+-            List<ResourceLocation> directIngredients = recipeResolver.getIngredients(itemId);
++            List<Identifier> directIngredients = recipeResolver.getIngredients(itemId);
+ 
+             if (directIngredients.isEmpty()) {
+                 ctx.setRecipeFailureReason("NO_RECIPE_FOUND");
+@@ -202,7 +202,7 @@ public final class RecipeInheritanceStage implements ResolutionStageHandler {
+         }
+     }
+ 
+-    private static boolean shouldSkipRecipeIngredient(ResourceLocation id) {
++    private static boolean shouldSkipRecipeIngredient(Identifier id) {
+         if (RECIPE_SKIP.contains(id)) return true;
+         String path = id.getPath();
+         if (path.contains("debug") || path.contains("test") || path.contains("internal")) return true;
+@@ -235,7 +235,7 @@ public final class RecipeInheritanceStage implements ResolutionStageHandler {
+      * still walks through a null node to reach deeper ones.
+      */
+     @Nullable
+-    private Map<String, Float> classifyRecipeNode(ResourceLocation ingredientId, StageContext ctx,
++    private Map<String, Float> classifyRecipeNode(Identifier ingredientId, StageContext ctx,
+                                                   @Nullable List<PendingStep> steps) {
+         if (shouldSkipRecipeIngredient(ingredientId)) {
+             if (Nourished.LOGGER.isDebugEnabled()) {
+@@ -272,7 +272,7 @@ public final class RecipeInheritanceStage implements ResolutionStageHandler {
+      * Mirrors {@link dev.maire.nourished.core.nutrition.FoodNutritionRegistry#collectNutrientTagMatches}
+      * logic including compat toggles.
+      */
+-    private Map<String, Float> collectConfirmedNutrientTags(Item item, ResourceLocation itemId, StageContext ctx) {
++    private Map<String, Float> collectConfirmedNutrientTags(Item item, Identifier itemId, StageContext ctx) {
+         Map<String, Float> matches = new LinkedHashMap<>();
+         var holder = new ItemStack(item).getItemHolder();
+ 
+@@ -319,10 +319,10 @@ public final class RecipeInheritanceStage implements ResolutionStageHandler {
+         return matches;
+     }
+ 
+-    private record PendingStep(ResourceLocation ingredientId, TraceStepStatus status, String source,
++    private record PendingStep(Identifier ingredientId, TraceStepStatus status, String source,
+                                @Nullable Map<String, Float> nutrients, boolean uncertain, @Nullable String reason) {}
+ 
+-    private static void hold(@Nullable List<PendingStep> steps, ResourceLocation ingredientId, TraceStepStatus status,
++    private static void hold(@Nullable List<PendingStep> steps, Identifier ingredientId, TraceStepStatus status,
+                              String source, @Nullable Map<String, Float> nutrients, boolean uncertain,
+                              @Nullable String reason) {
+         if (steps != null) steps.add(new PendingStep(ingredientId, status, source, nutrients, uncertain, reason));
+diff --git a/src/main/java/dev/maire/nourished/core/nutrition/stages/SyntheticRecipeStage.java b/src/main/java/dev/maire/nourished/core/nutrition/stages/SyntheticRecipeStage.java
+index 3e2038e..c550b12 100644
+--- a/src/main/java/dev/maire/nourished/core/nutrition/stages/SyntheticRecipeStage.java
++++ b/src/main/java/dev/maire/nourished/core/nutrition/stages/SyntheticRecipeStage.java
+@@ -10,7 +10,7 @@ import dev.marie.framework.scan.ResolutionStageHandler;
+ import dev.marie.framework.scan.RuntimeCascadeStage;
+ import dev.marie.framework.scan.StageContext;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+ 
+ import javax.annotation.Nullable;
+@@ -34,11 +34,11 @@ public final class SyntheticRecipeStage implements ResolutionStageHandler {
+     // id suffixes some mods tack onto every item (pamhc2 "...item")
+     private static final String[] PATH_NOISE_SUFFIXES = {"item"};
+ 
+-    private static volatile Map<String, List<ResourceLocation>> pathIndex;
++    private static volatile Map<String, List<Identifier>> pathIndex;
+ 
+     @Override
+     @Nullable
+-    public ResolutionResult resolve(ResourceLocation itemId, StageContext ctx) {
++    public ResolutionResult resolve(Identifier itemId, StageContext ctx) {
+         try {
+             ResolutionResult synthetic = resolveSynthetic(itemId, ctx);
+             if (synthetic == null) ctx.setRecipeFailureReason("NO_RECIPE_FOUND+SYNTHETIC_NO_MATCH");
+@@ -51,7 +51,7 @@ public final class SyntheticRecipeStage implements ResolutionStageHandler {
+     }
+ 
+     @Nullable
+-    private ResolutionResult resolveSynthetic(ResourceLocation itemId, StageContext ctx) {
++    private ResolutionResult resolveSynthetic(Identifier itemId, StageContext ctx) {
+         Map<String, Float> total = new HashMap<>();
+         List<String> usedTokens = new ArrayList<>();
+         Map<String, Map<String, Float>> byToken = new LinkedHashMap<>();
+@@ -94,9 +94,9 @@ public final class SyntheticRecipeStage implements ResolutionStageHandler {
+     }
+ 
+     // a token can match several mods' items (every mod's "tomato"); take the strongest per nutrient
+-    private static Map<String, Float> classifyToken(String token, ResourceLocation self) {
++    private static Map<String, Float> classifyToken(String token, Identifier self) {
+         Map<String, Float> values = new LinkedHashMap<>();
+-        for (ResourceLocation id : index().getOrDefault(token, List.of())) {
++        for (Identifier id : index().getOrDefault(token, List.of())) {
+             if (id.equals(self)) continue;
+             Item item = BuiltInRegistries.ITEM.get(id);
+             FoodNutritionRegistry.getNutrientTagScores(item).forEach((k, v) -> values.merge(k, v, Math::max));
+@@ -140,13 +140,13 @@ public final class SyntheticRecipeStage implements ResolutionStageHandler {
+     }
+ 
+     // item paths are fixed once registries freeze, so this is built once
+-    private static Map<String, List<ResourceLocation>> index() {
+-        Map<String, List<ResourceLocation>> idx = pathIndex;
++    private static Map<String, List<Identifier>> index() {
++        Map<String, List<Identifier>> idx = pathIndex;
+         if (idx != null) return idx;
+         synchronized (SyntheticRecipeStage.class) {
+             if (pathIndex == null) {
+-                Map<String, List<ResourceLocation>> built = new HashMap<>();
+-                for (ResourceLocation id : BuiltInRegistries.ITEM.keySet()) {
++                Map<String, List<Identifier>> built = new HashMap<>();
++                for (Identifier id : BuiltInRegistries.ITEM.keySet()) {
+                     String key = stripNoise(id.getPath());
+                     built.computeIfAbsent(key, k -> new ArrayList<>()).add(id);
+                     // plural paths (sweet_berries, carrots) also answer to the singular token
+diff --git a/src/main/java/dev/maire/nourished/core/tagaudit/NourishedTagAuditContext.java b/src/main/java/dev/maire/nourished/core/tagaudit/NourishedTagAuditContext.java
+index 6a683ec..67e7813 100644
+--- a/src/main/java/dev/maire/nourished/core/tagaudit/NourishedTagAuditContext.java
++++ b/src/main/java/dev/maire/nourished/core/tagaudit/NourishedTagAuditContext.java
+@@ -8,7 +8,7 @@ import dev.maire.nourished.core.nutrition.FoodNutritionRegistry;
+ import dev.maire.nourished.core.nutrition.NutrientRegistry;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+@@ -42,10 +42,10 @@ public final class NourishedTagAuditContext implements TagAuditContext {
+     }
+ 
+     @Override
+-    public Set<ResourceLocation> itemsInCategory(String category) {
+-        Set<ResourceLocation> result = new LinkedHashSet<>();
++    public Set<Identifier> itemsInCategory(String category) {
++        Set<Identifier> result = new LinkedHashSet<>();
+         TagKey<Item> tag = TagKey.create(Registries.ITEM,
+-                ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "nutrients/" + category));
++                Identifier.fromNamespaceAndPath(Nourished.MODID, "nutrients/" + category));
+         for (Item item : BuiltInRegistries.ITEM) {
+             if (item.builtInRegistryHolder().is(tag)) {
+                 result.add(item.builtInRegistryHolder().key().location());
+@@ -55,7 +55,7 @@ public final class NourishedTagAuditContext implements TagAuditContext {
+     }
+ 
+     @Override
+-    public Set<String> categoriesForItem(ResourceLocation itemId) {
++    public Set<String> categoriesForItem(Identifier itemId) {
+         Item item = BuiltInRegistries.ITEM.get(itemId);
+         if (item == null) {
+             return Set.of();
+@@ -70,7 +70,7 @@ public final class NourishedTagAuditContext implements TagAuditContext {
+ 
+     @Override
+     @Nullable
+-    public Function<ResourceLocation, Map<String, Float>> liveInferenceLookup() {
++    public Function<Identifier, Map<String, Float>> liveInferenceLookup() {
+         // Calls RuntimeResolver.resolve() directly, bypassing NutrientClassificationLookup.resolveNutrientBars.
+         // resolveNutrientBars short-circuits on SourceRegistry.getExternalClassification, which holds
+         // tag-derived classifications registered by NutrientRegistry.registerClassificationsFromTags —
+diff --git a/src/main/java/dev/maire/nourished/core/tagaudit/rules/NamespaceBiasRule.java b/src/main/java/dev/maire/nourished/core/tagaudit/rules/NamespaceBiasRule.java
+index ce187e8..aee8132 100644
+--- a/src/main/java/dev/maire/nourished/core/tagaudit/rules/NamespaceBiasRule.java
++++ b/src/main/java/dev/maire/nourished/core/tagaudit/rules/NamespaceBiasRule.java
+@@ -7,7 +7,7 @@ import dev.marie.framework.tagaudit.model.TagAuditSeverity;
+ import dev.marie.framework.tagaudit.model.TagFixSuggestion;
+ import dev.marie.framework.tagaudit.model.TagIssue;
+ import dev.marie.framework.tagaudit.rule.TagRule;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -48,7 +48,7 @@ public final class NamespaceBiasRule implements TagRule {
+         }
+ 
+         for (String category : context.knownCategories()) {
+-            for (ResourceLocation itemId : context.itemsInCategory(category)) {
++            for (Identifier itemId : context.itemsInCategory(category)) {
+                 String namespace = itemId.getNamespace();
+                 Map<String, Float> weights = namespaceWeights.get(namespace);
+                 if (weights == null || weights.isEmpty()) {
+diff --git a/src/main/java/dev/maire/nourished/core/tagaudit/rules/TagInferenceMismatchRule.java b/src/main/java/dev/maire/nourished/core/tagaudit/rules/TagInferenceMismatchRule.java
+index 68599b6..9031c12 100644
+--- a/src/main/java/dev/maire/nourished/core/tagaudit/rules/TagInferenceMismatchRule.java
++++ b/src/main/java/dev/maire/nourished/core/tagaudit/rules/TagInferenceMismatchRule.java
+@@ -6,7 +6,7 @@ import dev.marie.framework.tagaudit.model.TagAuditSeverity;
+ import dev.marie.framework.tagaudit.model.TagFixSuggestion;
+ import dev.marie.framework.tagaudit.model.TagIssue;
+ import dev.marie.framework.tagaudit.rule.TagRule;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -40,7 +40,7 @@ public final class TagInferenceMismatchRule implements TagRule {
+     @Override
+     public List<TagIssue> findIssues(TagAuditContext context) {
+         List<TagIssue> issues = new ArrayList<>();
+-        Function<ResourceLocation, Map<String, Float>> liveInference = context.liveInferenceLookup();
++        Function<Identifier, Map<String, Float>> liveInference = context.liveInferenceLookup();
+         if (liveInference == null) {
+             // No live-inference signal available from this context — this rule
+             // has nothing to compare against, so it finds nothing rather than
+@@ -49,7 +49,7 @@ public final class TagInferenceMismatchRule implements TagRule {
+         }
+ 
+         for (String category : context.knownCategories()) {
+-            for (ResourceLocation itemId : context.itemsInCategory(category)) {
++            for (Identifier itemId : context.itemsInCategory(category)) {
+                 Map<String, Float> inferred = liveInference.apply(itemId);
+                 if (inferred == null || inferred.isEmpty()) {
+                     continue;
+@@ -89,7 +89,7 @@ public final class TagInferenceMismatchRule implements TagRule {
+     @Override
+     public List<TagFixSuggestion> suggestFixes(TagAuditContext context, List<TagIssue> issues) {
+         List<TagFixSuggestion> suggestions = new ArrayList<>();
+-        Function<ResourceLocation, Map<String, Float>> liveInference = context.liveInferenceLookup();
++        Function<Identifier, Map<String, Float>> liveInference = context.liveInferenceLookup();
+         if (liveInference == null) {
+             return suggestions;
+         }
+diff --git a/src/main/java/dev/maire/nourished/core/tags/NourishedItemTags.java b/src/main/java/dev/maire/nourished/core/tags/NourishedItemTags.java
+index a405fd7..300cf86 100644
+--- a/src/main/java/dev/maire/nourished/core/tags/NourishedItemTags.java
++++ b/src/main/java/dev/maire/nourished/core/tags/NourishedItemTags.java
+@@ -2,7 +2,7 @@ package dev.maire.nourished.core.tags;
+ 
+ import dev.maire.nourished.core.Nourished;
+ import net.minecraft.core.registries.Registries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.item.Item;
+ 
+@@ -31,6 +31,6 @@ public final class NourishedItemTags {
+ 
+     private static TagKey<Item> tag(String path) {
+         return TagKey.create(Registries.ITEM,
+-                ResourceLocation.fromNamespaceAndPath(Nourished.MODID, path));
++                Identifier.fromNamespaceAndPath(Nourished.MODID, path));
+     }
+ }
+diff --git a/src/main/java/dev/maire/nourished/datagen/book/GuideCategory.java b/src/main/java/dev/maire/nourished/datagen/book/GuideCategory.java
+index c15cd5a..f6c1f6b 100644
+--- a/src/main/java/dev/maire/nourished/datagen/book/GuideCategory.java
++++ b/src/main/java/dev/maire/nourished/datagen/book/GuideCategory.java
+@@ -6,7 +6,7 @@ import com.klikli_dev.modonomicon.api.datagen.book.BookCategoryModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.BookEntryModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.BookIconModel;
+ import com.klikli_dev.modonomicon.book.BookCategoryBackgroundParallaxLayer;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.ItemLike;
+ 
+ public abstract class GuideCategory extends CategoryProvider {
+@@ -44,7 +44,7 @@ public abstract class GuideCategory extends CategoryProvider {
+ 
+     private static BookCategoryBackgroundParallaxLayer layer(String name, float speed) {
+         return new BookCategoryBackgroundParallaxLayer(
+-                ResourceLocation.parse("modonomicon:textures/gui/parallax/flow/" + name + ".png"), speed, -1);
++                Identifier.parse("modonomicon:textures/gui/parallax/flow/" + name + ".png"), speed, -1);
+     }
+ 
+     @Override
+diff --git a/src/main/java/dev/maire/nourished/datagen/book/GuideEntry.java b/src/main/java/dev/maire/nourished/datagen/book/GuideEntry.java
+index e39201a..77a1846 100644
+--- a/src/main/java/dev/maire/nourished/datagen/book/GuideEntry.java
++++ b/src/main/java/dev/maire/nourished/datagen/book/GuideEntry.java
+@@ -8,7 +8,7 @@ import com.klikli_dev.modonomicon.api.datagen.book.page.BookImagePageModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.page.BookSpotlightPageModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.page.BookTextPageModel;
+ import com.mojang.datafixers.util.Pair;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.crafting.Ingredient;
+ import net.minecraft.world.level.ItemLike;
+ 
+@@ -48,7 +48,7 @@ public abstract class GuideEntry extends EntryProvider {
+         this.page(pageId, () -> BookImagePageModel.create()
+                 .withTitle(this.context().pageTitle())
+                 .withText(this.context().pageText())
+-                .withImages(ResourceLocation.fromNamespaceAndPath("nourished", texture)));
++                .withImages(Identifier.fromNamespaceAndPath("nourished", texture)));
+         this.pageTitle(title);
+         this.pageText(join(lines));
+     }
+diff --git a/src/main/java/dev/maire/nourished/datagen/book/NourishedGuideBook.java b/src/main/java/dev/maire/nourished/datagen/book/NourishedGuideBook.java
+index e10e1f8..9d2d56c 100644
+--- a/src/main/java/dev/maire/nourished/datagen/book/NourishedGuideBook.java
++++ b/src/main/java/dev/maire/nourished/datagen/book/NourishedGuideBook.java
+@@ -10,7 +10,7 @@ import dev.maire.nourished.datagen.book.gettingstarted.GettingStartedCategory;
+ import dev.maire.nourished.datagen.book.guthealth.GutHealthCategory;
+ import dev.maire.nourished.datagen.book.nutrition.NutritionCategory;
+ import dev.maire.nourished.datagen.book.progression.ProgressionCategory;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ public class NourishedGuideBook extends SingleBookSubProvider {
+ 
+@@ -24,11 +24,11 @@ public class NourishedGuideBook extends SingleBookSubProvider {
+     protected BookModel additionalSetup(BookModel book) {
+         // "node" display mode (Modonomicon's default) renders as a quest-map graph, Thaumonomicon-style.
+         return book.withModel(
+-                ResourceLocation.parse("nourished:nourished_book")
++                Identifier.parse("nourished:nourished_book")
+         )
+                 // Our own item instead of the shared modonomicon:modonomicon one, so the tooltip's
+                 // mod-name attribution reads "Nourished" once instead of "Modonomicon" twice.
+-                .withCustomBookItem(ResourceLocation.parse("nourished:nourished_book"));
++                .withCustomBookItem(Identifier.parse("nourished:nourished_book"));
+     }
+ 
+     @Override
+diff --git a/src/main/java/dev/maire/nourished/datagen/book/advanced/DynamicUiEntry.java b/src/main/java/dev/maire/nourished/datagen/book/advanced/DynamicUiEntry.java
+index 48874b5..33f19fc 100644
+--- a/src/main/java/dev/maire/nourished/datagen/book/advanced/DynamicUiEntry.java
++++ b/src/main/java/dev/maire/nourished/datagen/book/advanced/DynamicUiEntry.java
+@@ -7,7 +7,7 @@ import com.klikli_dev.modonomicon.api.datagen.book.BookIconModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.page.BookImagePageModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.page.BookTextPageModel;
+ import com.mojang.datafixers.util.Pair;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Items;
+ 
+ public class DynamicUiEntry extends EntryProvider {
+@@ -36,7 +36,7 @@ public class DynamicUiEntry extends EntryProvider {
+                 .withTitle(this.context().pageTitle())
+                 .withText(this.context().pageText())
+                 .withImages(
+-                        ResourceLocation.fromNamespaceAndPath(
++                        Identifier.fromNamespaceAndPath(
+                                 "nourished",
+                                 "textures/images/dynamic_hud.png"
+                         )
+@@ -76,7 +76,7 @@ public class DynamicUiEntry extends EntryProvider {
+                 .withTitle(this.context().pageTitle())
+                 .withText(this.context().pageText())
+                 .withImages(
+-                        ResourceLocation.fromNamespaceAndPath(
++                        Identifier.fromNamespaceAndPath(
+                                 "nourished",
+                                 "textures/images/dynamic_diet_screen.png"
+                         )
+diff --git a/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/DietScreenEntry.java b/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/DietScreenEntry.java
+index 20584dc..b882457 100644
+--- a/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/DietScreenEntry.java
++++ b/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/DietScreenEntry.java
+@@ -7,7 +7,7 @@ import com.klikli_dev.modonomicon.api.datagen.book.BookIconModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.page.BookImagePageModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.page.BookTextPageModel;
+ import com.mojang.datafixers.util.Pair;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Items;
+ 
+ public class DietScreenEntry extends EntryProvider {
+@@ -23,7 +23,7 @@ public class DietScreenEntry extends EntryProvider {
+         this.page("diet_screen_image", () -> BookImagePageModel.create()
+                 .withTitle(this.context().pageTitle())
+                 .withText(this.context().pageText())
+-                .withImages(ResourceLocation.fromNamespaceAndPath("nourished", "textures/images/diet_screen.png")));
++                .withImages(Identifier.fromNamespaceAndPath("nourished", "textures/images/diet_screen.png")));
+         this.pageTitle("Diet Screen");
+         this.pageText("The full diet screen shows detailed breakdowns of every food group and your recent eating history.");
+ 
+diff --git a/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/FoodTooltipsEntry.java b/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/FoodTooltipsEntry.java
+index 1e3ed3f..5a1060e 100644
+--- a/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/FoodTooltipsEntry.java
++++ b/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/FoodTooltipsEntry.java
+@@ -7,7 +7,7 @@ import com.klikli_dev.modonomicon.api.datagen.book.BookIconModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.page.BookImagePageModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.page.BookTextPageModel;
+ import com.mojang.datafixers.util.Pair;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Items;
+ 
+ public class FoodTooltipsEntry extends EntryProvider {
+@@ -23,7 +23,7 @@ public class FoodTooltipsEntry extends EntryProvider {
+         this.page("tooltip_image", () -> BookImagePageModel.create()
+                 .withTitle(this.context().pageTitle())
+                 .withText(this.context().pageText())
+-                .withImages(ResourceLocation.fromNamespaceAndPath("nourished", "textures/images/tooltip.png")));
++                .withImages(Identifier.fromNamespaceAndPath("nourished", "textures/images/tooltip.png")));
+         this.pageTitle("Food Tooltips");
+         this.pageText("Hover over any food item to see which food group it belongs to and how much nutrition it provides.");
+ 
+diff --git a/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/HudEntry.java b/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/HudEntry.java
+index 9dd3278..97d8be4 100644
+--- a/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/HudEntry.java
++++ b/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/HudEntry.java
+@@ -7,7 +7,7 @@ import com.klikli_dev.modonomicon.api.datagen.book.BookIconModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.page.BookImagePageModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.page.BookTextPageModel;
+ import com.mojang.datafixers.util.Pair;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Items;
+ 
+ public class HudEntry extends EntryProvider {
+@@ -46,7 +46,7 @@ public class HudEntry extends EntryProvider {
+                 .withTitle(this.context().pageTitle())
+                 .withText(this.context().pageText())
+                 .withImages(
+-                        ResourceLocation.fromNamespaceAndPath(
++                        Identifier.fromNamespaceAndPath(
+                                 "nourished",
+                                 "textures/images/mini_gui.png"
+                         )
+diff --git a/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/NotificationsEntry.java b/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/NotificationsEntry.java
+index bb67b69..e5bfe38 100644
+--- a/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/NotificationsEntry.java
++++ b/src/main/java/dev/maire/nourished/datagen/book/gettingstarted/NotificationsEntry.java
+@@ -7,7 +7,7 @@ import com.klikli_dev.modonomicon.api.datagen.book.BookIconModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.page.BookImagePageModel;
+ import com.klikli_dev.modonomicon.api.datagen.book.page.BookTextPageModel;
+ import com.mojang.datafixers.util.Pair;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Items;
+ 
+ public class NotificationsEntry extends EntryProvider {
+@@ -34,7 +34,7 @@ public class NotificationsEntry extends EntryProvider {
+                 .withTitle(this.context().pageTitle())
+                 .withText(this.context().pageText())
+                 .withImages(
+-                        ResourceLocation.fromNamespaceAndPath(
++                        Identifier.fromNamespaceAndPath(
+                                 "nourished",
+                                 "textures/images/notification.png"
+                         )
+diff --git a/src/main/java/dev/maire/nourished/kubejs/bindings/NourishedKubeBindings.java b/src/main/java/dev/maire/nourished/kubejs/bindings/NourishedKubeBindings.java
+index f3369cd..05ddc90 100644
+--- a/src/main/java/dev/maire/nourished/kubejs/bindings/NourishedKubeBindings.java
++++ b/src/main/java/dev/maire/nourished/kubejs/bindings/NourishedKubeBindings.java
+@@ -18,7 +18,7 @@ import dev.maire.nourished.core.nutrition.curve.NutrientCurvePreset;
+ import dev.maire.nourished.core.nutrition.curve.NutrientCurveRegistry;
+ import dev.maire.nourished.modules.RawFood.Gut.GutHealthAttachment;
+ import dev.maire.nourished.modules.RawFood.Gut.GutHealthData;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Player;
+ 
+ import java.util.List;
+@@ -134,11 +134,11 @@ public final class NourishedKubeBindings {
+     public static void registerTrackerMilestone(Map<String, Object> spec) {
+         String id = requireString(spec, "id");
+         TrackerMilestoneDefinition.Builder builder = TrackerMilestoneDefinition.builder(id);
+-        builder.trackerId(ResourceLocation.parse(requireString(spec, "trackerId")));
++        builder.trackerId(Identifier.parse(requireString(spec, "trackerId")));
+         builder.goal(asFloat(spec.get("goal")));
+         builder.scope(parseScope(requireString(spec, "scope")));
+         if (spec.containsKey("rewardEffectId")) {
+-            builder.rewardEffect(ResourceLocation.parse(String.valueOf(spec.get("rewardEffectId"))));
++            builder.rewardEffect(Identifier.parse(String.valueOf(spec.get("rewardEffectId"))));
+         }
+         if (spec.containsKey("rewardAmplifier")) {
+             builder.rewardAmplifier(asInt(spec.get("rewardAmplifier")));
+@@ -147,7 +147,7 @@ public final class NourishedKubeBindings {
+             builder.rewardDuration(asInt(spec.get("rewardDuration")));
+         }
+         if (spec.containsKey("advancementId")) {
+-            builder.advancement(ResourceLocation.parse(String.valueOf(spec.get("advancementId"))));
++            builder.advancement(Identifier.parse(String.valueOf(spec.get("advancementId"))));
+         }
+         TrackerMilestoneRegistry.register(builder.build());
+     }
+diff --git a/src/main/java/dev/maire/nourished/kubejs/events/NourishedFoodEatenEvent.java b/src/main/java/dev/maire/nourished/kubejs/events/NourishedFoodEatenEvent.java
+index 011a968..806a3a1 100644
+--- a/src/main/java/dev/maire/nourished/kubejs/events/NourishedFoodEatenEvent.java
++++ b/src/main/java/dev/maire/nourished/kubejs/events/NourishedFoodEatenEvent.java
+@@ -2,7 +2,7 @@ package dev.maire.nourished.kubejs.events;
+ 
+ import dev.latvian.mods.kubejs.event.KubeEvent;
+ import dev.marie.framework.api.ApiStatus;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Player;
+ 
+ import java.util.Collections;
+@@ -21,7 +21,7 @@ public class NourishedFoodEatenEvent implements KubeEvent {
+         this.nutrientDeltas = Map.of();
+     }
+ 
+-    public NourishedFoodEatenEvent(Player player, ResourceLocation itemId, Map<String, Float> deltas) {
++    public NourishedFoodEatenEvent(Player player, Identifier itemId, Map<String, Float> deltas) {
+         this.player = player;
+         this.itemId = itemId.toString();
+         this.nutrientDeltas = Collections.unmodifiableMap(deltas);
+diff --git a/src/main/java/dev/maire/nourished/kubejs/internal/NourishedKubeEventBridge.java b/src/main/java/dev/maire/nourished/kubejs/internal/NourishedKubeEventBridge.java
+index 2e26eb1..98f8298 100644
+--- a/src/main/java/dev/maire/nourished/kubejs/internal/NourishedKubeEventBridge.java
++++ b/src/main/java/dev/maire/nourished/kubejs/internal/NourishedKubeEventBridge.java
+@@ -17,7 +17,7 @@ import dev.maire.nourished.kubejs.events.NourishedNutrientExcessEvent;
+ import dev.maire.nourished.kubejs.events.NourishedNutrientModifierEvent;
+ import dev.maire.nourished.kubejs.events.NourishedRawFoodPenaltyEvent;
+ import dev.maire.nourished.kubejs.events.NourishedSourceConsumedEvent;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.entity.player.Player;
+ import net.neoforged.neoforge.common.NeoForge;
+@@ -83,7 +83,7 @@ public final class NourishedKubeEventBridge {
+         if (!NourishedKubeGuard.hasListeners(NourishedKubeEvents.FOOD_EATEN_ID)) {
+             return;
+         }
+-        ResourceLocation parsedItemId = ResourceLocation.tryParse(itemId);
++        Identifier parsedItemId = Identifier.tryParse(itemId);
+         if (parsedItemId == null) {
+             Nourished.LOGGER.warn("[NourishedKubeEventBridge] Invalid item id '{}' — skipping FOOD_EATEN event", itemId);
+             return;
+diff --git a/src/main/java/dev/maire/nourished/modules/RawFood/Gut/GutHealthRecoveryHandler.java b/src/main/java/dev/maire/nourished/modules/RawFood/Gut/GutHealthRecoveryHandler.java
+index 8205f1a..7d899a1 100644
+--- a/src/main/java/dev/maire/nourished/modules/RawFood/Gut/GutHealthRecoveryHandler.java
++++ b/src/main/java/dev/maire/nourished/modules/RawFood/Gut/GutHealthRecoveryHandler.java
+@@ -8,7 +8,7 @@ import dev.maire.nourished.core.nutrition.FoodNutritionRegistry;
+ import dev.marie.framework.util.MarieRegistryUtils;
+ import dev.maire.nourished.modules.RawFood.core.RawFoodConfig;
+ import dev.maire.nourished.modules.RawFood.rawInfo.CookednessResolver;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.item.ItemStack;
+ import net.neoforged.bus.api.SubscribeEvent;
+@@ -34,7 +34,7 @@ public class GutHealthRecoveryHandler {
+             return;
+         }
+ 
+-        ResourceLocation itemId = MarieRegistryUtils.itemKey(stack);
++        Identifier itemId = MarieRegistryUtils.itemKey(stack);
+         float cookedness = CookednessResolver.resolve(itemId);
+ 
+         if (cookedness < 0.5f) {
+diff --git a/src/main/java/dev/maire/nourished/modules/RawFood/Gut/GutHealthSyncPayload.java b/src/main/java/dev/maire/nourished/modules/RawFood/Gut/GutHealthSyncPayload.java
+index 09a5dd0..04b4a67 100644
+--- a/src/main/java/dev/maire/nourished/modules/RawFood/Gut/GutHealthSyncPayload.java
++++ b/src/main/java/dev/maire/nourished/modules/RawFood/Gut/GutHealthSyncPayload.java
+@@ -5,7 +5,7 @@ import dev.maire.nourished.core.Nourished;
+ import net.minecraft.network.FriendlyByteBuf;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ /**
+  * Network payload for syncing gut health state to client.
+@@ -14,7 +14,7 @@ import net.minecraft.resources.ResourceLocation;
+ public record GutHealthSyncPayload(float gutHealth, float sensitivity) implements CustomPacketPayload {
+ 
+     public static final CustomPacketPayload.Type<GutHealthSyncPayload> TYPE =
+-            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "sync_gut_health"));
++            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(Nourished.MODID, "sync_gut_health"));
+ 
+     public static final StreamCodec<FriendlyByteBuf, GutHealthSyncPayload> STREAM_CODEC =
+             StreamCodec.of(
+diff --git a/src/main/java/dev/maire/nourished/modules/RawFood/core/RawFoodConfigParser.java b/src/main/java/dev/maire/nourished/modules/RawFood/core/RawFoodConfigParser.java
+index 5877e06..4f5c1d8 100644
+--- a/src/main/java/dev/maire/nourished/modules/RawFood/core/RawFoodConfigParser.java
++++ b/src/main/java/dev/maire/nourished/modules/RawFood/core/RawFoodConfigParser.java
+@@ -8,7 +8,7 @@ import dev.maire.nourished.core.nutrition.NutrientRegistry;
+ import dev.maire.nourished.modules.RawFood.rawInfo.CookednessResolver;
+ import dev.maire.nourished.modules.RawFood.rawInfo.RawFoodResistanceConfig;
+ import dev.marie.framework.util.MarieJsonUtils;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.io.Reader;
+ import java.util.ArrayList;
+@@ -59,7 +59,7 @@ final class RawFoodConfigParser {
+     private static void parseOverrides(JsonObject overrides) {
+         for (Map.Entry<String, JsonElement> entry : overrides.entrySet()) {
+             try {
+-                ResourceLocation itemId = ResourceLocation.parse(entry.getKey());
++                Identifier itemId = Identifier.parse(entry.getKey());
+                 float cookedness = entry.getValue().getAsFloat();
+                 CookednessResolver.registerOverride(itemId, cookedness);
+             } catch (RuntimeException e) {
+diff --git a/src/main/java/dev/maire/nourished/modules/RawFood/handler/RawFoodPenaltyHandler.java b/src/main/java/dev/maire/nourished/modules/RawFood/handler/RawFoodPenaltyHandler.java
+index d278901..f93d6c9 100644
+--- a/src/main/java/dev/maire/nourished/modules/RawFood/handler/RawFoodPenaltyHandler.java
++++ b/src/main/java/dev/maire/nourished/modules/RawFood/handler/RawFoodPenaltyHandler.java
+@@ -22,7 +22,7 @@ import dev.maire.nourished.modules.RawFood.rawInfo.RawFoodResistanceResolver;
+ import dev.maire.nourished.core.Nourished;
+ import dev.maire.nourished.core.NourishedKubeIntegration;
+ import net.minecraft.ChatFormatting;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.core.Holder;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.server.level.ServerPlayer;
+@@ -51,7 +51,7 @@ public class RawFoodPenaltyHandler {
+         if (!NourishedModuleCache.enableRawSourcePenalty) return;
+         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+         ItemStack stack = event.getItem();
+-        ResourceLocation itemId = MarieRegistryUtils.itemKey(stack);
++        Identifier itemId = MarieRegistryUtils.itemKey(stack);
+         RawSeverity severity = RawFoodClassifier.classify(stack, player.level());
+         float resistance = RawFoodResistanceResolver.resolve(player, severity);
+         float penaltyScale = 1.0f - resistance;
+@@ -154,7 +154,7 @@ public class RawFoodPenaltyHandler {
+             return;
+         }
+ 
+-        ResourceLocation itemId = MarieRegistryUtils.itemKey(stack);
++        Identifier itemId = MarieRegistryUtils.itemKey(stack);
+         float cookedness = CookednessResolver.resolve(itemId);
+ 
+         GutHealthData gut = player.getData(GutHealthAttachment.GUT.get());
+diff --git a/src/main/java/dev/maire/nourished/modules/RawFood/rawInfo/CookedVersionResolver.java b/src/main/java/dev/maire/nourished/modules/RawFood/rawInfo/CookedVersionResolver.java
+index ffff170..cff805b 100644
+--- a/src/main/java/dev/maire/nourished/modules/RawFood/rawInfo/CookedVersionResolver.java
++++ b/src/main/java/dev/maire/nourished/modules/RawFood/rawInfo/CookedVersionResolver.java
+@@ -6,7 +6,7 @@ import dev.maire.nourished.core.nutrition.FoodNutritionRegistry;
+ import dev.maire.nourished.core.nutrition.NutrientClassificationLookup;
+ import dev.marie.framework.scanner.RecipeInheritanceResolver;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.crafting.RecipeManager;
+@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
+ @ApiStatus.Internal
+ public final class CookedVersionResolver {
+ 
+-    private static final ConcurrentHashMap<ResourceLocation, Optional<Map<String, Float>>> CACHE
++    private static final ConcurrentHashMap<Identifier, Optional<Map<String, Float>>> CACHE
+             = new ConcurrentHashMap<>();
+ 
+     private CookedVersionResolver() {}
+@@ -36,7 +36,7 @@ public final class CookedVersionResolver {
+      * @param rawItemId the raw item's registry ID
+      * @return nutrient bars for the cooked version, or empty if no cooked version exists
+      */
+-    public static Optional<Map<String, Float>> resolveCooked(ResourceLocation rawItemId) {
++    public static Optional<Map<String, Float>> resolveCooked(Identifier rawItemId) {
+         Optional<Map<String, Float>> cached = CACHE.get(rawItemId);
+         if (cached != null) {
+             return cached;
+@@ -49,7 +49,7 @@ public final class CookedVersionResolver {
+         }
+ 
+         RecipeInheritanceResolver recipeResolver = new RecipeInheritanceResolver(recipeManager);
+-        ResourceLocation cookedItemId = recipeResolver.findCookedOutput(rawItemId);
++        Identifier cookedItemId = recipeResolver.findCookedOutput(rawItemId);
+ 
+         if (cookedItemId == null) {
+             Nourished.LOGGER.debug("[CookedVersionResolver] {} → no cooked version found", rawItemId);
+@@ -94,7 +94,7 @@ public final class CookedVersionResolver {
+      * @param itemId the item's registry ID
+      * @return the cached cooked nutrients, or empty if not cached
+      */
+-    public static Optional<Map<String, Float>> peek(ResourceLocation itemId) {
++    public static Optional<Map<String, Float>> peek(Identifier itemId) {
+         return CACHE.getOrDefault(itemId, Optional.empty());
+     }
+ }
+diff --git a/src/main/java/dev/maire/nourished/modules/RawFood/rawInfo/CookednessResolver.java b/src/main/java/dev/maire/nourished/modules/RawFood/rawInfo/CookednessResolver.java
+index 786a9cb..0a6aba0 100644
+--- a/src/main/java/dev/maire/nourished/modules/RawFood/rawInfo/CookednessResolver.java
++++ b/src/main/java/dev/maire/nourished/modules/RawFood/rawInfo/CookednessResolver.java
+@@ -7,7 +7,7 @@ import dev.marie.framework.scanner.ClassificationResult;
+ import dev.marie.framework.scanner.TokenStemmer;
+ import dev.marie.framework.scanner.ScanCache;
+ import dev.marie.framework.scanner.ItemScanner;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.List;
+ import java.util.Optional;
+@@ -23,12 +23,12 @@ import java.util.concurrent.ConcurrentHashMap;
+ @ApiStatus.Internal
+ public final class CookednessResolver {
+ 
+-    private static final ConcurrentHashMap<ResourceLocation, Float> CACHE = new ConcurrentHashMap<>();
+-    private static final ConcurrentHashMap<ResourceLocation, Float> OVERRIDES = new ConcurrentHashMap<>();
++    private static final ConcurrentHashMap<Identifier, Float> CACHE = new ConcurrentHashMap<>();
++    private static final ConcurrentHashMap<Identifier, Float> OVERRIDES = new ConcurrentHashMap<>();
+ 
+     private CookednessResolver() {}
+ 
+-    public static void registerOverride(ResourceLocation itemId, float cookedness) {
++    public static void registerOverride(Identifier itemId, float cookedness) {
+         OVERRIDES.put(itemId, Math.max(0.0f, Math.min(1.0f, cookedness)));
+     }
+ 
+@@ -38,7 +38,7 @@ public final class CookednessResolver {
+      * @param itemId the item's registry ID
+      * @return cookedness value between 0.0 (raw) and 1.0 (cooked)
+      */
+-    public static float resolve(ResourceLocation itemId) {
++    public static float resolve(Identifier itemId) {
+         Float cached = CACHE.get(itemId);
+         if (cached != null) {
+             return cached;
+@@ -83,11 +83,11 @@ public final class CookednessResolver {
+      * @param itemId the item's registry ID
+      * @return the cached cookedness, or empty if not cached
+      */
+-    public static Optional<Float> peek(ResourceLocation itemId) {
++    public static Optional<Float> peek(Identifier itemId) {
+         return Optional.ofNullable(CACHE.get(itemId));
+     }
+ 
+-    private static float computeCookedness(ResourceLocation itemId, ClassificationResult result) {
++    private static float computeCookedness(Identifier itemId, ClassificationResult result) {
+         List<String> tokens = TokenStemmer.tokenizeForScoring(itemId.getPath());
+ 
+         Float baseCookedness = null;
+diff --git a/src/main/java/dev/maire/nourished/modules/RawFood/rawInfo/RawFoodClassifier.java b/src/main/java/dev/maire/nourished/modules/RawFood/rawInfo/RawFoodClassifier.java
+index fff2a0e..ce23802 100644
+--- a/src/main/java/dev/maire/nourished/modules/RawFood/rawInfo/RawFoodClassifier.java
++++ b/src/main/java/dev/maire/nourished/modules/RawFood/rawInfo/RawFoodClassifier.java
+@@ -8,7 +8,7 @@ import dev.marie.framework.util.MarieRegistryUtils;
+ import dev.maire.nourished.modules.RawFood.core.RawFoodConfig;
+ import dev.maire.nourished.modules.RawFood.core.RawFoodTierOverrideRegistry;
+ import dev.maire.nourished.modules.RawFood.core.RawSeverity;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.Level;
+ 
+@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
+ @ApiStatus.Internal
+ public final class RawFoodClassifier {
+ 
+-    private static final ConcurrentHashMap<ResourceLocation, RawSeverity> SEVERITY_CACHE = new ConcurrentHashMap<>();
++    private static final ConcurrentHashMap<Identifier, RawSeverity> SEVERITY_CACHE = new ConcurrentHashMap<>();
+ 
+     private RawFoodClassifier() {}
+ 
+@@ -42,7 +42,7 @@ public final class RawFoodClassifier {
+      * @return the raw food severity
+      */
+     public static RawSeverity classify(ItemStack stack, Level level) {
+-        ResourceLocation itemId = MarieRegistryUtils.itemKey(stack);
++        Identifier itemId = MarieRegistryUtils.itemKey(stack);
+ 
+         RawSeverity override = RawFoodTierOverrideRegistry.getOverride(itemId.toString());
+         if (override != null) {
+@@ -116,7 +116,7 @@ public final class RawFoodClassifier {
+      * @param itemId the item's registry ID
+      * @return the cached severity, or empty if not cached
+      */
+-    public static Optional<RawSeverity> peek(ResourceLocation itemId) {
++    public static Optional<RawSeverity> peek(Identifier itemId) {
+         return Optional.ofNullable(SEVERITY_CACHE.get(itemId));
+     }
+ 
+diff --git a/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/client/ActivityDrivenNutrientCategory.java b/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/client/ActivityDrivenNutrientCategory.java
+index fc25976..1269819 100644
+--- a/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/client/ActivityDrivenNutrientCategory.java
++++ b/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/client/ActivityDrivenNutrientCategory.java
+@@ -11,7 +11,7 @@ import me.shedaniel.clothconfig2.api.ConfigBuilder;
+ import me.shedaniel.clothconfig2.api.ConfigCategory;
+ import me.shedaniel.clothconfig2.api.ConfigEntryBuilder;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -127,7 +127,7 @@ public final class ActivityDrivenNutrientCategory {
+ 
+     private static ColorHexRowWidget activityColorRow(String moduleId) {
+         return new ColorHexRowWidget(
+-                ColorKey.of(ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "activity." + moduleId)),
++                ColorKey.of(Identifier.fromNamespaceAndPath(Nourished.MODID, "activity." + moduleId)),
+                 Component.translatable("config.nourished.activityDrivenNutrient.color." + moduleId));
+     }
+ 
+diff --git a/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/client/ActivityLogBoxPane.java b/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/client/ActivityLogBoxPane.java
+index 4076223..89622a3 100644
+--- a/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/client/ActivityLogBoxPane.java
++++ b/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/client/ActivityLogBoxPane.java
+@@ -14,7 +14,7 @@ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.GuiGraphics;
+ import net.minecraft.client.player.LocalPlayer;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.Items;
+ 
+@@ -26,7 +26,7 @@ public final class ActivityLogBoxPane extends ScrollingBoxPane {
+ 
+     public static final String ID = "nourished.diet.activity_log_tab";
+ 
+-    private record Tracker(String moduleId, ResourceLocation trackerId, String langKey, boolean distance, ItemStack icon) {}
++    private record Tracker(String moduleId, Identifier trackerId, String langKey, boolean distance, ItemStack icon) {}
+ 
+     private static final List<Tracker> TRACKERS = List.of(
+             new Tracker("mining", ActivityTrackerIds.MINING_BLOCKS_ID, "nourished.screen.diet.activity_log.mining", false, new ItemStack(Items.IRON_PICKAXE)),
+diff --git a/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/core/ActivityDrivenNutrientRegistry.java b/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/core/ActivityDrivenNutrientRegistry.java
+index 4f4eb4f..d3bd9cf 100644
+--- a/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/core/ActivityDrivenNutrientRegistry.java
++++ b/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/core/ActivityDrivenNutrientRegistry.java
+@@ -16,7 +16,7 @@ import dev.marie.framework.util.MarieResourceLoader;
+ import dev.marie.framework.util.MarieValidation;
+ import dev.maire.nourished.core.Nourished;
+ import net.minecraft.nbt.CompoundTag;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.packs.resources.ResourceManager;
+ 
+ import java.io.IOException;
+@@ -189,7 +189,7 @@ public final class ActivityDrivenNutrientRegistry {
+ 
+     /** {@link ColorKey} identity for {@code moduleId}, namespaced under {@code activity.<moduleId>}; what {@link #getColor} resolves. */
+     public static ColorKey colorKey(String moduleId) {
+-        return ColorKey.of(ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "activity." + moduleId));
++        return ColorKey.of(Identifier.fromNamespaceAndPath(Nourished.MODID, "activity." + moduleId));
+     }
+ 
+     /** Registers each module's {@link ColorDefinition} default. Must run during mod init. */
+diff --git a/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/core/ActivityTrackerIds.java b/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/core/ActivityTrackerIds.java
+index 1ff00e0..a871f23 100644
+--- a/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/core/ActivityTrackerIds.java
++++ b/src/main/java/dev/maire/nourished/modules/activity_driven_nutrient/core/ActivityTrackerIds.java
+@@ -4,7 +4,7 @@ import dev.marie.framework.tracking.tracker.MarieTracking;
+ import dev.marie.framework.tracking.tracker.definition.TrackerDefinition;
+ import dev.maire.nourished.config.NourishedConfig;
+ import dev.maire.nourished.core.Nourished;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ /**
+  * MarieLib tracker ids for the activity-driven nutrient module's daily count/distance trackers,
+@@ -16,16 +16,16 @@ import net.minecraft.resources.ResourceLocation;
+  */
+ public final class ActivityTrackerIds {
+ 
+-    public static final ResourceLocation MINING_BLOCKS_ID =
+-            ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "activity/mining_blocks");
+-    public static final ResourceLocation COMBAT_KILLS_ID =
+-            ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "activity/combat_kills");
+-    public static final ResourceLocation STARVATION_CROSSINGS_ID =
+-            ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "activity/starvation_crossings");
+-    public static final ResourceLocation SPRINT_DISTANCE_ID =
+-            ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "activity/sprint_distance");
+-    public static final ResourceLocation SWIM_DISTANCE_ID =
+-            ResourceLocation.fromNamespaceAndPath(Nourished.MODID, "activity/swim_distance");
++    public static final Identifier MINING_BLOCKS_ID =
++            Identifier.fromNamespaceAndPath(Nourished.MODID, "activity/mining_blocks");
++    public static final Identifier COMBAT_KILLS_ID =
++            Identifier.fromNamespaceAndPath(Nourished.MODID, "activity/combat_kills");
++    public static final Identifier STARVATION_CROSSINGS_ID =
++            Identifier.fromNamespaceAndPath(Nourished.MODID, "activity/starvation_crossings");
++    public static final Identifier SPRINT_DISTANCE_ID =
++            Identifier.fromNamespaceAndPath(Nourished.MODID, "activity/sprint_distance");
++    public static final Identifier SWIM_DISTANCE_ID =
++            Identifier.fromNamespaceAndPath(Nourished.MODID, "activity/swim_distance");
+ 
+     private ActivityTrackerIds() {}
+ 
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index fbf7c62..186ac8e 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -38,7 +38,7 @@ side = "BOTH"
+ [[dependencies.${mod_id}]]
+     modId = "cloth_config"
+     type = "required"
+-    versionRange = "[15.0.0,)"
++    versionRange = "[26.4.0,)"
+     ordering = "NONE"
+     side = "CLIENT"
+ 
+diff --git a/src/main/resources/nourished.mixins.json b/src/main/resources/nourished.mixins.json
+index 0d44f65..d920e13 100644
+--- a/src/main/resources/nourished.mixins.json
++++ b/src/main/resources/nourished.mixins.json
+@@ -2,7 +2,7 @@
+   "required": true,
+   "minVersion": "0.8",
+   "package": "dev.maire.nourished.mixin",
+-  "compatibilityLevel": "JAVA_21",
++  "compatibilityLevel": "JAVA_25",
+   "mixins": [
+     "FoodDataMixin"
+   ],
