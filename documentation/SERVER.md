@@ -22,7 +22,9 @@ skipped when it is already up to date (about 15 s of checks):
    It writes `-XX:+UseCompactObjectHeaders` into `user_jvm_args.txt`, which keeps about 8 % less live heap on the
    server (PERFORMANCE.md, RAM pass 4). A `user_jvm_args.txt` you wrote yourself is never changed;
 2. installs NeoForge (the version in `scripts/modlist.lock.json`, for 26.4 26.4.0.32-beta);
-3. puts the server-side mods of the lock into `mods/`, checked against their sha hashes. It reuses `_build/cache` and
+3. while `scripts/modlist.lock.json` pins mods for another Minecraft version than `scripts/platform.json` (today: 1.21.1
+   mods, 26.4 platform) it installs no mods and leaves `mods/` alone, so the server starts with NeoForge only. Otherwise
+   it puts the server-side mods of the lock into `mods/`, checked against their sha hashes. It reuses `_build/cache` and
    `mods/` and downloads the rest from Modrinth and maven.ftb.dev. Jars it installed that left the lock are removed;
    jars you added yourself stay. `oalgocraft-core` is rebuilt with Gradle when its sources changed;
 4. copies `config/`, `defaultconfigs/` and `kubejs/`: new files, and files the pack changed since the last install.

@@ -101,6 +101,6 @@ if __name__ == "__main__":
     ap.add_argument("--profile", default="g1")
     ap.add_argument("--xms", type=int, default=4)
     ap.add_argument("--xmx", type=int, default=8)
-    ap.add_argument("--java-major", type=int, default=21, help="Java major version the server will run on")
+    ap.add_argument("--java-major", type=int, default=25, help="Java major version the server will run on")
     a = ap.parse_args()
     print(user_jvm_args_text(a.profile, a.xms, a.xmx, a.java_major), end="")

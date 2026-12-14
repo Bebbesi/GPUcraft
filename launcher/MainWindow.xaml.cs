@@ -333,6 +333,7 @@ public partial class MainWindow : Window
 
     private void CheckPack()
     {
+        VersionText.Text = $"Minecraft {_launchService.Paths.MinecraftVersion} · NeoForge {_launchService.Paths.Platform.NeoForge}";
         try
         {
             _launchService.VerifyPack();
