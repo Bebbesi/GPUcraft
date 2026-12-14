@@ -1,8 +1,10 @@
 package com.techoptimizer.tracking;
 
+import com.techoptimizer.api.LodLevel;
 import com.techoptimizer.api.OptimizationPreset;
 import com.techoptimizer.api.TechMachineCategory;
 import com.techoptimizer.api.TrackedMachineState;
+import com.techoptimizer.api.VisualDecision;
 import com.techoptimizer.detection.DetectionPolicy;
 import com.techoptimizer.detection.DetectionResult;
 import com.techoptimizer.detection.ModDetectionManager;
@@ -10,12 +12,15 @@ import com.techoptimizer.lod.LODManager;
 import com.techoptimizer.lod.LodSettings;
 import com.techoptimizer.update.AdaptiveUpdateManager;
 import com.techoptimizer.update.AdaptiveUpdateSettings;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BlockEntityTrackerTest {
@@ -89,5 +94,56 @@ class BlockEntityTrackerTest {
 
         TrackedMachineState first = tracker.getTrackedState(new BlockPos(0, 64, 0)).orElseThrow();
         assertTrue(first.distanceSq() > 9000.0);
+    }
+
+    @Test
+    void amortizedTickPrunesStaleEntriesAndInvokesCallback() {
+        BlockEntityTracker tracker = createTracker();
+        tracker.setTickBudget(10, 10_000_000L);
+        DetectionResult det = sampleDetection("mekanism:crusher");
+
+        BlockPos keepPos = new BlockPos(0, 64, 0);
+        BlockPos stalePos = new BlockPos(4, 64, 0);
+        tracker.evaluateEntry(keepPos.asLong(), keepPos, det, 0, 64, 0, true, false, true);
+        tracker.evaluateEntry(stalePos.asLong(), stalePos, det, 0, 64, 0, true, false, true);
+        assertEquals(2, tracker.getTrackedCount());
+
+        List<BlockPos> pruned = new ArrayList<>();
+        tracker.processAmortizedTick(1L, state -> !state.pos().equals(stalePos), pruned::add);
+
+        assertEquals(1, tracker.getTrackedCount());
+        assertTrue(tracker.getTrackedState(keepPos).isPresent());
+        assertFalse(tracker.getTrackedState(stalePos).isPresent());
+        assertEquals(List.of(stalePos), pruned);
+    }
+
+    @Test
+    void preservesOccludedStateOnThrottledFrames() {
+        BlockEntityTracker tracker = createTracker();
+        DetectionResult det = sampleDetection("create:mechanical_press");
+        // Distance ~40 blocks -> LOD2 (throttled interval > 1)
+        BlockPos pos = new BlockPos(40, 64, 0);
+
+        // Find a tick where LOD2 is throttled
+        long throttledTick = -1L;
+        for (long t = 1L; t <= 20L; t++) {
+            tracker.onClientTick(t);
+            VisualDecision d = tracker.evaluateEntry(pos.asLong(), pos, det, 0, 64, 0, true, false, true);
+            assertEquals(LodLevel.LOD2, d.lodLevel());
+            if (!d.shouldExtractAndSubmit()) {
+                throttledTick = t;
+                break;
+            }
+        }
+        assertTrue(throttledTick > 0L, "Expected at least one throttled tick at LOD2");
+
+        // Mark machine as occluded
+        tracker.updateOcclusion(pos, true);
+        assertTrue(tracker.getTrackedState(pos).orElseThrow().occluded());
+
+        // Re-evaluate on the same throttled tick with occluded=false (simulating skipped occlusion check)
+        tracker.evaluateEntry(pos.asLong(), pos, det, 0, 64, 0, true, false, true);
+        assertTrue(tracker.getTrackedState(pos).orElseThrow().occluded(),
+            "Occluded state must be preserved on throttled frames instead of overwritten with false");
     }
 }

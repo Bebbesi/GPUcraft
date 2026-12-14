@@ -3,10 +3,12 @@ package com.techoptimizer.culling;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.techoptimizer.api.TechMachineCategory;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
 import org.junit.jupiter.api.Test;
 
 class OcclusionCullingManagerTest {
@@ -111,5 +113,59 @@ class OcclusionCullingManagerTest {
         int callsBeforeMove = lookupCalls.get();
         manager.isBlockVisible(countingLookup, 15, 64, 0, 4.5, 65.5, 0.5);
         assertTrue(lookupCalls.get() > callsBeforeMove, "Moving camera cell should invalidate cached visibility");
+    }
+
+    @Test
+    void multiblockAndCriticalVisualsBypassOcclusionCulling() {
+        AABB unitBox = new AABB(0, 64, 0, 1, 65, 1);
+        assertTrue(OcclusionCullingManager.shouldBypassOcclusionCulling(TechMachineCategory.MULTIBLOCK, false, unitBox));
+        assertTrue(OcclusionCullingManager.shouldBypassOcclusionCulling(TechMachineCategory.PROCESSING_MACHINE, true, unitBox));
+        assertTrue(OcclusionCullingManager.shouldBypassOcclusionCulling(TechMachineCategory.PROCESSING_MACHINE, false, AABB.INFINITE));
+        assertFalse(OcclusionCullingManager.shouldBypassOcclusionCulling(TechMachineCategory.PROCESSING_MACHINE, false, unitBox));
+    }
+
+    @Test
+    void largeBoundingBoxRemainsVisibleWhenControllerIsOccludedButPartPeeksOut() {
+        OcclusionCullingManager manager = new OcclusionCullingManager(4.0, 10);
+        BlockPos controllerPos = new BlockPos(15, 64, 0);
+        AABB largeBounds = new AABB(14, 64, -2, 17, 68, 3);
+        assertTrue(OcclusionCullingManager.isLargeBoundingBox(largeBounds, controllerPos));
+
+        // Wall blocks the controller at z = 0..1, but leaves z = 2 open for the multiblock's +Z edge
+        OcclusionCullingManager.OccluderLookup partialWall = (x, y, z) ->
+            x == 10 && y >= 62 && y <= 68 && z <= 1;
+
+        assertFalse(manager.isBlockVisible(partialWall, 15, 64, 0, 0.5, 65.5, 0.5),
+            "1x1x1 controller check alone would falsely treat it as occluded");
+        assertTrue(manager.isBoxVisibleUncached(partialWall, 14, 64, -2, 17, 68, 3, 0.5, 65.5, 0.5),
+            "Full multiblock AABB check must remain visible when part of it peeks out");
+    }
+
+    @Test
+    void invalidateChunkEvictsOnlyTargetChunkAcrossAllYSections() {
+        OcclusionCullingManager manager = new OcclusionCullingManager(4.0, 100);
+        AtomicInteger lookupCalls = new AtomicInteger();
+        OcclusionCullingManager.OccluderLookup counting = (x, y, z) -> {
+            lookupCalls.incrementAndGet();
+            return x == 10;
+        };
+
+        manager.onClientTick(1L);
+        // Chunk (0, 0) at two different Y sections, and chunk (1, 0)
+        manager.isBlockVisible(counting, 15, 10, 5, 0.5, 10.5, 5.5);
+        manager.isBlockVisible(counting, 15, 80, 5, 0.5, 80.5, 5.5);
+        manager.isBlockVisible(counting, 20, 64, 5, 0.5, 64.5, 5.5);
+        int afterWarm = lookupCalls.get();
+
+        manager.invalidateChunk(0, 0);
+
+        // Chunk (1, 0) should still hit cache (0 lookups)
+        manager.isBlockVisible(counting, 20, 64, 5, 0.5, 64.5, 5.5);
+        assertTrue(lookupCalls.get() == afterWarm, "Unrelated chunk should remain cached");
+
+        // Chunk (0, 0) at both Y sections should be evicted and recompute
+        manager.isBlockVisible(counting, 15, 10, 5, 0.5, 10.5, 5.5);
+        manager.isBlockVisible(counting, 15, 80, 5, 0.5, 80.5, 5.5);
+        assertTrue(lookupCalls.get() > afterWarm, "Invalidated chunk must recompute visibility");
     }
 }

@@ -1,5 +1,6 @@
 package com.techoptimizer.culling;
 
+import com.techoptimizer.api.TechMachineCategory;
 import java.util.Arrays;
 import java.util.Objects;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -92,6 +93,21 @@ public final class OcclusionCullingManager {
     }
 
     /**
+     * Invalidates all cached entries belonging to the given chunk (all Y sections).
+     */
+    public void invalidateChunk(int chunkX, int chunkZ) {
+        for (int i = 0; i < TOTAL_SLOTS; i++) {
+            long meta = cacheMeta[i];
+            if ((meta & 1L) != 0L) {
+                long packedPos = cacheKeys[i];
+                if ((BlockPos.getX(packedPos) >> 4) == chunkX && (BlockPos.getZ(packedPos) >> 4) == chunkZ) {
+                    cacheMeta[i] = 0L;
+                }
+            }
+        }
+    }
+
+    /**
      * Invalidates a single block position and its immediate neighborhood.
      */
     public void invalidateBlock(BlockPos pos) {
@@ -127,6 +143,96 @@ public final class OcclusionCullingManager {
             pos.getX(),
             pos.getY(),
             pos.getZ(),
+            camX,
+            camY,
+            camZ
+        );
+    }
+
+    /**
+     * Returns true if occlusion culling should be conservatively skipped for the given machine
+     * (multiblocks, critical visual controllers, or infinite/unbounded render boxes).
+     */
+    public static boolean shouldBypassOcclusionCulling(
+        @Nullable TechMachineCategory category,
+        boolean isCriticalVisual,
+        @Nullable AABB renderBounds
+    ) {
+        if (isCriticalVisual || category == TechMachineCategory.MULTIBLOCK) {
+            return true;
+        }
+        if (renderBounds != null) {
+            if (!Double.isFinite(renderBounds.minX) || !Double.isFinite(renderBounds.minY) || !Double.isFinite(renderBounds.minZ)
+                || !Double.isFinite(renderBounds.maxX) || !Double.isFinite(renderBounds.maxY) || !Double.isFinite(renderBounds.maxZ)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns true if {@code renderBounds} extends beyond a single 1x1x1 block at {@code pos}.
+     */
+    public static boolean isLargeBoundingBox(@Nullable AABB renderBounds, BlockPos pos) {
+        if (renderBounds == null || pos == null) {
+            return false;
+        }
+        return renderBounds.minX < pos.getX() - 0.001
+            || renderBounds.minY < pos.getY() - 0.001
+            || renderBounds.minZ < pos.getZ() - 0.001
+            || renderBounds.maxX > pos.getX() + 1.001
+            || renderBounds.maxY > pos.getY() + 1.001
+            || renderBounds.maxZ > pos.getZ() + 1.001;
+    }
+
+    /**
+     * Evaluates conservative visibility for an arbitrary {@link AABB} in a {@link BlockGetter} level
+     * using {@link #isBoxVisibleUncached}.
+     */
+    public boolean isBoxVisible(
+        BlockGetter level,
+        AABB bounds,
+        double camX,
+        double camY,
+        double camZ
+    ) {
+        Objects.requireNonNull(level, "level");
+        Objects.requireNonNull(bounds, "bounds");
+
+        if (shouldBypassOcclusionCulling(null, false, bounds)) {
+            return true;
+        }
+
+        // Clamp distance to the nearest point on the AABB against minOcclusionDistanceSq.
+        double nearX = Math.max(bounds.minX, Math.min(camX, bounds.maxX));
+        double nearY = Math.max(bounds.minY, Math.min(camY, bounds.maxY));
+        double nearZ = Math.max(bounds.minZ, Math.min(camZ, bounds.maxZ));
+        double dx = nearX - camX;
+        double dy = nearY - camY;
+        double dz = nearZ - camZ;
+        if ((dx * dx + dy * dy + dz * dz) <= minOcclusionDistanceSq) {
+            return true;
+        }
+
+        int minBx = floorToInt(bounds.minX);
+        int minBy = floorToInt(bounds.minY);
+        int minBz = floorToInt(bounds.minZ);
+        int maxBx = Math.max(minBx + 1, (int) Math.ceil(bounds.maxX));
+        int maxBy = Math.max(minBy + 1, (int) Math.ceil(bounds.maxY));
+        int maxBz = Math.max(minBz + 1, (int) Math.ceil(bounds.maxZ));
+
+        return isBoxVisibleUncached(
+            (x, y, z) -> {
+                scratchPos.set(x, y, z);
+                BlockState state = level.getBlockState(scratchPos);
+                return state.canOcclude() && state.isSolidRender();
+            },
+            minBx,
+            minBy,
+            minBz,
+            maxBx,
+            maxBy,
+            maxBz,
             camX,
             camY,
             camZ

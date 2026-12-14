@@ -17,9 +17,12 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Spatial index and amortized visual-state tracker for tech-mod {@link BlockEntity} instances.
@@ -159,6 +162,12 @@ public final class BlockEntityTracker implements IMachineTracker {
         long lastUpdate = decision.shouldExtractAndSubmit()
             ? currentClientTick
             : (existing != null ? existing.lastVisualUpdateTick() : currentClientTick);
+        boolean effectiveOccluded = occluded
+            || (!decision.shouldExtractAndSubmit()
+                && inFrustum
+                && newLod != LodLevel.SUSPENDED
+                && existing != null
+                && existing.occluded());
 
         TrackedMachineState updated = new TrackedMachineState(
             immutablePos,
@@ -170,7 +179,7 @@ public final class BlockEntityTracker implements IMachineTracker {
             decision.effectiveIntervalTicks(),
             lastUpdate,
             inFrustum,
-            occluded,
+            effectiveOccluded,
             detection.whitelisted(),
             detection.blacklisted()
         );
@@ -274,6 +283,21 @@ public final class BlockEntityTracker implements IMachineTracker {
      * @return number of tracked machines updated in this slice.
      */
     public int processAmortizedTick(long clientTick) {
+        return processAmortizedTick(clientTick, null, null);
+    }
+
+    /**
+     * Incrementally refreshes distance and LOD for a bounded slice of tracked machines
+     * within {@link #maxUpdatesPerTick} and {@link #maxTickBudgetNanos}, optionally pruning
+     * stale/removed entries where {@code validityPredicate} returns {@code false}.
+     *
+     * @return number of tracked machines updated or pruned in this slice.
+     */
+    public int processAmortizedTick(
+        long clientTick,
+        @Nullable Predicate<TrackedMachineState> validityPredicate,
+        @Nullable Consumer<BlockPos> onPruned
+    ) {
         this.currentClientTick = clientTick;
         int total;
         synchronized (indexLock) {
@@ -318,6 +342,15 @@ public final class BlockEntityTracker implements IMachineTracker {
             }
 
             BlockPos pos = state.pos();
+            if (validityPredicate != null && !validityPredicate.test(state)) {
+                removeBlockEntity(pos);
+                if (onPruned != null) {
+                    onPruned.accept(pos);
+                }
+                processed++;
+                continue;
+            }
+
             double dx = (pos.getX() + 0.5) - cameraX;
             double dy = (pos.getY() + 0.5) - cameraY;
             double dz = (pos.getZ() + 0.5) - cameraZ;

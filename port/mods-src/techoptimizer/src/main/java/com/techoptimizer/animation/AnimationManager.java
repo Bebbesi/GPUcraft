@@ -86,6 +86,12 @@ public final class AnimationManager {
         }
     }
 
+    public void removeChunk(int chunkX, int chunkZ) {
+        states.keySet().removeIf(posLong ->
+            (BlockPos.getX(posLong) >> 4) == chunkX && (BlockPos.getZ(posLong) >> 4) == chunkZ
+        );
+    }
+
     /**
      * Determines whether a machine at {@code pos} with {@code lod} should advance its animation
      * on the current tick.

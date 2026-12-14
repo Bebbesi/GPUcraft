@@ -765,5 +765,6 @@ La pack 1.21.1 resta completamente invariata.
 - **QA (`port/REVIEW_SCASSABALLE_W5.md`)**: riesportate le 3 patch appiattite (`skills`, `hybrid-api`, `almostunified`) con newline reali e normalizzati gli EOL di `torchmaster`/`cerbons-api`.
 
 ### TechOptimizer (MC 26.4 client optimization mod)
-- Aggiunto in `port/mods-src/techoptimizer/` il mod client-only **TechOptimizer** (`techoptimizer-1.0.0-mc26.4.jar`, NeoForge MC 26.4, Java 25): **31/31** unit test passati, **0** chiamate OpenGL/GLFW/`GlStateManager` (rendering Vulkan-compatibile, `LOGIC TICK != VISUAL UPDATE`).
+- Aggiunto in `port/mods-src/techoptimizer/` il mod client-only **TechOptimizer** (`techoptimizer-1.0.0-mc26.4.jar`, NeoForge MC 26.4, Java 25): **39/39** unit test passati, **0** chiamate OpenGL/GLFW/`GlStateManager` (rendering Vulkan-compatibile, `LOGIC TICK != VISUAL UPDATE`).
+- Fix post-audit: `RenderStateCache` per evitare flicker su LOD1–LOD3, interpolazione fluida delle animazioni, bypass occlusion culling per multiblock AABB, eviction chunk/blocchi su unload/rimozione, e telemetria FPS per render-frame.
 
