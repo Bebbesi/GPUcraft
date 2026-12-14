@@ -25,5 +25,5 @@
 - `SimpleParticle`: migrated from `TextureSheetParticle` to `SingleQuadParticle` (`getLayer()` -> `SingleQuadParticle.Layer.OPAQUE_TERRAIN`, `getLightCoords`, `extract(QuadParticleRenderState, Camera, float)`).
 - `SimpleParticleProvider`: added `RandomSource` parameter to `createParticle(...)`.
 - `ClientParticleBuilder`: `client.gameRenderer.mainCamera()` and `SingleQuadParticle` check for `setColor`.
-- `NeoForgeMenuTypeHelper`: `openExtendedMenu` calls `serverPlayer.openMenu(menuProvider)` (note: NeoForge 26.4 removed the 2-arg `openMenu(MenuProvider, Consumer<RegistryFriendlyByteBuf>)` overload; verify downstream extended-menu consumers before shipping in pack).
+- `NeoForgeMenuTypeHelper`: `openExtendedMenu` (**optimized / fixed**) now wraps `menuProvider` in a delegating `MenuProvider` overriding NeoForge 26.4's `IMenuProviderExtension#writeClientSideData(ServerPlayer, AbstractContainerMenu, RegistryFriendlyByteBuf)` to invoke `extraDataForge.accept(buffer)` instead of silently dropping extended menu data.
 - Metadata: mixin `compatibilityLevel` bumped to `JAVA_25`.

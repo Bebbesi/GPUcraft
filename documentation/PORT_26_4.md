@@ -745,7 +745,26 @@ La pack 1.21.1 resta completamente invariata.
   - Test runtime server/client dei 6 nuovi jar Wave 4 non ancora eseguito.
   - Bloccati su rewrite API: `applied-mekanistics` (Mekanism `10.8` + AE2 `26.4`), `effortless-building`; `macaws-doors`/`macaws-fences-and-walls` fermi a `1.20.4` su GitHub.
 
+### Risultati Wave 5 + Repo/CI, Java 26+ & Merge JAR (2026-12-14)
+- **Repo & CI (`port/REPO_CI_AUDIT.md`)**: PR #10 **6/6 CI PASS** e `MERGEABLE`. Rimosso worktree stantio `C:\Users\SHC\Desktop\bebbe-ci` e 5 branch locali uniti (`ci-config`, `pass4-*`, `pass5-*`, `pass6-*`, `pr-9`).
+- **6 nuovi jar bloccanti PR-ready compilati** (**28 jar propri/portati totali** in `_build/port-26-jars/`, **0** hit OpenGL/OpenGLES/GLFW/`GlStateManager`/`blaze3d/opengl` su tutti i 28 + **108 `BUMP`** = **136 jar MC 26.4 pronti**):
+  - `ftb-library-neoforge-26.4.0.1.jar` (516 classi), `ftb-teams-neoforge-26.4.0.5.jar` (176 classi)
+  - `puffish_skills-0.19.2-26.4-neoforge.jar` (329 classi), `almostunified-neoforge-26.4-0.0.0.jar` (150 classi)
+  - `hapi-neoforge-26.4-1.2.1.jar` (164 classi), `rhino-2101.2.8-local.1797283071.jar` (982 KB)
+  - In corso/rinviati: `kubejs` (ridotto da **429 → 385** errori su 913 file), `ftb-quests`/`ftb-xmod-compat` (fermi a `1.21.11/dev` senza branch `26.x`).
+- **Fix Wave 3 + server integration test 88/90 jar (`port/INTEGRATION_TEST_W5.md`)**: fixati `atlas-lib`, `rpl`, `bookshelf-lib`. Server PASS (**`Done (21.780s)!`**, `rc=0`) con **88 jar insieme** (`69 BUMP + 19 portati`). Quarantenati `puffish_attributes` (`AnvilMenuMixin`) e `justenoughbreeding` (ricette JSON 1.21).
+- **Ottimizzazioni mod (`port/MOD_OPTIMIZATIONS.md`)**: `torchmaster torchdump` (`identifier()`), `cerbons-api` `openExtendedMenu` (`writeClientSideData`), `noisiumforked` (rimossi tutti gli `@Overwrite` → 2 `@Redirect`, `17.6 KB → 14.5 KB`).
+- **Java 26+ & AOT Cache (`port/JAVA26_REPORT.md`)**: Temurin `26.0.2.1+1` portable in `_build/jdk26` (SHA-256 verificato). Su 81 jar:
+  - JDK 25 + G1 + COH: wall `117.67s`, MC `Done` `5.944s`
+  - JDK 26 + G1 + COH: wall **`84.88s` (−27.9%)**, MC `Done` **`1.863s` (−68.7%)**
+  - JDK 26 + G1 + COH + AOT Cache (`171.6 MB`): wall **`67.05s` (−43.0%)**, MC `Done` **`1.478s` (−75.1%)**
+  - JDK 26 + ZGC + COH: wall `66.90s`, Private `486.3 MB`. *(Jar compilati target 25: `sponge-mixin` si ferma a `JAVA_25`.)*
+- **Merge JAR per categoria (`port/tools/merge_mod_jars.py`, `port/JAR_MERGE_BENCHMARK.md`)**:
+  - Bundle costruiti in `_build/port-26-merged/`: `Mekanism-Bundle-26.4.jar` (4→1), `Moogs-Bundle-26.4.jar` (3→1), `Xaero-Bundle-26.4.jar` (2→1, **−14.0%**).
+  - Benchmark 7 jar → 2 bundle: `EarlyServiceDiscovery` `74 → 69`, MC `Done` **`1.835s → 0.954s` (−48.0%)**, wall **`44.317s → 36.781s` (−17.0%)**, RSS **`1413.6 MB → 1182.3 MB` (−231.3 MB / −16.4%)**, 5.267 advancement identici.
+- **QA (`port/REVIEW_SCASSABALLE_W5.md`)**: riesportate le 3 patch appiattite (`skills`, `hybrid-api`, `almostunified`) con newline reali e normalizzati gli EOL di `torchmaster`/`cerbons-api`.
+
 ### Aggiornamento Wave 4 — Porting `better-library` e `farmers-delight` (2026-12-14)
-- **2 nuovi jar open-source compilati per MC 26.4 / NeoForge `26.4.0.32-beta`** (**24 jar propri/portati totali**, **0** chiamate OpenGL/GLFW/GlStateManager):
+- **2 nuovi jar open-source compilati per MC 26.4 / NeoForge `26.4.0.32-beta`** (**30 jar propri/portati totali**, inclusi i 28 di Wave 5, **0** chiamate OpenGL/GLFW/GlStateManager):
   - `better_lib-neoforge-26.4-2.1.3.jar` (`MIT`, da `Reggarfgod/Better_Lib` branch `Multi-Ver` @ `0390813`): portate 31 file (`Gradle 9.6.0`, `ModDevGradle 2.0.150`, `GatherDataEvent` `event.addProvider`/`event.registries()`, `GuiGraphicsExtractor`/`extractRenderState`, `TextureProvider`, `Math.clamp`, visibilità widget). Patch: `port/patches/better-library/changes.patch.txt`.
   - `FarmersDelight-26.4-1.3.3-fix8.jar` (`MIT`, da `BuaichiZY/FarmersDelight_26_Neo.ver` branch `26.2` @ `0066398`): portati 90 file (`ModDevGradle 2.0.150`, `JEI 32.4.0.8`, `ResourceHandlerRecipeInput` + `ItemStacksResourceHandler`, `GuiGraphicsExtractor`/`RegisterHudLayersEvent`, worldgen, blocchi/item/loot/mixin; escluse integrazioni opzionali `crafttweaker`/`emi`/`data`). Patch: `port/patches/farmers-delight/changes.patch.txt`.

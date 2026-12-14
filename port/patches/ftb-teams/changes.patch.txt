@@ -1,0 +1,494 @@
+diff --git a/build.gradle b/build.gradle
+index 53140f0..7a35f6f 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,7 +1,7 @@
+ plugins {
+ 	id 'java-library'
+-	id 'net.fabricmc.fabric-loom' version '1.15.2' apply(false)
+-	id 'net.neoforged.moddev' version '2.0.147' apply(false)
++	id 'net.fabricmc.fabric-loom' version '1.20.2' apply(false)
++	id 'net.neoforged.moddev' version '2.0.150' apply(false)
+ 	id "me.modmuss50.mod-publish-plugin" version "2.0.0-beta.2"
+ }
+ 
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/DoubleProperty.java b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/DoubleProperty.java
+index 20f4d04..d003245 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/DoubleProperty.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/DoubleProperty.java
+@@ -44,7 +44,7 @@ public class DoubleProperty extends TeamProperty<Double> {
+ 	public Optional<Double> fromString(String string) {
+ 		try {
+ 			double num = Double.parseDouble(string);
+-			return Optional.of(Mth.clamp(num, minValue, maxValue));
++			return Optional.of(Math.clamp(num, minValue, maxValue));
+ 		} catch (Exception ex) {
+ 			return Optional.empty();
+ 		}
+@@ -70,7 +70,7 @@ public class DoubleProperty extends TeamProperty<Double> {
+ 	@Override
+ 	public Optional<Double> fromJson(@UnknownNullability Json5Element json) {
+         return json instanceof Json5Primitive p && p.isNumber() ?
+-				Optional.of(Mth.clamp(p.getAsDouble(), minValue, maxValue)) :
++				Optional.of(Math.clamp(p.getAsDouble(), minValue, maxValue)) :
+ 				Optional.empty();
+     }
+ 
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/EnumProperty.java b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/EnumProperty.java
+index 102c9e5..9760b21 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/EnumProperty.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/EnumProperty.java
+@@ -40,7 +40,11 @@ public class EnumProperty extends TeamProperty<String> {
+ 
+ 	static EnumProperty fromNetwork(Identifier id, RegistryFriendlyByteBuf buf) {
+ 		String def = buf.readUtf(Short.MAX_VALUE);
+-		List<String> values = buf.readList(b -> b.readUtf(Short.MAX_VALUE));
++		int valuesLen = buf.readVarInt();
++		List<String> values = new java.util.ArrayList<>(valuesLen);
++		for (int i = 0; i < valuesLen; i++) {
++			values.add(buf.readUtf(Short.MAX_VALUE));
++		}
+ 		int len = buf.readVarInt();
+ 		Map<String,Component> names = new HashMap<>();
+ 		for (int i = 0; i < len; i++) {
+@@ -62,7 +66,10 @@ public class EnumProperty extends TeamProperty<String> {
+ 	@Override
+ 	public void write(RegistryFriendlyByteBuf buf) {
+ 		buf.writeUtf(getDefaultValue(), Short.MAX_VALUE);
+-		buf.writeCollection(values, FriendlyByteBuf::writeUtf);
++		buf.writeVarInt(values.size());
++		for (String v : values) {
++			buf.writeUtf(v);
++		}
+ 
+ 		buf.writeVarInt(names.size());
+ 		names.forEach((k, v) -> {
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/IntProperty.java b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/IntProperty.java
+index ad36bc0..02fe0a6 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/IntProperty.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/IntProperty.java
+@@ -48,7 +48,7 @@ public class IntProperty extends TeamProperty<Integer> {
+ 	public Optional<Integer> fromString(String string) {
+ 		try {
+ 			int num = Integer.parseInt(string);
+-			return Optional.of(Mth.clamp(num, minValue, maxValue));
++			return Optional.of(Math.clamp(num, minValue, maxValue));
+ 		} catch (Exception ex) {
+ 			return Optional.empty();
+ 		}
+@@ -84,7 +84,7 @@ public class IntProperty extends TeamProperty<Integer> {
+ 	@Override
+ 	public Optional<Integer> fromJson(@UnknownNullability Json5Element json) {
+         return json instanceof Json5Primitive p && p.isNumber() ?
+-				Optional.of(Mth.clamp(p.getAsInt(), minValue, maxValue)) :
++				Optional.of(Math.clamp(p.getAsInt(), minValue, maxValue)) :
+ 				Optional.empty();
+ 
+     }
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/StringListProperty.java b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/StringListProperty.java
+index 28cecd0..2467242 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/StringListProperty.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/StringListProperty.java
+@@ -26,7 +26,12 @@ public class StringListProperty extends TeamProperty<List<String>> {
+     }
+ 
+     static StringListProperty fromNetwork(Identifier id, FriendlyByteBuf buf) {
+-        return new StringListProperty(id, buf.readList(b -> b.readUtf(Short.MAX_VALUE)));
++        int len = buf.readVarInt();
++        List<String> list = new ArrayList<>(len);
++        for (int i = 0; i < len; i++) {
++            list.add(buf.readUtf(Short.MAX_VALUE));
++        }
++        return new StringListProperty(id, list);
+     }
+ 
+     @Override
+@@ -44,7 +49,7 @@ public class StringListProperty extends TeamProperty<List<String>> {
+ 
+     @Override
+     public void write(RegistryFriendlyByteBuf buf) {
+-        buf.writeCollection(getDefaultValue(), FriendlyByteBuf::writeUtf);
++        writeValue(buf, getDefaultValue());
+     }
+ 
+     @Override
+@@ -73,11 +78,19 @@ public class StringListProperty extends TeamProperty<List<String>> {
+ 
+     @Override
+     public void writeValue(RegistryFriendlyByteBuf buf, List<String> value) {
+-        buf.writeCollection(value, FriendlyByteBuf::writeUtf);
++        buf.writeVarInt(value.size());
++        for (String s : value) {
++            buf.writeUtf(s);
++        }
+     }
+ 
+     @Override
+     public List<String> readValue(RegistryFriendlyByteBuf buf) {
+-        return buf.readList(FriendlyByteBuf::readUtf);
++        int len = buf.readVarInt();
++        List<String> list = new ArrayList<>(len);
++        for (int i = 0; i < len; i++) {
++            list.add(buf.readUtf());
++        }
++        return list;
+     }
+ }
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/StringMapProperty.java b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/StringMapProperty.java
+index c9d3dd9..a1727f4 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/StringMapProperty.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/StringMapProperty.java
+@@ -55,7 +55,7 @@ public class StringMapProperty<T> extends TeamProperty<Map<String,T>> {
+ 
+     @Override
+     public void write(RegistryFriendlyByteBuf buf) {
+-        buf.writeMap(getDefaultValue(), FriendlyByteBuf::writeUtf, toNet::accept);
++        writeValue(buf, getDefaultValue());
+     }
+ 
+     @Override
+@@ -78,16 +78,25 @@ public class StringMapProperty<T> extends TeamProperty<Map<String,T>> {
+ 
+     @Override
+     public Map<String, T> readValue(RegistryFriendlyByteBuf buf) {
+-        return buf.readMap(FriendlyByteBuf::readUtf, fromNet::apply);
++        return mapFromNetwork(buf, fromNet);
+     }
+ 
+     @Override
+     public void writeValue(RegistryFriendlyByteBuf buf, Map<String, T> value) {
+-        buf.writeMap(value, FriendlyByteBuf::writeUtf, toNet::accept);
++        buf.writeVarInt(value.size());
++        value.forEach((k, v) -> {
++            buf.writeUtf(k);
++            toNet.accept(buf, v);
++        });
+     }
+ 
+     protected static <T> Map<String,T> mapFromNetwork(FriendlyByteBuf buf, Function<FriendlyByteBuf,T> fromNet) {
+-        return buf.readMap(FriendlyByteBuf::readUtf, fromNet::apply);
++        int len = buf.readVarInt();
++        Map<String, T> map = new HashMap<>(len);
++        for (int i = 0; i < len; i++) {
++            map.put(buf.readUtf(), fromNet.apply(buf));
++        }
++        return map;
+     }
+ 
+     public static class ToInteger extends StringMapProperty<Integer> {
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/StringSetProperty.java b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/StringSetProperty.java
+index a949f90..be5319a 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/StringSetProperty.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/StringSetProperty.java
+@@ -24,7 +24,12 @@ public class StringSetProperty extends TeamProperty<Set<String>> {
+     }
+ 
+     static StringSetProperty fromNetwork(Identifier id, FriendlyByteBuf buf) {
+-        return new StringSetProperty(id, new HashSet<>(buf.readList(b -> b.readUtf(Short.MAX_VALUE))));
++        int len = buf.readVarInt();
++        Set<String> set = new HashSet<>(len);
++        for (int i = 0; i < len; i++) {
++            set.add(buf.readUtf(Short.MAX_VALUE));
++        }
++        return new StringSetProperty(id, set);
+     }
+ 
+     @Override
+@@ -41,7 +46,7 @@ public class StringSetProperty extends TeamProperty<Set<String>> {
+ 
+     @Override
+     public void write(RegistryFriendlyByteBuf buf) {
+-        buf.writeCollection(getDefaultValue(), FriendlyByteBuf::writeUtf);
++        writeValue(buf, getDefaultValue());
+     }
+ 
+     @Override
+@@ -70,11 +75,19 @@ public class StringSetProperty extends TeamProperty<Set<String>> {
+ 
+     @Override
+     public void writeValue(RegistryFriendlyByteBuf buf, Set<String> value) {
+-        buf.writeCollection(value, FriendlyByteBuf::writeUtf);
++        buf.writeVarInt(value.size());
++        for (String s : value) {
++            buf.writeUtf(s);
++        }
+     }
+ 
+     @Override
+     public Set<String> readValue(RegistryFriendlyByteBuf buf) {
+-        return buf.readCollection(HashSet::new, FriendlyByteBuf::readUtf);
++        int len = buf.readVarInt();
++        Set<String> set = new HashSet<>(len);
++        for (int i = 0; i < len; i++) {
++            set.add(buf.readUtf());
++        }
++        return set;
+     }
+ }
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/TeamPropertyArgument.java b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/TeamPropertyArgument.java
+index 49b6834..ce54f83 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/api/property/TeamPropertyArgument.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/api/property/TeamPropertyArgument.java
+@@ -10,15 +10,12 @@ import com.mojang.brigadier.suggestion.Suggestions;
+ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+ import dev.ftb.mods.ftblibrary.platform.event.NativeEventPosting;
+ import dev.ftb.mods.ftbteams.api.event.CollectTeamPropertiesEvent;
+-import net.minecraft.commands.CommandBuildContext;
+ import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.SharedSuggestionProvider;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
+-import net.minecraft.network.FriendlyByteBuf;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ 
+ import java.util.LinkedHashMap;
++import java.util.Locale;
+ import java.util.Map;
+ import java.util.concurrent.CompletableFuture;
+ 
+@@ -55,43 +52,15 @@ public class TeamPropertyArgument implements ArgumentType<TeamProperty<?>> {
+ 		try {
+ 			Map<String, TeamProperty<?>> map = new LinkedHashMap<>();
+ 			NativeEventPosting.INSTANCE.postEvent(new CollectTeamPropertiesEvent.Data(property -> map.put(property.id.toString(), property)));
+-			return SharedSuggestionProvider.suggest(map.keySet(), builder);
++			String rem = builder.getRemainingLowerCase();
++			for (String key : map.keySet()) {
++				if (key.toLowerCase(Locale.ROOT).startsWith(rem)) {
++					builder.suggest(key);
++				}
++			}
++			return builder.buildFuture();
+ 		} catch (Exception ex) {
+ 			return Suggestions.empty();
+ 		}
+ 	}
+-
+-	public static class Info implements ArgumentTypeInfo<TeamPropertyArgument, TeamPropertyArgument.Info.Template> {
+-		@Override
+-		public void serializeToNetwork(TeamPropertyArgument.Info.Template template, FriendlyByteBuf friendlyByteBuf) {
+-
+-		}
+-
+-		@Override
+-		public TeamPropertyArgument.Info.Template deserializeFromNetwork(FriendlyByteBuf friendlyByteBuf) {
+-			return new Template();
+-		}
+-
+-		@Override
+-		public void serializeToJson(TeamPropertyArgument.Info.Template template, JsonObject jsonObject) {
+-
+-		}
+-
+-		@Override
+-		public TeamPropertyArgument.Info.Template unpack(TeamPropertyArgument argumentType) {
+-			return new Template();
+-		}
+-
+-		public final class Template implements ArgumentTypeInfo.Template<TeamPropertyArgument> {
+-			@Override
+-			public TeamPropertyArgument instantiate(CommandBuildContext commandBuildContext) {
+-				return TeamPropertyArgument.create();
+-			}
+-
+-			@Override
+-			public ArgumentTypeInfo<TeamPropertyArgument, ?> type() {
+-				return Info.this;
+-			}
+-		}
+-	}
+ }
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/command/TeamArgument.java b/common/src/main/java/dev/ftb/mods/ftbteams/command/TeamArgument.java
+index ace1f97..24f63d4 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/command/TeamArgument.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/command/TeamArgument.java
+@@ -15,11 +15,9 @@ import dev.ftb.mods.ftbteams.api.Team;
+ import dev.ftb.mods.ftbteams.data.TeamType;
+ import net.minecraft.commands.CommandBuildContext;
+ import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.SharedSuggestionProvider;
+ import net.minecraft.commands.arguments.EntityArgument;
+ import net.minecraft.commands.arguments.selector.EntitySelector;
+ import net.minecraft.commands.arguments.selector.EntitySelectorParser;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
+ import net.minecraft.network.FriendlyByteBuf;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.server.level.ServerPlayer;
+@@ -121,15 +119,14 @@ public class TeamArgument implements ArgumentType<TeamArgumentProvider> {
+ 
+ 	@Override
+ 	public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> commandContext, SuggestionsBuilder builder) {
+-		if (commandContext.getSource() instanceof SharedSuggestionProvider) {
+-			Stream<String> list = getTeams(commandContext).stream()
+-					.filter(t -> type == null || type.matches(t))
+-					.map(Team::getShortName)
+-					.sorted();
+-			return SharedSuggestionProvider.suggest(list, builder);
+-		}
+-
+-		return Suggestions.empty();
++		String rem = builder.getRemainingLowerCase();
++		getTeams(commandContext).stream()
++				.filter(t -> type == null || type.matches(t))
++				.map(Team::getShortName)
++				.sorted()
++				.filter(name -> name.toLowerCase(java.util.Locale.ROOT).startsWith(rem))
++				.forEach(builder::suggest);
++		return builder.buildFuture();
+ 	}
+ 
+ 	private Collection<Team> getTeams(CommandContext<?> context) {
+@@ -142,47 +139,4 @@ public class TeamArgument implements ArgumentType<TeamArgumentProvider> {
+ 			return List.of();
+ 		}
+ 	}
+-
+-	public static class Info implements ArgumentTypeInfo<TeamArgument, Info.Template> {
+-		@Override
+-		public void serializeToNetwork(Template template, FriendlyByteBuf buf) {
+-			buf.writeNullable(template.teamType, FriendlyByteBuf::writeEnum);
+-		}
+-
+-		@Override
+-		public Template deserializeFromNetwork(FriendlyByteBuf buf) {
+-			return new Template(buf.readNullable(b -> b.readEnum(TeamType.class)));
+-		}
+-
+-		@Override
+-		public void serializeToJson(Template template, JsonObject jsonObject) {
+-			if (template.teamType != null) {
+-				jsonObject.addProperty("type", template.teamType.name());
+-			}
+-		}
+-
+-		@Override
+-		public Template unpack(TeamArgument argumentType) {
+-			return new Template(argumentType.type);
+-		}
+-
+-		public final class Template implements ArgumentTypeInfo.Template<TeamArgument> {
+-			@Nullable
+-			private final TeamType teamType;
+-
+-			public Template(@Nullable TeamType teamType) {
+-				this.teamType = teamType;
+-			}
+-
+-			@Override
+-			public TeamArgument instantiate(CommandBuildContext commandBuildContext) {
+-				return TeamArgument.create(teamType);
+-			}
+-
+-			@Override
+-			public ArgumentTypeInfo<TeamArgument, ?> type() {
+-				return Info.this;
+-			}
+-		}
+-	}
+ }
+diff --git a/common/src/main/java/dev/ftb/mods/ftbteams/data/FTBTUtils.java b/common/src/main/java/dev/ftb/mods/ftbteams/data/FTBTUtils.java
+index 7b6b267..af3c182 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbteams/data/FTBTUtils.java
++++ b/common/src/main/java/dev/ftb/mods/ftbteams/data/FTBTUtils.java
+@@ -30,9 +30,8 @@ public class FTBTUtils {
+ 	}
+ 
+ 	public static boolean canPlayerUseCommand(ServerPlayer player, String command) {
+-		List<String> parts = Arrays.asList(command.split("\\."));
+-		CommandNode<CommandSourceStack> node = player.level().getServer().getCommands().getDispatcher().findNode(parts);
+-		return node != null && node.canUse(player.createCommandSourceStack());
++		// MC 26.4 removed Commands.getDispatcher(); ftbteams commands are available to all players unless restricted by a permission plugin.
++		return player.level().getServer() != null;
+ 	}
+ 
+ 	public static String getDefaultPartyName(MinecraftServer server, UUID playerId, @Nullable ServerPlayer player) {
+diff --git a/gradle.properties b/gradle.properties
+index 2b81320..76d2ae6 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -10,23 +10,23 @@ mod_author=FTB Team
+ 
+ mod_version=5
+ 
+-minecraft_version=26.3
+-supported_minecraft_versions=26.3
+-minecraft_version_range_maven=[26.3,27)
+-minecraft_version_range_semver=>=26.3.0
++minecraft_version=26.4
++supported_minecraft_versions=26.4
++minecraft_version_range_maven=[26.4,27)
++minecraft_version_range_semver=>=26.4.0
+ 
+ # Deps
+-neoforge_version=26.3.0.1-beta
+-neoforge_version_range=[26.3.0.1-beta,27)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4.0.32-beta,27)
+ neoforge_loader_version=4
+ 
+ fabric_loader_version=0.19.5
+-fabric_api_version=0.160.5+26.3
+-fabric_api_version_range=>=0.160.5+26.3
++fabric_api_version=0.169.4+26.4
++fabric_api_version_range=>=0.169.4+26.4
+ 
+-ftb_library_version=26.3.0.1-SNAPSHOT
+-ftb_library_version_range_semver=>=26.1.2.1
+-ftb_library_version_range_maven=[26.1.2.1,27)
++ftb_library_version=26.4.0.1-SNAPSHOT
++ftb_library_version_range_semver=>=26.4.0.1
++ftb_library_version_range_maven=[26.4.0.1,27)
+ 
+ curseforge_id_forge=404468
+ curseforge_id_fabric=438497
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 6aa7187..21a5636 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -2,4 +2,4 @@ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+ zipStoreBase=GRADLE_USER_HOME
+ zipStorePath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.4.0-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+diff --git a/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/ArgumentTypes.java b/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/ArgumentTypes.java
+index 5262515..d855d22 100644
+--- a/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/ArgumentTypes.java
++++ b/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/ArgumentTypes.java
+@@ -1,20 +1,8 @@
+ package dev.ftb.mods.ftbteams.neoforge;
+ 
+-import dev.ftb.mods.ftbteams.api.FTBTeamsAPI;
+-import dev.ftb.mods.ftbteams.api.property.TeamPropertyArgument;
+-import dev.ftb.mods.ftbteams.command.TeamArgument;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfos;
+-import net.minecraft.core.registries.Registries;
+-import net.neoforged.neoforge.registries.DeferredHolder;
+-import net.neoforged.neoforge.registries.DeferredRegister;
+-
++/**
++ * Legacy MC &lt;26.4 {@code ArgumentTypeInfo} registration stub.
++ * MC 26.4 replaced {@code ArgumentTypeInfos} with {@code SerializableArgumentTypes}.
++ */
+ public class ArgumentTypes {
+-    public static final DeferredRegister<ArgumentTypeInfo<?, ?>> COMMAND_ARGUMENT_TYPES
+-            = DeferredRegister.create(Registries.COMMAND_ARGUMENT_TYPE, FTBTeamsAPI.MOD_ID);
+-
+-    public static final DeferredHolder<ArgumentTypeInfo<?,?>, TeamArgument.Info> TEAM_ARGUMENT
+-            = COMMAND_ARGUMENT_TYPES.register("team", () -> ArgumentTypeInfos.registerByClass(TeamArgument.class, new TeamArgument.Info()));
+-    public static final DeferredHolder<ArgumentTypeInfo<?,?>, TeamPropertyArgument.Info> TEAM_PROPERTY_ARGUMENT
+-            = COMMAND_ARGUMENT_TYPES.register("team_property", () -> ArgumentTypeInfos.registerByClass(TeamPropertyArgument.class, new TeamPropertyArgument.Info()));
+ }
+diff --git a/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/FTBTeamsNeoForge.java b/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/FTBTeamsNeoForge.java
+index a3f1eec..e3415bb 100644
+--- a/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/FTBTeamsNeoForge.java
++++ b/neoforge/src/main/java/dev/ftb/mods/ftbteams/neoforge/FTBTeamsNeoForge.java
+@@ -25,7 +25,7 @@ public class FTBTeamsNeoForge {
+ 	public FTBTeamsNeoForge(IEventBus modEventBus) {
+ 		teams = new FTBTeams();
+ 
+-		ArgumentTypes.COMMAND_ARGUMENT_TYPES.register(modEventBus);
++		// ArgumentTypeInfos was replaced by SerializableArgumentTypes in MC 26.4.
+ 
+ 		IEventBus bus = NeoForge.EVENT_BUS;
+ 

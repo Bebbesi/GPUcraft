@@ -20,7 +20,7 @@
 - `FeralFlareLanternBlock.java`: removed obsolete `simpleCodec` / `codec()` override.
 - `FeralFlareLanternBlockEntity.java`: `level.random` -> `level.getRandom()`.
 - `Torchmaster.java`: `level.dimension().location()` -> `level.dimension().identifier()`.
-- `CommandTorchmaster.java` (**Wave 4 fix**): replaced lambda predicate `(cmdSrc) -> cmdSrc.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)` with `Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))` (returns `PermissionProviderCheck`, fixing `UnsupportedOperationException: Unsupported predicate: CommandTorchmaster$$Lambda, use PermissionProviderCheck instead` on MC 26.4 server command load).
+- `CommandTorchmaster.java` (**Wave 4/5 fix**): replaced lambda predicate `(cmdSrc) -> cmdSrc.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)` with `Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))` (returns `PermissionProviderCheck`, fixing `UnsupportedOperationException: Unsupported predicate: CommandTorchmaster$$Lambda, use PermissionProviderCheck instead` on MC 26.4 server command load); also changed `torchdump` log from `level.dimension().registry()` (prints `minecraft:dimension`) to `level.dimension().identifier()` (prints actual dimension ID).
 - `PatrolSpawnerWrapper.java`: `pos.getBottomCenter()` -> `Vec3.atBottomCenterOf(pos)`.
 - `TorchmasterEventHandler.java`: `EntityType.PHANTOM` -> `EntityTypes.PHANTOM`.
 - `FilteredLightManager.java`: `SavedDataType` now takes `(Identifier, Supplier<T>, Codec<T>)`.
