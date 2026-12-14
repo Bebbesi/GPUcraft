@@ -53,7 +53,7 @@ Wrought iron brings deep mining, stronger protection, and formal craft.
 - Quests: 27 (20 mandatory, 7 optional)
 - Boss: `aether:slider`, `mowziesmobs:frostmaw`
 - Dimensions unlocked: `aether:the_aether`, `bloxysstructures:adventure_realm`
-- Mods whose items unlock here: aether, artifacts, bloxysstructures, deep_aether, explorerscompass, garnished, mowziesmobs
+- Mods whose items unlock here: aether, artifacts, bloxysstructures, deep_aether, explorerscompass, garnished, mowziesmobs, unionlib
 - Structures that open here: 29 (aether 4, aether_villages 1, battle_towers 1, bloxysstructures 6, deep_aether 1, dungeons_arise 5, explore_ruins_aether 6, mowziesmobs 3, nova_structures 1, tlc 1); boss structures: `aether:bronze_dungeon`, `mowziesmobs:frostmaw_spawn`
 
 ## 6. Medieval Age
@@ -83,8 +83,8 @@ Industrial steel powers moving machinery, rails, and repeatable production.
 - Quests: 26 (20 mandatory, 6 optional)
 - Boss: `mowziesmobs:ferrous_wroughtnaut`
 - Dimensions unlocked: —
-- Mods whose items unlock here: bellsandwhistles, copycats, create, create_connected, create_dragons_plus, create_enchantment_industry, create_jetpack, create_mechanical_extruder, create_power_loader, create_things_and_misc, create_train_parts, createbigcannons, createdeco, createdieselgenerators, createoreexcavation, createrailwaysnavigator, createsifter, immersive_aircraft, immersive_machinery, immersiveengineering, mechanicals, pneumaticcraft, pointblank, railways, sophisticatedbackpacks, sophisticatedcore, sophisticatedstorage, storagedrawers, storagenetwork, tfmg
-- Structures that open here: 4 (dungeons_arise 3, mowziesmobs 1); boss structures: `mowziesmobs:wrought_chamber`
+- Mods whose items unlock here: aeroencasedpipe, aeronautics, aeronautics_dyeable_components, aeronautics_utility_objects, aeroworks, azimuth, ballastmod, bellsandwhistles, bits_n_bobs, cgs, cmpackagecouriers, cms, copycats, create, create_aeronautics_automated_logistics, create_aeronautics_throwable_rope_connector, create_aeronautics_toolgun, create_connected, create_connected_encased, create_dragons_plus, create_enchantment_industry, create_flight_control, create_hypertube, create_integrated_farming, create_jetpack, create_mechanical_chicken, create_mechanical_extruder, create_mechanical_spawner, create_mixed_casing, create_mobile_packages, create_power_loader, create_radar, create_sa, create_security, create_simulated_additions, create_things_and_misc, create_train_parts, create_tweaked_controllers, createadditionallogistics, createaerophysicsgantry, createbigcannons, createcasing, createcobblestone, createcopycatcasing, createdeco, createdieselgenerators, createfactorycontroller, createfood, createframed, createlazytick, createlogisticscontrol, createmetallurgy, createmetalogistics, createmoregirder, createoreexcavation, createprism, createpropulsion, createrailwaysnavigator, createshufflefilter, createsifter, createthrusters, createutilities, ctl, deployer, direct_chute, dndecor, dyeable_ropes, extendedwrenches, extra_gauges, fluidlogistics, garnished_additions, immersive_aircraft, immersive_machinery, immersiveengineering, linearbearing, mechanical_botany, mechanicals, ntgl, numismatics, offroad, pneumaticcraft, pointblank, pretty_in_pink, railways, ratatouille, rechiseledcreate, s_a_b, sim_copycats, simulated, sliceanddice, solarpunk, sophisticatedbackpacks, sophisticatedcore, sophisticatedstorage, steampowered, storagedrawers, storagenetwork, tfmg, tracksta, trading_floor, trainutilities, turbines, vintage
+- Structures that open here: 5 (createendergateway 1, dungeons_arise 3, mowziesmobs 1); boss structures: `mowziesmobs:wrought_chamber`
 
 ## 9. Electrical Age
 
@@ -93,7 +93,7 @@ Voltaic alloy carries electricity into storage, motors, and automation.
 - Quests: 26 (20 mandatory, 6 optional)
 - Boss: `legendary_monsters:overgrown_colossus`
 - Dimensions unlocked: `oalgocraft:age09`
-- Mods whose items unlock here: chemica, chunkloaders, createaddition, enderio, functionalstorage, merequester, oritech, powah, powergrid, refinedstorage, simplemagnets, toms_storage
+- Mods whose items unlock here: chemica, chunkloaders, create_better_motors, create_new_age, createaddition, createendertransmission, createphotomovement, createsolar, createterminal, electroenergetics, enderio, functionalstorage, merequester, oritech, pantographsandwires, powah, powergrid, refinedstorage, simplemagnets, toms_storage
 - Structures that open here: 1 (legendary_monsters 1); boss structures: `legendary_monsters:mossy_temple`
 
 ## 10. Atomic Age
@@ -103,8 +103,8 @@ Irradiated alloy and containment systems make atomic engineering possible.
 - Quests: 26 (20 mandatory, 6 optional)
 - Boss: `minecraft:ender_dragon`
 - Dimensions unlocked: `minecraft:the_end`
-- Mods whose items unlock here: born_in_chaos_v1, createnuclear, deeperdarker, endermanoverhaul, enderscape, industrialforegoing, mekanism, mekanismadditions, mekanismgenerators, mekanismtools, moremekanismprocessing, refinedstorage_mekanism_integration, toughasmekanism
-- Structures that open here: 132 (additionalstructures 34, adorabuild_structures 16, born_in_chaos_v1 31, dungeons_arise 3, enderscape 4, explorify 1, legendary_monsters 3, medievalend 5, mes 26, nova_structures 3, repurposed_structures 6)
+- Mods whose items unlock here: born_in_chaos_v1, createatomic, createendergateway, createnuclear, crowns, deeperdarker, endermanoverhaul, enderscape, industrialforegoing, mekanism, mekanismadditions, mekanismgenerators, mekanismtools, moremekanismprocessing, refinedstorage_mekanism_integration, toughasmekanism
+- Structures that open here: 133 (additionalstructures 34, adorabuild_structures 16, born_in_chaos_v1 31, createendergateway 1, dungeons_arise 3, enderscape 4, explorify 1, legendary_monsters 3, medievalend 5, mes 26, nova_structures 3, repurposed_structures 6)
 
 ## 11. Futuristic Age
 
@@ -113,7 +113,7 @@ Titanium, computers, and orbital engineering define the Futuristic Age.
 - Quests: 29 (20 mandatory, 9 optional)
 - Boss: `minecraft:warden`
 - Dimensions unlocked: `ad_astra:earth_orbit`, `ad_astra:moon`, `ad_astra:moon_orbit`, `deeperdarker:otherside`
-- Mods whose items unlock here: ad_astra, advancedperipherals, ae2, ae2wtlib, cccbridge, computercraft, createbionics, ironjetpacks, mekanismaaa, sfm
+- Mods whose items unlock here: ad_astra, advancedperipherals, ae2, ae2wtlib, cccbridge, computercraft, createbionics, createstockbridge, ironjetpacks, mekanismaaa, sfm
 - Structures that open here: 10 (ad_astra 4, ae2 1, deeperdarker 1, minecraft 1, repurposed_structures 3); boss structures: `minecraft:ancient_city`
 
 ## 12. Cosmic Age

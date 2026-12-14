@@ -1,14 +1,53 @@
 """Download only the pack jars the mod builds compile against (modsrc/*/build.gradle packJar(...)) into mods/.
 
 CI has no mods/ folder: this takes the exact files from scripts/modlist.lock.json (Modrinth CDN, FTB maven) and checks
-their hash, so the build sees the same versions as the pack. Usage: python scripts/ci_compile_jars.py
+their hash, so the build sees the same versions as the pack.
+
+  python scripts/ci_compile_jars.py          the jars the Java modules compile against
+  python scripts/ci_compile_jars.py --all    every locked jar, for the checks that read mod jars (check_deps.py,
+                                             check_bridge_recipes.py). Patched jars come as their upstream file; jars
+                                             marked "manual" (not downloadable) are skipped and listed.
 """
-import glob, hashlib, json, os, re, sys, urllib.request
+import concurrent.futures, glob, hashlib, json, os, re, sys, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def fetch(entry, mods):
+    """Download one lock entry into mods/ unless a file with the right hash is there already (the CI cache)."""
+    algo = "sha512" if entry.get("upstream_sha512") or entry.get("sha512") else "sha1"
+    want = entry.get("upstream_sha512") or entry[algo]
+    path = os.path.join(mods, entry.get("upstream_filename") or entry["filename"])
+    if os.path.isfile(path) and hashlib.new(algo, open(path, "rb").read()).hexdigest() == want:
+        return path
+    req = urllib.request.Request(entry["url"], headers={"User-Agent": "oalgocraft-ci/1.0"})
+    data = urllib.request.urlopen(req, timeout=300).read()
+    if hashlib.new(algo, data).hexdigest() != want:
+        raise SystemExit(f"{algo} mismatch for {entry['filename']}")
+    open(path, "wb").write(data)
+    return path
+
+
+def download_all():
+    lock = json.load(open(os.path.join(ROOT, "scripts", "modlist.lock.json"), encoding="utf-8"))["mods"]
+    mods = os.path.join(ROOT, "mods")
+    os.makedirs(mods, exist_ok=True)
+    wanted = [m for m in lock if not m.get("manual")]
+    keep = {m.get("upstream_filename") or m["filename"] for m in wanted}
+    for old in os.listdir(mods):  # jars of mods removed from the lock would still be scanned
+        if old.endswith(".jar") and old not in keep:
+            os.remove(os.path.join(mods, old))
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda m: fetch(m, mods), wanted))
+    print(f"{len(wanted)} jars in mods/")
+    for m in lock:
+        if m.get("manual"):
+            print(f"skipped (manual download, not checked): {m['filename']}")
+
+
 def main():
+    if "--all" in sys.argv:
+        return download_all()
     prefixes = set()
     for gradle in glob.glob(os.path.join(ROOT, "modsrc", "*", "build.gradle")):
         prefixes |= set(re.findall(r"packJar\('([^']+)'\)", open(gradle, encoding="utf-8").read()))

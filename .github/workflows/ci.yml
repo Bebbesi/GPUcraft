@@ -46,7 +46,68 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
       - run: python scripts/ci_checks.py
+      - name: Every tracked file has a check (scripts/ci_coverage.py)
+        run: python scripts/ci_coverage.py --list
+      - name: JavaScript parses (KubeJS and website)
+        run: git ls-files '*.js' | xargs -n1 node --check
+      - name: Shell scripts parse
+        run: git ls-files '*.sh' '*/gradlew' | xargs -n1 bash -n
+
+  content:
+    name: Content validators (registry snapshot)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: The registry snapshot matches the mod lock
+        run: python scripts/ci_registry.py check
+      - run: python scripts/ci_registry.py unpack
+      - run: python scripts/validate_ages.py
+      - run: python scripts/check_quest_content.py
+      - run: python scripts/check_recipe_ages.py
+      - run: python scripts/structure_ages.py
+      - run: python scripts/check_gear.py
+      - run: python scripts/gen_unify.py --check
+      - name: Custom dimensions against the vanilla 1.21.1 reports
+        run: |
+          python scripts/vanilla_reports.py
+          python scripts/check_dimensions.py
+      - name: Generated files match their generators
+        run: |
+          for g in gen_ages gen_unify gen_docs gen_ui_theme gen_classes gen_gear_textures; do python scripts/$g.py; done
+          git add --renormalize . >/dev/null
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short; git diff --stat
+            echo "::error::committed output is older than its generator: run the generators above and commit the result"
+            exit 1
+          fi
+
+  jars:
+    name: Checks on the mod jars
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: mods
+          key: mods-${{ hashFiles('scripts/modlist.lock.json') }}
+          restore-keys: mods-
+      - run: python scripts/ci_compile_jars.py --all
+      - run: python scripts/ci_registry.py unpack
+      - run: python scripts/ci_jar_checks.py
 
   mods:
     name: Build oalgocraft-core and oalgocraft-client
@@ -85,6 +146,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - name: PowerShell scripts parse
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($f in git ls-files '*.ps1') {
+            $errs = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errs) | Out-Null
+            foreach ($e in $errs) { Write-Host "::error file=$f::$($e.Message)"; $bad++ }
+          }
+          exit $bad
       - run: dotnet build launcher/OalgoCraft.Launcher.csproj -c Release
       - if: hashFiles('serverlauncher/NeoForgeServerManager.csproj') != ''
         run: dotnet build serverlauncher/NeoForgeServerManager.csproj -c Release
+

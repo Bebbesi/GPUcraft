@@ -37,6 +37,13 @@ Rules:
   registry dump and Gradle wrappers from the main checkout and reads `{main}/mods`. Never write to the main checkout,
   and never link its folders into a worktree. List in the PR any local test you could not run.
 
+## CI
+
+`python scripts/ci_coverage.py` must pass: every tracked file needs a check. A new kind of file gets a rule there (a
+parser, or the CI step that checks it). The content validators run on the registry snapshot in `ci/registry`: after
+adding, removing or updating a server-side mod, run `/oalgocraft dump`, copy the dump to `_build/registry` and run
+`python scripts/ci_registry.py pack`. After changing a generator's input, run the generator and commit its output.
+
 ## Tasks and status
 
 One file per task, `agents/tasks/<id>.json`:

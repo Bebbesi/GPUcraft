@@ -1,0 +1,95 @@
+"""Tests of the CI checkers (scripts/ci_coverage.py) and the Age resolver of the registry snapshot (scripts/ci_registry.py).
+Each checker must reject a broken file, or CI would pass on it."""
+import os, shutil, struct, sys, tempfile, unittest, zlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ci_coverage as cov  # noqa: E402
+import ci_registry as reg  # noqa: E402
+
+
+class Files(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def file(self, name, data):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb" if isinstance(data, bytes) else "w", **({} if isinstance(data, bytes) else {"encoding": "utf-8"})) as f:
+            f.write(data)
+        return path
+
+    def ok(self, check, name, data):
+        check(self.file(name, data))
+
+    def bad(self, check, name, data):
+        with self.assertRaises((cov.Bad, ValueError, SyntaxError, zlib.error, struct.error)):
+            check(self.file(name, data))
+
+    def test_json5(self):
+        self.ok(cov.check_json5, "a.json5", "// c\n{a: 1, 'b': [0x1F, Infinity,], /* x */ \"c\": {d: null},}")
+        self.bad(cov.check_json5, "b.json5", "{a: 1 b: 2}")
+        self.bad(cov.check_json5, "c.json5", "{a: undefinedWord}")
+        self.bad(cov.check_json5, "d.json5", "{a: [1, 2}")
+
+    def test_snbt(self):
+        self.ok(cov.check_snbt, "a.snbt", '# comment\n{\n\tid: "1A"\n\tx: 1.5d\n\tlist: [I; 1, 2]\n\tq: [{a: 1b}]\n}\n')
+        self.bad(cov.check_snbt, "b.snbt", "{\n\tid: \"1A\"\n")
+        self.bad(cov.check_snbt, "c.snbt", "{ id \"1A\" }")
+
+    def test_toml_template(self):
+        self.ok(cov.check_toml, "a.toml", '[[dependencies.${mod_id}]]\nmodId = "x"\n')
+        self.bad(cov.check_toml, "b.toml", "a = = 1\n")
+
+    def test_forge_cfg(self):
+        self.ok(cov.check_forge_cfg, "a.cfg", "general {\n    B:x=true\n    S:list <\n        a\n     >\n}\n")
+        self.bad(cov.check_forge_cfg, "b.cfg", "general {\n    B:x=true\n")
+
+    def test_png(self):
+        def chunk(kind, body):
+            return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+        png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0))
+               + chunk(b"IDAT", zlib.compress(b"\0\0")) + chunk(b"IEND", b""))
+        self.ok(cov.check_png, "a.png", png)
+        broken = bytearray(png)
+        broken[40] ^= 0xFF
+        self.bad(cov.check_png, "b.png", bytes(broken))
+
+    def test_markdown_and_html_links(self):
+        self.file("there.md", "x")
+        self.ok(cov.check_markdown, "a.md", "[ok](there.md) [web](https://example.com) `[not](a-link.md)`")
+        self.bad(cov.check_markdown, "b.md", "[gone](missing.md)")
+        self.ok(cov.check_html, "a.html", '<html><body><a href="there.md">x</a><img src="https://x/y.png"></body></html>')
+        self.bad(cov.check_html, "b.html", '<html><body><script src="missing.js"></script></body></html>')
+        self.bad(cov.check_html, "c.html", "<html><body><div></body></html>")
+
+    def test_python_undefined_name(self):
+        self.ok(cov.check_python, "a.py", "import os\nX = 1\ndef f():\n    return os.sep, X, len\n")
+        self.bad(cov.check_python, "b.py", "def f():\n    return undefined_thing\n")
+        self.bad(cov.check_python, "c.py", "def f(:\n")
+
+    def test_batch_needs_crlf(self):
+        self.ok(cov.check_batch, "a.bat", b"@echo off\r\necho hi\r\n")
+        self.bad(cov.check_batch, "b.bat", b"@echo off\necho hi\n")
+
+    def test_every_rule_applies_and_unknown_files_fail(self):
+        self.assertIsNone(cov.rule_for("some/file.unknownext")[1])
+        self.assertIs(cov.rule_for("kubejs/data/a.json")[1], cov.check_json)
+        self.assertIs(cov.rule_for("config/voicespells/models/x/final.mdl")[1], cov.check_pinned)
+
+
+class Resolver(unittest.TestCase):
+    def test_resolution_order(self):
+        config = {"exempt_items": ["a:book", "a:free_*"], "items": {"a:sword": 3},
+                  "patterns": [{"pattern": "a:iron_*", "age": 5}, {"pattern": "a:*", "age": 9}],
+                  "tags": {"#c:ingots/tin": 3, "c:ingots/bronze": 4}, "namespaces": {"b": 2}, "fallback_age": 16}
+        items = ["minecraft:air", "a:book", "a:free_x", "a:sword", "a:iron_bar", "a:other", "b:tin", "b:bronze_tin",
+                 "b:plain", "z:thing"]
+        tags = {"b:tin": {"c:ingots/tin"}, "b:bronze_tin": {"c:ingots/bronze", "c:ingots/tin"}}
+        got = {k: v[0] for k, v in reg.resolve_ages(config, items, tags).items()}
+        self.assertEqual(got, {"minecraft:air": 0, "a:book": 0, "a:free_x": 0, "a:sword": 3, "a:iron_bar": 5,
+                               "a:other": 9, "b:tin": 3, "b:bronze_tin": 3, "b:plain": 2, "z:thing": 16})
+
+
+if __name__ == "__main__":
+    unittest.main()
