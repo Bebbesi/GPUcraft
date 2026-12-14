@@ -1,16 +1,16 @@
 # OalgoCraft
 
-OalgoCraft is a Minecraft 1.21.1 NeoForge pack built around sixteen Age chapters, survival and technology progression, exploration dimensions, and server-side item access rules.
+OalgoCraft is a Minecraft 26.4 NeoForge pack built around sixteen Age chapters, survival and technology progression, exploration dimensions, and server-side item access rules.
 
 ## Install the client
 
-1. Install Java 21 or newer (Java 25 uses about 0.5 GB less memory, see [INSTALL.md](documentation/INSTALL.md)) and Minecraft **1.21.1** with **NeoForge 21.1.268** in your launcher.
+1. Install Java 25 (required by Minecraft 26.4, see [INSTALL.md](documentation/INSTALL.md)) and Minecraft **26.4** with **NeoForge 26.4.0.32-beta** in your launcher. The port to 26.4 is in progress: [PORT_26_4.md](documentation/PORT_26_4.md) lists which mods are ready.
 2. Create a fresh instance for that game and loader version, then close the launcher.
-3. Extract `OalgoCraft-1.21.1-client.zip` into the instance's game directory so that `mods`, `config`, and `kubejs` sit directly inside it. Use a clean instance to avoid conflicting old configs.
+3. Extract `OalgoCraft-26.4-client.zip` into the instance's game directory so that `mods`, `config`, and `kubejs` sit directly inside it. Use a clean instance to avoid conflicting old configs.
 4. Give the instance 8 GB of memory (10 GB for singleplayer) and start it. The PC needs about 2 GB of RAM more than
    that. The OalgoCraft Launcher has a memory slider (8 GB by default); use 10 GB for singleplayer. Details: [INSTALL.md](documentation/INSTALL.md).
 
-For a dedicated server run `Start OalgoCraft Server.bat` from a clone of this repository: it opens OalgoCraft Server, a GPUcraft-based manager that installs NeoForge, the server-side mods and the pack files into `_dedicated/` and runs the server (headless or on Linux: `./start-server.sh`). Or use `OalgoCraft-1.21.1-server.zip` (server-side jars only, with tested `server.properties` and `user_jvm_args.txt` defaults). See [SERVER.md](documentation/SERVER.md).
+For a dedicated server run `Start OalgoCraft Server.bat` from a clone of this repository: it opens OalgoCraft Server, a GPUcraft-based manager that installs NeoForge, the server-side mods and the pack files into `_dedicated/` and runs the server (headless or on Linux: `./start-server.sh`). Or use `OalgoCraft-26.4-server.zip` (server-side jars only, with tested `server.properties` and `user_jvm_args.txt` defaults). See [SERVER.md](documentation/SERVER.md).
 
 ## OalgoCraft Launcher
 
