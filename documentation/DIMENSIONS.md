@@ -148,7 +148,7 @@ The Endgame final boss arena (`(0, 64..96, 0)` region) and Age 16 climax beyond 
 
 ## Validation
 
-Run the offline datapack validator against the generated vanilla 1.21.1 reports:
+Run the offline datapack validator against the generated vanilla reports (`python scripts/vanilla_reports.py`):
 
 ```powershell
 python scripts/check_dimensions.py

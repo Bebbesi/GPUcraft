@@ -1,0 +1,674 @@
+# Brief: porting di OalgoCraft a Minecraft 26.4 (Vulkan nativo)
+
+Generato il 2026-12-14 da `scripts/modlist.lock.json` (567 mod) e dall'API Modrinth. Sorgente del pack: MC 1.21.1, NeoForge 21.1.268, Java 21/25.
+
+## Obiettivo e vincoli
+
+- Target: Minecraft **26.4**, NeoForge **26.4.0.x** (ultima vista: 26.4.0.32-beta), **Java 25**.
+- Renderer: il backend **Vulkan di Mojang** (default in 26.4, secondo fonti terze: verificare). VulkanMod non ha build 26.4 e va rimosso, con il patch in `modsrc/vulkanmod-patch/` e `scripts/patch_vulkanmod.py`.
+- Le chiamate OpenGL dirette non funzionano su Vulkan: la colonna `GL` indica quante ne fa il jar 1.21.1 (scan `scripts/scan_gl_calls.py`, tarato su VulkanMod: è un indicatore per difetto, perché esclude le chiamate che VulkanMod emulava e il backend di Mojang non le emula). Vale per il jar 1.21.1, anche nelle righe `BUMP`.
+- Lavorare in un branch/worktree nuovo. Il branch `memory-fix` ha modifiche non committate: non toccarle.
+- Prima di portare un mod a mano: controllare licenza (ARR = non redistribuibile modificato) e se l'autore ha già un branch 26.x. Se non è fattibile, proporre un sostituto o la rimozione e chiedere all'utente.
+
+Prima di iniziare rilanciare `python scripts/port_status.py`: NeoForge 26.4 è recente e le build escono ogni giorno.
+
+## Ordine di lavoro
+
+1. Piattaforma vuota 26.4 + NeoForge + Java 25, client Vulkan e server dedicato che partono.
+2. Aggiornare i mod `BUMP` e verificare l'avvio a gruppi.
+3. I **bloccanti del pack** (sezione sotto), poi librerie e radici (colonna `Dip.` alta) e i loro addon. Fare lo scan GL anche sui jar 26.4 delle righe `BUMP`.
+4. Mod foglia; per quelli non portabili, decidere sostituto/rimozione.
+5. Contenuti propri (sotto).
+
+## Contenuti propri da portare
+
+- `modsrc/oalgocraft-core` e `modsrc/oalgocraft-client` (Java).
+- `modsrc/mixin-strip` e le patch di `scripts/patch_mods.py` (rivedere: quasi tutte nate per VulkanMod).
+- `kubejs/` (dipende da un KubeJS 26.4), `config/`, quest FTB, `config/oalgocraft/ages.json` (registry ID e formato dati cambiati), 6 dimensioni custom, script `scripts/gen_*.py` e `check_*.py`.
+
+## Riepilogo
+
+| Stato | Mod | di cui espliciti |
+|---|---|---|
+| PORT (fermo a 1.21.1) | 257 | 235 |
+| PORT (ha 1.21.x) | 26 | 21 |
+| PORT (ha 26.x) | 7 | 5 |
+| ATTESA (NeoForge 26.x) | 165 | 137 |
+| SOLO-FABRIC | 1 | 1 |
+| MANUALE | 5 | 5 |
+| BUMP | 104 | 76 |
+| RIMUOVERE | 2 | 1 |
+
+- `BUMP`: esiste una build NeoForge 26.4 su Modrinth. `SOLO-FABRIC`: esiste per Fabric, serve port di loader.
+- `ATTESA`: c'è una build NeoForge 26.1–26.3; probabilmente basta aspettare.
+- `PORT (...)`: nessuna build 26.4 né NeoForge 26.x; la parentesi indica la versione più alta pubblicata (qualsiasi loader).
+- `MANUALE`: non è su Modrinth (FTB: maven FTB arriva a 26.1.2; Antique Atlas: controllare CurseForge).
+- Alcuni mod `PORT` potrebbero avere una 26.4 solo su CurseForge o GitHub: controllare prima di portare.
+- `Dip.` = mod del pack che ne dipendono, anche indirettamente.
+
+## Bloccanti del pack
+
+Da risolvere per primi: senza di questi il pack non funziona, anche se pochi mod ne dipendono.
+
+| Mod | Stato | Versione / ultima MC | Perché |
+|---|---|---|---|
+| ftb-quests | MANUALE | ? | richiesto da oalgocraft-core; tutta la progressione |
+| ftb-library | MANUALE | ? | richiesto da FTB Quests |
+| ftb-teams | MANUALE | ? | richiesto da FTB Quests |
+| ftb-xmod-compat | MANUALE | ? | integrazione quest |
+| Architectury API | BUMP | 23.2.3+neoforge | API usata da oalgocraft-core |
+| Curios API | BUMP | 18.0.0-beta.2+26.4 | integrazione di core (lock degli slot) |
+| Accessories | PORT (ha 1.21.x) | 1.21.10 | integrazione di core (lock degli slot) |
+| Just Enough Items (JEI) | BUMP | 32.4.0.8 | core nasconde gli oggetti futuri |
+| KubeJS | ATTESA (NeoForge 26.x) | 26.1.2-8.0.9+neoforge | 224 oggetti, reliquie, catalizzatore |
+| Rhino | ATTESA (NeoForge 26.x) | 2101.2.8-build.91+Rhino-1.21 | motore di KubeJS |
+| Pufferfish's Skills | ATTESA (NeoForge 26.x) | 0.19.2 | classi e alberi abilità |
+| Almost Unified | PORT (fermo a 1.21.1) | 1.21.1 | unificazione risorse |
+| Nourished | PORT (fermo a 1.21.1) | 1.21.1 | nutrizione |
+
+## PORT (fermo a 1.21.1) (257)
+
+| Mod | Slug | Esplicito | Dip. | GL | Ultima MC | Aggiornato | Versione 26.4 / nota | Licenza |
+|---|---|---|---|---|---|---|---|---|
+| Create | create | sì | 121 | 114 | 1.21.1 | 2026-04-21 |  | LicenseRef-Create-Mod-License |
+| Sable | sable | sì | 22 | 324 | 1.21.1 | 2026-10-03 |  | LicenseRef-PolyForm-Shield-License-1.0.0 |
+| Mekanism | mekanism | sì | 16 |  | 1.21.1 | 2026-04-10 |  | MIT |
+| Farmer's Delight | farmers-delight | sì | 11 |  | 1.21.1 | 2026-08-29 |  | MIT |
+| Blueprint | blueprint | no | 6 |  | 1.21.1 | 2026-12-14 |  | LicenseRef-Abnormals-License |
+| DragonLib | dragonlib | sì | 5 |  | 1.21.1 | 2026-11-30 |  | GPL-3.0-or-later |
+| Create Aeronautics | create-aeronautics | sì | 4 | 2 | 1.21.1 | 2026-11-20 |  | LicenseRef-Simulated-Project-License |
+| [Let's Do] Foundation | lets-do-foundation | no | 4 |  | 1.21.1 | 2026-11-21 |  | LicenseRef-All-Rights-Reserved |
+| Mechanicals Lib | mechanicals-lib | no | 4 | 114 | 1.21.1 | 2026-07-12 |  | LGPL-3.0-only |
+| Ritchie's Projectile Library | rpl | no | 3 |  | 1.21.1 | 2026-02-07 |  | MIT |
+| Ars Nouveau | ars-nouveau | sì | 2 |  | 1.21.1 | 2026-11-30 |  | LicenseRef-All-Rights-Reserved |
+| Botany Pots | botany-pots | sì | 2 |  | 1.21.1 | 2026-06-13 |  | LGPL-2.1-only |
+| Create Big Cannons | create-big-cannons | sì | 2 | 1 | 1.21.1 | 2026-06-22 |  | LicenseRef-Create-Big-Cannons-License |
+| CodeChicken Lib | codechicken-lib | no | 2 | 49 | 1.21.1 | 2026-07-23 |  | LGPL-2.1-or-later |
+| Strut Your Stuff (Struts) | strut-your-stuff | no | 2 |  | 1.21.1 | 2026-09-05 |  | MIT |
+| Zeta | zeta | no | 2 |  | 1.21.1 | 2026-11-25 |  | CC-BY-NC-SA-3.0 |
+| The Aether | aether | sì | 1 |  | 1.21.1 | 2025-10-03 |  | LicenseRef-Custom |
+| Almost Unified | almostunified | sì | 1 |  | 1.21.1 | 2026-05-22 |  | LicenseRef-All-Rights-Reserved |
+| Create: Copycats+ | copycats | sì | 1 |  | 1.21.1 | 2026-11-08 |  | LicenseRef-All-Rights-Reserved |
+| Create: Connected | create-connected | sì | 1 |  | 1.21.1 | 2026-11-28 |  | AGPL-3.0-or-later |
+| Create Encased | create-encased | sì | 1 |  | 1.21.1 | 2026-11-17 |  | MIT |
+| Create: Garnished | create-garnished | sì | 1 |  | 1.21.1 | 2026-09-21 |  | MIT |
+| Create: Power Loader | create-power-loader | sì | 1 |  | 1.21.1 | 2026-05-22 |  | MIT |
+| Create Crafts & Additions | createaddition | sì | 1 |  | 1.21.1 | 2026-10-01 |  | MIT |
+| Immersive Engineering | immersiveengineering | sì | 1 | 4 | 1.21.1 | 2025-07-05 |  | LicenseRef-Custom |
+| Iron's Spells 'n Spellbooks | irons-spells-n-spellbooks | sì | 1 |  | 1.21.1 | 2026-11-19 |  | LicenseRef-All-Rights-Reserved |
+| Create: Linear Bearing | linear-bearing | sì | 1 |  | 1.21.1 | 2026-06-07 |  | Apache-2.0 |
+| Mekanism Generators | mekanism-generators | sì | 1 |  | 1.21.1 | 2026-04-10 |  | MIT |
+| Create: TFMG Community Edition | tfmg-community-edition | sì | 1 |  | 1.21.1 | 2026-11-06 |  | LicenseRef-MIT-NON-AI |
+| Ace's Spell Utils | aces-spell-utils | no | 1 |  | 1.21.1 | 2026-12-05 |  | MIT |
+| Atlas Lib | atlas-lib | no | 1 |  | 1.21.1 | 2026-11-17 |  | LGPL-2.1-only |
+| Azimuth API | azimuth-api | no | 1 |  | 1.21.1 | 2026-10-04 |  | MIT |
+| Brandons Core | brandons-core | no | 1 |  | 1.21.1 | 2025-10-20 |  | LicenseRef-CoFH-Dont-Be-a-Jerk-License |
+| Common Storage Lib | common-storage-lib | no | 1 |  | 1.21.1 | 2026-07-12 |  | MIT |
+| Create: Deployer API | deployer | no | 1 |  | 1.21.1 | 2026-12-14 |  | MIT |
+| FormicAPI | formicapi | no | 1 |  | 1.21.1 | 2026-10-17 |  | MIT |
+| Lionfish-API | lionfish-api | no | 1 |  | 1.21.1 | 2026-06-30 |  | LGPL-3.0-only |
+| MariesLib | marieslib | no | 1 |  | 1.21.1 | 2026-12-08 |  | LGPL-3.0-only |
+| Mysterious Mountain Lib | mmlib | no | 1 |  | 1.21.1 | 2026-12-02 |  | MIT |
+| [NTGL] NukaTeam's Gun Lib | ntgl | no | 1 |  | 1.21.1 | 2026-08-05 |  | LGPL-2.1-or-later |
+| Platform | platform | no | 1 |  | 1.21.1 | 2026-10-25 |  | LGPL-3.0-only |
+| Quark | quark | no | 1 |  | 1.21.1 | 2026-12-11 |  | CC-BY-NC-SA-3.0 |
+| Simply Tooltips | simply-tooltips | no | 1 |  | 1.21.1 | 2026-08-23 |  | LicenseRef-Timefall-Development-License-1.2 |
+| Ad Astra | ad-astra | sì | 0 |  | 1.21.1 | 2026-09-13 |  | LicenseRef-Terrarium-Licence |
+| Advanced Peripherals | advancedperipherals | sì | 0 |  | 1.21.1 | 2026-10-04 |  | Apache-2.0 |
+| Create Aeronautics: Dyeable Components | aeronautics-dyeable-components | sì | 0 |  | 1.21.1 | 2026-06-30 |  | MIT |
+| AU: Immersive Engineering | almost-unified-ie | sì | 0 |  | 1.21.1 | 2025-09-29 |  | LicenseRef-All-Rights-Reserved |
+| Another Furniture | another-furniture | sì | 0 |  | 1.21.1 | 2026-09-23 |  | LicenseRef-Custom |
+| Applied Mekanistics | applied-mekanistics | sì | 0 |  | 1.21.1 | 2025-11-21 |  | LGPL-3.0-only |
+| Aquaculture Delight | aquaculture-delight | sì | 0 |  | 1.21.1 | 2025-02-23 |  | LicenseRef-All-Rights-Reserved |
+| Aquamirae | aquamirae | sì | 0 |  | 1.21.1 | 2026-10-17 |  | LicenseRef-Obscuria-Modding-License |
+| Ars Additions | ars-additions | sì | 0 |  | 1.21.1 | 2026-02-18 |  | LGPL-3.0-only |
+| Ars Énergistique | ars-energistique | sì | 0 |  | 1.21.1 | 2025-02-17 |  | LGPL-3.0-only |
+| Ars Ocultas | ars-ocultas | sì | 0 |  | 1.21.1 | 2026-10-24 |  | LGPL-3.0-only |
+| Atmospheric | atmospheric | sì | 0 |  | 1.21.1 | 2025-10-18 |  | LicenseRef-Abnormals-License |
+| Autumnity | autumnity | sì | 0 |  | 1.21.1 | 2026-12-09 |  | LicenseRef-Abnormals-License |
+| Create: Bells & Whistles | bellsandwhistles | sì | 0 |  | 1.21.1 | 2025-03-13 |  | GPL-3.0-or-later |
+| Create: Blocks & Bogies | blocks-bogies | sì | 0 |  | 1.21.1 | 2026-08-24 |  | LGPL-3.0-only |
+| Born in Chaos | borninchaos | sì | 0 |  | 1.21.1 | 2026-06-17 |  | LicenseRef-All-Rights-Reserved |
+| Bosses of Mass Destruction Forge | bosses-of-mass-destruction-forge | sì | 0 |  | 1.21.1 | 2026-07-17 |  | LGPL-3.0-only |
+| Botany Pots Tiers | botany-pots-tiers | sì | 0 |  | 1.21.1 | 2026-04-05 |  | LGPL-2.1-only |
+| Botany Trees | botany-trees | sì | 0 |  | 1.21.1 | 2026-06-02 |  | LGPL-2.1-only |
+| Brewin' And Chewin' | brewin-and-chewin | sì | 0 |  | 1.21.1 | 2026-06-24 |  | LicenseRef-All-Rights-Reserved |
+| Buzzier Bees | buzzier-bees | sì | 0 |  | 1.21.1 | 2025-09-04 |  | LicenseRef-Abnormals-License |
+| Cataclysm: Spellbooks | cataclysm-spellbooks | sì | 0 |  | 1.21.1 | 2026-10-26 |  | LGPL-2.1-only |
+| CC:C Bridge | cccbridge | sì | 0 |  | 1.21.1 | 2026-06-11 |  | Apache-2.0 |
+| Create: Gunsmithing | cgs | sì | 0 |  | 1.21.1 | 2026-07-24 |  | GPL-2.0-or-later |
+| Charm of Undying | charm-of-undying | sì | 0 |  | 1.21.1 | 2024-10-26 |  | LGPL-3.0-or-later |
+| Chemica | chemica | sì | 0 |  | 1.21.1 | 2026-10-18 |  | LicenseRef-Custom |
+| Chipped | chipped | sì | 0 |  | 1.21.1 | 2024-10-15 |  | LicenseRef-All-Rights-Reserved |
+| Cluttered | cluttered | sì | 0 |  | 1.21.1 | 2025-12-27 |  | GPL-3.0-or-later |
+| Copycats+ aeronautics weight | copycats-plus-aeronautics-weight | sì | 0 |  | 1.21.1 | 2026-05-07 |  | MIT |
+| Corn Delight | corn-delight | sì | 0 |  | 1.21.1 | 2026-06-09 |  | MIT |
+| Create: Access Denied | create-access-denied | sì | 0 |  | 1.21.1 | 2026-04-25 |  | MIT |
+| Create: Additional Logistics | create-additional-logistics | sì | 0 |  | 1.21.1 | 2026-01-14 |  | MIT |
+| Create Aeronautics and Connected Fluid Vessel Compatability | create-aeronautics-and-connected-fluid-vessel-compatability | sì | 0 |  | 1.21.1 | 2026-06-14 |  | MIT |
+| Create Aeronautics: Automated Logistics | create-aeronautics-automated-logistics | sì | 0 |  | 1.21.1 | 2026-10-14 |  | MIT |
+| Climbable Ropes for Create Aeronautics | create-aeronautics-climbable-rope | sì | 0 |  | 1.21.1 | 2026-11-21 |  | MIT |
+| Dyeable Ropes for Create Aeronautics | create-aeronautics-dyeable-ropes | sì | 0 |  | 1.21.1 | 2026-10-06 |  | MIT |
+| Create Aeronautics: Encased Fluid Pipes | create-aeronautics-encased-fluid-pipes | sì | 0 |  | 1.21.1 | 2026-11-18 |  | MIT |
+| Create Aeronautics: Gadgets & Gizmos | create-aeronautics-gadgets-and-gizmos | sì | 0 | 78 | 1.21.1 | 2026-12-14 |  | LicenseRef-All-Rights-Reserved |
+| Create Aeronautics: Mekanism Compatibility | create-aeronautics-mekanism-compatibility | sì | 0 |  | 1.21.1 | 2026-06-22 |  | MIT |
+| Create Aeronautics Physics Gantry | create-aeronautics-physics-gantry | sì | 0 |  | 1.21.1 | 2026-11-12 |  | MIT |
+| Create Aeronautics: Rechiseled Compatibility | create-aeronautics-rechiseled-compatibility | sì | 0 |  | 1.21.1 | 2026-05-01 |  | LicenseRef-All-Rights-Reserved |
+| Create Aeronautics: Throwable Rope Connector | create-aeronautics-throwable-rope-connector | sì | 0 |  | 1.21.1 | 2026-11-23 |  | MIT |
+| Create Aeronautics: Toolgun | create-aeronautics-toolgun | sì | 0 |  | 1.21.1 | 2026-11-06 |  | CC-BY-NC-4.0 |
+| Create Aeronautics: Transmission & Linkage | create-aeronautics-transmission-linkage | sì | 0 |  | 1.21.1 | 2026-11-01 |  | CC-BY-NC-4.0 |
+| Create Aeronautics x Curios API Compat | create-aeronautics-x-curios-api-compat | sì | 0 |  | 1.21.1 | 2026-11-23 |  | LicenseRef-All-Rights-Reserved |
+| Create: Aeroworks | create-aeroworks | sì | 0 |  | 1.21.1 | 2026-08-27 |  | LicenseRef-Create-Aeroworks-License |
+| Create: Ballast | create-ballast | sì | 0 |  | 1.21.1 | 2026-09-13 |  | LicenseRef-All-Rights-Reserved |
+| Create: Better Motors | create-better-motors | sì | 0 |  | 1.21.1 | 2026-06-29 |  | MIT |
+| Create Big Cannons: Going Ballistic | create-big-cannons-going-ballistic | sì | 0 |  | 1.21.1 | 2026-12-14 |  | MIT |
+| Create: Bionics | create-bionics | sì | 0 |  | 1.21.1 | 2026-12-03 |  | MIT |
+| Create: Bits 'n' Bobs | create-bits-n-bobs | sì | 0 |  | 1.21.1 | 2026-09-15 |  | MIT |
+| Create: Central Kitchen | create-central-kitchen | sì | 0 |  | 1.21.1 | 2026-10-09 |  | LGPL-3.0-or-later |
+| Create Cobblestone | create-cobblestone | sì | 0 |  | 1.21.1 | 2026-10-25 |  | CC0-1.0 |
+| Create: Compatible Storage | create-compatible-storage | sì | 0 |  | 1.21.1 | 2026-10-18 |  | GPL-3.0-or-later |
+| Create Configured | create-configured | sì | 0 |  | 1.21.1 | 2026-10-29 |  | MIT |
+| Create Connected: Encased | create-connected-encased | sì | 0 |  | 1.21.1 | 2026-12-08 |  | MIT |
+| Create Contraption Terminals | create-contraption-terminals | sì | 0 |  | 1.21.1 | 2026-08-12 |  | MIT |
+| Create: Copycat Casing | create-copycat-casing | sì | 0 |  | 1.21.1 | 2026-11-12 |  | MIT |
+| Create : CROWNS | create-crowns | sì | 0 |  | 1.21.1 | 2026-07-09 |  | MIT |
+| Create Deco | create-deco | sì | 0 |  | 1.21.1 | 2026-04-18 |  | MIT |
+| Create: Design n' Decor | create-design-n-decor | sì | 0 |  | 1.21.1 | 2026-05-28 |  | LicenseRef-MIT-Code-AND-ARR-Art |
+| Create: Diesel Generators | create-diesel-generators | sì | 0 |  | 1.21.1 | 2026-11-21 |  | MIT |
+| Create: Dreams & Desires | create-dreams-and-desires | sì | 0 |  | 1.21.1 | 2026-05-04 |  | LicenseRef-MIT-Code-AND-ARR-Art |
+| Create: Electro Energetics | create-electro-energetics | sì | 0 |  | 1.21.1 | 2026-10-14 |  | MIT |
+| Create: Enchantable Machinery | create-enchantable-machinery | sì | 0 |  | 1.21.1 | 2026-03-16 |  | MIT |
+| Create: Ender Gateway | create-ender-gateway | sì | 0 |  | 1.21.1 | 2026-08-09 |  | MIT |
+| Create: Ender Transmission | create-ender-transmission | sì | 0 |  | 1.21.1 | 2025-11-17 |  | LicenseRef-All-Rights-Reserved |
+| Create: Factory Controller | create-factory-controller | sì | 0 |  | 1.21.1 | 2026-12-14 |  | MIT |
+| Create: Food | create-food | sì | 0 |  | 1.21.1 | 2026-12-03 |  | GPL-3.0-only |
+| Create: Framed | create-framed | sì | 0 |  | 1.21.1 | 2026-07-08 |  | MIT |
+| Create: Integrated Farming | create-integrated-farming | sì | 0 |  | 1.21.1 | 2026-11-18 |  | LGPL-3.0-only |
+| Create Jetpack | create-jetpack | sì | 0 |  | 1.21.1 | 2026-07-31 |  | LicenseRef-Custom |
+| Create: Mechanical Botany | create-mechanical-botany | sì | 0 |  | 1.21.1 | 2026-05-17 |  | MIT |
+| Create Mechanical Chicken | create-mechanical-chicken | sì | 0 |  | 1.21.1 | 2026-07-12 |  | LGPL-3.0-only |
+| Create Mechanical Extruder | create-mechanical-extruder | sì | 0 |  | 1.21.1 | 2026-07-12 |  | LGPL-3.0-only |
+| Create Mechanical Spawner | create-mechanical-spawner | sì | 0 |  | 1.21.1 | 2026-07-12 |  | LGPL-3.0-only |
+| Create: Metallurgy | create-metallurgy | sì | 0 |  | 1.21.1 | 2026-05-22 |  | MIT |
+| Create: Misc and Things | create-misc-and-things | sì | 0 |  | 1.21.1 | 2026-05-30 |  | CC-BY-ND-4.0 |
+| Create: Mixed Casing | create-mixed-casing | sì | 0 |  | 1.21.1 | 2026-04-10 |  | MIT |
+| Create: Mobile Packages | create-mobile-packages | sì | 0 |  | 1.21.1 | 2026-10-05 |  | MIT |
+| Create: More Girder | create-more-girder | sì | 0 |  | 1.21.1 | 2026-08-20 |  | MIT |
+| Create More: Package Couriers | create-more-package-couriers | sì | 0 |  | 1.21.1 | 2026-10-29 |  | LicenseRef-Lambda-License |
+| Create More Seats | create-more-seats | sì | 0 |  | 1.21.1 | 2026-08-15 |  | AGPL-3.0-only |
+| Create: New Age | create-new-age | sì | 0 |  | 1.21.1 | 2026-06-08 |  | BSD-3-Clause |
+| Create Ore Excavation | create-ore-excavation | sì | 0 |  | 1.21.1 | 2026-09-27 |  | MIT |
+| Create: Pantographs & Wires | create-pantographs-and-wires | sì | 0 |  | 1.21.1 | 2026-06-09 |  | GPL-3.0-or-later |
+| Create Photomovement | create-photomovement | sì | 0 |  | 1.21.1 | 2026-11-14 |  | MIT |
+| Create: Prismatic Shine | create-prismatic-shine | sì | 0 |  | 1.21.1 | 2026-05-07 |  | MIT |
+| Create Propulsion: Simulated | create-propulsion-simulated | sì | 0 | 5 | 1.21.1 | 2026-12-01 |  | LicenseRef-GPL-3.0-and-CC-BY-NC-SA-4.0 |
+| Create: Radars | create-radars | sì | 0 |  | 1.21.1 | 2026-11-24 |  | LicenseRef-Arsenalists-of-Create-Source-Available-License |
+| Create Railways Navigator | create-railways-navigator | sì | 0 |  | 1.21.1 | 2026-11-28 |  | LGPL-3.0-or-later |
+| Create Ratatouille | create-ratatouille | sì | 0 |  | 1.21.1 | 2026-11-28 |  | LicenseRef-All-Rights-Reserved |
+| Create Realism | create-realism | sì | 0 |  | 1.21.1 | 2026-11-26 |  | MIT |
+| Create: Redstone Link GUI | create-redstone-link-gui | sì | 0 |  | 1.21.1 | 2026-12-13 |  | MIT |
+| Create: Remote Terminal | create-remote-terminal | sì | 0 |  | 1.21.1 | 2026-08-22 |  | MIT |
+| Create: Security Program | create-security-program | sì | 0 |  | 1.21.1 | 2026-08-20 |  | CC-BY-ND-4.0 |
+| Create: Shuffle Filter | create-shuffle-filter | sì | 0 |  | 1.21.1 | 2026-08-08 |  | MIT |
+| Create Sifting | create-sifting | sì | 0 |  | 1.21.1 | 2026-07-12 |  | LGPL-3.0-only |
+| Create Simulated Additions | create-simulated-additions | sì | 0 |  | 1.21.1 | 2026-06-09 |  | LicenseRef-All-Rights-Reserved |
+| Create Smart Bounds | create-smart-bounds | sì | 0 |  | 1.21.1 | 2026-11-30 |  | MIT |
+| Create: Solar Powered | create-solar-powered | sì | 0 |  | 1.21.1 | 2026-04-17 |  | MIT |
+| Create: Solarpunk | create-solar-punk | sì | 0 |  | 1.21.1 | 2026-11-23 |  | LicenseRef-All-Rights-Reserved |
+| Create Station Essentials | create-station-essentials | sì | 0 |  | 1.21.1 | 2026-11-30 |  | AGPL-3.0-only |
+| Steam 'n' Rails Neoforge | create-steam-n-rails-1.21.1 | sì | 0 |  | 1.21.1 | 2026-07-27 |  | LGPL-3.0-or-later |
+| Create: Steam Powered | create-steam-powered | sì | 0 |  | 1.21.1 | 2026-03-23 |  | GPL-3.0-or-later |
+| Create Stock Bridge | create-stock-bridge | sì | 0 |  | 1.21.1 | 2026-05-05 |  | MIT |
+| Create: Threaded Trains | create-threaded-trains | sì | 0 |  | 1.21.1 | 2025-11-10 |  | GPL-3.0-or-later |
+| Create: Track Map (UNOFFICIAL FORK) | create-track-map-unofficial-fork | sì | 0 |  | 1.21.1 | 2026-03-08 |  | MIT |
+| Create: Trading floor | create-trading-floor | sì | 0 |  | 1.21.1 | 2026-02-14 |  | MIT |
+| Create Train Lights | create-train-lights | sì | 0 |  | 1.21.1 | 2026-08-14 |  | AGPL-3.0-only |
+| Create Train Parts | create-train-parts | sì | 0 |  | 1.21.1 | 2026-11-23 |  | MIT |
+| Create: Train Perspective | create-train-perspective | sì | 0 |  | 1.21.1 | 2026-06-08 |  | MIT |
+| Create Train Utilities (Create Train Doors) | create-trainutilities | sì | 0 |  | 1.21.1 | 2026-08-16 |  | AGPL-3.0-only |
+| Create: Turbines | create-turbines | sì | 0 |  | 1.21.1 | 2026-10-01 |  | MIT |
+| Create: Tweaked Controllers | create-tweaked-controllers | sì | 0 |  | 1.21.1 | 2026-04-20 |  | MIT |
+| Create Utilities (Unofficial Port) | create-utilities-unofficial-port | sì | 0 |  | 1.21.1 | 2026-07-08 |  | MIT |
+| Create: Vintage | create-vintage-unofficial-port | sì | 0 |  | 1.21.1 | 2026-11-16 |  | MIT |
+| Create: Atomic | createatomic | sì | 0 |  | 1.21.1 | 2026-10-04 |  | MIT |
+| Create: FluidLogistics | createfluidlogistic | sì | 0 |  | 1.21.1 | 2026-11-20 |  | BSD-3-Clause |
+| Create: LazyTick | createlazytick | sì | 0 |  | 1.21.1 | 2026-12-06 |  | GPL-3.0-or-later |
+| Create Nuclear | createnuclear | sì | 0 |  | 1.21.1 | 2026-11-22 |  | LGPL-3.0-only |
+| Creeper Overhaul | creeper-overhaul | sì | 0 |  | 1.21.1 | 2025-01-04 |  | LicenseRef-All-Rights-Reserved |
+| Curious Armor Stands | curious-armor-stands | sì | 0 |  | 1.21.1 | 2026-02-28 |  | MIT |
+| Deep Aether | deep-aether | sì | 0 |  | 1.21.1 | 2026-03-29 |  | LGPL-3.0-only |
+| Draconic Evolution | draconic-evolution | sì | 0 |  | 1.21.1 | 2026-09-03 |  | LicenseRef-CoFH-Dont-Be-a-Jerk-License |
+| Create: Dragons Plus — Aeronautics Coloring Compat | dragons-plus-dyeable-components-compat | sì | 0 |  | 1.21.1 | 2026-07-29 |  | MIT |
+| Dramatic Doors | dramatic-doors | sì | 0 |  | 1.21.1 | 2026-02-15 |  | MIT |
+| Eidolon:Repraised | eidolonrepraised | sì | 0 |  | 1.21.1 | 2026-11-26 |  | GPL-3.0-only |
+| Enderman Overhaul | enderman-overhaul | sì | 0 |  | 1.21.1 | 2026-02-22 |  | LicenseRef-All-Rights-Reserved |
+| End's Delight | ends-delight | sì | 0 |  | 1.21.1 | 2026-08-18 |  | MIT |
+| Environmental | environmental | sì | 0 |  | 1.21.1 | 2025-10-18 |  | LicenseRef-Abnormals-License |
+| Eternal Starlight | eternal-starlight | sì | 0 |  | 1.21.1 | 2026-11-30 |  | MIT |
+| Expanded Delight | expanded-delight | sì | 0 |  | 1.21.1 | 2026-01-10 |  | MIT |
+| Explore Ruins: The Aether - Dungeons & Structures | explore-ruins-aether | sì | 0 |  | 1.21.1 | 2025-08-15 |  | LicenseRef-All-Rights-Reserved |
+| Create: Extended Wrenches | extended-wrenches | sì | 0 |  | 1.21.1 | 2026-04-22 |  | MIT |
+| Create: Extra Gauges | extra-gauges | sì | 0 |  | 1.21.1 | 2026-12-14 |  | MIT |
+| Fruits Delight | fruits-delight | sì | 0 |  | 1.21.1 | 2026-11-24 |  | LGPL-2.1-only |
+| Create: Garnished Additions | garnished-additions | sì | 0 |  | 1.21.1 | 2026-02-10 |  | MIT |
+| Goety - The Dark Arts | goety | sì | 0 |  | 1.21.1 | 2026-12-01 |  | MIT |
+| Gravestone and Sable Compatibility Patch | gravestone-and-sable-compatibility-patch | sì | 0 |  | 1.21.1 | 2026-05-09 |  | MIT |
+| Handcrafted | handcrafted | sì | 0 |  | 1.21.1 | 2025-03-22 |  | LicenseRef-Terrarium-Licence |
+| Hexerei | hexerei | sì | 0 |  | 1.21.1 | 2025-04-02 |  | LGPL-3.0-only |
+| Hybrid Aquatic | hybrid-aquatic | sì | 0 |  | 1.21.1 | 2026-12-05 |  | LicenseRef-All-Rights-Reserved |
+| Create: Hypertubes | hypertube | sì | 0 |  | 1.21.1 | 2026-11-19 |  | Apache-2.0 |
+| Integrated Dungeons Arise | integrated-dungeons-arise | sì | 0 |  | 1.21.1 | 2026-10-02 |  | LicenseRef-All-Rights-Reserved |
+| Create: Interiors | interiors | sì | 0 |  | 1.21.1 | 2026-01-29 |  | GPL-3.0-or-later |
+| Iron's Spells: Incantation | irons-spells-incantation | sì | 0 |  | 1.21.1 | 2026-09-08 |  | MIT |
+| IronSable (Create Aeronautics) | ironsable | sì | 0 |  | 1.21.1 | 2026-12-07 |  | LicenseRef-duble |
+| Jade Sable Compat | jade-sable-compat | sì | 0 |  | 1.21.1 | 2026-08-19 |  | MIT |
+| Just Enough Mekanism Multiblocks | just-enough-mekanism-multiblocks | sì | 0 |  | 1.21.1 | 2026-09-22 |  | MIT |
+| KubeJS Create | kubejs-create | sì | 0 |  | 1.21.1 | 2025-11-12 |  | LGPL-3.0-only |
+| KubeJS Mekanism | kubejs-mekanism | sì | 0 |  | 1.21.1 | 2025-11-12 |  | LGPL-3.0-only |
+| KubeJSable | kubejsable | sì | 0 |  | 1.21.1 | 2026-05-04 |  | MIT |
+| Legendary Monsters | legendary-monsters | sì | 0 |  | 1.21.1 | 2026-10-23 |  | LicenseRef-All-Rights-Reserved |
+| [Let's Do] Beachparty | lets-do-beachparty | sì | 0 |  | 1.21.1 | 2026-12-13 |  | LicenseRef-custom |
+| [Let's Do] BloomingNature | lets-do-bloomingnature | sì | 0 |  | 1.21.1 | 2026-12-10 |  | LicenseRef-Custom |
+| [Let's Do] Farm & Charm | lets-do-farm-charm | sì | 0 |  | 1.21.1 | 2026-12-08 |  | LicenseRef-Custom |
+| [Let's Do] HerbalBrews | lets-do-herbalbrews | sì | 0 |  | 1.21.1 | 2026-09-19 |  | LicenseRef-custom |
+| [Let's Do] Meadow | lets-do-meadow | sì | 0 |  | 1.21.1 | 2026-12-13 |  | LicenseRef-custom |
+| [Let's Do] Vinery | lets-do-vinery | sì | 0 |  | 1.21.1 | 2026-10-16 |  | LicenseRef-custom |
+| [Let's Do] WilderNature | lets-do-wildernature | sì | 0 |  | 1.21.1 | 2026-11-22 |  | LicenseRef-Custom |
+| Linear Bearings Fix | linear-bearings-fix | sì | 0 |  | 1.21.1 | 2026-08-15 |  | Apache-2.0 |
+| Malum | malum | sì | 0 |  | 1.21.1 | 2026-01-12 |  | LGPL-3.0-or-later |
+| MekaGenJei (Mekanism Generator addon) | mekagenjei-mekanism-generator-addon | sì | 0 |  | 1.21.1 | 2026-09-15 |  | LicenseRef-Ora-Et-Labora-License |
+| MekaJadeUpgrades (Mekanism addon) | mekajadeupgrades-mekanism-addon | sì | 0 |  | 1.21.1 | 2026-11-25 |  | MIT |
+| Mekanism: Ad Astra Ores | mekanism-ad-astra-ores | sì | 0 |  | 1.21.1 | 2026-10-03 |  | CC-BY-NC-SA-4.0 |
+| Mekanism Additions | mekanism-additions | sì | 0 |  | 1.21.1 | 2026-04-10 |  | MIT |
+| Mekanism Curios | mekanism-curios | sì | 0 |  | 1.21.1 | 2025-05-31 |  | MIT |
+| Mekanism: Ponders | mekanism-ponders | sì | 0 | 114 | 1.21.1 | 2026-10-09 |  | LGPL-3.0-only |
+| Mekanism Tools | mekanism-tools | sì | 0 |  | 1.21.1 | 2026-04-10 |  | MIT |
+| Mekanism Extra | mekanism_extra | sì | 0 |  | 1.21.1 | 2026-11-06 |  | MIT |
+| Miner's Delight | miners-delight | sì | 0 |  | 1.21.1 | 2026-05-27 |  | LicenseRef-All-Rights-Reserved |
+| More Mekanism Processing | more-mekanism-processing | sì | 0 |  | 1.21.1 | 2025-03-14 |  | MIT |
+| Mowzie's Mobs | mowzies-mobs | sì | 0 |  | 1.21.1 | 2026-04-02 |  | LicenseRef-Mowzies-Mobs-License |
+| My Nether's Delight | my-nethers-delight | sì | 0 |  | 1.21.1 | 2026-09-11 |  | LicenseRef-All-Rights-Reserved |
+| Nature's Aura | natures-aura | sì | 0 |  | 1.21.1 | 2026-09-04 |  | MIT |
+| Neapolitan | neapolitan | sì | 0 |  | 1.21.1 | 2025-10-18 |  | LicenseRef-Abnormals-License |
+| No Tree Punching Remastered | no-tree-punching-remastered | sì | 0 |  | 1.21.1 | 2026-06-18 |  | GPL-3.0-only |
+| Nourished | nourished | sì | 0 |  | 1.21.1 | 2026-11-24 |  | MIT |
+| Create: Numismatics | numismatics | sì | 0 |  | 1.21.1 | 2026-08-27 |  | LGPL-3.0-only |
+| Ocean's Delight | oceans-delight | sì | 0 |  | 1.21.1 | 2026-04-17 |  | MIT |
+| PneumaticCraft: Repressurized | pneumaticcraft-repressurized | sì | 0 |  | 1.21.1 | 2026-10-29 |  | LGPL-2.1-only |
+| Polymorph | polymorph | sì | 0 |  | 1.21.1 | 2026-09-11 |  | LGPL-3.0-or-later |
+| Create: Power Grid | power-grid | sì | 0 |  | 1.21.1 | 2026-09-14 |  | Apache-2.0 |
+| Pretty In Pink | pretty-in-pink | sì | 0 |  | 1.21.1 | 2026-03-03 |  | MIT |
+| Productive Bees | productivebees | sì | 0 |  | 1.21.1 | 2026-01-13 |  | LicenseRef-All-Rights-Reserved |
+| Rechiseled: Create | rechiseled-create | sì | 0 |  | 1.21.1 | 2026-06-22 |  | LicenseRef-All-Rights-Reserved |
+| Refined Storage - Mekanism Integration | refined-storage-mekanism-integration | sì | 0 |  | 1.21.1 | 2026-10-14 |  | MIT |
+| Relics | relics-mod | sì | 0 |  | 1.21.1 | 2026-11-30 |  | LicenseRef-All-Rights-Reserved |
+| Rotten Creatures | rottencreatures | sì | 0 |  | 1.21.1 | 2025-06-21 |  | LicenseRef-All-Rights-Reserved |
+| Create: Steel armor blocks | sab | sì | 0 |  | 1.21.1 | 2026-04-19 |  | LicenseRef-All-Rights-Reserved |
+| Sable & Immersive Engineering Compat | sable-immersive-engineering-compat | sì | 0 |  | 1.21.1 | 2026-07-31 |  | MIT |
+| Sable Power Loader Compat | sable-power-loader-compat | sì | 0 |  | 1.21.1 | 2026-10-24 |  | LicenseRef-All-Rights-Reserved |
+| Sable: Weighted | sable-weighted | sì | 0 |  | 1.21.1 | 2026-08-27 |  | Unlicense |
+| Sable: Physics Compat | sablecompat | sì | 0 |  | 1.21.1 | 2026-04-24 |  | LicenseRef-All-Rights-Reserved |
+| Simple Flint Tools | simple-flint-tools | sì | 0 |  | 1.21.1 | 2025-05-09 |  | MIT |
+| Simply Swords | simply-swords | sì | 0 |  | 1.21.1 | 2026-08-27 |  | LicenseRef-Custom |
+| Aeronautics: simulated copycats | simulated-copycats | sì | 0 |  | 1.21.1 | 2026-08-24 |  | GPL-3.0-or-later |
+| Create Slice & Dice | slice-and-dice | sì | 0 |  | 1.21.1 | 2026-09-20 |  | LicenseRef-Custom |
+| Species | species | sì | 0 |  | 1.21.1 | 2026-11-24 |  | LicenseRef-All-Rights-Reserved |
+| Spelunkery | spelunkery | sì | 0 |  | 1.21.1 | 2026-11-15 |  | LGPL-3.0-only |
+| Supplementaries Squared | supplementaries-squared | sì | 0 |  | 1.21.1 | 2026-06-17 |  | LicenseRef-All-Rights-Reserved |
+| The Hordes | the-hordes | sì | 0 |  | 1.21.1 | 2026-12-13 |  | LGPL-2.1-only |
+| Tips | tips | sì | 0 |  | 1.21.1 | 2026-02-12 |  | LGPL-2.1-only |
+| Tough as Mekanism | tough-as-mekanism | sì | 0 |  | 1.21.1 | 2025-08-11 |  | LicenseRef-All-Rights-Reserved |
+| Twigs | twigs | sì | 0 |  | 1.21.1 | 2026-06-03 |  | LicenseRef-All-Rights-Reserved |
+| Upgrade Aquatic | upgrade-aquatic | sì | 0 |  | 1.21.1 | 2026-09-16 |  | LicenseRef-Abnormals-License |
+| Waystones: Sable (Create Aeronautics Addon) | waystones-sable | sì | 0 |  | 1.21.1 | 2026-11-13 |  | MIT |
+| Doctor Who: Weeping Angels | weeping-angels | sì | 0 |  | 1.21.1 | 2026-09-24 |  | LicenseRef-Custom |
+| When Dungeons Arise | when-dungeons-arise | sì | 0 |  | 1.21.1 | 2025-10-26 |  | LicenseRef-All-Rights-Reserved |
+| Xaero Train Map | xaero-train-map | sì | 0 |  | 1.21.1 | 2025-06-27 |  | MIT |
+| XNet Gases | xnet-gases | sì | 0 |  | 1.21.1 | 2026-02-01 |  | MIT |
+| Zombie Awareness | zombie-awareness | sì | 0 |  | 1.21.1 | 2024-09-17 |  | LicenseRef-All-Rights-Reserved |
+| Integrated Patches | integrated-patches | no | 0 |  | 1.21.1 | 2026-11-27 |  | LicenseRef-All-Rights-Reserved |
+
+## PORT (ha 1.21.x) (26)
+
+| Mod | Slug | Esplicito | Dip. | GL | Ultima MC | Aggiornato | Versione 26.4 / nota | Licenza |
+|---|---|---|---|---|---|---|---|---|
+| playerAnimator | playeranimator | no | 3 |  | 1.21.7 | 2025-12-28 |  | MIT |
+| Lodestone | lodestonelib | no | 2 | 51 | 1.21.3 | 2026-01-12 |  | LGPL-3.0-only |
+| Accessories | accessories | no | 1 |  | 1.21.10 | 2026-10-16 |  | MIT |
+| CERBON's API | cerbons-api | no | 1 |  | 1.21.6 | 2025-06-28 |  | LGPL-3.0-only |
+| Trimmed | trimmed | no | 1 |  | 1.21.3 | 2024-11-13 |  | MIT |
+| Additional Structures | additional-structures | sì | 0 |  | 1.21.11 | 2025-12-28 |  | LicenseRef-ARR-Expanded |
+| Aether Villages | aether-villages | sì | 0 |  | 1.21.3 | 2025-06-07 |  | LicenseRef-All-Rights-Reserved |
+| Bosses'Rise | bossesrise | sì | 0 |  | 1.21.3 | 2026-05-21 |  | LicenseRef-All-Rights-Reserved |
+| Create: Filters Anywhere | create-filters-anywhere | sì | 0 |  | 1.21.11 | 2026-11-12 |  | AGPL-3.0-only |
+| Create: Meta Logistics | create-meta-logistics | sì | 0 |  | 1.21.11 | 2026-10-20 |  | GPL-3.0-or-later |
+| Create Stuff 'N Additions | create-stuff-additions | sì | 0 |  | 1.21.5 | 2026-12-03 |  | LicenseRef-All-Rights-Reserved |
+| Critters and Companions | critters-and-companions | sì | 0 |  | 1.21.11 | 2026-12-09 |  | LicenseRef-All-Rights-Reserved |
+| Deeper and Darker | deeperdarker | sì | 0 |  | 1.21.2 | 2026-12-05 |  | AGPL-3.0-only |
+| Create: Direct Chute | direct-chute | sì | 0 |  | 1.21.11 | 2026-02-01 |  | MIT |
+| Galosphere | galosphere | sì | 0 |  | 1.21.5 | 2026-06-23 |  | LicenseRef-All-Rights-Reserved |
+| L_Ender's Cataclysm | l_enders-cataclysm | sì | 0 |  | 1.21.5 | 2026-09-20 |  | CC-BY-NC-ND-4.0 |
+| Luki's Crazy Chambers | lukis-crazy-chambers | sì | 0 |  | 1.21.11 | 2026-01-13 |  | LicenseRef-All-Rights-Reserved |
+| Luki's Grand Capitals | lukis-grand-capitals | sì | 0 |  | 1.21.11 | 2026-01-13 |  | LicenseRef-All-Rights-Reserved |
+| Luki's Strongholds | lukis-strongholds | sì | 0 |  | 1.21.11 | 2025-12-18 |  | LicenseRef-All-Rights-Reserved |
+| Luki's Woodland Mansions | lukis-woodland-mansions | sì | 0 |  | 1.21.11 | 2025-11-16 |  | LicenseRef-All-Rights-Reserved |
+| Model Gap Fix | modelfix | sì | 0 |  | 1.21.10 | 2025-10-14 |  | GPL-3.0-only |
+| MouseTweaks x Accessories Fix | mousetweaks-x-accessories-fix | sì | 0 |  | 1.21.10 | 2026-06-21 |  | MIT |
+| Philips Ruins | philips-ruins | sì | 0 |  | 1.21.11 | 2026-01-11 |  | LicenseRef-All-Rights-Reserved |
+| Simple Spears | simple-spears | sì | 0 |  | 1.21.10 | 2025-11-05 |  | LicenseRef-All-Rights-Reserved |
+| TorchMaster | torchmaster | sì | 0 |  | 1.21.10 | 2026-09-22 |  | MIT |
+| When Dungeons Arise: Seven Seas | when-dungeons-arise-seven-seas | sì | 0 |  | 1.21.10 | 2025-10-24 |  | LicenseRef-All-Rights-Reserved |
+
+## PORT (ha 26.x) (7)
+
+| Mod | Slug | Esplicito | Dip. | GL | Ultima MC | Aggiornato | Versione 26.4 / nota | Licenza |
+|---|---|---|---|---|---|---|---|---|
+| Create: Dragons Plus | create-dragons-plus | no | 3 | 2 | 26.1.2 | 2026-11-18 |  | LGPL-3.0-or-later |
+| oωo (owo-lib) | owo-lib | no | 2 | 1 | 26.2 | 2026-11-18 |  | MIT |
+| Chef's Delight - Farmer's Delight Villagers | chefs-delight | sì | 0 |  | 26.3 | 2026-11-09 |  | MIT |
+| Create: Enchantment Industry | create-enchantment-industry | sì | 0 |  | 26.1.2 | 2026-11-18 |  | LGPL-3.0-or-later |
+| Create: Ultimate Factory | create-ultimate-factory | sì | 0 |  | 26.2 | 2026-09-28 |  | LicenseRef-All-Rights-Reserved |
+| NoisiumForked | noisiumforked | sì | 0 |  | 26.2 | 2026-05-30 |  | LGPL-3.0-only |
+| Rustic Delight | rustic-delight | sì | 0 |  | 26.3 | 2026-09-17 |  | MIT |
+
+## ATTESA (NeoForge 26.x) (165)
+
+| Mod | Slug | Esplicito | Dip. | GL | Ultima MC | Aggiornato | Versione 26.4 / nota | Licenza |
+|---|---|---|---|---|---|---|---|---|
+| YUNG's API | yungs-api | no | 12 |  | 26.1.2 | 2026-09-16 | 26.1.2-NeoForge-6.1.3 | LGPL-3.0-only |
+| Applied Energistics 2 | ae2 | sì | 6 |  | 26.3 | 2026-12-08 | 26.1.15-beta | LicenseRef-Multiple |
+| Bookshelf | bookshelf-lib | no | 6 |  | 26.3 | 2026-09-29 | 26.3.0.4 | LGPL-2.1-only |
+| Moonlight Lib | moonlight | no | 5 |  | 26.1.2 | 2026-12-13 | 26.1.2-4.4.5 | LicenseRef-LGPL-with-additional-dependency-clause |
+| Puzzles Lib | puzzles-lib | no | 5 |  | 26.3 | 2026-11-25 | 26.3.19 | MPL-2.0 |
+| Iceberg | iceberg | no | 4 |  | 26.3 | 2026-12-09 | 1.4.3.2 | CC-BY-NC-ND-4.0 |
+| McJtyLib | mcjtylib | no | 4 | 3 | 26.3 | 2026-12-10 | 26.3-11.0.6 | MIT |
+| Rhino | rhino | no | 4 |  | 26.1.2 | 2026-07-19 | 2101.2.8-build.91+Rhino-1.21 | MPL-2.0 |
+| Sophisticated Core | sophisticated-core | no | 4 |  | 26.3 | 2026-12-10 | 26.2-1.5.46.2537 | LicenseRef-All-Rights-Reserved |
+| KubeJS | kubejs | sì | 3 |  | 26.1.2 | 2026-12-11 | 26.1.2-8.0.9+neoforge | LGPL-3.0-only |
+| RFTools Base | rftools-base | sì | 3 |  | 26.3 | 2026-12-10 | 26.3-9.0.4 | MIT |
+| Cucumber Library | cucumber | no | 3 | 1 | 26.1.2 | 2026-11-05 | 9.0.8 | MIT |
+| Lithostitched | lithostitched | no | 3 |  | 26.4 | 2026-12-08 | 2.0.8-neoforge-26.3 | MIT |
+| CC: Tweaked | cc-tweaked | sì | 2 | 9 | 26.3 | 2026-11-19 | 1.122.0 | LicenseRef-CCPL |
+| Iron's Lib | irons-lib | sì | 2 |  | 26.1.2 | 2026-11-18 | 26.1.2-2.4.0 | LicenseRef-All-Rights-Reserved |
+| Refined Storage | refined-storage | sì | 2 |  | 26.1.2 | 2026-06-07 | 3.2.1 | MIT |
+| Supplementaries | supplementaries | sì | 2 |  | 26.1.2 | 2026-12-11 | 26.1.2-4.0.4 | LicenseRef-Supplementaries-Team-License |
+| Biolith | biolith | no | 2 |  | 26.4 | 2026-11-11 | 3.8.0-beta.2 | LGPL-3.0-only |
+| Placebo | placebo | no | 2 |  | 26.1.2 | 2026-10-13 | 26.1.2-10.0.2 | MIT |
+| Prism | prism-lib | no | 2 |  | 26.3 | 2026-09-22 | 1.1.3 | CC-BY-NC-ND-4.0 |
+| Titanium | titanium | no | 2 |  | 26.1.2 | 2026-12-14 | 26.1.2-4.0.19 | MIT |
+| FLIB | flib | sì | 1 |  | 26.1.2 | 2026-09-07 | 26.1.2-0.2.11 | LicenseRef-All-Rights-Reserved |
+| Immersive Aircraft | immersive-aircraft | sì | 1 |  | 26.2 | 2026-10-18 | 1.7.0+26.2 | GPL-3.0-only |
+| Mystical Agriculture | mystical-agriculture | sì | 1 |  | 26.1.2 | 2026-12-07 | 9.0.12 | MIT |
+| Occultism | occultism | sì | 1 |  | 26.3 | 2026-12-14 | 26.3-neoforge-1.272.1 | MIT |
+| ShatterLib / OctoLib | shatterbyte-lib | sì | 1 |  | 26.3 | 2026-12-05 | 0.7.0.2+26.1.2 | LicenseRef-All-Rights-Reserved |
+| Sophisticated Backpacks | sophisticated-backpacks | sì | 1 |  | 26.3 | 2026-12-11 | 26.3-3.26.29.2294 | LicenseRef-All-Rights-Reserved |
+| Sophisticated Storage | sophisticated-storage | sì | 1 |  | 26.3 | 2026-12-11 | 26.2-1.5.139.2276 | LicenseRef-All-Rights-Reserved |
+| XNet | xnet | sì | 1 |  | 26.3 | 2026-12-07 | 26.3-10.0.4 | MIT |
+| Amendments | amendments | no | 1 |  | 26.1.2 | 2026-12-09 | 26.1.2-3.1.1 | LicenseRef-Supplementaries-Team-License-1.1 |
+| Better Library | better-library | no | 1 |  | 26.3 | 2026-10-25 | 2.1.3 | MIT |
+| CodxLib | codxlib | no | 1 |  | 26.3 | 2026-11-03 | 1.6.1+neoforge-26.3 | CC-BY-NC-ND-4.0 |
+| CoroUtil | coroutil | no | 1 |  | 26.2 | 2026-11-03 | 26.2-1.3.8 | LicenseRef-All-Rights-Reserved |
+| Cristel Lib | cristel-lib | no | 1 |  | 26.3 | 2026-09-19 | neoforge-26.3-3.1.13 | CC-BY-NC-ND-4.0 |
+| Fragmentum | fragmentum | no | 1 |  | 26.1.2 | 2026-12-06 | 4.1.0 | LicenseRef-Obscuria-Ecosystem |
+| Glodium | glodium | no | 1 |  | 26.1.2 | 2026-08-08 | 26.1-1.2-neoforge | MIT |
+| Hybrid API [HAPI] | hybrid-api | no | 1 |  | 26.3 | 2026-12-05 | mc26.3-1.2.1-neoforge | MIT |
+| libIPN | libipn | no | 1 |  | 26.3 | 2026-09-27 | neoforge-26.1.2-6.9.0 | AGPL-3.0-or-later |
+| Library Ferret | library-ferret | no | 1 |  | 26.2 | 2026-10-12 | 5.0.1 | LicenseRef-All-Rights-Reserved |
+| Patchouli | patchouli | no | 1 |  | 26.1.2 | 2026-07-10 | 26.1-94-beta | CC-BY-NC-SA-3.0 |
+| UnionLib | unionlib | no | 1 |  | 26.2 | 2026-09-06 | 26.2-13.3-NeoForge | LicenseRef-All-Rights-Reserved |
+| Valhelsia Core | valhelsia-core | no | 1 |  | 26.2 | 2026-11-23 | 1.1.7 | LicenseRef-Custom |
+| AdoraBuild: Structures | adorabuild-structures | sì | 0 |  | 26.3 | 2026-10-15 | 2.12 | LicenseRef-All-Rights-Reserved |
+| AdvancedAE | advancedae | sì | 0 |  | 26.1.2 | 2026-08-08 | 26.1.7 | LGPL-3.0-or-later |
+| Advancement Plaques | advancement-plaques | sì | 0 |  | 26.3 | 2026-09-22 | 1.7.3 | CC-BY-NC-ND-4.0 |
+| AI Improvements: Performance Tuning | ai-improvements | sì | 0 |  | 26.3 | 2026-10-03 | 0.5.5 | LicenseRef-All-Rights-Reserved |
+| Alex's Mobs Continued | alexs-mobs-continued | sì | 0 |  | 26.3 | 2026-11-07 | 2.3.0+26.3-neoforge | GPL-3.0-only |
+| Alternate Current | alternate-current | sì | 0 |  | 26.4 | 2026-12-08 | neoforge-mc26.3-1.9.0 | MIT |
+| AppleSkin | appleskin | sì | 0 |  | 26.3 | 2026-09-17 | 3.0.10+mc26.3 | Unlicense |
+| Applied Energistics 2 Wireless Terminals | applied-energistics-2-wireless-terminals | sì | 0 |  | 26.3 | 2026-12-13 | 26.1.4-beta | MIT |
+| Aquaculture 2 | aquaculture | sì | 0 |  | 26.3 | 2026-11-15 | 2.11.3 | LicenseRef-All-Rights-Reserved |
+| Armor of the Ages | armor-of-the-ages | sì | 0 |  | 26.3 | 2026-10-19 | 1.8.0 | MIT |
+| Artifacts | artifacts | sì | 0 |  | 26.1.2 | 2026-11-23 | 15.1.3 | MIT |
+| AttributeFix | attributefix | sì | 0 |  | 26.3 | 2026-09-25 | 26.3.0.1 | LGPL-2.1-only |
+| Pufferfish's Attributes | attributes | sì | 0 |  | 26.3 | 2026-11-23 | 0.8.4 | LGPL-3.0-only |
+| Awesome Dungeon Ocean | awesome-dungeon-edition-ocean | sì | 0 |  | 26.2 | 2026-10-12 | 4.0.1 | LicenseRef-All-Rights-Reserved |
+| Battle Towers | battle-towers | sì | 0 |  | 26.2 | 2026-09-09 | 1.3.0+mod | GPL-2.0-or-later |
+| Better Advancements | better-advancements | sì | 0 |  | 26.3 | 2026-10-23 | 0.6.0.81 | LicenseRef-Dont-Be-a-Jerk |
+| Better Combat | better-combat | sì | 0 |  | 26.3 | 2026-09-17 | 3.2.2+26.3-neoforge | LicenseRef-All-Rights-Reserved |
+| BetterF3 | betterf3 | sì | 0 |  | 26.3 | 2026-10-04 | 20.0.0 | MIT |
+| Bloxy's Structures | bloxys-structures | sì | 0 |  | 26.2 | 2026-11-12 | 1.18 | MIT |
+| Bronze | bronze | sì | 0 |  | 26.1.2 | 2026-10-24 | 2.3.0+26.1.x | GPL-3.0-only |
+| Comforts | comforts | sì | 0 |  | 26.2 | 2026-06-22 | 16.0.0+26.2 | LGPL-3.0-or-later |
+| Create: Flight Control | create-flight-control | sì | 0 | 43 | 26.3 | 2026-11-20 | 0.8.4b | LicenseRef-All-Rights-Reserved |
+| ChoiceTheorem's Overhauled Village | ct-overhaul-village | sì | 0 |  | 26.3 | 2026-11-08 | 4.2.2b | CC-BY-NC-ND-4.0 |
+| Cut Through | cut-through | sì | 0 |  | 26.3 | 2026-09-23 | 26.3.0 | MPL-2.0 |
+| Effortless Building | effortless-building | sì | 0 |  | 26.3 | 2026-10-10 | 4.3 | LGPL-3.0-only |
+| Enchantment Descriptions | enchantment-descriptions | sì | 0 |  | 26.3 | 2026-09-27 | 26.3.0.2 | LGPL-2.1-only |
+| Ender IO | enderio | sì | 0 |  | 26.1.2 | 2026-11-15 | v9.0.7-alpha | Unlicense |
+| Epic Knights: Shields Armor and Weapons | epic-knights-shields-armor-and-weapons | sì | 0 |  | 26.3 | 2026-12-12 | 10.19 | LicenseRef-All-Rights-Reserved |
+| Explorer's Compass | explorers-compass | sì | 0 |  | 26.3 | 2026-10-04 | 26.3-3.3.2-neoforge | CC-BY-NC-SA-4.0 |
+| Explorify | explorify | sì | 0 |  | 26.3 | 2026-11-08 | v1.6.6 | LicenseRef-All-Rights-Reserved |
+| Extended AE | extended-ae | sì | 0 |  | 26.1.2 | 2026-08-08 | 26.1-1.0.3-neoforge | LGPL-3.0-or-later |
+| Falling Leaves (NeoForge/Forge) | fallingleavesforge | sì | 0 |  | 26.3 | 2026-10-17 | 26.3-3.1.1-beta | LGPL-3.0-only |
+| FastFurnace | fastfurnace | sì | 0 |  | 26.1.2 | 2026-06-19 | 26.1.2-10.0.0 | LicenseRef-All-Rights-Reserved |
+| FastSuite | fastsuite | sì | 0 |  | 26.1.2 | 2026-06-19 | 26.1.2-7.0.0 | LicenseRef-All-Rights-Reserved |
+| Forbidden and Arcanus  | forbidden-arcanus | sì | 0 |  | 26.2 | 2026-11-23 | 2.8.0 | LicenseRef-All-Rights-Reserved |
+| FramedBlocks | framedblocks | sì | 0 |  | 26.1.2 | 2026-10-11 | 11.4.0 | LGPL-3.0-only |
+| Functional Storage | functional-storage | sì | 0 |  | 26.1.2 | 2026-11-29 | 26.1-1.6.6 | MIT |
+| Get It Together, Drops! | get-it-together-drops | sì | 0 |  | 26.3 | 2026-10-03 | v1.5.2 | MIT |
+| Guard Villagers | guard-villagers | sì | 0 |  | 26.3 | 2026-12-05 | 5.0.1 | LicenseRef-Custom |
+| Hopo Better Mineshaft | hopo-better-mineshaft | sì | 0 |  | 26.3 | 2026-09-29 | 1.3.8 | LGPL-3.0-or-later |
+| Hopo Better Ruined Portals | hopo-better-ruined-portals | sì | 0 |  | 26.3 | 2026-09-29 | 1.5.2 | LGPL-3.0-only |
+| Hopo Better Underwater Ruins | hopo-better-underwater-ruins | sì | 0 |  | 26.3 | 2026-09-29 | 1.2.9 | LGPL-3.0-or-later |
+| Immersive Armors | immersive-armors | sì | 0 |  | 26.3 | 2026-11-28 | 1.8.3+26.3 | GPL-3.0-only |
+| Immersive Machinery | immersive-machinery | sì | 0 |  | 26.2 | 2026-10-10 | 0.2.3+26.2 | GPL-3.0-or-later |
+| Improved Village Placement | improved-village-placement | sì | 0 |  | 26.2 | 2026-07-10 | 1.2.0-neoforge-26.2 | MIT |
+| Incendium Legacy | incendium | sì | 0 |  | 26.3 | 2026-10-12 | 5.5.4+26.3 | LicenseRef-Stardust-Labs-License |
+| Industrial Foregoing | industrial-foregoing | sì | 0 |  | 26.1.2 | 2026-12-14 | 26.1.2-3.7.3 | MIT |
+| Inventory Profiles Next | inventory-profiles-next | sì | 0 |  | 26.3 | 2026-09-27 | neoforge-26.3-2.3.8 | AGPL-3.0-or-later |
+| Iron Furnaces | iron-furnaces | sì | 0 |  | 26.1.2 | 2026-06-25 | 4.4.2 | Apache-2.0 |
+| Iron Jetpacks | iron-jetpacks | sì | 0 |  | 26.1.2 | 2026-12-08 | 9.0.4 | MIT |
+| Item Borders | item-borders | sì | 0 |  | 26.3 | 2026-09-22 | 1.3.3 | CC-BY-NC-ND-4.0 |
+| Item Highlighter | item-highlighter | sì | 0 |  | 26.3 | 2026-09-22 | 1.2.3 | CC-BY-NC-ND-4.0 |
+| Jade Addons (Neo/Forge) | jade-addons-forge | sì | 0 |  | 26.1.2 | 2026-10-04 | 26.0.2+neoforge | LicenseRef-All-Rights-Reserved |
+| Just Enough Effect Descriptions (JEED) | just-enough-effect-descriptions-jeed | sì | 0 |  | 26.1.2 | 2026-11-13 | 26.1.2-2.5.3 | LicenseRef-All-Rights-Reserved |
+| Just Enough Resources (JER) | just-enough-resources-jer | sì | 0 |  | 26.3 | 2026-11-05 | 1.11.0.64 | LicenseRef-Dont-Be-a-Jerk |
+| Just Enough Breeding (JEBr) | justenoughbreeding | sì | 0 |  | 26.3 | 2026-10-10 | 3.4.1 | MIT |
+| Leaves Be Gone | leaves-be-gone | sì | 0 |  | 26.3 | 2026-09-26 | 26.3.0 | MPL-2.0 |
+| Legendary Tooltips | legendary-tooltips | sì | 0 |  | 26.3 | 2026-09-22 | 1.6.3 | CC-BY-NC-ND-4.0 |
+| LootJS: KubeJS Addon | lootjs | sì | 0 |  | 26.1.2 | 2026-08-03 | 26.1.2-4.0.0+neoforge | LGPL-3.0-only |
+| Macaw's Bridges | macaws-bridges | sì | 0 |  | 26.3 | 2026-09-29 | 3.1.2 | LicenseRef-All-Rights-Reserved |
+| Macaw's Doors | macaws-doors | sì | 0 |  | 26.3 | 2026-09-29 | 1.1.5 | MIT |
+| Macaw's Fences and Walls | macaws-fences-and-walls | sì | 0 |  | 26.3 | 2026-09-29 | 1.2.1 | MIT |
+| Macaw's Furniture | macaws-furniture | sì | 0 |  | 26.3 | 2026-09-29 | 3.4.2 | LicenseRef-All-Rights-Reserved |
+| Macaw's Lights and Lamps | macaws-lights-and-lamps | sì | 0 |  | 26.3 | 2026-09-29 | 1.1.5 | LicenseRef-All-Rights-Reserved |
+| Macaw's Paintings | macaws-paintings | sì | 0 |  | 26.3 | 2026-09-29 | 1.1.0 | LicenseRef-All-Rights-Reserved |
+| Macaw's Paths and Pavings | macaws-paths-and-pavings | sì | 0 |  | 26.3 | 2026-09-29 | 1.1.1 | MIT |
+| Macaw's Roofs | macaws-roofs | sì | 0 |  | 26.3 | 2026-09-29 | 2.3.2 | LicenseRef-All-Rights-Reserved |
+| Macaw's Stairs | macaws-stairs | sì | 0 |  | 26.3 | 2026-09-29 | 1.0.2 | LicenseRef-All-Rights-Reserved |
+| Macaw's Trapdoors | macaws-trapdoors | sì | 0 |  | 26.3 | 2026-09-29 | 1.1.5 | MIT |
+| Macaw's Windows | macaws-windows | sì | 0 |  | 26.3 | 2026-11-14 | 2.4.3 | LicenseRef-All-Rights-Reserved |
+| Medieval Buildings [End Edition] | medieval-buildings-end-edition | sì | 0 |  | 26.1.2 | 2026-06-16 | 1.2.1 | LicenseRef-All-Rights-Reserved |
+| Medieval Buildings [Nether Edition] | medieval-buildings-nether-edition | sì | 0 |  | 26.1.2 | 2026-04-20 | 1.2.1 | LicenseRef-All-Rights-Reserved |
+| ME Requester | merequester | sì | 0 |  | 26.1.2 | 2026-11-20 | 26.1.2-1.5.2+neoforge | LGPL-3.0-only |
+| MNS - Moog's Nether Structures | mns-moogs-nether-structures | sì | 0 |  | 26.3 | 2026-12-11 | 3.2.1 | LGPL-3.0-only |
+| ModernFix | modernfix | sì | 0 |  | 26.1.2 | 2026-11-28 | 5.27.27+mc26.1.2 | LGPL-3.0-only |
+| Mutant Monsters | mutant-monsters | sì | 0 |  | 26.3 | 2026-12-06 | 26.1.4 | AGPL-3.0-only |
+| Mystical Agradditions | mystical-agradditions | sì | 0 |  | 26.1.2 | 2026-12-08 | 9.0.5 | MIT |
+| Naturalist | naturalist | sì | 0 | 1 | 26.3 | 2026-10-22 | 2.0.7+26.2-neoforge | LicenseRef-Custom |
+| Nature's Compass | natures-compass | sì | 0 |  | 26.3 | 2026-10-04 | 26.3-3.3.1-neoforge | CC-BY-NC-SA-4.0 |
+| Nullscape | nullscape | sì | 0 |  | 26.3 | 2026-09-28 | 2.0.1+26.3 | LicenseRef-Stardust-Labs-License |
+| Nyf's Spiders | nyfs-spiders | sì | 0 |  | 26.1 | 2026-09-29 | 3.0.1 | LGPL-2.1-only |
+| Open Parties and Claims | open-parties-and-claims | sì | 0 |  | 26.3 | 2026-11-30 | neoforge-26.3-0.34.1 | LGPL-3.0-only |
+| Oritech | oritech | sì | 0 |  | 26.1.2 | 2026-12-09 | 2.0.0-exp17 | CC-BY-4.0 |
+| Overflowing Bars | overflowing-bars | sì | 0 |  | 26.3 | 2026-09-26 | 26.3.0 | MPL-2.0 |
+| Pick Up Notifier | pick-up-notifier | sì | 0 |  | 26.3 | 2026-09-23 | 26.3.0 | MPL-2.0 |
+| Powah! | powah | sì | 0 |  | 26.3 | 2026-11-11 | 9.0.0-alpha-neoforge | LGPL-3.0-only |
+| Primity | primity | sì | 0 |  | 26.3 | 2026-11-14 | 0.3.0-beta.2+26.3-neoforge | LicenseRef-Tonis-MMC-License |
+| Re:Avaritia | re-avaritia | sì | 0 |  | 26.3 | 2026-12-07 | 1.4.5+neoforge-26.3 | MIT |
+| Refined Storage - Curios Integration | refined-storage-curios-integration | sì | 0 |  | 26.1.2 | 2026-04-26 | 2.0.1 | MIT |
+| Repurposed Structures - Neoforge/Forge | repurposed-structures-forge | sì | 0 |  | 26.3 | 2026-12-12 | 7.8.6+26.3-neoforge | LGPL-3.0-only |
+| RFTools Utility | rftools-utility | sì | 0 |  | 26.3 | 2026-12-10 | 26.3-10.0.3 | MIT |
+| Simple Storage Network | simple-storage-network | sì | 0 |  | 26.1.2 | 2026-08-23 | 26.1.2-1.13.2 | LicenseRef-All-Rights-Reserved |
+| Pufferfish's Skills | skills | sì | 0 |  | 26.3 | 2026-10-08 | 0.19.2 | LicenseRef-Custom |
+| Sophisticated Backpacks Create Integration | sophisticated-backpacks-create-integration | sì | 0 |  | 26.3 | 2026-10-30 | 26.3-0.1.10.199 | LicenseRef-All-Rights-Reserved |
+| Sophisticated Storage Create Integration | sophisticated-storage-create-integration | sì | 0 |  | 26.2 | 2026-11-30 | 26.1.2-0.1.16.189 | LicenseRef-All-Rights-Reserved |
+| Sparse Structures | sparsestructures | sì | 0 |  | 26.3 | 2026-10-03 | 3.1.5 | MIT |
+| Storage Drawers | storagedrawers | sì | 0 |  | 26.3 | 2026-10-11 | 26.3.0.2+neoforge | MIT |
+| Structory | structory | sì | 0 |  | 26.3 | 2026-09-24 | 1.3.18+26.3 | LicenseRef-Stardust-Labs-License |
+| Subtle Effects | subtle-effects | sì | 0 |  | 26.3 | 2026-12-04 | 1.15.3 | LicenseRef-All-Rights-Reserved |
+| Summoning Rituals | summoningrituals | sì | 0 |  | 26.1.2 | 2026-12-05 | 26.1.2-3.15.1+neoforge | LicenseRef-All-Rights-Reserved |
+| Super Factory Manager | super-factory-manager | sì | 0 |  | 26.1.2 | 2026-07-04 | 4.34.0 | MPL-2.0 |
+| Tectonic | tectonic | sì | 0 |  | 26.3 | 2026-12-09 | 3.1.0+beta3-neoforge-26.3 | MIT |
+| Terralith | terralith | sì | 0 |  | 26.3 | 2026-09-27 | 2.6.5+26.3 | LicenseRef-Stardust-Labs-License |
+| The Bumblezone - NeoForge/Forge | the-bumblezone | sì | 0 | 1 | 26.1.2 | 2026-12-01 | 7.19.9+26.1.2-neoforge | LicenseRef-All-Rights-Reserved |
+| The Lost Castle | the-lost-castle | sì | 0 |  | 26.1.2 | 2026-05-10 | 2.1.1 | LGPL-3.0-only |
+| The Undergarden | the-undergarden | sì | 0 |  | 26.1.2 | 2026-08-24 | 0.9.8 | MIT |
+| Towns and Towers | towns-and-towers | sì | 0 |  | 26.3 | 2026-10-27 | 1.13.13 | CC-BY-NC-SA-4.0 |
+| Traveler's Titles | travelers-titles | sì | 0 |  | 26.1.2 | 2026-06-24 | 26.1.2-NeoForge-6.1.0 | LGPL-3.0-only |
+| Vic's Point Blank | vics-point-blank | sì | 0 | 3 | 26.1.2 | 2026-09-11 | 2.2.0 | LicenseRef-All-Rights-Reserved |
+| Visuality: Reforged | visuality-forge | sì | 0 |  | 26.3 | 2026-11-18 | 3.0.0 | MIT |
+| Xaero's Minimap & World Map - Waystones Compatibility | xaeros-minimap-world-map-waystones-compatibility-forge | sì | 0 |  | 26.1.2 | 2026-04-24 | 2.1.0 | LicenseRef-All-Rights-Reserved |
+| YUNG's Better Desert Temples | yungs-better-desert-temples | sì | 0 |  | 26.1.2 | 2026-09-10 | 26.1.2-NeoForge-5.1.1 | LGPL-3.0-only |
+| YUNG's Better Dungeons | yungs-better-dungeons | sì | 0 |  | 26.1.2 | 2026-09-10 | 26.1.2-NeoForge-6.1.1 | LGPL-3.0-only |
+| YUNG's Better End Island | yungs-better-end-island | sì | 0 |  | 26.1.2 | 2026-09-10 | 26.1.2-NeoForge-4.1.0 | LGPL-3.0-only |
+| YUNG's Better Jungle Temples | yungs-better-jungle-temples | sì | 0 |  | 26.1.2 | 2026-09-10 | 26.1.2-NeoForge-4.1.1 | LGPL-3.0-only |
+| YUNG's Better Mineshafts | yungs-better-mineshafts | sì | 0 |  | 26.1.2 | 2026-09-10 | 26.1.2-NeoForge-6.1.1 | LGPL-3.0-only |
+| YUNG's Better Nether Fortresses | yungs-better-nether-fortresses | sì | 0 |  | 26.1.2 | 2026-09-10 | 26.1.2-NeoForge-4.1.1 | LGPL-3.0-only |
+| YUNG's Better Ocean Monuments | yungs-better-ocean-monuments | sì | 0 |  | 26.1.2 | 2026-09-10 | 26.1.2-NeoForge-5.1.1 | LGPL-3.0-only |
+| YUNG's Better Strongholds | yungs-better-strongholds | sì | 0 |  | 26.1.2 | 2026-09-10 | 26.1.2-NeoForge-6.1.1 | LGPL-3.0-only |
+| YUNG's Better Witch Huts | yungs-better-witch-huts | sì | 0 |  | 26.1.2 | 2026-09-10 | 26.1.2-NeoForge-5.1.1 | LGPL-3.0-only |
+| YUNG's Bridges | yungs-bridges | sì | 0 |  | 26.1.2 | 2026-06-24 | 26.1.2-NeoForge-6.1.0 | LGPL-3.0-only |
+| YUNG's Extras | yungs-extras | sì | 0 |  | 26.1.2 | 2026-06-24 | 26.1.2-NeoForge-6.1.0 | LGPL-3.0-only |
+| Better Advanced Tooltips | better-advanced-tooltips | no | 0 |  | 26.3 | 2026-10-12 | 2603.1.1-build.13 | MIT |
+
+## SOLO-FABRIC (1)
+
+| Mod | Slug | Esplicito | Dip. | GL | Ultima MC | Aggiornato | Versione 26.4 / nota | Licenza |
+|---|---|---|---|---|---|---|---|---|
+| Enderscape | enderscape | sì | 0 |  | 26.4 | 2026-12-09 | 3.0.7+mc26.4 | LicenseRef-Enderscape-Mod-License |
+
+## MANUALE (5)
+
+| Mod | Slug | Esplicito | Dip. | GL | Ultima MC | Aggiornato | Versione 26.4 / nota | Licenza |
+|---|---|---|---|---|---|---|---|---|
+| ftb-library | ftb-library | sì | 3 |  | ? |  |  | see FTB maven |
+| ftb-teams | ftb-teams | sì | 1 |  | ? |  |  | see FTB maven |
+| Antique Atlas | antique-atlas | sì | 0 |  | ? |  |  | GPL-3.0-only |
+| ftb-quests | ftb-quests | sì | 0 |  | ? |  |  | see FTB maven |
+| ftb-xmod-compat | ftb-xmod-compat | sì | 0 |  | ? |  |  | see FTB maven |
+
+## BUMP (104)
+
+| Mod | Slug | Esplicito | Dip. | GL | Ultima MC | Aggiornato | Versione 26.4 / nota | Licenza |
+|---|---|---|---|---|---|---|---|---|
+| Architectury API | architectury-api | sì | 31 |  | 26.4 | 2026-12-14 | 23.2.3+neoforge | LGPL-3.0-only |
+| Geckolib | geckolib | no | 23 |  | 26.4 | 2026-12-10 | 5.6-alpha-1 | MIT |
+| Curios API | curios | no | 17 |  | 26.4 | 2026-12-14 | 18.0.0-beta.2+26.4 | LGPL-3.0-or-later |
+| Balm | balm | no | 10 |  | 26.4 | 2026-12-11 | 26.4.0.3+neoforge-26.4 | LicenseRef-All-Rights-Reserved |
+| Cloth Config API | cloth-config | no | 8 |  | 26.4 | 2026-12-13 | 26.4.173+neoforge | LGPL-3.0-only |
+| GuideME | guideme | no | 8 | 4 | 26.4 | 2026-12-12 | 26.4.1-alpha | LicenseRef-Multiple-OSS-Licenses |
+| SuperMartijn642's Config Lib | supermartijn642s-config-lib | no | 8 |  | 26.4 | 2026-12-08 | 1.1.8-neoforge-mc26.4 | LicenseRef-All-Rights-Reserved |
+| SuperMartijn642's Core Lib | supermartijn642s-core-lib | no | 8 |  | 26.4 | 2026-12-13 | 1.1.28-neoforge-mc26.4 | LicenseRef-All-Rights-Reserved |
+| Prickle | prickle | no | 6 |  | 26.4 | 2026-12-10 | 26.4.0.1 | LGPL-2.1-only |
+| Resourceful Lib | resourceful-lib | no | 5 | 1 | 26.4 | 2026-12-12 | 7.0.0 | MIT |
+| Just Enough Items (JEI) | jei | sì | 4 |  | 26.4 | 2026-12-14 | 32.4.0.8 | MIT |
+| Fusion (Connected Textures) | fusion-connected-textures | no | 4 |  | 26.4 | 2026-12-14 | 1.3.17-neoforge-mc26.4 | LicenseRef-All-Rights-Reserved |
+| Fzzy Config | fzzy-config | no | 4 |  | 26.4 | 2026-12-09 | 0.7.7+26.4+neoforge | LicenseRef-TDL-M |
+| Resourceful Config | resourceful-config | no | 4 |  | 26.4 | 2026-12-10 | 7.0.0 | MIT |
+| YetAnotherConfigLib (YACL) | yacl | no | 4 |  | 26.4 | 2026-12-09 | 3.9.12+26.4-neoforge | LGPL-3.0-or-later |
+| GlitchCore | glitchcore | no | 3 |  | 26.4 | 2026-12-13 | 26.3.0.0.6 | LicenseRef-All-Rights-Reserved |
+| Modonomicon | modonomicon | no | 3 |  | 26.4 | 2026-12-14 | 26.4-2.28.0 | MIT AND CC-BY-4.0 |
+| Moog's Structure Lib (moogs_structures) | moogs-structure-lib | no | 3 |  | 26.4 | 2026-12-10 | 4.1.1-neoforge-26.4 | LGPL-3.0-only |
+| Formations (Structure Library) | formations | sì | 2 |  | 26.4 | 2026-12-08 | 1.0.4-neoforge-mc26.4 | LicenseRef-All-Rights-Reserved |
+| Jade 🔍 | jade | sì | 2 |  | 26.4 | 2026-12-09 | 26.4.1+neoforge | CC-BY-NC-SA-4.0 |
+| Rechiseled | rechiseled | sì | 2 |  | 26.4 | 2026-12-14 | 1.3.0-neoforge-mc26.4 | LicenseRef-All-Rights-Reserved |
+| Waystones | waystones | sì | 2 |  | 26.4 | 2026-12-08 | 26.4.0.1+neoforge-26.4 | LicenseRef-All-Rights-Reserved |
+| Athena | athena-ctm | no | 2 |  | 26.4 | 2026-12-14 | 4.9.0 | MIT |
+| Integrated API | integrated-api | no | 2 |  | 26.4 | 2026-12-13 | 1.10.1 | AGPL-3.0-only |
+| SmartBrainLib | smartbrainlib | no | 2 |  | 26.4 | 2026-12-10 | 2.0.3 | MPL-2.0 |
+| [ETF] Entity Texture Features | entitytexturefeatures | sì | 1 |  | 26.4 | 2026-12-09 | 7.2.9-neoforge-26.4 | LGPL-3.0-only |
+| GraveStone Mod | gravestone-mod | sì | 1 |  | 26.4 | 2026-12-08 | neoforge-1.0.42+26.4 | LicenseRef-All-Rights-Reserved |
+| Mouse Tweaks | mouse-tweaks | sì | 1 |  | 26.4 | 2026-12-10 | 26.4-2.32-neoforge | BSD-3-Clause |
+| Tom's Simple Storage Mod | toms-storage | sì | 1 |  | 26.4 | 2026-12-12 | 26.4-2.13.0 | MIT |
+| Xaero's World Map | xaeros-world-map | sì | 1 | 3 | 26.4 | 2026-12-13 | neoforge-26.4-1.47.6 | LicenseRef-All-Rights-Reserved |
+| Almanac | almanac | no | 1 |  | 26.4 | 2026-12-08 | 1.26.11.1 | LGPL-3.0-only |
+| AzureLib | azurelib | no | 1 |  | 26.4 | 2026-12-08 | 4.1.12 | MIT |
+| Collective | collective | no | 1 |  | 26.4 | 2026-12-14 | 26.4.0-8.98-fabric+forge+neo | LicenseRef-All-Rights-Reserved |
+| CreativeCore | creativecore | no | 1 |  | 26.4 | 2026-12-14 | 2.14.26 | LGPL-3.0-only |
+| JamLib | jamlib | no | 1 |  | 26.4 | 2026-12-09 | 2.3.3+26.4.x | MIT |
+| Searchables | searchables | no | 1 |  | 26.4 | 2026-12-10 | 1.0.1 | MIT |
+| TerraBlender | terrablender | no | 1 |  | 26.4 | 2026-12-12 | 26.3.0.0.10 | LGPL-3.0-only |
+| 3D Skin Layers | 3dskinlayers | sì | 0 |  | 26.4 | 2026-12-09 | 1.12.0 | LicenseRef-tr7zw-Protective-License |
+| Advanced Netherite | advanced-netherite | sì | 0 |  | 26.4 | 2026-12-13 | neoforge-2.4.5-mc26.4 | LicenseRef-Custom |
+| AmbientSounds | ambientsounds | sì | 0 |  | 26.4 | 2026-12-11 | 6.3.12 | LGPL-3.0-only |
+| BadOptimizations | badoptimizations | sì | 0 |  | 26.4 | 2026-12-08 | 3.0.2 | ISC |
+| Biomes O' Plenty | biomes-o-plenty | sì | 0 |  | 26.4 | 2026-12-13 | 26.3.0.0.31 | LicenseRef-All-Rights-Reserved |
+| Building Wands | building-wands | sì | 0 |  | 26.4 | 2026-12-10 | 3.3.5_release_neoforge_26.4 | Apache-2.0 |
+| Chat Heads | chat-heads | sì | 0 |  | 26.4 | 2026-12-09 | 1.3.4 | MPL-2.0 |
+| Chunk Loaders | chunk-loaders | sì | 0 |  | 26.4 | 2026-12-08 | 1.2.9-neoforge-mc26.4 | LicenseRef-All-Rights-Reserved |
+| Chunky | chunky | sì | 0 |  | 26.4 | 2026-12-12 | 1.5.120 | GPL-3.0-only |
+| Clumps | clumps | sì | 0 |  | 26.4 | 2026-12-09 | 26.4.1 | MIT |
+| Connected Glass | connected-glass | sì | 0 |  | 26.4 | 2026-12-08 | 1.1.14-neoforge-mc26.4 | LicenseRef-All-Rights-Reserved |
+| Construction Sticks | construction-sticks | sì | 0 |  | 26.4 | 2026-12-09 | 6.0.0 | MIT |
+| Controlling | controlling | sì | 0 |  | 26.4 | 2026-12-10 | 26.4.3 | MIT |
+| Cooking for Blockheads | cooking-for-blockheads | sì | 0 |  | 26.4 | 2026-12-08 | 26.4.0.1+neoforge-26.4 | LicenseRef-All-Rights-Reserved |
+| Crafting Tweaks | crafting-tweaks | sì | 0 |  | 26.4 | 2026-12-08 | 26.4.0.1+neoforge-26.4 | LicenseRef-All-Rights-Reserved |
+| Crash Assistant | crash-assistant | sì | 0 | 1 | 26.4 | 2026-12-10 | 1.11.15 | LicenseRef-LicenseRef-KostromDan-MML-1.1.3 |
+| Default Options | default-options | sì | 0 |  | 26.4 | 2026-12-08 | 26.4.0.1+neoforge-26.4 | LicenseRef-All-Rights-Reserved |
+| Double Doors | double-doors | sì | 0 |  | 26.4 | 2026-12-11 | 26.4.0-7.5-fabric+forge+neo | LicenseRef-All-Rights-Reserved |
+| Dungeons and Taverns | dungeons-and-taverns | sì | 0 |  | 26.4 | 2026-11-18 | 6.2.0+mod | LicenseRef-All-Rights-Reserved |
+| Dungeons and Taverns Ancient City Overhaul | dungeons-and-taverns-ancient-city-overhaul | sì | 0 |  | 26.4 | 2026-12-09 | 4.1+mod | LicenseRef-All-Rights-Reserved |
+| Dungeons and Taverns Ocean Monument Overhaul | dungeons-and-taverns-ocean-monument-overhaul | sì | 0 |  | 26.4 | 2026-09-17 | 2.3+mod | LicenseRef-All-Rights-Reserved |
+| Dungeons and Taverns Pillager Outpost Overhaul | dungeons-and-taverns-pillager-outpost-overhaul | sì | 0 |  | 26.4 | 2026-09-19 | 3.4.2+mod | LicenseRef-All-Rights-Reserved |
+| Dungeons and Taverns Stronghold Overhaul | dungeons-and-taverns-stronghold-overhaul | sì | 0 |  | 26.4 | 2026-12-09 | 3.1+mod | LicenseRef-All-Rights-Reserved |
+| Dungeons and Taverns Woodland Mansion Overhaul | dungeons-and-taverns-woodland-mansion-overhaul | sì | 0 |  | 26.4 | 2026-09-19 | 2.2.1+mod | LicenseRef-All-Rights-Reserved |
+| Durability Tooltip | durability-tooltip | sì | 0 |  | 26.4 | 2026-12-08 | 1.2.0-neoforge-mc26.4 | LicenseRef-All-Rights-Reserved |
+| Dynamic FPS | dynamic-fps | sì | 0 |  | 26.4 | 2026-12-13 | 3.11.12 | MIT |
+| Ecologics | ecologics | sì | 0 |  | 26.4 | 2026-12-14 | 2.8.1-NeoFab | LicenseRef-Multiple |
+| [EMF] Entity Model Features | entity-model-features | sì | 0 |  | 26.4 | 2026-12-09 | 3.3.16-neoforge-26.4 | LGPL-3.0-only |
+| Entity Culling | entityculling | sì | 0 |  | 26.4 | 2026-12-08 | 1.12.3 | LicenseRef-tr7zw-Protective-License |
+| FallingTree | fallingtree | sì | 0 |  | 26.4 | 2026-12-10 | 26.4-26.4.0.2 | LGPL-3.0-only |
+| Farming for Blockheads | farming-for-blockheads | sì | 0 |  | 26.4 | 2026-12-08 | 26.4.0.1+neoforge-26.4 | LicenseRef-All-Rights-Reserved |
+| FerriteCore | ferrite-core | sì | 0 |  | 26.4 | 2026-03-24 | 9.0.0-neoforge | MIT |
+| Formations Nether | formations-nether | sì | 0 |  | 26.4 | 2026-09-11 | 1.0.5b-mc1.21+ | LicenseRef-All-Rights-Reserved |
+| Formations Overworld | formations-overworld | sì | 0 |  | 26.4 | 2026-09-16 | 1.0.5c-mc1.21+ | LicenseRef-All-Rights-Reserved |
+| Friends&Foes (Forge/NeoForge) | friends-and-foes-forge | sì | 0 |  | 26.4 | 2026-12-09 | neoforge-5.0.7+mc26.4 | CC-BY-NC-ND-4.0 |
+| Item Collectors | item-collectors | sì | 0 |  | 26.4 | 2026-12-08 | 1.1.12-neoforge-mc26.4 | LicenseRef-All-Rights-Reserved |
+| Just Enough Professions (JEP) | just-enough-professions-jep | sì | 0 |  | 26.4 | 2026-12-09 | 14.0.0 | MIT |
+| Just Hammers | just-hammers | sì | 0 |  | 26.4 | 2026-12-11 | 26.4.0.1 | GPL-3.0-only |
+| KleeSlabs | kleeslabs | sì | 0 |  | 26.4 | 2026-12-08 | 26.4.0.1+neoforge-26.4 | LicenseRef-All-Rights-Reserved |
+| Ksyxis | ksyxis | sì | 0 |  | 26.4 | 2026-10-08 | 1.4.6 | MIT |
+| Lithium | lithium | sì | 0 |  | 26.4 | 2026-12-08 | mc26.4-0.27.0-neoforge | LGPL-3.0-only |
+| Let Me Despawn | lmd | sì | 0 |  | 26.4 | 2026-12-08 | 1.26.11.1 | LGPL-3.0-only |
+| Lootr | lootr | sì | 0 |  | 26.4 | 2026-12-13 | 1.26.43.126 | LicenseRef-All-Rights-Reserved |
+| MES - Moog's End Structures | mes-moogs-end-structures | sì | 0 |  | 26.4 | 2026-12-09 | 2.2.1 | LGPL-3.0-only |
+| MVS - Moog's Voyager Structures | moogs-voyager-structures | sì | 0 |  | 26.4 | 2026-12-09 | 5.2.1 | MIT |
+| More Culling | moreculling | sì | 0 |  | 26.4 | 2026-12-09 | 1.10.0-beta.1 | GPL-3.0-only |
+| NetherPortalFix | netherportalfix | sì | 0 |  | 26.4 | 2026-12-08 | 26.4.0.1+neoforge-26.4 | LicenseRef-All-Rights-Reserved |
+| No Chat Reports | no-chat-reports | sì | 0 |  | 26.4 | 2026-12-13 | NeoForge-MC26.4-v2.22.0 | WTFPL |
+| Not Enough Animations | not-enough-animations | sì | 0 |  | 26.4 | 2026-12-09 | 1.12.8 | LicenseRef-tr7zw-Protective-License |
+| Packet Fixer | packet-fixer | sì | 0 |  | 26.4 | 2026-12-09 | 3.3.7 | MIT |
+| Particle Core | particle-core | sì | 0 |  | 26.4 | 2026-12-09 | 0.3.3+26.4+neoforge | MIT |
+| Ping Wheel | ping-wheel | sì | 0 |  | 26.4 | 2026-12-10 | 1.12.1 | MIT |
+| RightClickHarvest | rightclickharvest | sì | 0 |  | 26.4 | 2026-12-09 | 4.7.2+26.4.x | MIT |
+| Serene Seasons | serene-seasons | sì | 0 |  | 26.4 | 2026-12-13 | 26.1.2.0.13 | LicenseRef-All-Rights-Reserved |
+| Shulker Box Tooltip | shulkerboxtooltip | sì | 0 |  | 26.4 | 2026-12-11 | 5.4.4+26.4-neoforge | MIT |
+| Simple Magnets | simple-magnets | sì | 0 |  | 26.4 | 2026-12-14 | 1.1.12.2-neoforge-mc26.4 | LicenseRef-All-Rights-Reserved |
+| Simple Voice Chat | simple-voice-chat | sì | 0 |  | 26.4 | 2026-12-12 | neoforge-2.6.28+26.4 | LicenseRef-All-Rights-Reserved |
+| Sound Physics Remastered | sound-physics-remastered | sì | 0 |  | 26.4 | 2026-12-10 | neoforge-1.5.4+26.4 | GPL-3.0-only |
+| spark | spark | sì | 0 |  | 26.4 | 2026-12-10 | 1.10.201-neoforge | GPL-3.0-only |
+| Structure Layout Optimizer | structure-layout-optimizer | sì | 0 |  | 26.4 | 2026-12-10 | 1.1.6+26.4-neoforge | MIT |
+| Tough As Nails | tough-as-nails | sì | 0 |  | 26.4 | 2026-12-13 | 21.11.0.13 | LicenseRef-All-Rights-Reserved |
+| Trash Cans | trash-cans | sì | 0 |  | 26.4 | 2026-12-08 | 1.1.2-neoforge-mc26.4 | LicenseRef-All-Rights-Reserved |
+| TrashSlot | trashslot | sì | 0 |  | 26.4 | 2026-12-08 | 26.4.0.1+neoforge-26.4 | LicenseRef-All-Rights-Reserved |
+| Trek | trek | sì | 0 |  | 26.4 | 2026-12-14 | B0.6.2.2+mod | MIT |
+| Xaero's Minimap | xaeros-minimap | sì | 0 |  | 26.4 | 2026-12-13 | neoforge-26.4-26.6.5 | LicenseRef-All-Rights-Reserved |
+| Kotlin for Forge | kotlin-for-forge | no | 0 |  | 26.4 | 2026-12-10 | 6.6.0 | LGPL-2.1-only |
+| MezzConfig | mezzconfig | no | 0 |  | 26.4 | 2026-12-14 | 0.7.4 | MIT |
+
+## RIMUOVERE (2)
+
+| Mod | Slug | Esplicito | Dip. | GL | Ultima MC | Aggiornato | Versione 26.4 / nota | Licenza |
+|---|---|---|---|---|---|---|---|---|
+| VulkanModNeoForge | vulkanmodneoforge | sì | 0 |  | 1.21.3 | 2026-06-29 | 26.4 ha Vulkan nativo | LGPL-3.0-only |
+| Forgified Fabric API | forgified-fabric-api | no | 0 |  | 26.2 | 2026-10-23 | serviva a VulkanMod; tenere solo se altri la richiedono | Apache-2.0 |

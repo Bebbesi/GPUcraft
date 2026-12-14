@@ -1,6 +1,6 @@
 # OalgoCraft implementation reference
 
-Minecraft **1.21.1**, NeoForge **21.1.268**, Java **21**. The project root is the pack's instance-style folder.
+Minecraft **26.4**, NeoForge **26.4.0.32-beta**, Java **25** (port in progress: [PORT_26_4.md](PORT_26_4.md)). The project root is the pack's instance-style folder.
 
 ## Sources of truth
 

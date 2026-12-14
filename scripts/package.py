@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SERVER_PROPERTIES = (
     "# OalgoCraft defaults. allow-flight must stay true: jetpacks, spells and dimension teleports\n"
     "# otherwise get players kicked with 'Flying is not enabled on this server'.\n"
-    "allow-flight=true\nmotd=OalgoCraft 1.21.1\nview-distance=8\nsimulation-distance=6\nspawn-protection=0\n"
+    "allow-flight=true\nmotd=OalgoCraft 26.4\nview-distance=8\nsimulation-distance=6\nspawn-protection=0\n"
     "# The first chunk generation after a start or /reload blocks the server thread for 30-50 s while Biolith resolves\n"
     "# the biome feature-order cycles between the worldgen mods; the vanilla 60 s watchdog crashed the test server once.\n"
     "max-tick-time=180000\n"
@@ -95,7 +95,7 @@ def main() -> int:
 
     outdir.mkdir(parents=True, exist_ok=True)
     for kind, jars in (("client", mod_jars), ("server", [j for j in mod_jars if server_side(j)])):
-        output = outdir / f"OalgoCraft-1.21.1-{kind}.zip"
+        output = outdir / f"OalgoCraft-26.4-{kind}.zip"
         count = 0
         with zipfile.ZipFile(output, "w", allowZip64=True) as archive:
             for source in jars:

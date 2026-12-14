@@ -86,5 +86,5 @@ secrets, account files or third-party jars, and never put a token in a command, 
 
 ## Code standards
 
-Match the surrounding code. Python: standard library only, CI runs 3.12. Java 21 for the 1.21.1 mods. Files are
+Match the surrounding code. Python: standard library only, CI runs 3.12. Java 25 for the 26.4 mods. Files are
 UTF-8; `*.sh` uses LF and `*.bat` CRLF. Documentation is in English.

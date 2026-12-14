@@ -2,12 +2,12 @@
 
 ## Requirements
 
-- Minecraft Java Edition 1.21.1, **NeoForge 21.1.268**, Java 21 or newer (the official launcher and
-  Prism/CurseForge/Modrinth App include Java 21).
-- **Java 25 is recommended**: with the JVM flag `-XX:+UseCompactObjectHeaders` the game keeps about 0.5 GB less in
-  memory (documentation/PERFORMANCE.md, RAM pass 4). The OalgoCraft Launcher adds the flag by itself when it finds
-  Java 25 or newer. In other launchers add it to the JVM arguments by hand, **only with Java 25 or newer**: Java 21
-  refuses the flag and the game does not start.
+- Minecraft Java Edition **26.4**, **NeoForge 26.4.0.32-beta**, **Java 25** (Minecraft 26.4 requires it; the official
+  launcher and Prism/CurseForge/Modrinth App include it). The port to 26.4 is in progress: see
+  [PORT_26_4.md](PORT_26_4.md).
+- Add the JVM flag `-XX:+UseCompactObjectHeaders`: the game keeps about 0.5 GB less in memory
+  (documentation/PERFORMANCE.md, RAM pass 4). The OalgoCraft Launcher adds it by itself; in other launchers add it to
+  the JVM arguments by hand.
 - Memory (measured on the test build, about 410 mods): **8 GB** (`-Xmx8G`) to join a server, **10 GB** (`-Xmx10G`) for
   singleplayer (the world runs in the same process). With 5 GB the game ran out of memory while JEI built its index.
   The PC needs about 2 GB of RAM more than the heap: about 10 GB for `-Xmx8G`, 12 GB for `-Xmx10G`.
@@ -17,20 +17,20 @@
 
 ## Client: Prism Launcher / MultiMC (recommended)
 
-1. *Add Instance* → Minecraft **1.21.1** → loader **NeoForge 21.1.268**.
-2. *Edit* → *Settings* → *Java*: Maximum memory 8192 MB (10240 MB for singleplayer). With Java 25 or newer, choose
-   it under *Java installation* and add `-XX:+UseCompactObjectHeaders` to the JVM arguments.
-3. *Open folder*. In the instance's `minecraft/` folder (`.minecraft/`), extract `OalgoCraft-1.21.1-client.zip` so that
+1. *Add Instance* → Minecraft **26.4** → loader **NeoForge 26.4.0.32-beta**.
+2. *Edit* → *Settings* → *Java*: Maximum memory 8192 MB (10240 MB for singleplayer). Choose Java 25 under
+   *Java installation* and add `-XX:+UseCompactObjectHeaders` to the JVM arguments.
+3. *Open folder*. In the instance's `minecraft/` folder (`.minecraft/`), extract `OalgoCraft-26.4-client.zip` so that
    `mods/`, `config/`, `defaultconfigs/` and `kubejs/` sit directly inside it.
 4. Start the instance.
 
 ## Client: official launcher
 
-1. Run the NeoForge 21.1.268 installer (https://neoforged.net) → *Install client*.
-2. In the launcher create an *Installation* with version `neoforge-21.1.268`, choose a separate *Game directory*
-   (for example `%APPDATA%\.minecraft-oalgocraft`) and under *More options* set `-Xmx8G` (`-Xmx10G` for singleplayer) in the JVM arguments. With Java 25 or newer installed, point *Java executable*
-   at it and also add `-XX:+UseCompactObjectHeaders`.
-3. Extract `OalgoCraft-1.21.1-client.zip` into that game directory and start.
+1. Run the NeoForge 26.4.0.32-beta installer (https://neoforged.net) → *Install client*.
+2. In the launcher create an *Installation* with version `neoforge-26.4.0.32-beta`, choose a separate *Game directory*
+   (for example `%APPDATA%\.minecraft-oalgocraft`) and under *More options* set `-Xmx8G` (`-Xmx10G` for singleplayer) in the JVM arguments. Point *Java executable* at Java 25 and also add
+   `-XX:+UseCompactObjectHeaders`.
+3. Extract `OalgoCraft-26.4-client.zip` into that game directory and start.
 
 ## What to expect on the first launch
 

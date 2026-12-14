@@ -8,13 +8,13 @@ backups.
 ## Run it
 
 Run `Start OalgoCraft Server.bat` in the OalgoCraft clone. It opens the compiled app, or builds and runs it with the
-.NET 8 SDK the first time. It needs the .NET 8 Desktop Runtime, Java 21 (a full JDK: it builds `oalgocraft-core`) and
+.NET 8 SDK the first time. It needs the .NET 8 Desktop Runtime, Java 25 (a full JDK: it builds `oalgocraft-core`) and
 Python 3.9+. The app must run from the clone: it reads `scripts/modlist.lock.json` and the pack folders from there.
 
 1. **Server** page: keep the default folder (`_dedicated/` in the clone) or choose another one, then click
    **Install / update OalgoCraft**. Tick *Get the latest pack from GitHub first* to `git pull` the clone before.
 2. Open the Minecraft EULA, check the box and record your acceptance (the app never accepts it for you).
-3. **Settings**: Java 21 and the heap (8 GB minimum for OalgoCraft).
+3. **Settings**: Java 25 and the heap (8 GB minimum for OalgoCraft).
 4. **Start server**. The first start takes 2-3 minutes; type commands in the console, **Graceful stop** sends `stop`.
 
 ## What differs from GPUcraft
@@ -44,15 +44,15 @@ The original GPUcraft README follows. Its WGAccel parts don't apply to this buil
 
 ## GPUcraft
 
-A Windows desktop app for setting up and managing a Minecraft Java Edition 1.21.1 NeoForge server, with optional NVIDIA GPU world-generation acceleration through WGAccel.
+A Windows desktop app for setting up and managing a Minecraft Java Edition 26.4 NeoForge server, with optional NVIDIA GPU world-generation acceleration through WGAccel.
 
 ## Run it
 
-The packaged executable is `release-GPUcraft/GPUcraft.exe` after building. It requires the **.NET 8 Desktop Runtime** and **Java 21**. The app does not require administrator access.
+The packaged executable is `release-GPUcraft/GPUcraft.exe` after building. It requires the **.NET 8 Desktop Runtime** and **Java 25**. The app does not require administrator access.
 
 1. Open the app and choose a server folder.
-2. Load a stable NeoForge 21.1 build from the official Maven list, or enter a known build manually.
-3. Choose Java 21 in Settings and install the server files.
+2. Load a NeoForge 26.4 build from the official Maven list, or enter a known build manually.
+3. Choose Java 25 in Settings and install the server files.
 4. Open the official Minecraft EULA from the Server page. If `eula.txt` does not exist, use **Prepare eula.txt**; it creates the file with `eula=false`.
 5. After reviewing the EULA, check the acceptance box and record your acceptance. The app never accepts the EULA automatically.
 6. Set the heap size and start the server.
@@ -62,7 +62,7 @@ The app does not open firewall ports. Configure your Windows firewall and router
 ## Included features
 
 - Installs NeoForge server files using the official NeoForged Maven installer.
-- Checks that the selected Java executable is Java 21.
+- Checks that the selected Java executable is Java 25.
 - Starts the server with `run.bat nogui`, displays console output, and sends server commands.
 - Requests a graceful stop first and offers a separately confirmed force stop.
 - Imports local Windows server-pack ZIP files containing a `run.bat`; archives are path-checked and any bundled EULA acceptance is reset to `eula=false` for owner review.
