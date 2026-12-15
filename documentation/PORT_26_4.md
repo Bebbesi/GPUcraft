@@ -793,3 +793,12 @@ La pack 1.21.1 resta completamente invariata.
   - **NUOVA `Sophisticated-Suite-26.4.jar`** (3→1, **1.759 classi**, 0 warning).
   - **RICOSTRUITA `Fuzs-Suite-26.4.jar`** (6→1, **980 classi**).
 - **Patch salvate pronte a riprendere**: `libipn`, `inventory-profiles-next`, `simplebackups`, `immersive-optimization`, `repurposed-structures-forge`, `immersive-armors`, `immersive-machinery`, `re-avaritia`, `open-parties-and-claims`.
+
+### Risultati Wave 8 — Boot Finale JDK 26 + AOT (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **190 jar** (**64** propri/portati + **108** `BUMP` base + **18** `BUMP` extra).
+- **Test di integrazione server JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W8_JDK26.md`)**: **PASS (`rc=0`)** con **106 / 112 jar** (**9 / 10 suite mergiate live**: `Mekanism-Suite`, `AE2-Suite`, `Darkhax-Suite`, `FTB-Core-Suite`, `Fuzs-Suite` [6 mod], `Compass-Suite`, `Puffish-Suite`, `Moogs-Suite`, `Xaero-Suite` + `carryon`, `immersive_aircraft`, `SimpleBackups`, `immersive_armors`, `immersive_machinery`, `Powah`, `StorageDrawers`, `modular-routers`, `almostunified`, `servercore`, `easy_mob_farm`, `oalgocraft-core`, `torchmaster`).
+  - No AOT (fresh world): Wall-to-`Done` **`48.010s`**, MC `Done` **`6.518s`**, RSS `4547.2 MB`.
+  - **AOT Run (`185.3 MB`, warm world):** Wall-to-`Done` **`39.282s` (−18.2%)**, MC `Done` **`0.885s`**, RSS `4511.7 MB`.
+- **Fixati e ricostruiti (0 GL/GLFW)**: `carryon`, `ae2wtlib` (+ rebuild `AE2-Suite-26.4.jar`, 1.913 classi), `immersive-aircraft`, `alternate-current`, `natures-compass` + `explorers-compass` (+ rebuild `Compass-Suite-26.4.jar`), `aquaculture`, `battle-towers`.
+- **7 nuovi jar compilati (0 GL/GLFW)**: `SimpleBackups-26.4.1`, `immersive_optimization`, `repurposed_structures`, `immersive_armors`, `immersive_machinery`, `libIPN` (327 classi, Kotlin `2.4.20`), `InventoryProfilesNext` (771 classi).
+- **Quarantenati (6 / 112)**: `Aquaculture`/`battle-towers` (datapack `min`/`max`/`all_of`), `Sophisticated-Suite` (`BackpackPlayerArgumentType`), `immersive_optimization` (`BoolArgumentType`), `alternate_current` (`StringArgumentType.word()`), `repurposed_structures` (deadlock `createReferences`).

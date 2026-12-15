@@ -11,8 +11,21 @@ index d9f026c..cf03f8e 100644
      compileOnly "org.spongepowered:mixin:0.8.7"
  }
  
+diff --git a/common/src/main/java/immersive_machinery/Utils.java b/common/src/main/java/immersive_machinery/Utils.java
+index 898c797..f8f7ebd 100644
+--- a/common/src/main/java/immersive_machinery/Utils.java
++++ b/common/src/main/java/immersive_machinery/Utils.java
+@@ -36,7 +36,7 @@ public class Utils {
+                     popResource(level, pos, itemStack);
+                 }
+             });
+-            blockState.spawnAfterBreak(level, pos, ItemStack.EMPTY, false);
++            blockState.spawnAfterBreak(level, pos, ItemStack.EMPTY, false, vehicle);
+ 
+             boolean replaced = level.setBlock(pos, fluidState.createLegacyBlock(), 3, 512);
+             if (replaced) {
 diff --git a/common/src/main/java/immersive_machinery/client/KeyBindings.java b/common/src/main/java/immersive_machinery/client/KeyBindings.java
-index a3adab3..4160e50 100644
+index a3adab3..ae769d4 100644
 --- a/common/src/main/java/immersive_machinery/client/KeyBindings.java
 +++ b/common/src/main/java/immersive_machinery/client/KeyBindings.java
 @@ -3,7 +3,6 @@ package immersive_machinery.client;
@@ -23,7 +36,7 @@ index a3adab3..4160e50 100644
  
  import java.util.LinkedList;
  import java.util.List;
-@@ -16,7 +15,7 @@ public class KeyBindings {
+@@ -16,13 +15,13 @@ public class KeyBindings {
      public static final KeyMapping ACTION;
  
      static {
@@ -32,6 +45,152 @@ index a3adab3..4160e50 100644
      }
  
      private static KeyMapping newKey(String name, int code) {
+         KeyMapping key = new KeyMapping(
+                 "key.immersive_machinery." + name,
+-                InputConstants.Type.KEYSYM,
++                InputConstants.Type.KEYBOARD,
+                 code,
+                 CATEGORY
+         );
+diff --git a/common/src/main/java/immersive_machinery/client/gui/MachinerySlotRenderer.java b/common/src/main/java/immersive_machinery/client/gui/MachinerySlotRenderer.java
+index 62d8fe7..a70ff34 100644
+--- a/common/src/main/java/immersive_machinery/client/gui/MachinerySlotRenderer.java
++++ b/common/src/main/java/immersive_machinery/client/gui/MachinerySlotRenderer.java
+@@ -5,7 +5,7 @@ import immersive_aircraft.client.gui.VehicleScreen;
+ import immersive_aircraft.entity.inventory.slots.SlotDescription;
+ import immersive_machinery.Common;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.NotNull;
+ 
+@@ -26,12 +26,12 @@ public class MachinerySlotRenderer implements SlotRenderer.Renderer {
+         int x = screen.getX() + slot.x() - o;
+         int y = screen.getY() + slot.y() - o;
+         if (screen.getMenu().getVehicle().getInventory().getItem(slot.index()).isEmpty()) {
+-            context.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, x, y, u, v, s, s, 128, 128);
++            context.blit(GuiPipeline.TEXTURED, TEXTURE, x, y, u, v, s, s, 128, 128);
+         } else {
+             if (small) {
+-                context.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, x, y, 110, 0, s, s, 128, 128);
++                context.blit(GuiPipeline.TEXTURED, TEXTURE, x, y, 110, 0, s, s, 128, 128);
+             } else {
+-                context.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, x, y, 0, 0, s, s, 128, 128);
++                context.blit(GuiPipeline.TEXTURED, TEXTURE, x, y, 0, 0, s, s, 128, 128);
+             }
+         }
+     }
+diff --git a/common/src/main/java/immersive_machinery/client/gui/screen/BambooBeeScreen.java b/common/src/main/java/immersive_machinery/client/gui/screen/BambooBeeScreen.java
+index 117ab76..ce228ac 100644
+--- a/common/src/main/java/immersive_machinery/client/gui/screen/BambooBeeScreen.java
++++ b/common/src/main/java/immersive_machinery/client/gui/screen/BambooBeeScreen.java
+@@ -8,7 +8,7 @@ import immersive_machinery.client.gui.screen.widgets.LegacyImageButton;
+ import immersive_machinery.client.gui.screen.widgets.ToggleImageButton;
+ import immersive_machinery.entity.BambooBee;
+ import immersive_machinery.network.c2s.BambooBeeConfigurationUpdate;
+-import net.minecraft.util.Util;
++import com.mojang.blaze3d.Blaze3D;
+ import net.minecraft.client.gui.components.Button;
+ import net.minecraft.client.gui.components.ImageButton;
+ import net.minecraft.client.gui.components.Tooltip;
+@@ -93,7 +93,7 @@ public class BambooBeeScreen extends VehicleScreen {
+ 
+     private void openHelp() {
+         try {
+-            Util.getPlatform().openUri(URI.create("https://github.com/Luke100000/ImmersiveMachinery/wiki/Bamboo-Bee"));
++            Blaze3D.openUri(URI.create("https://github.com/Luke100000/ImmersiveMachinery/wiki/Bamboo-Bee"));
+         } catch (Exception e) {
+             Common.LOGGER.error("Failed to open help page", e);
+         }
+diff --git a/common/src/main/java/immersive_machinery/client/gui/screen/widgets/LegacyImageButton.java b/common/src/main/java/immersive_machinery/client/gui/screen/widgets/LegacyImageButton.java
+index 95233e8..33ac6fe 100644
+--- a/common/src/main/java/immersive_machinery/client/gui/screen/widgets/LegacyImageButton.java
++++ b/common/src/main/java/immersive_machinery/client/gui/screen/widgets/LegacyImageButton.java
+@@ -3,7 +3,7 @@ package immersive_machinery.client.gui.screen.widgets;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.ImageButton;
+ import net.minecraft.client.gui.components.WidgetSprites;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ 
+@@ -33,11 +33,11 @@ public class LegacyImageButton extends ImageButton {
+         } else if (isHovered()) {
+             i += textureDifference;
+         }
+-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, uOffset, i, width, height, textureWidth, textureHeight);
++        guiGraphics.blit(GuiPipeline.TEXTURED, texture, x, y, uOffset, i, width, height, textureWidth, textureHeight);
+     }
+ 
+     @Override
+-    public void extractContents(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
++    public void extractContents(GuiGraphicsExtractor guiGraphics) {
+         renderTexture(guiGraphics, resourceLocation, getX(), getY(), xTexStart, yTexStart, yDiffTex, width, height, textureWidth, textureHeight);
+     }
+ }
+diff --git a/common/src/main/java/immersive_machinery/client/gui/screen/widgets/ToggleImageButton.java b/common/src/main/java/immersive_machinery/client/gui/screen/widgets/ToggleImageButton.java
+index bb6468c..2350887 100644
+--- a/common/src/main/java/immersive_machinery/client/gui/screen/widgets/ToggleImageButton.java
++++ b/common/src/main/java/immersive_machinery/client/gui/screen/widgets/ToggleImageButton.java
+@@ -2,7 +2,7 @@ package immersive_machinery.client.gui.screen.widgets;
+ 
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.input.InputWithModifiers;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ 
+@@ -21,7 +21,7 @@ public class ToggleImageButton extends LegacyImageButton {
+         } else if (isHovered()) {
+             i += textureDifference;
+         }
+-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, uOffset, i, width, height, textureWidth, textureHeight);
++        guiGraphics.blit(GuiPipeline.TEXTURED, texture, x, y, uOffset, i, width, height, textureWidth, textureHeight);
+     }
+ 
+     public boolean isPressed() {
+diff --git a/common/src/main/java/immersive_machinery/client/render/entity/renderer/CopperfinRenderer.java b/common/src/main/java/immersive_machinery/client/render/entity/renderer/CopperfinRenderer.java
+index 5495d88..9e9b8da 100644
+--- a/common/src/main/java/immersive_machinery/client/render/entity/renderer/CopperfinRenderer.java
++++ b/common/src/main/java/immersive_machinery/client/render/entity/renderer/CopperfinRenderer.java
+@@ -105,7 +105,7 @@ public class CopperfinRenderer<T extends Copperfin> extends MachineryRenderer<T>
+ 
+         // Only render the water mask when partly underwater
+         boolean renderTop = f0 < maxHeight || f1 < maxHeight || f2 < maxHeight || f3 < maxHeight;
+-        boolean cameraInFluid = Minecraft.getInstance().gameRenderer.mainCamera().getFluidInCamera() != FogType.NONE;
++        boolean cameraInFluid = Minecraft.getInstance().gameRenderer.mainCamera().getFogType() != FogType.NONE;
+ 
+         for (int j = renderTop ? 0 : 2; j < ((firstPerson || !cameraInFluid) ? 7 : 2); ++j) {
+             VertexConsumer buffer = j < 2 ? source.getBuffer(RenderTypes.waterMask()) : source.getBuffer(RenderTypes.entityTranslucent(Common.locate("textures/white.png")));
+diff --git a/common/src/main/java/immersive_machinery/entity/MachineEntity.java b/common/src/main/java/immersive_machinery/entity/MachineEntity.java
+index 502ea4b..6b67aeb 100644
+--- a/common/src/main/java/immersive_machinery/entity/MachineEntity.java
++++ b/common/src/main/java/immersive_machinery/entity/MachineEntity.java
+@@ -65,7 +65,7 @@ public abstract class MachineEntity extends EngineVehicle {
+     protected void updateVelocity() {
+         float decay = 1.0f - getProperties().get(VehicleStat.FRICTION);
+         double gravity = getGravity();
+-        if (wasTouchingWater) {
++        if (isInWater()) {
+             gravity *= 0.25f;
+             decay = 0.9f;
+         } else if (onGround()) {
+diff --git a/common/src/main/java/immersive_machinery/entity/RedstoneSheep.java b/common/src/main/java/immersive_machinery/entity/RedstoneSheep.java
+index 111b00a..595962c 100644
+--- a/common/src/main/java/immersive_machinery/entity/RedstoneSheep.java
++++ b/common/src/main/java/immersive_machinery/entity/RedstoneSheep.java
+@@ -218,7 +218,7 @@ public class RedstoneSheep extends NavigatingMachine {
+         if (level() instanceof ServerLevel serverLevel) {
+             // Collect drops
+             BlockEntity blockEntity = serverLevel.getBlockEntity(pos);
+-            Block.getDrops(state, serverLevel, pos, blockEntity).forEach(stack -> addHarvestDrop(serverLevel, pos, stack));
++            Block.getDrops(state, serverLevel, pos, blockEntity, this, ItemStack.EMPTY).forEach(stack -> addHarvestDrop(serverLevel, pos, stack));
+ 
+             AABB harvestArea = new AABB(pos).inflate(1.0, 2.0, 1.0);
+             Set<Integer> existingItemIds = new HashSet<>();
 diff --git a/gradle.properties b/gradle.properties
 index 70b2705..303acc4 100644
 --- a/gradle.properties
@@ -84,12 +243,48 @@ index 105931c..8a69ad9 100644
  }
  
  processResources {
+diff --git a/neoforge/src/main/java/immersive_machinery/neoforge/ClientNeoForge.java b/neoforge/src/main/java/immersive_machinery/neoforge/ClientNeoForge.java
+index a70b012..43aeca2 100644
+--- a/neoforge/src/main/java/immersive_machinery/neoforge/ClientNeoForge.java
++++ b/neoforge/src/main/java/immersive_machinery/neoforge/ClientNeoForge.java
+@@ -8,19 +8,16 @@ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+ 
+ @EventBusSubscriber(modid = Common.MOD_ID, value = Dist.CLIENT)
+ public final class ClientNeoForge {
+     @SubscribeEvent
+     public static void setup(FMLClientSetupEvent event) {
+-        event.enqueueWork(Client::init);
+-    }
+-
+-    @SubscribeEvent
+-    public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
+-        Renderer.bootstrap();
++        event.enqueueWork(() -> {
++            Renderer.bootstrap();
++            Client.init();
++        });
+     }
+ 
+     @SubscribeEvent
 diff --git a/settings.gradle b/settings.gradle
-index 5852f85..52ca29a 100644
+index 5852f85..8e4d76b 100644
 --- a/settings.gradle
 +++ b/settings.gradle
-@@ -12,4 +12,4 @@ plugins {
+@@ -7,9 +7,9 @@ pluginManagement {
+     }
  }
+ 
+-plugins {
+-    id "org.gradle.toolchains.foojay-resolver-convention" version "1.0.0"
+-}
++// plugins {
++//     id "org.gradle.toolchains.foojay-resolver-convention" version "1.0.0"
++// }
  
  rootProject.name = "immersive-machinery"
 -include("common", "fabric", "neoforge")

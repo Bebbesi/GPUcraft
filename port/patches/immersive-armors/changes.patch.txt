@@ -10,6 +10,51 @@ index dd55e0e..eb20768 100644
  }
  
  def getAppVersion = { ->
+diff --git a/common/src/main/java/immersive_armors/Items.java b/common/src/main/java/immersive_armors/Items.java
+index e17ed6e..26f78ff 100644
+--- a/common/src/main/java/immersive_armors/Items.java
++++ b/common/src/main/java/immersive_armors/Items.java
+@@ -77,7 +77,7 @@ public interface Items {
+             .effect(new FireResistanceArmorEffect(0.25f))
+             .effect(new FireInflictingArmorEffect(20))
+             .effect(new MagicProtectionArmorEffect(0.2f))
+-            .equipSound(SoundEvents.WOOL_PLACE));
++            .equipSound(SoundEvents.WOOL.placeSound().orElseThrow().value()));
+ 
+     ExtendedArmorMaterial SLIME_ARMOR = registerSet(new ExtendedArmorMaterial("slime")
+             .addLoot("minecraft:chests/simple_dungeon", 0.25f)
+diff --git a/common/src/main/java/immersive_armors/client/render/entity/piece/CapePiece.java b/common/src/main/java/immersive_armors/client/render/entity/piece/CapePiece.java
+index bccf519..646bb5c 100644
+--- a/common/src/main/java/immersive_armors/client/render/entity/piece/CapePiece.java
++++ b/common/src/main/java/immersive_armors/client/render/entity/piece/CapePiece.java
+@@ -55,11 +55,11 @@ public class CapePiece<M extends CapeModel<?>> extends Piece {
+                 double o = Mth.sin(n * 0.017453292F);
+                 double p = -Mth.cos(n * 0.017453292F);
+                 q = angles.deltaY * 40.0F;
+-                q = Mth.clamp(q, -6.0F, 32.0F);
++                q = Math.clamp(q, -6.0, 32.0);
+                 r = (angles.deltaX * o + angles.deltaZ * p) * 100.0F;
+-                r = Mth.clamp(r, 0.0F, 150.0F);
++                r = Math.clamp(r, 0.0, 150.0);
+                 s = (angles.deltaX * p - angles.deltaZ * o) * 100.0F;
+-                s = Mth.clamp(s, -20.0F, 20.0F);
++                s = Math.clamp(s, -20.0, 20.0);
+             }
+ 
+             if (renderState.isCrouching) {
+diff --git a/common/src/main/java/immersive_armors/util/FlowingText.java b/common/src/main/java/immersive_armors/util/FlowingText.java
+index 60711fb..4e17ece 100644
+--- a/common/src/main/java/immersive_armors/util/FlowingText.java
++++ b/common/src/main/java/immersive_armors/util/FlowingText.java
+@@ -14,7 +14,7 @@ public class FlowingText {
+         if (client.level != null && client.isSameThread()) {
+             return client.font.getSplitter().splitLines(text, maxWidth, Style.EMPTY).stream().map(line -> {
+                 MutableComponent compiled = Component.literal("");
+-                line.visit((s, t) -> {
++                line.visitWithoutResult((s, t) -> {
+                     compiled.append(Component.literal(t).setStyle(s));
+                     return Optional.empty();
+                 }, text.getStyle());
 diff --git a/gradle.properties b/gradle.properties
 index 3556d22..ac9686b 100644
 --- a/gradle.properties
@@ -46,6 +91,52 @@ index df6a6ad..88babec 100644
  networkTimeout=10000
  retries=0
  retryBackOffMs=500
+diff --git a/neoforge/src/main/java/immersive_armors/neoforge/LootProvider.java b/neoforge/src/main/java/immersive_armors/neoforge/LootProvider.java
+index b335a62..d5bedbd 100644
+--- a/neoforge/src/main/java/immersive_armors/neoforge/LootProvider.java
++++ b/neoforge/src/main/java/immersive_armors/neoforge/LootProvider.java
+@@ -52,14 +52,14 @@ public class LootProvider {
+         @SubscribeEvent
+         public static void runData(GatherDataEvent.Server event) {
+             if (Config.getInstance().lootChance > 0) {
+-                event.addProvider(new DataProvider(event.getGenerator().getPackOutput(), event.getReloadableLookupProvider(), Main.MOD_ID));
++                event.addProvider((output, registries) -> new DataProvider(output, registries));
+             }
+         }
+     }
+ 
+     private static class DataProvider extends GlobalLootModifierProvider {
+-        public DataProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries, String id) {
+-            super(output, registries, id);
++        public DataProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries) {
++            super(output, registries);
+         }
+ 
+         @Override
+diff --git a/neoforge/src/main/java/immersive_armors/neoforge/NeoForgeOverlayRenderer.java b/neoforge/src/main/java/immersive_armors/neoforge/NeoForgeOverlayRenderer.java
+index f74ce7a..1dac996 100644
+--- a/neoforge/src/main/java/immersive_armors/neoforge/NeoForgeOverlayRenderer.java
++++ b/neoforge/src/main/java/immersive_armors/neoforge/NeoForgeOverlayRenderer.java
+@@ -5,14 +5,14 @@ import immersive_armors.client.OverlayRenderer;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
++import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
++import net.neoforged.neoforge.client.gui.VanillaHudLayers;
+ 
+ @EventBusSubscriber(modid = Main.MOD_ID, value = Dist.CLIENT)
+ public class NeoForgeOverlayRenderer {
+     @SubscribeEvent
+-    public static void registerGuiOverlays(RegisterGuiLayersEvent event) {
+-        event.registerAbove(VanillaGuiLayers.FOOD_LEVEL, Main.locate("ia_overlay"),
+-                (graphics, delta) -> OverlayRenderer.renderOverlay(graphics));
++    public static void registerGuiOverlays(RegisterHudLayersEvent event) {
++        event.registerAbove(VanillaHudLayers.FOOD_LEVEL, Main.locate("ia_overlay"),
++                OverlayRenderer::renderOverlay);
+     }
+ }
 diff --git a/settings.gradle b/settings.gradle
 index 8163a20..95e6dc2 100644
 --- a/settings.gradle
