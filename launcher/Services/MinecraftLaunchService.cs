@@ -54,9 +54,6 @@ public sealed class MinecraftLaunchService
         return $"LOCAL PACK READY  ·  {modCount} MODS";
     }
 
-    public Task<int> RepairPackAsync(CancellationToken cancellationToken = default) =>
-        Task.Run(() => RepairPack(cancellationToken), cancellationToken);
-
     public Process StartGame(GameSession session)
     {
         var startInfo = CreateStartInfo(session);
@@ -323,50 +320,6 @@ public sealed class MinecraftLaunchService
         if (configurationPath is null)
             return;
         startInfo.ArgumentList.Add((argument.GetString() ?? "").Replace("${path}", configurationPath, StringComparison.Ordinal));
-    }
-
-    private int RepairPack(CancellationToken cancellationToken)
-    {
-        var copied = 0;
-        copied += CopyMissingFiles(Path.Combine(Paths.ProjectRoot, "mods"), Path.Combine(Paths.GameDirectory, "mods"),
-            onlyJarFiles: true, cancellationToken);
-
-        foreach (var directoryName in new[] { "config", "defaultconfigs", "kubejs", "resourcepacks" })
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var source = Path.Combine(Paths.ProjectRoot, directoryName);
-            var destination = Path.Combine(Paths.GameDirectory, directoryName);
-            if (!Directory.Exists(source) || Directory.Exists(destination))
-                continue;
-            copied += CopyMissingFiles(source, destination, onlyJarFiles: false, cancellationToken);
-        }
-
-        _ = VerifyPack();
-        return copied;
-    }
-
-    private static int CopyMissingFiles(string sourceDirectory, string destinationDirectory,
-        bool onlyJarFiles, CancellationToken cancellationToken)
-    {
-        if (!Directory.Exists(sourceDirectory))
-            return 0;
-
-        Directory.CreateDirectory(destinationDirectory);
-        var copied = 0;
-        var searchPattern = onlyJarFiles ? "*.jar" : "*";
-        foreach (var sourcePath in Directory.EnumerateFiles(sourceDirectory, searchPattern, SearchOption.AllDirectories))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var relativePath = Path.GetRelativePath(sourceDirectory, sourcePath);
-            var destinationPath = Path.Combine(destinationDirectory, relativePath);
-            if (File.Exists(destinationPath) && new FileInfo(sourcePath).Length == new FileInfo(destinationPath).Length)
-                continue;
-
-            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-            File.Copy(sourcePath, destinationPath, overwrite: true);
-            copied++;
-        }
-        return copied;
     }
 
     // The pack ships no copy of Minecraft's assets (sounds, languages, ~1.2 GB). Minecraft exits at once if --assetsDir

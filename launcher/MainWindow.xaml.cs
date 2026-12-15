@@ -21,6 +21,8 @@ public partial class MainWindow : Window
     private bool _registerMode;
     private bool _gateBusy;
     private readonly MinecraftLaunchService _launchService;
+    private readonly PackSyncService _packSync;
+    private bool _packChecked;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Storyboard _progressAnimation;
     private LauncherAccount? _account;
@@ -41,6 +43,7 @@ public partial class MainWindow : Window
         _progressAnimation = BuildProgressAnimation();
 
         _launchService = new MinecraftLaunchService();
+        _packSync = new PackSyncService(_launchService.Paths);
         try
         {
             AgeStrip.ItemsSource = AgeJourneyMap.Load(
@@ -67,6 +70,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await CheckAccessAsync();
         Closed += (_, _) => SetPanoramaRunning(false);
         Closed += (_, _) => _access.Dispose();
+        Closed += (_, _) => _packSync.Dispose();
     }
 
     // ------------------------------------------------------------------ access gate
@@ -140,6 +144,8 @@ public partial class MainWindow : Window
         if (state.HasAccess)
         {
             ShowGate(Gate.Open);
+            if (!_packChecked && !_busy)
+                _ = UpdatePackOnOpenAsync();
             return;
         }
 
@@ -410,7 +416,7 @@ public partial class MainWindow : Window
             return;
 
         SetBusy(true);
-        var allowed = await ConfirmAccessAsync();
+        var allowed = await ConfirmAccessAsync() && await UpdatePackAsync(reinstall: false);
         SetBusy(false);
         if (!allowed)
             return;
@@ -482,25 +488,69 @@ public partial class MainWindow : Window
             SetBusy(false);
             return;
         }
-        SetStatus("Checking pack files…");
         try
         {
-            var copied = await _launchService.RepairPackAsync();
-            CheckPack();
-            SetStatus(copied == 0
-                ? "Every pack file is in place. Nothing needed repair."
-                : $"Restored {copied} missing or damaged file{(copied == 1 ? "" : "s")}.");
-        }
-        catch (Exception exception)
-        {
-            SetStatus("Some pack files need attention.", error: true);
-            MessageBox.Show(this, exception.Message, "Could not repair pack files",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            await UpdatePackAsync(reinstall: true);
         }
         finally
         {
             SetBusy(false);
         }
+    }
+
+    // ------------------------------------------------------------------ pack updates
+    // modpack.zip from the latest GitHub release, then the mod jars from R2 (links signed by the access server).
+
+    private async Task UpdatePackOnOpenAsync()
+    {
+        SetBusy(true);
+        try
+        {
+            await UpdatePackAsync(reinstall: false);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    /// <summary>Updates (or, for Repair, reinstalls) the pack. False when it failed or access was taken away.</summary>
+    private async Task<bool> UpdatePackAsync(bool reinstall)
+    {
+        _packChecked = true;
+        var progress = new Progress<string>(text => SetStatus(text));
+        try
+        {
+            var result = await _packSync.SyncAsync(_access, reinstall, progress, CancellationToken.None);
+            CheckPack();
+            if (result.Warning is null)
+            {
+                SetStatus(result.Summary);
+            }
+            else
+            {
+                SetStatus(result.Summary + " " + result.Warning, error: true);
+                StatusText.ToolTip = result.Warning;
+            }
+            return true;
+        }
+        catch (AccessDeniedException exception) when (exception.LoginExpired)
+        {
+            ShowSignIn(register: false, exception.Message, error: true);
+        }
+        catch (AccessDeniedException)
+        {
+            GateLockedName.Text = _access.SavedUser ?? "";
+            ShowGate(Gate.Locked);
+        }
+        catch (Exception exception)
+        {
+            CheckPack();
+            SetStatus(reinstall ? "The pack could not be reinstalled." : "The pack could not be updated.", error: true);
+            MessageBox.Show(this, exception.Message, reinstall ? "Could not repair the pack" : "Could not update the pack",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        return false;
     }
 
     private void FilesButton_Click(object sender, RoutedEventArgs e)

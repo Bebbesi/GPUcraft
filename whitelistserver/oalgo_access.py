@@ -229,6 +229,24 @@ def sigv4_headers(method, host, path, query, headers, payload_hash, access_key, 
     return all_headers
 
 
+def presign_url(method, host, path, access_key, secret_key, expires, region="auto", service="s3", amz_date=None):
+    """A query-signed (presigned) URL: anyone holding it may do this one request until it expires, nothing else."""
+    from urllib.parse import quote
+    amz_date = amz_date or time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    day = amz_date[:8]
+    scope = f"{day}/{region}/{service}/aws4_request"
+    query = {"X-Amz-Algorithm": "AWS4-HMAC-SHA256", "X-Amz-Credential": f"{access_key}/{scope}",
+             "X-Amz-Date": amz_date, "X-Amz-Expires": str(expires), "X-Amz-SignedHeaders": "host"}
+    canonical_query = "&".join(f"{quote(k, safe='-_.~')}={quote(v, safe='-_.~')}" for k, v in sorted(query.items()))
+    canonical = "\n".join([method, path, canonical_query, f"host:{host}\n", "host", "UNSIGNED-PAYLOAD"])
+    to_sign = "\n".join(["AWS4-HMAC-SHA256", amz_date, scope, hashlib.sha256(canonical.encode()).hexdigest()])
+    k = ("AWS4" + secret_key).encode()
+    for part in (day, region, service, "aws4_request"):
+        k = hmac.new(k, part.encode(), hashlib.sha256).digest()
+    signature = hmac.new(k, to_sign.encode(), hashlib.sha256).hexdigest()
+    return f"https://{host}{path}?{canonical_query}&X-Amz-Signature={signature}"
+
+
 class R2Error(Exception):
     pass
 
@@ -275,6 +293,9 @@ class R2:
         finally:
             conn.close()
 
+    def presign_get(self, key, expires=900):
+        return presign_url("GET", self.host, self.path(key), self.access_key, self.secret_key, expires)
+
     @staticmethod
     def error_text(status, data):
         code = re.search(rb"<Code>([^<]{1,80})</Code>", data or b"")
@@ -284,7 +305,7 @@ class R2:
         return text + (": " + hint if hint else "") + "."
 
     def list(self):
-        """[(key, size, last_modified)] for every object, up to MAX_LIST. Raises R2Error."""
+        """[(key, size, last_modified, etag)] for every object, up to MAX_LIST. Raises R2Error."""
         import xml.etree.ElementTree as ET
         items, token = [], None
         while len(items) < MAX_LIST:
@@ -301,7 +322,7 @@ class R2:
             ns = root.tag[: root.tag.index("}") + 1] if root.tag.startswith("{") else ""
             for c in root.findall(ns + "Contents"):
                 items.append((c.findtext(ns + "Key", ""), int(c.findtext(ns + "Size", "0") or 0),
-                              c.findtext(ns + "LastModified", "")))
+                              c.findtext(ns + "LastModified", ""), c.findtext(ns + "ETag", "").strip('"')))
             token = root.findtext(ns + "NextContinuationToken")
             if root.findtext(ns + "IsTruncated") != "true" or not token:
                 break
@@ -681,6 +702,7 @@ class Handler(BaseHTTPRequestHandler):
             ("POST", "/api/login"): self.api_login,
             ("GET", "/api/me"): self.api_me,
             ("POST", "/api/logout"): self.api_logout,
+            ("GET", "/api/mods"): self.api_mods,
             ("GET", "/"): lambda: self.redirect("/admin"),
             ("GET", "/admin.css"): lambda: self.send(200, CSS, "text/css; charset=utf-8"),
             ("GET", "/admin"): self.admin_home,
@@ -793,6 +815,32 @@ class Handler(BaseHTTPRequestHandler):
                 self.store.save()
             reply = self.access_reply(key)
         self.json(200, reply)
+
+    def api_mods(self):
+        """The mod jars in the R2 bucket, each with a download link that works for 15 minutes. Whitelisted players only:
+        the R2 keys stay on this server, so the launcher never holds anything that could list or fetch the bucket."""
+        with self.store.lock:
+            key = self.store.session_user(self.bearer())
+            allowed = key is not None and self.store.is_whitelisted(key)
+        if key is None:
+            return self.json(401, {"error": "Your login has expired. Log in again."})
+        if not allowed:
+            return self.json(403, {"error": "You don't have access to this modpack."})
+        client = self.r2config.client()
+        if client is None:
+            return self.json(503, {"error": "The mod storage is not set up on the server yet."})
+        try:
+            items = client.list()
+        except R2Error as e:
+            self.log_message("api/mods: %s", e)
+            return self.json(503, {"error": "The mod storage did not answer. Try again in a minute."})
+        files = []
+        for name, size, _, etag in items:
+            # Top-level .jar files only; anything with a folder or odd name in it is left alone.
+            if not name.lower().endswith(".jar") or "/" in name or "\\" in name or ".." in name or name.startswith("."):
+                continue
+            files.append({"name": name, "size": size, "etag": etag, "url": client.presign_get(name)})
+        self.json(200, {"files": files})
 
     def api_logout(self):
         token = self.bearer()
@@ -1118,12 +1166,12 @@ name, delete that account so your friend can register it.</p>{users_table}</div>
                 items, listing, count = None, f'<div class="msg err">{esc(e)}</div>', ""
             if items is not None:
                 from urllib.parse import quote
-                total = sum(size for _, size, _ in items)
+                total = sum(item[1] for item in items)
                 count = f" ({len(items)} · {fmt_size(total)})"
                 rows = "".join(f"""<tr><td class="name">{esc(key)}</td><td class="num">{esc(fmt_size(size))}</td>
 <td class="muted num">{esc(modified[:16].replace("T", " "))}</td>
 <td style="text-align:right"><a href="/admin/files/delete?key={esc(quote(key, safe=''))}">Delete</a></td></tr>"""
-                               for key, size, modified in items)
+                               for key, size, modified, _ in items)
                 listing = ("<table><tr><th>File</th><th style='text-align:right'>Size</th>"
                            "<th style='text-align:right'>Uploaded (UTC)</th><th></th></tr>" + rows + "</table>"
                            if rows else '<p class="muted">The bucket is empty. Upload the first .jar above.</p>')

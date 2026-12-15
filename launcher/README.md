@@ -35,8 +35,24 @@ The launcher stores one active account. Sign out before choosing another account
 
 ## Pack files
 
-The launcher points Minecraft at `_client/game`; that client already contains 413 mod jars and links its `config`, `defaultconfigs`, and `kubejs` folders to the project. **Repair** restores missing or size-mismatched mod jars from the local `mods` folder and checks the installed client. **Files** opens the game directory.
+The launcher points Minecraft at `_client/game`. **Files** opens that folder.
 
-## Future pack downloads
+## Pack updates
 
-The launcher is currently wired to the local client folders. A future release can replace the fixed local paths with a versioned GitHub download and update flow.
+Each time the launcher opens (once access is confirmed) and before **Play**, it brings the pack up to date:
+
+1. **`modpack.zip` from the latest GitHub release** of `Bebbesi/oalgocraft` (Releases → the newest one that is not a
+   pre-release). It is unpacked into `_client/game`, so it holds the game folder's contents: `config/`,
+   `defaultconfigs/`, `kubejs/`, `resourcepacks/`, and so on. A zip with one folder that holds all of that is fine too.
+   It is downloaded again only when a newer release is published; files the previous release had and the new one does
+   not are removed.
+2. **The `.jar` files in the Cloudflare R2 bucket** (`mod`), into `_client/game/mods` (made if missing). The access
+   server lists them and signs a 15-minute download link for each, for whitelisted players only, so the launcher holds
+   no R2 key and a player taken off the whitelist cannot download them. Only new or changed jars are downloaded; jars
+   removed from the bucket are removed from `mods`.
+
+**Repair files** downloads both again and writes them over what is there. The launcher records what it installed in
+`_client/game/.oalgocraft-install.json` and only ever removes files listed there: a player's own extra mods and settings
+stay. Folders that are links (a developer's copy links `kubejs` and `defaultconfigs` to this repository) are skipped.
+
+No release yet, or GitHub not answering: the launcher says so and keeps the installed pack.

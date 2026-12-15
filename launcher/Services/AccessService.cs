@@ -13,6 +13,9 @@ namespace OalgoCraft.Launcher.Services;
 /// <summary>What the access server says about the signed-in launcher account.</summary>
 public sealed record AccessState(string User, bool HasAccess);
 
+/// <summary>One mod jar in the pack's R2 bucket, with a download link the server signed for a few minutes.</summary>
+public sealed record RemoteMod(string Name, long Size, string ETag, Uri Url);
+
 /// <summary>The access server refused the request: wrong password, name taken, login expired…</summary>
 public sealed class AccessDeniedException(string message, bool loginExpired = false) : Exception(message)
 {
@@ -100,6 +103,38 @@ public sealed class AccessService : IDisposable
             throw new AccessDeniedException("Your login has expired. Log in again.", loginExpired: true);
         }
         return ReadState(document.RootElement);
+    }
+
+    /// <summary>
+    /// The mod jars in the pack's R2 bucket. Whitelisted accounts only: the server checks access again and signs each
+    /// download link for 15 minutes, so this launcher never holds a key to the bucket.
+    /// </summary>
+    public async Task<IReadOnlyList<RemoteMod>> GetModFilesAsync(CancellationToken ct = default)
+    {
+        var login = LoadLogin() ?? throw new AccessDeniedException("Log in to continue.", loginExpired: true);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/mods");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
+        using var document = await SendAsync(request, ct, nullOnUnauthorized: true);
+        if (document is null)
+        {
+            ForgetLogin();
+            throw new AccessDeniedException("Your login has expired. Log in again.", loginExpired: true);
+        }
+
+        var mods = new List<RemoteMod>();
+        if (!document.RootElement.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array)
+            throw new AccessUnavailableException("The OalgoCraft server sent an answer the launcher does not understand.");
+        foreach (var file in files.EnumerateArray())
+        {
+            var name = file.GetProperty("name").GetString() ?? "";
+            var url = Uri.TryCreate(file.GetProperty("url").GetString(), UriKind.Absolute, out var u) ? u : null;
+            // Download links may only point at Cloudflare R2 over HTTPS.
+            if (url is null || url.Scheme != Uri.UriSchemeHttps ||
+                !url.Host.EndsWith(".r2.cloudflarestorage.com", StringComparison.OrdinalIgnoreCase))
+                continue;
+            mods.Add(new RemoteMod(name, file.GetProperty("size").GetInt64(), file.GetProperty("etag").GetString() ?? "", url));
+        }
+        return mods;
     }
 
     public async Task LogoutAsync()
