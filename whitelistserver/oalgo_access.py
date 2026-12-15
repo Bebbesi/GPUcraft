@@ -1143,8 +1143,7 @@ Big uploads take a while: keep this page open until it reloads.</p></div>
 <p class="muted">Cloudflare R2 bucket the mod files go to. Make the keys in Cloudflare: R2 → Manage API tokens →
 Create API token, permission <b>Object Read &amp; Write</b>, limited to this bucket. Keep the bucket private.</p>
 <form method="post" action="/admin/files/settings">{csrf}
-<label for="e">S3 endpoint</label><input id="e" type="text" name="endpoint" value="{esc(cfg['endpoint'])}" maxlength="120" required>
-<label for="b">Bucket</label><input id="b" type="text" name="bucket" value="{esc(cfg['bucket'])}" maxlength="63" required>
+<label for="e">R2 bucket URL</label><input id="e" type="text" name="url" value="{esc(cfg['endpoint'] + '/' + cfg['bucket'])}" maxlength="200" required spellcheck="false">
 <label for="a">Access Key ID ({key_hint})</label><input id="a" type="text" name="access_key" maxlength="128" autocomplete="off" spellcheck="false" placeholder="leave empty to keep the saved one">
 <label for="k">Secret Access Key ({secret_hint})</label><input id="k" type="password" name="secret_key" maxlength="128" autocomplete="new-password" placeholder="leave empty to keep the saved one">
 <button type="submit">Save and test</button></form></div>"""))
@@ -1157,15 +1156,12 @@ Create API token, permission <b>Object Read &amp; Write</b>, limited to this buc
         if form is None:
             return
         cfg = self.r2config.load()
-        endpoint = form.get("endpoint", "").strip().rstrip("/")
-        bucket = form.get("bucket", "").strip()
+        endpoint, _, bucket = form.get("url", "").strip().rstrip("/").rpartition("/")
         access_key = form.get("access_key", "").strip() or cfg["access_key"]
         secret_key = form.get("secret_key", "").strip() or cfg["secret_key"]
-        if endpoint.endswith("/" + bucket):            # pasted the full bucket URL
-            endpoint = endpoint[: -len(bucket) - 1]
         problem = None
         if not R2_ENDPOINT_RE.match(endpoint):
-            problem = "The endpoint must look like https://<account id>.r2.cloudflarestorage.com"
+            problem = "The URL must look like https://<account id>.r2.cloudflarestorage.com/<bucket>"
         elif not R2_BUCKET_RE.match(bucket):
             problem = "The bucket name is not valid."
         elif not R2_KEY_RE.match(access_key or "") or not R2_KEY_RE.match(secret_key or ""):
