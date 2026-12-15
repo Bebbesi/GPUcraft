@@ -994,3 +994,15 @@ La pack 1.21.1 resta completamente invariata.
   - **Warm AOT Run:** Wall-to-`Done` **`55.265s`** (**−6.2% vs cold, −14.0% vs train**), MC `Done` **`0.574s`** (**−85.1% vs cold!**), Total **`57.884s`**, RSS **`3807.0 MB`** (Peak `4945.1 MB`).
 - **Comandi verificati su `drake666`** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
 - **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+
+### Risultati Wave 24 — Tutti i 3 blocker W23 superati (`0` errori `worldgen/feature`, `0` Brigadier grezzi, `4` mixin `kubejs` riparati) (2026-12-15)
+- **Fix applicati (tutti `0/0/0/0/0` GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`, `0` split packages)**:
+  - **`Titanium-Suite-26.4.jar`:** `RewardCommand.java` convertito a `StringArgument.word()` (`0` Brigadier `*ArgumentType` grezzi nella suite) — **superato!** Resta solo **1 lambda `.suggests(...)`** in `RewardCommand.java` (`CustomSuggestion.castOrThrow`).
+  - **`Yungs-Suite-26.4.jar`:** migrati **23** `yungs-bridges` + **62** `yungs-extras` da `worldgen/configured_feature` a `worldgen/feature` appiattito (`459/459` JSON validi, `0` token pre-26.4) — **tutti i 62 `worldgen/feature` superati!** Restano solo **10 advancement JSON** (`"player": [...]` / `"entity": [...]` array invece di oggetti singoli).
+  - **`kubejs-neoforge-26.4-8.0.6.jar`:** audit di tutti i 69 mixin common/server + fix di 4 mixin (`FallingBlockEntityMixin`, `ReloadableServerResourcesMixin`, `SimpleJsonResourceReloadListenerMixin`, `WorldLoaderMixin`) — `FallingBlockEntityMixin` **superato!** Resta **1 descriptor mismatch** in `ReloadableServerResourcesMixin.kjs$init`.
+- **Benchmark JDK 26 + AOT esclusivo su `drake666` (`port/INTEGRATION_TEST_W24_JDK26.md`)**: **PASS (`rc=0`)** con **159/163 jar / 212 `modId` unici (+2 lib) / 16/18 suite master / 11.825 advancement / 134 compression chain**:
+  - Cold (no AOT, fresh world, `level-seed=2026`): Wall-to-`Done` **`60.370s`**, MC `Done` **`3.330s`**, Total `63.040s`, RSS **`3078.6 MB`**.
+  - AOT Train (`w24_jdk26.aot` = `225.3 MB`): Wall-to-`Done` `60.980s`, MC `Done` `1.013s`, Total `77.147s`, RSS `3121.6 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`55.555s`** (**−8.0% vs cold**), MC `Done` **`0.867s`** (**−74.0%**), Total **`58.316s`**, RSS **`3583.7 MB`**.
+- **Comandi verificati su `drake666`**: `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`), `POSTCHECK_JAVA_PIDS=0`.
+- **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.

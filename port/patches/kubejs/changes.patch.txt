@@ -2106,6 +2106,27 @@ index e35e4e7..159f886 100644
 +		return kjs$dyeFireworkRGB();
  	}
  }
+diff --git a/src/main/java/dev/latvian/mods/kubejs/core/mixin/FallingBlockEntityMixin.java b/src/main/java/dev/latvian/mods/kubejs/core/mixin/FallingBlockEntityMixin.java
+index c517ad7..bd3da8a 100644
+--- a/src/main/java/dev/latvian/mods/kubejs/core/mixin/FallingBlockEntityMixin.java
++++ b/src/main/java/dev/latvian/mods/kubejs/core/mixin/FallingBlockEntityMixin.java
+@@ -23,7 +23,7 @@ public class FallingBlockEntityMixin {
+ 	@Shadow
+ 	private BlockState blockState;
+ 
+-	@Inject(method = "fall", cancellable = true, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z", shift = At.Shift.BEFORE))
++	@Inject(method = "fall", cancellable = true, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;setBlockAndUpdate(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Z", shift = At.Shift.BEFORE))
+ 	private static void kjs$fallStart(Level level, BlockPos pos, BlockState state, CallbackInfoReturnable<FallingBlockEntity> cir, @Local(name = "entity") FallingBlockEntity entity) {
+ 		if (!level.isClientSide() && BlockEvents.STARTED_FALLING.hasListeners(state.kjs$getKey())) {
+ 			if (BlockEvents.STARTED_FALLING.post(ScriptType.SERVER, state.kjs$getKey(), new BlockStartedFallingKubeEvent(level, pos, state, entity)).interruptFalse()) {
+@@ -45,6 +45,7 @@ public class FallingBlockEntityMixin {
+ 		at = @At(
+ 			value = "INVOKE",
+ 			target = "Lnet/minecraft/server/level/ChunkMap;sendToTrackingPlayers(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/network/protocol/Packet;)V",
++			ordinal = 0,
+ 			shift = At.Shift.BEFORE
+ 		)
+ 	)
 diff --git a/src/main/java/dev/latvian/mods/kubejs/core/mixin/ItemMixin.java b/src/main/java/dev/latvian/mods/kubejs/core/mixin/ItemMixin.java
 index f601798..8274f1e 100644
 --- a/src/main/java/dev/latvian/mods/kubejs/core/mixin/ItemMixin.java
@@ -2267,6 +2288,68 @@ index b6a425f..7e2c7a2 100644
  	@Override
  	@NullUnmarked
  	public ServerScriptManager kjs$getServerScriptManager() {
+diff --git a/src/main/java/dev/latvian/mods/kubejs/core/mixin/ReloadableServerResourcesMixin.java b/src/main/java/dev/latvian/mods/kubejs/core/mixin/ReloadableServerResourcesMixin.java
+index 7d0e3fc..8264beb 100644
+--- a/src/main/java/dev/latvian/mods/kubejs/core/mixin/ReloadableServerResourcesMixin.java
++++ b/src/main/java/dev/latvian/mods/kubejs/core/mixin/ReloadableServerResourcesMixin.java
+@@ -81,7 +81,7 @@ public abstract class ReloadableServerResourcesMixin implements ReloadableServer
+ 		method = "lambda$loadResources$2",
+ 		at = @At(
+ 			value = "INVOKE",
+-			target = "Lnet/neoforged/neoforge/event/EventHooks;onResourceReload(Lnet/minecraft/server/ReloadableServerResources;Lnet/minecraft/core/RegistryAccess;Ljava/util/Map;)Ljava/util/List;",
++			target = "Lnet/neoforged/neoforge/event/EventHooks;onResourceReload(Lnet/minecraft/server/ReloadableServerResources;Ljava/util/Map;)Ljava/util/List;",
+ 			shift = At.Shift.BEFORE
+ 		)
+ 	)
+diff --git a/src/main/java/dev/latvian/mods/kubejs/core/mixin/SimpleJsonResourceReloadListenerMixin.java b/src/main/java/dev/latvian/mods/kubejs/core/mixin/SimpleJsonResourceReloadListenerMixin.java
+index 4f159e2..8a27d16 100644
+--- a/src/main/java/dev/latvian/mods/kubejs/core/mixin/SimpleJsonResourceReloadListenerMixin.java
++++ b/src/main/java/dev/latvian/mods/kubejs/core/mixin/SimpleJsonResourceReloadListenerMixin.java
+@@ -3,6 +3,8 @@ package dev.latvian.mods.kubejs.core.mixin;
+ import com.google.gson.JsonElement;
+ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+ import com.llamalad7.mixinextras.sugar.Local;
++import com.llamalad7.mixinextras.sugar.Share;
++import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+ import com.mojang.serialization.DataResult;
+ import dev.latvian.mods.kubejs.recipe.RecipesKubeEvent;
+ import net.minecraft.resources.Identifier;
+@@ -12,10 +14,16 @@ import org.spongepowered.asm.mixin.injection.At;
+ 
+ @Mixin(SimpleJsonResourceReloadListener.class)
+ public class SimpleJsonResourceReloadListenerMixin {
+-	@ModifyExpressionValue(method = "scanDirectoryWithModifier", at = @At(value = "INVOKE", target = "Lcom/mojang/serialization/DataResult;ifError(Ljava/util/function/Consumer;)Lcom/mojang/serialization/DataResult;"))
+-	private static <T> DataResult<T> onScanDirectoryWithModifier(DataResult<T> result, @Local(name = "id") Identifier id, @Local(name = "json") JsonElement json) {
++	@ModifyExpressionValue(method = "scanDirectory", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/StrictJsonParser;parse(Ljava/io/Reader;)Lcom/google/gson/JsonElement;"))
++	private static JsonElement kjs$captureJson(JsonElement json, @Share("kjs$json") LocalRef<JsonElement> jsonRef) {
++		jsonRef.set(json);
++		return json;
++	}
++
++	@ModifyExpressionValue(method = "scanDirectory", at = @At(value = "INVOKE", target = "Lcom/mojang/serialization/DataResult;ifError(Ljava/util/function/Consumer;)Lcom/mojang/serialization/DataResult;"))
++	private static <T> DataResult<T> onScanDirectory(DataResult<T> result, @Local(name = "id") Identifier id, @Share("kjs$json") LocalRef<JsonElement> jsonRef) {
+ 		if (result instanceof DataResult.Error<T> error && RecipesKubeEvent.INSTANCE.isBound()) {
+-			RecipesKubeEvent.INSTANCE.get().handleFailedRecipe(id, json, new IllegalStateException(error.message()));
++			RecipesKubeEvent.INSTANCE.get().handleFailedRecipe(id, jsonRef.get(), new IllegalStateException(error.message()));
+ 		}
+ 		return result;
+ 	}
+diff --git a/src/main/java/dev/latvian/mods/kubejs/core/mixin/WorldLoaderMixin.java b/src/main/java/dev/latvian/mods/kubejs/core/mixin/WorldLoaderMixin.java
+index 498ea9b..bb4c6b4 100644
+--- a/src/main/java/dev/latvian/mods/kubejs/core/mixin/WorldLoaderMixin.java
++++ b/src/main/java/dev/latvian/mods/kubejs/core/mixin/WorldLoaderMixin.java
+@@ -24,9 +24,9 @@ public class WorldLoaderMixin {
+ 	)
+ 	private static void kjs$load(
+ 		CallbackInfoReturnable<CompletionStage<?>> cir,
+-		@Local(name = "worldgenLoadContext") RegistryAccess.Frozen worldgenLoadContext
++		@Local(name = "worldLoadContext") RegistryAccess.Frozen worldLoadContext
+ 	) {
+-		RegistryAccessContainer.current = new RegistryAccessContainer(worldgenLoadContext);
++		RegistryAccessContainer.current = new RegistryAccessContainer(worldLoadContext);
+ 	}
+ 
+ 	@Inject(
 diff --git a/src/main/java/dev/latvian/mods/kubejs/entity/AttributeBuilder.java b/src/main/java/dev/latvian/mods/kubejs/entity/AttributeBuilder.java
 index 9a45af0..32c11d6 100644
 --- a/src/main/java/dev/latvian/mods/kubejs/entity/AttributeBuilder.java
