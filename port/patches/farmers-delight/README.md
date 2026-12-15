@@ -3,7 +3,7 @@
 - **Upstream**: https://github.com/vectorwing/FarmersDelight
 - **Branch/Base**: `26.1` (commit `22fe987 (ERRORS) More fixes...`, 259 Java files — unfinished upstream WIP port mixing 1.21.1 and 26.1 APIs)
 - **License**: `MIT` (verified locally)
-- **Status**: `FAILED_COMPILE` (partial Wave 2 migration saved in `changes.patch.txt`; **1,000+ compile errors** across 126+ files remain even with `-Xmaxerrs 1000`)
+- **Status**: `BUILD SUCCESSFUL` (Wave 28: **1,000+ / 579 → 0 compile errors**, datagen excluded since `src/generated/resources` is pre-generated; JAR copied to `_build/port-26-jars/FarmersDelight-26.4-1.3.0.jar`, `2,948,137` B, `256` classes, `2,356` entries, sha256 `0de65f105278fa638aff35943b1558580c54b1803d43d3295014fdad6c27d974`, GL `0/0/0/0/0`).
 
 ## Build environment
 - JDK 25: `C:\Users\SHC\Desktop\bebbe\_build\jdk25` (Temurin `25.0.5.1`)

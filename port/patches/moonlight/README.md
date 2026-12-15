@@ -5,7 +5,38 @@
 - **Dependency resolved:** `net.mehvahdjukaar:codecui-{common,neoforge}:26.4-1.4.12` (published to `mavenLocal()`).
 - **GL scan (`common` + `neoforge`, `548` `.java`):** `0/0/0/0/0` (`opengl`/`opengles`/`glfw`/`GlStateManager`/`blaze3d/opengl`).
 - **Artifacts:** `:common:createMinecraftArtifacts` **UP-TO-DATE (GREEN)**, `:common:transformAccessWidener` **UP-TO-DATE (GREEN)**.
-- **Status:** **In progress — `:common:compileJava` reduced `746 → 574 → 496` errors (`-250`, `-33.5%`) across `128` files (0 jars built yet).**
+- **Status:** **In progress — `:common:compileJava` reduced `746 → 574 → 496 → 380 → 267 → 244` errors (`-502`, `-67.3%` total; `-252`, `-50.8%` in Wave 28) (0 jars built yet).**
+
+## Wave 28 Completed Fixes (`110` modified files total)
+
+1. **`RegHelper.java` (`26 → 0` errors):**
+   - Migrated `WeatheringCopperBlocks` / `WeatheringCopperItems` → `WeatheringCopperCollection<Block>` / `WeatheringCopperCollection<Item>`.
+   - Migrated `registerPlacementModifier`, `registerStructureProcessor`, `registerStructurePlacementType` → `RegSupplier<MapCodec<T>>` (MC 26.4 codec registries).
+   - Updated `registerFeature` to non-generic `<T extends Feature>`.
+2. **`DispenserHelper.java` (`19 → 0` errors):**
+   - Rewritten cleanly on MC 26.4 codec-based `DispenseBehavior` (`execute(BlockSource, ItemStack) -> DispenseResult`, `DropItemDispenseBehavior.spawnItem`), preserving public `AdditionalDispenserBehavior`, `Event`, `Priority` API.
+3. **`SoundType` → `BlockSoundSet` (`ModSoundType`, `MimicBlock`, `BlockPlacerItem`, `BlockType`):**
+   - Converted `ModSoundType` to a standalone lazy wrapper with `toSoundSet() -> BlockSoundSet`.
+   - Updated `MimicBlock`, `BlockPlacerItem`, `BlockType` to `BlockSoundSet`/`BlockSoundSets`.
+4. **`MLRenderTypes.java` (`22 → 0` errors):**
+   - Migrated `BlendFunction`/`DepthStencilState`/`ColorTargetState` → `com.mojang.renderpearl.api.pipeline.*` (+ `BlendFactor`, `CompareOp`).
+   - Updated `RenderSetup.nonOitBuilder(...)`, `RenderPipelines.{text,particle,entity}` parameter records, and `SingleQuadParticle.Layer` `Function<OitStage, RenderPipeline>`.
+5. **GUI `extractRenderState` signature migration (`33` files, `37` methods + mixins):**
+   - Migrated `Screen.{extractRenderState,extractBackground}`, `AbstractWidget.extractWidgetRenderState`, `AbstractSelectionList.Entry.extractContent` to MC 26.4 no-mouse/no-delta signatures using `graphics.{mouseX(),mouseY(),partialTicks()}`.
+   - Replaced `isHoveredOrFocused()` → `(isHovered() || isFocused())`, `b.visible = false` → `b.setVisible(false)`, `CyclingSlotBackground.extractRenderState` dropped `partialTicks`.
+6. **Loot / Worldgen / Pack / Utils / TabAdderHelper:**
+   - `OptionalItemPoolEntry` & `ConfigItemPoolEntry` → `SingleEntryContainerBase` + `uniformFields(instance)` + `Optional<Holder<...>>`.
+   - `MoonlightRegistry.HEIGHT_RANGE` → `MapCodec<HeightRangeFilter>`; `HeightRangeFilter.type()` → `codec()`.
+   - `FastSearch{File,Path}PackResources` & `InMemoryPackResources` → `implements PackResources` (`AbstractPackResources` removed in 26.4).
+   - `Utils.java`: removed obsolete `ConfiguredFeature` overload + import, resolving **all 10 `reference to getID is ambiguous` errors**.
+   - `TabAdderHelper.java`: `WeatheringCopperItems`/`Blocks` → `WeatheringCopperCollection`.
+   - `ItemInHandRenderer` → `FirstPersonHandsAndItemsRenderer` (kept `ItemInHandRendererMixin` class name intact).
+
+## Remaining Blockers (`244` errors)
+
+- **Texture / RenderPearl rewrite:** `RenderableDynamicTexture.java` (`27`), `MipmappedDynamicTexture.java` (`13`), `DynamicTextureRenderer.java` (`12`).
+- **MC 26.4 misc API updates:** `FakeLevel.java` (`13`), `AnimatedGuiItem.java` (`9`), `QuickPictureInPicture.java` (`8`), `WoodType.java` (`7`), `RPUtils.java` (`7`), `RenderUtil.java` (`6`), `MapHelper.java` (`5`), `HeightRangeFilter.java` (`5`), `GuiHelper.java` (`5`), `PalettedPermutationsHelper.java` (`5`), `MoonlightClient.java` (`5`).
+- **Patch:** `port/patches/moonlight/changes.patch.txt` (`232,507` B, `110` files, UTF-8 no-BOM, LF, `CR=0`, `NUL=0`).
 
 ## Wave 27 Completed Fixes (`78` modified files)
 
@@ -35,4 +66,4 @@
 
 - **Texture / RenderPearl rewrite (top files):** `RenderableDynamicTexture.java` (`27`), `MLRenderTypes.java` (`22`), `MipmappedDynamicTexture.java` (`13`), `DynamicTextureRenderer.java` (`12`), `AnimatedGuiItem.java` (`9`), `QuickPictureInPicture.java` (`8`).
 - **MC 26.4 renames / removals:** `SoundType` → `BlockSoundSet`/`BlockSoundSets` (`9`), `DispenseItemBehavior` / `DISPENSER_REGISTRY` / `DispenserHelper` (`19`), `WeatheringCopperBlocks`/`WeatheringCopperItems` (`16+`), `ItemInHandRenderer` → `FirstPersonHandsAndItemsRenderer` (`9`), `PlacementModifierType` → `PlacementModifierTypes` (`6`), `LootPoolSingletonContainer` (`6`), `AbstractPackResources` (`6`), `RegHelper` (`26`), `FakeLevel` (`13`).
-- **Patch:** `port/patches/moonlight/changes.patch.txt` (`126,020` B, `78` files, UTF-8 no-BOM, LF, `CR=0`, `NUL=0`).
+---

@@ -1046,3 +1046,25 @@ La pack 1.21.1 resta completamente invariata.
   - **Warm AOT Run:** Wall-to-`Done` **`56.780s`** (**−12.1% vs cold**), MC `Done` **`0.622s`** (**−83.3%!**), Total `59.517s`, RSS **`3285.6 MB`**.
 - **Follow-up rapidi W28:** `Yungs-Suite` (`yungsapi` `NoiseChunkAccessor` `cellHeight`), `ftb-quests` (4 `BoolArgumentType`), `tectonic` (`TectonicNeoforge:55` `NoSuchElementException`), `ae2netanalyser` (persist `analyser.json` `"recipes"`), `better-combat` (richiede ZigyTheBird `player_animation_library`, non KosmX `playeranimator`).
 - **QA Patch**: **138/138** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows (`BAD=0`, `CRLF=0`).
+
+### Risultati Wave 28 — **`18/18` SUITE MASTER LIVE GREEN!! (`166` jar / `233 modId` unici / `12.207` advancement)** + **`FarmersDelight`, `Alex's Mobs`, `Flywheel`, `FluxNetworks`, `JER`, `Applied-Mekanistics`, `MekanisticRouters`, `ModelFix` compilati!** (2026-12-15)
+- **Traguardo storico `18/18` suite master LIVE (`rc=0` su `drake666`, `port/INTEGRATION_TEST_W28_JDK26.md`):**
+  - **`Yungs-Suite-26.4.jar` (12/12 mod) PROMOSSA A LIVE!** (`NoiseChunkAccessor` sostituito con MC 26.4 `noiseChunk.volume()`).
+  - **`AE2-Suite-26.4.jar` (9/9 mod, source jar non patchato!) LIVE!** (`analyser.json` fixato alla sorgente).
+  - **`Mekanism-Suite-26.4.jar` (6/6 mod) verde mantenuta** (build 8-mod isolata su `mekanism_unleashed` `MixinDigiMiner`).
+- **+8 nuovi jar MC 26.4 compilati (tutti `0/0/0/0/0` GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`):**
+  - **`alexsmobs-2.2.3-neoforge+26.4-SNAPSHOT.jar`** (`27.6 MB`, `691 → 0` errori, guard Stonecutter `>=26.4`!)
+  - **`FarmersDelight-26.4-1.3.0.jar`** (`256` classi, `1.000+ → 0` errori!)
+  - **`flywheel-neoforge-1.0.7-mc26.4.jar`** (`315` classi, `mavenLocal()`, Vulkan-safe `OFF`-backend — **2ª lib core di Create!**)
+  - **`FluxNetworks-26.4-8.1.0-SNAPSHOT.jar`** (`466 → 0` errori!)
+  - **`mekanisticrouters-1.2.0.jar`** (Mekanism 10.8 Transfer API + Modular Routers 26.4!)
+  - **`Applied-Mekanistics-1.6.0+26.4.jar`** (AE2 26.4 + Mekanism 10.8 `ChemicalResource`!)
+  - **`JustEnoughResources-NeoForge-26.4-1.10.1.local.jar`** (`129` file, `0` errori!)
+  - **`modelfix-neoforge-26.4-26.4-1.12.jar`** (`11` file, `0` errori!)
+- **Progressi parziali salvati come patch pulite:** `the-undergarden` (**1.356 → 502 errori, −63%!**), `moonlight` (**496 → 244 errori, −50.8%!**), `oritech` (**`FluidContent`/`Tuple`/`BlockPos`/`Mth.clamp`/`RenderPipelines` tutti a 0 errori!**), `ponder` (`27` file, `0` GL), `more-mekanism-processing` (`0` GL).
+- **Benchmark JDK 26 + AOT esclusivo su `drake666` (`166` jar / `233 modId` unici [+12!] + 2 lib / `18/18` suite / `12.207` advancement [+10!] / `135` compression chain):**
+  - Cold (fresh world, `level-seed=2026`): Wall-to-`Done` **`66.364s`**, MC `Done` **`4.127s`**, RSS `3228.8 MB`.
+  - AOT Train (`w28_jdk26.aot` = `237.2 MB`): Wall-to-`Done` `66.355s`, MC `Done` `1.098s`, RSS `3341.0 MB`.
+  - **Warm AOT Run (`r2`):** Wall-to-`Done` **`58.981s`** (**−11.1% vs cold**), MC `Done` **`0.604s`** (**−85.4%!**), Total `61.664s`, RSS **`3109.9 MB`**.
+- **Follow-up rapidi W29 (6 micro-fix):** `ftb-quests` (`EditModeCommand$$Lambda` `PermissionProviderCheck`), `SFM` (`Dist.CLIENT` su `SFMMenuScreens.register`), `FluxNetworks` (`.setId(...)`), `tectonic` (`pack is null` :48), `Immersive-Vehicles` (`"item"`→`"id"` + `"minecraft:chain"`), `mekanism_unleashed` (`MixinDigiMiner` `@Shadow getDelay()I`).
+- **QA Patch**: **141/141** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows (`BAD=0`, `CRLF=0`).

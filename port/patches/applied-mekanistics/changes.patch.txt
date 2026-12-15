@@ -1,0 +1,2178 @@
+diff --git a/build.gradle b/build.gradle
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,114 +1,31 @@
+ plugins {
+-    id("net.neoforged.moddev") version "2.0.78"
+-    id("com.matthewprenger.cursegradle") version "1.4.0"
+-    id("com.diffplug.spotless") version "7.0.3"
+-    id("com.modrinth.minotaur") version "2.8.7"
++    id 'java-library'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+-group = "me.ramidzkh"
+-version = System.getenv("APPMEK_VERSION") ?: "1.6.0"
++version = mod_version
++group = 'me.ramidzkh'
+ 
+-repositories {
+-    maven {
+-        name = "Modmaven"
+-        url = uri("https://modmaven.dev/")
+-
+-        content {
+-            includeGroup("appeng")
+-            includeGroup("mekanism")
+-        }
+-    }
+-
+-    maven {
+-        name = "CurseForge"
+-        url = uri("https://www.cursemaven.com")
+-
+-        content {
+-            includeGroup("curse.maven")
+-        }
+-    }
+-
+-    maven {
+-        name = "TerraformersMC"
+-        url = uri("https://maven.terraformersmc.com/")
+-
+-        content {
+-            includeGroup("dev.emi")
+-        }
+-    }
+-
+-    maven {
+-        name = "Jared maven"
+-        url = uri("https://maven.blamejared.com")
+-
+-        content {
+-            includeGroup("mezz.jei")
+-        }
+-    }
+-
+-    maven {
+-        name = "Local"
+-        url = file("libs").toURI()
+-    }
+-
+-    mavenLocal()
++base {
++    archivesName = 'Applied-Mekanistics'
+ }
+ 
+-dependencies {
+-    // We depend on many AE2 internals, such as using their basic cell drive, thus not using classifier = "api"
+-    implementation("org.appliedenergistics:appliedenergistics2:${ae2_version}")
+-
+-    compileOnly("mekanism:Mekanism:${minecraft_version}-${mekanism_version}:api")
+-    runtimeOnly("mekanism:Mekanism:${minecraft_version}-${mekanism_version}:all")
+-
+-    if (project.runtime_itemlist_mod == "emi") {
+-        implementation("dev.emi:emi-neoforge:${project.emi_version}")
+-        compileOnly("mezz.jei:jei-${project.minecraft_version}-neoforge:${project.jei_version}")
+-        compileOnly("curse.maven:ae2-jei-integration-1074338:${jei_ae2_integration_id}")
+-    } else if (project.runtime_itemlist_mod == "jei") {
+-        compileOnly("dev.emi:emi-neoforge:${project.emi_version}")
+-        implementation("mezz.jei:jei-${project.minecraft_version}-neoforge:${project.jei_version}")
+-        implementation("curse.maven:ae2-jei-integration-1074338:${jei_ae2_integration_id}")
+-    } else {
+-        throw new GradleException("Invalid runtime_itemlist_mod value: " + project.runtime_itemlist_mod)
+-    }
+-
+-    compileOnly("curse.maven:jade-324717:${jade_id}")
+-}
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+ sourceSets {
+     main {
++        java {
++            exclude 'me/ramidzkh/mekae2/data/**'
++            exclude 'me/ramidzkh/mekae2/integration/**'
++        }
+         resources {
+-            srcDir("src/generated/resources")
++            srcDir('src/generated/resources')
+         }
+     }
+ }
+ 
+-java {
+-    toolchain {
+-        languageVersion = JavaLanguageVersion.of(21)
+-    }
+-}
+-
+-////////////////////
+-// Minecraft
+ neoForge {
+-    version = neoforge_version
+-
+-    runs {
+-        client { client() }
+-        server { server() }
+-
+-        data {
+-            data()
+-            programArguments.addAll(
+-                    "--mod", "appmek",
+-                    "--all",
+-                    "--output", file("src/generated/resources/").getAbsolutePath(),
+-                    "--existing", file("src/main/resources/").getAbsolutePath())
+-        }
+-    }
+-
++    version = neo_version
+     mods {
+         appmek {
+             sourceSet sourceSets.main
+@@ -116,110 +33,30 @@
+     }
+ }
+ 
+-tasks.withType(JavaCompile).configureEach {
+-    options.encoding = "UTF-8"
++dependencies {
++    compileOnly files(
++        'C:/Users/SHC/Desktop/bebbe/_build/port-26-jars/appliedenergistics2-26.4.0-homebaked.jar',
++        'C:/Users/SHC/Desktop/bebbe/_build/port-26-jars/Mekanism-26.4-10.8.0.homebaked.jar',
++        'C:/Users/SHC/Desktop/bebbe/_build/port-26-bump-jars/Jade-mc26.4-NeoForge-26.4.1.jar',
++        'C:/Users/SHC/Desktop/bebbe/_build/port-26-bump-jars/jei-26.4-neoforge-32.4.0.8.jar'
++    )
+ }
+ 
+-// This block of code expands all declared replace properties in the specified resource targets.
+-// A missing property will result in an error. Properties are expanded using ${} Groovy notation.
+-// When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
+-// See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html
+-tasks.withType(ProcessResources).configureEach {
+-    var replaceProperties = [
+-            version: version,
+-            loader_version_range: loader_version_range,
+-            neo_version_range: neo_version_range,
+-            ae2_version_range: ae2_version_range,
+-            mekanism_version_range: mekanism_version_range,
++tasks.withType(JavaCompile).configureEach {
++    options.encoding = 'UTF-8'
++    options.release = 25
++}
++
++processResources {
++    def props = [
++        version: mod_version,
++        loader_version_range: '[13,)',
++        neo_version_range: '[26.4.0,)',
++        ae2_version_range: '[26.4.0,)',
++        mekanism_version_range: '[10.8.0,11-)'
+     ]
+-    inputs.properties(replaceProperties)
+-
+-    filesMatching(["META-INF/neoforge.mods.toml"]) {
+-        expand replaceProperties
++    inputs.properties props
++    filesMatching(['META-INF/neoforge.mods.toml']) {
++        expand props
+     }
+ }
+-
+-/////////////
+-// Spotless
+-spotless {
+-    java {
+-        target("src/main/java/**/*.java")
+-
+-        endWithNewline()
+-        leadingTabsToSpaces()
+-        removeUnusedImports()
+-        toggleOffOn()
+-        eclipse().configFile("codeformat/codeformat.xml")
+-        importOrderFile("codeformat/ae2.importorder")
+-    }
+-
+-    format("json") {
+-        target("src/*/resources/**/*.json")
+-        targetExclude("src/generated/resources/**")
+-        prettier().config(parser: "json")
+-    }
+-}
+-
+-////////////////
+-// CurseForge
+-System.getenv("CURSEFORGE")?.with { String key ->
+-    curseforge {
+-        apiKey = key
+-
+-        project {
+-            id = "574300"
+-            changelogType = "markdown"
+-            changelog = "View changelog at [the release page](https://github.com/AppliedEnergistics/Applied-Mekanistics/releases/tag/${version})"
+-
+-            if (version.contains("alpha")) {
+-                releaseType = "alpha"
+-            } else if (version.contains("beta")) {
+-                releaseType = "beta"
+-            } else {
+-                releaseType = "release"
+-            }
+-
+-            addGameVersion("${minecraft_version}")
+-            addGameVersion("NeoForge")
+-
+-            mainArtifact(jar) {
+-                displayName = "${project.version}"
+-
+-                relations {
+-                    requiredDependency("applied-energistics-2")
+-                    requiredDependency("mekanism")
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-////////////////
+-// Modrinth
+-modrinth {
+-    token.set(System.getenv("MODRINTH"))
+-    projectId.set("applied-mekanistics")
+-    changelog.set("View changelog at [the release page](https://github.com/AppliedEnergistics/Applied-Mekanistics/releases/tag/${version})")
+-    versionNumber.set(project.version)
+-
+-    if (version.contains("alpha")) {
+-        versionType.set("alpha")
+-    } else if (version.contains("beta")) {
+-        versionType.set("beta")
+-    } else {
+-        versionType.set("release")
+-    }
+-
+-    uploadFile.set(jar)
+-    gameVersions.add(minecraft_version)
+-    loaders.add("neoforge")
+-
+-    dependencies {
+-        required.project("ae2")
+-        required.project("mekanism")
+-    }
+-}
+-
+-tasks.modrinth.onlyIf {
+-    System.getenv("MODRINTH")
+-}
+diff --git a/gradle.properties b/gradle.properties
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,32 +1,4 @@
+-minecraft_version=1.21.1
+-neoforge_version=21.1.172
+-ae2_version=19.2.10
+-mekanism_version=10.7.14.79
+-emi_version=1.1.22+1.21.1
+-jade_id=6291517
+-jei_version=19.21.1.304
+-jei_ae2_integration_id=5748513
+-
+-# Dev runtime options
+-## Set to "jei" or "emi" to pick which tooltip mod gets picked at runtime
+-## for the dev environment.
+-runtime_itemlist_mod=emi
+-
+-loader_version_range=[1,)
+-neo_version_range=[21.0,)
+-ae2_version_range=[19.2.10,20.0.0)
+-mekanism_version_range=[10.7.14,11-)
+-
+-org.gradle.caching=true
+-org.gradle.configuration-cache=true
+-org.gradle.parallel=true
+-org.gradle.warning.mode=all
+-
+-# Temp fix for Spotless / Remove Unused Imports:
+-# https://github.com/diffplug/spotless/issues/834
+-org.gradle.jvmargs=-Xmx3G \
+-  --add-exports jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED \
+-  --add-exports jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED \
+-  --add-exports jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED \
+-  --add-exports jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED \
+-  --add-exports jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED
++org.gradle.jvmargs=-Xmx2G
++mod_id=appmek
++mod_version=1.6.0+26.4
++neo_version=26.4.0.32-beta
+diff --git a/settings.gradle b/settings.gradle
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -1 +1,8 @@
+-rootProject.name = "Applied-Mekanistics"
++pluginManagement {
++    repositories {
++        gradlePluginPortal()
++        mavenCentral()
++        maven { url = uri('https://maven.neoforged.net/releases') }
++    }
++}
++rootProject.name = 'applied-mekanistics-nf26.4'
+diff --git a/src/main/java/me/ramidzkh/mekae2/ae2/AMChemicalStackRenderer.java b/src/main/java/me/ramidzkh/mekae2/ae2/AMChemicalStackRenderer.java
+--- a/src/main/java/me/ramidzkh/mekae2/ae2/AMChemicalStackRenderer.java
++++ b/src/main/java/me/ramidzkh/mekae2/ae2/AMChemicalStackRenderer.java
+@@ -6,11 +6,10 @@
+ import com.mojang.blaze3d.vertex.PoseStack;
+ 
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.renderer.MultiBufferSource;
+-import net.minecraft.client.renderer.RenderType;
+-import net.minecraft.client.renderer.texture.OverlayTexture;
+-import net.minecraft.client.renderer.texture.TextureAtlas;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
++import net.minecraft.client.renderer.SubmitNodeCollector;
++import net.minecraft.client.renderer.texture.TextureAtlasSprite;
++import net.minecraft.data.AtlasIds;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.TooltipFlag;
+@@ -18,12 +17,18 @@
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ 
+-import appeng.api.client.AEKeyRenderHandler;
+-import appeng.api.client.AEKeyRendering;
++import appeng.client.api.AEKeyRenderer;
++import appeng.client.api.AEKeyRendering;
+ import appeng.client.gui.style.Blitter;
+ import appeng.util.Platform;
+ 
+-public class AMChemicalStackRenderer implements AEKeyRenderHandler<MekanismKey> {
++public class AMChemicalStackRenderer implements AEKeyRenderer<MekanismKey, AMChemicalStackRenderer.RenderState> {
++
++    public static final class RenderState {
++        public TextureAtlasSprite sprite;
++        public int color;
++        public int packedLight;
++    }
+ 
+     public static void initialize(IEventBus bus) {
+         bus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> {
+@@ -32,85 +37,46 @@
+     }
+ 
+     @Override
+-    public void drawInGui(Minecraft minecraft, GuiGraphics guiGraphics, int x, int y, MekanismKey what) {
+-        var stack = what.getStack();
+-
+-        // MekanismRenderer.getSprite
+-        Blitter.sprite(
+-                Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS)
+-                        .apply(stack.getChemical().getIcon()))
+-                .colorRgb(stack.getChemicalTint())
+-                // Most fluid texture have transparency, but we want an opaque slot
++    public void drawInGui(Minecraft minecraft, GuiGraphicsExtractor guiGraphics, int x, int y, MekanismKey what) {
++        var chemical = what.toResource().getChemical();
++        var sprite = minecraft.getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).getSprite(chemical.icon());
++        Blitter.sprite(sprite)
++                .colorRgb(chemical.tint())
+                 .blending(false)
+                 .dest(x, y, 16, 16)
+                 .blit(guiGraphics);
+     }
+ 
+     @Override
+-    public void drawOnBlockFace(PoseStack poseStack, MultiBufferSource buffers, MekanismKey what, float scale,
+-            int combinedLight, Level level) {
+-        var stack = what.getStack();
+-        var sprite = Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS)
+-                .apply(stack.getChemical().getIcon());
+-        var color = stack.getChemicalTint();
+-
+-        poseStack.pushPose();
+-        // Push it out of the block face a bit to avoid z-fighting
+-        poseStack.translate(0, 0, 0.01f);
+-
+-        var buffer = buffers.getBuffer(RenderType.solid());
+-
+-        // In comparison to items, make it _slightly_ smaller because item icons
+-        // usually don't extend to the full size.
+-        scale -= 0.05f;
+-
+-        // y is flipped here
+-        var x0 = -scale / 2;
+-        var y0 = scale / 2;
+-        var x1 = scale / 2;
+-        var y1 = -scale / 2;
+-
+-        var transform = poseStack.last().pose();
+-        buffer.addVertex(transform, x0, y1, 0)
+-                .setColor(color)
+-                .setUv(sprite.getU0(), sprite.getV1())
+-                .setOverlay(OverlayTexture.NO_OVERLAY)
+-                .setLight(combinedLight)
+-                .setNormal(0, 0, 1);
+-        buffer.addVertex(transform, x1, y1, 0)
+-                .setColor(color)
+-                .setUv(sprite.getU1(), sprite.getV1())
+-                .setOverlay(OverlayTexture.NO_OVERLAY)
+-                .setLight(combinedLight)
+-                .setNormal(0, 0, 1);
+-        buffer.addVertex(transform, x1, y0, 0)
+-                .setColor(color)
+-                .setUv(sprite.getU1(), sprite.getV0())
+-                .setOverlay(OverlayTexture.NO_OVERLAY)
+-                .setLight(combinedLight)
+-                .setNormal(0, 0, 1);
+-        buffer.addVertex(transform, x0, y0, 0)
+-                .setColor(color)
+-                .setUv(sprite.getU0(), sprite.getV0())
+-                .setOverlay(OverlayTexture.NO_OVERLAY)
+-                .setLight(combinedLight)
+-                .setNormal(0, 0, 1);
+-        poseStack.popPose();
++    public Class<RenderState> stateClass() {
++        return RenderState.class;
+     }
+ 
+     @Override
+-    public Component getDisplayName(MekanismKey stack) {
+-        return stack.getDisplayName();
++    public RenderState createState() {
++        return new RenderState();
++    }
++
++    @Override
++    public void extract(RenderState state, MekanismKey what, Level level, int packedLight) {
++        var chemical = what.toResource().getChemical();
++        state.sprite = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).getSprite(chemical.icon());
++        state.color = chemical.tint();
++        state.packedLight = packedLight;
++    }
++
++    @Override
++    public void submit(PoseStack poseStack, RenderState state, SubmitNodeCollector collector, int combinedLight) {
++        // Vulkan-safe no-op stub for in-world chemical icon rendering on block faces
+     }
+ 
+     @Override
+     public List<Component> getTooltip(MekanismKey stack) {
+         var tooltip = new ArrayList<Component>();
+-        tooltip.add(getDisplayName(stack));
++        tooltip.add(stack.getDisplayName());
+ 
+-        stack.getStack().appendHoverText(Item.TooltipContext.EMPTY, tooltip, TooltipFlag.NORMAL);
++        tooltip.addAll(stack.getStack().getTooltipLines(Item.TooltipContext.EMPTY, null, TooltipFlag.NORMAL));
+ 
+-        // Heuristic: If the last line doesn't include the modname, add it ourselves
+         var modName = Platform.formatModName(stack.getModId());
+         if (tooltip.isEmpty() || !tooltip.getLast().getString().equals(modName)) {
+             tooltip.add(Component.literal(modName));
+diff --git a/src/main/java/me/ramidzkh/mekae2/ae2/ChemicalContainerItemStrategy.java b/src/main/java/me/ramidzkh/mekae2/ae2/ChemicalContainerItemStrategy.java
+--- a/src/main/java/me/ramidzkh/mekae2/ae2/ChemicalContainerItemStrategy.java
++++ b/src/main/java/me/ramidzkh/mekae2/ae2/ChemicalContainerItemStrategy.java
+@@ -7,15 +7,19 @@
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.inventory.AbstractContainerMenu;
+ import net.minecraft.world.item.ItemStack;
++import net.neoforged.neoforge.transfer.ResourceHandler;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
+ 
+ import me.ramidzkh.mekae2.MekCapabilities;
+-import mekanism.api.Action;
++import mekanism.api.chemical.ChemicalResource;
+ 
+ import appeng.api.behaviors.ContainerItemStrategy;
+ import appeng.api.config.Actionable;
+ import appeng.api.stacks.GenericStack;
+ 
+-public class ChemicalContainerItemStrategy implements ContainerItemStrategy<MekanismKey, ItemStack> {
++public class ChemicalContainerItemStrategy
++        implements ContainerItemStrategy<MekanismKey, ResourceHandler<ChemicalResource>> {
+ 
+     @Override
+     @Nullable
+@@ -23,81 +27,89 @@
+         if (stack.isEmpty()) {
+             return null;
+         }
+-
+-        var handler = stack.getCapability(MekCapabilities.CHEMICAL.item());
+-
+-        if (handler != null) {
+-            var chemical = handler.extractChemical(Long.MAX_VALUE, Action.SIMULATE);
+-            var key = MekanismKey.of(chemical);
+-
+-            if (key != null) {
+-                return new GenericStack(key, chemical.getAmount());
+-            }
+-        }
+-
+-        return null;
++        var handler = MekCapabilities.CHEMICAL.getCapability(ItemAccess.forStack(stack));
++        return getExtractableContent(handler);
+     }
+ 
+     @Override
+     @Nullable
+-    public ItemStack findCarriedContext(Player player, AbstractContainerMenu menu) {
++    public ResourceHandler<ChemicalResource> findCarriedContext(Player player, AbstractContainerMenu menu) {
+         var carried = menu.getCarried();
+-
+-        if (carried.getCapability(MekCapabilities.CHEMICAL.item()) != null) {
+-            return carried;
++        if (carried.isEmpty()) {
++            return null;
+         }
+-
+-        return null;
++        return MekCapabilities.CHEMICAL.getCapability(ItemAccess.forPlayerCursor(player, menu));
+     }
+ 
+     @Override
+-    public @Nullable ItemStack findPlayerSlotContext(Player player, int slot) {
+-        var carried = player.getInventory().getItem(slot);
+-
+-        if (carried.getCapability(MekCapabilities.CHEMICAL.item()) != null) {
+-            return carried;
++    @Nullable
++    public ResourceHandler<ChemicalResource> findPlayerSlotContext(Player player, int slot) {
++        var stack = player.getInventory().getItem(slot);
++        if (stack.isEmpty()) {
++            return null;
+         }
+-
+-        return null;
++        return MekCapabilities.CHEMICAL.getCapability(ItemAccess.forPlayerSlot(player, slot));
+     }
+ 
+     @Override
+-    public long extract(ItemStack context, MekanismKey what, long amount, Actionable mode) {
+-        var handler = context.getCapability(MekCapabilities.CHEMICAL.item());
+-
+-        if (handler == null) {
++    public long extract(ResourceHandler<ChemicalResource> handler, MekanismKey what, long amount, Actionable mode) {
++        if (handler == null || amount <= 0) {
+             return 0L;
+         }
+-
+-        return handler.extractChemical(what.withAmount(amount), Action.fromFluidAction(mode.getFluidAction()))
+-                .getAmount();
++        try (Transaction tx = Transaction.openRoot()) {
++            int extracted = handler.extract(what.toResource(), (int) Math.min(Integer.MAX_VALUE, amount), tx);
++            if (mode == Actionable.MODULATE) {
++                tx.commit();
++            }
++            return extracted;
++        }
+     }
+ 
+     @Override
+-    public long insert(ItemStack context, MekanismKey what, long amount, Actionable mode) {
+-        var handler = context.getCapability(MekCapabilities.CHEMICAL.item());
+-
+-        if (handler == null) {
++    public long insert(ResourceHandler<ChemicalResource> handler, MekanismKey what, long amount, Actionable mode) {
++        if (handler == null || amount <= 0) {
+             return 0L;
+         }
+-
+-        return amount - handler.insertChemical(what.withAmount(amount), Action.fromFluidAction(mode.getFluidAction()))
+-                .getAmount();
++        try (Transaction tx = Transaction.openRoot()) {
++            int inserted = handler.insert(what.toResource(), (int) Math.min(Integer.MAX_VALUE, amount), tx);
++            if (mode == Actionable.MODULATE) {
++                tx.commit();
++            }
++            return inserted;
++        }
+     }
+ 
+     @Override
+     public void playFillSound(Player player, MekanismKey what) {
+-        player.playNotifySound(SoundEvents.BUCKET_FILL, SoundSource.PLAYERS, 1.0F, 1.0F);
++        player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BUCKET_FILL,
++                SoundSource.PLAYERS, 1.0F, 1.0F);
+     }
+ 
+     @Override
+     public void playEmptySound(Player player, MekanismKey what) {
+-        player.playNotifySound(SoundEvents.BUCKET_EMPTY, SoundSource.PLAYERS, 1.0F, 1.0F);
++        player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BUCKET_EMPTY,
++                SoundSource.PLAYERS, 1.0F, 1.0F);
+     }
+ 
+     @Override
+     @Nullable
+-    public GenericStack getExtractableContent(ItemStack context) {
+-        return getContainedStack(context);
++    public GenericStack getExtractableContent(ResourceHandler<ChemicalResource> handler) {
++        if (handler == null) {
++            return null;
++        }
++        for (int i = 0; i < handler.size(); i++) {
++            ChemicalResource resource = handler.getResource(i);
++            if (resource.isEmpty()) {
++                continue;
++            }
++            long amount = handler.getAmountAsLong(i);
++            if (amount > 0) {
++                var key = MekanismKey.of(resource);
++                if (key != null) {
++                    return new GenericStack(key, amount);
++                }
++            }
++        }
++        return null;
+     }
+ }
+diff --git a/src/main/java/me/ramidzkh/mekae2/ae2/ChemicalP2PTunnelPart.java b/src/main/java/me/ramidzkh/mekae2/ae2/ChemicalP2PTunnelPart.java
+--- a/src/main/java/me/ramidzkh/mekae2/ae2/ChemicalP2PTunnelPart.java
++++ b/src/main/java/me/ramidzkh/mekae2/ae2/ChemicalP2PTunnelPart.java
+@@ -1,194 +1,15 @@
+ package me.ramidzkh.mekae2.ae2;
+ 
+-import java.util.List;
+-
+-import me.ramidzkh.mekae2.AppliedMekanistics;
+ import me.ramidzkh.mekae2.MekCapabilities;
+-import mekanism.api.Action;
+-import mekanism.api.chemical.ChemicalStack;
+-import mekanism.api.chemical.IChemicalHandler;
+ 
+ import appeng.api.parts.IPartItem;
+-import appeng.api.parts.IPartModel;
+-import appeng.items.parts.PartModels;
+-import appeng.parts.p2p.CapabilityP2PTunnelPart;
+-import appeng.parts.p2p.P2PModels;
++import appeng.parts.p2p.ResourceHandlerP2PTunnelPart;
++import mekanism.api.chemical.ChemicalResource;
+ 
+-public class ChemicalP2PTunnelPart extends CapabilityP2PTunnelPart<ChemicalP2PTunnelPart, IChemicalHandler> {
+-
+-    private static final P2PModels MODELS = new P2PModels(AppliedMekanistics.id("part/chemical_p2p_tunnel"));
+-    private static final IChemicalHandler NULL_CHEMICAL_HANDLER = new NullChemicalHandler();
+-
+-    @PartModels
+-    public static List<IPartModel> getModels() {
+-        return MODELS.getModels();
+-    }
++public class ChemicalP2PTunnelPart
++        extends ResourceHandlerP2PTunnelPart<ChemicalP2PTunnelPart, ChemicalResource> {
+ 
+     public ChemicalP2PTunnelPart(IPartItem<?> partItem) {
+-        super(partItem, MekCapabilities.CHEMICAL.block());
+-        inputHandler = new InputChemicalHandler();
+-        outputHandler = new OutputChemicalHandler();
+-        emptyHandler = NULL_CHEMICAL_HANDLER;
+-    }
+-
+-    @Override
+-    public IPartModel getStaticModels() {
+-        return MODELS.getModel(this.isPowered(), this.isActive());
+-    }
+-
+-    private class InputChemicalHandler implements IChemicalHandler {
+-
+-        @Override
+-        public int getChemicalTanks() {
+-            return 1;
+-        }
+-
+-        @Override
+-        public ChemicalStack getChemicalInTank(int tank) {
+-            return ChemicalStack.EMPTY;
+-        }
+-
+-        @Override
+-        public void setChemicalInTank(int tank, ChemicalStack stack) {
+-            throw new UnsupportedOperationException();
+-        }
+-
+-        @Override
+-        public long getChemicalTankCapacity(int tank) {
+-            return Integer.MAX_VALUE;
+-        }
+-
+-        @Override
+-        public boolean isValid(int tank, ChemicalStack stack) {
+-            return true;
+-        }
+-
+-        @Override
+-        public ChemicalStack insertChemical(int tank, ChemicalStack stack, Action action) {
+-            var outputTunnels = getOutputs().size();
+-            var amount = stack.getAmount();
+-
+-            if (outputTunnels == 0 || stack.isEmpty()) {
+-                return stack;
+-            }
+-
+-            var amountPerOutput = amount / outputTunnels;
+-            var overflow = amountPerOutput == 0L ? amount : amount % amountPerOutput;
+-            var total = 0L;
+-
+-            for (var target : getOutputs()) {
+-                try (var capabilityGuard = target.getAdjacentCapability()) {
+-                    var output = capabilityGuard.get();
+-                    var toSend = amountPerOutput + overflow;
+-
+-                    overflow = output.insertChemical(stack.copyWithAmount(toSend), action).getAmount();
+-                    total += toSend - overflow;
+-                }
+-            }
+-
+-            if (action.execute()) {
+-                deductTransportCost(total, MekanismKeyType.TYPE);
+-            }
+-
+-            return stack.copyWithAmount(amount - total);
+-        }
+-
+-        @Override
+-        public ChemicalStack extractChemical(int tank, long amount, Action action) {
+-            return ChemicalStack.EMPTY;
+-        }
+-    }
+-
+-    private class OutputChemicalHandler implements IChemicalHandler {
+-
+-        @Override
+-        public int getChemicalTanks() {
+-            try (var input = getInputCapability()) {
+-                return input.get().getChemicalTanks();
+-            }
+-        }
+-
+-        @Override
+-        public ChemicalStack getChemicalInTank(int tank) {
+-            try (var input = getInputCapability()) {
+-                return input.get().getChemicalInTank(tank);
+-            }
+-        }
+-
+-        @Override
+-        public void setChemicalInTank(int tank, ChemicalStack stack) {
+-            try (var input = getInputCapability()) {
+-                input.get().setChemicalInTank(tank, stack);
+-            }
+-        }
+-
+-        @Override
+-        public long getChemicalTankCapacity(int tank) {
+-            try (var input = getInputCapability()) {
+-                return input.get().getChemicalTankCapacity(tank);
+-            }
+-        }
+-
+-        @Override
+-        public boolean isValid(int tank, ChemicalStack stack) {
+-            try (var input = getInputCapability()) {
+-                return input.get().isValid(tank, stack);
+-            }
+-        }
+-
+-        @Override
+-        public ChemicalStack insertChemical(int tank, ChemicalStack stack, Action action) {
+-            return stack;
+-        }
+-
+-        @Override
+-        public ChemicalStack extractChemical(int tank, long amount, Action action) {
+-            try (var input = getInputCapability()) {
+-                var result = input.get().extractChemical(tank, amount, action);
+-
+-                if (action.execute()) {
+-                    deductTransportCost(result.getAmount(), MekanismKeyType.TYPE);
+-                }
+-
+-                return result;
+-            }
+-        }
+-    }
+-
+-    private static class NullChemicalHandler implements IChemicalHandler {
+-        @Override
+-        public int getChemicalTanks() {
+-            return 0;
+-        }
+-
+-        @Override
+-        public ChemicalStack getChemicalInTank(int tank) {
+-            return ChemicalStack.EMPTY;
+-        }
+-
+-        @Override
+-        public void setChemicalInTank(int tank, ChemicalStack stack) {
+-            throw new UnsupportedOperationException();
+-        }
+-
+-        @Override
+-        public long getChemicalTankCapacity(int tank) {
+-            return 0;
+-        }
+-
+-        @Override
+-        public boolean isValid(int tank, ChemicalStack stack) {
+-            return false;
+-        }
+-
+-        @Override
+-        public ChemicalStack insertChemical(int tank, ChemicalStack stack, Action action) {
+-            return stack;
+-        }
+-
+-        @Override
+-        public ChemicalStack extractChemical(int tank, long amount, Action action) {
+-            return ChemicalStack.EMPTY;
+-        }
++        super(partItem, MekCapabilities.CHEMICAL.block(), ChemicalResource.EMPTY, MekanismKeyType.TYPE);
+     }
+ }
+diff --git a/src/main/java/me/ramidzkh/mekae2/ae2/GenericStackChemicalStorage.java b/src/main/java/me/ramidzkh/mekae2/ae2/GenericStackChemicalStorage.java
+--- a/src/main/java/me/ramidzkh/mekae2/ae2/GenericStackChemicalStorage.java
++++ b/src/main/java/me/ramidzkh/mekae2/ae2/GenericStackChemicalStorage.java
+@@ -1,80 +1,38 @@
+ package me.ramidzkh.mekae2.ae2;
+ 
+-import mekanism.api.Action;
+-import mekanism.api.chemical.ChemicalStack;
+-import mekanism.api.chemical.IChemicalHandler;
++import mekanism.api.chemical.ChemicalResource;
+ 
+ import appeng.api.behaviors.GenericInternalInventory;
+-import appeng.api.config.Actionable;
++import appeng.api.stacks.AEKey;
++import appeng.api.stacks.AEKeyType;
++import appeng.helpers.ResourceConversion;
++import appeng.helpers.externalstorage.GenericStackInvHandler;
+ 
+-public class GenericStackChemicalStorage implements IChemicalHandler {
++public class GenericStackChemicalStorage extends GenericStackInvHandler<ChemicalResource> {
+ 
+-    private final GenericInternalInventory inv;
++    public static final ResourceConversion<ChemicalResource> CONVERSION = new ResourceConversion<>() {
++        @Override
++        public AEKeyType getKeyType() {
++            return MekanismKeyType.TYPE;
++        }
++
++        @Override
++        public ChemicalResource getVariant(AEKey key) {
++            return key instanceof MekanismKey mekKey ? mekKey.toResource() : ChemicalResource.EMPTY;
++        }
++
++        @Override
++        public AEKey getKey(ChemicalResource resource) {
++            return MekanismKey.of(resource);
++        }
++
++        @Override
++        public long getBaseSlotSize(ChemicalResource resource) {
++            return 1000L;
++        }
++    };
+ 
+     public GenericStackChemicalStorage(GenericInternalInventory inv) {
+-        this.inv = inv;
+-    }
+-
+-    @Override
+-    public int getChemicalTanks() {
+-        return inv.size();
+-    }
+-
+-    @Override
+-    public ChemicalStack getChemicalInTank(int tank) {
+-        if (inv.getKey(tank) instanceof MekanismKey what) {
+-            return what.withAmount(inv.getAmount(tank));
+-        }
+-
+-        return ChemicalStack.EMPTY;
+-    }
+-
+-    @Override
+-    public void setChemicalInTank(int tank, ChemicalStack stack) {
+-        throw new UnsupportedOperationException();
+-    }
+-
+-    @Override
+-    public long getChemicalTankCapacity(int tank) {
+-        return inv.getCapacity(MekanismKeyType.TYPE);
+-    }
+-
+-    @Override
+-    public boolean isValid(int tank, ChemicalStack stack) {
+-        var what = MekanismKey.of(stack);
+-        return what == null || inv.isAllowedIn(tank, what);
+-    }
+-
+-    @Override
+-    public ChemicalStack insertChemical(int tank, ChemicalStack stack, Action action) {
+-        var what = MekanismKey.of(stack);
+-
+-        if (what == null) {
+-            return stack;
+-        }
+-
+-        var remainder = stack.getAmount()
+-                - inv.insert(tank, what, stack.getAmount(), Actionable.of(action.toFluidAction()));
+-
+-        if (remainder == 0) {
+-            return ChemicalStack.EMPTY;
+-        }
+-
+-        return stack.copyWithAmount(remainder);
+-    }
+-
+-    @Override
+-    public ChemicalStack extractChemical(int tank, long amount, Action action) {
+-        if (!(inv.getKey(tank) instanceof MekanismKey what)) {
+-            return ChemicalStack.EMPTY;
+-        }
+-
+-        var extracted = inv.extract(tank, what, amount, Actionable.of(action.toFluidAction()));
+-
+-        if (extracted == 0) {
+-            return ChemicalStack.EMPTY;
+-        }
+-
+-        return what.withAmount(extracted);
++        super(CONVERSION, MekanismKeyType.TYPE, inv);
+     }
+ }
+diff --git a/src/main/java/me/ramidzkh/mekae2/ae2/MekanismKey.java b/src/main/java/me/ramidzkh/mekae2/ae2/MekanismKey.java
+--- a/src/main/java/me/ramidzkh/mekae2/ae2/MekanismKey.java
++++ b/src/main/java/me/ramidzkh/mekae2/ae2/MekanismKey.java
+@@ -10,54 +10,63 @@
+ import org.jetbrains.annotations.Nullable;
+ 
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.core.GlobalPos;
+-import net.minecraft.core.HolderLookup;
+ import net.minecraft.core.component.DataComponentType;
+-import net.minecraft.nbt.CompoundTag;
+-import net.minecraft.nbt.NbtOps;
+ import net.minecraft.network.RegistryFriendlyByteBuf;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.Level;
++import net.minecraft.world.level.storage.ValueInput;
++import net.minecraft.world.level.storage.ValueOutput;
+ 
+ import mekanism.api.chemical.Chemical;
++import mekanism.api.chemical.ChemicalResource;
+ import mekanism.api.chemical.ChemicalStack;
+ import mekanism.api.radiation.IRadiationManager;
+ 
+ import appeng.api.stacks.AEKey;
+ import appeng.api.stacks.AEKeyType;
+-import appeng.core.AELog;
+ 
+ public class MekanismKey extends AEKey {
+ 
+     public static final MapCodec<MekanismKey> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+-            Chemical.HOLDER_CODEC.fieldOf("id").forGetter(key -> key.getStack().getChemicalHolder()))
+-            .apply(instance, chemical -> MekanismKey.of(new ChemicalStack(chemical, 1))));
++            ChemicalResource.CODEC.fieldOf("id").forGetter(MekanismKey::toResource))
++            .apply(instance, MekanismKey::of));
+     public static final Codec<MekanismKey> CODEC = MAP_CODEC.codec();
+ 
+-    private final ChemicalStack stack;
++    private final ChemicalResource resource;
+ 
+-    private MekanismKey(ChemicalStack stack) {
+-        this.stack = stack;
++    private MekanismKey(ChemicalResource resource) {
++        this.resource = resource;
++    }
++
++    @Nullable
++    public static MekanismKey of(ChemicalResource resource) {
++        if (resource == null || resource.isEmpty()) {
++            return null;
++        }
++        return new MekanismKey(resource);
+     }
+ 
+     @Nullable
+     public static MekanismKey of(ChemicalStack stack) {
+-        if (stack.isEmpty()) {
++        if (stack == null || stack.isEmpty()) {
+             return null;
+         }
++        return new MekanismKey(ChemicalResource.of(stack));
++    }
+ 
+-        return new MekanismKey(stack.copy());
++    public ChemicalResource toResource() {
++        return resource;
+     }
+ 
+     public ChemicalStack getStack() {
+-        return stack;
++        return resource.toStack(1);
+     }
+ 
+     public ChemicalStack withAmount(long amount) {
+-        return stack.copyWithAmount(amount);
++        return resource.toStack((int) Math.min(Integer.MAX_VALUE, Math.max(0L, amount)));
+     }
+ 
+     @Override
+@@ -71,47 +80,39 @@
+     }
+ 
+     @Nullable
+-    public static MekanismKey fromTag(HolderLookup.Provider registries, CompoundTag tag) {
+-        var ops = registries.createSerializationContext(NbtOps.INSTANCE);
+-
+-        try {
+-            return CODEC.decode(ops, tag).getOrThrow().getFirst();
+-        } catch (Exception e) {
+-            AELog.debug("Tried to load an invalid chemical key from NBT: %s", tag, e);
+-            return null;
+-        }
++    public static MekanismKey fromTag(ValueInput input) {
++        return input.read("id", ChemicalResource.CODEC).map(MekanismKey::of).orElse(null);
+     }
+ 
+     @Override
+-    public CompoundTag toTag(HolderLookup.Provider registries) {
+-        var ops = registries.createSerializationContext(NbtOps.INSTANCE);
+-        return (CompoundTag) CODEC.encodeStart(ops, this).getOrThrow();
++    public void toTag(ValueOutput output) {
++        output.store("id", ChemicalResource.CODEC, resource);
+     }
+ 
+     @Override
+     public Object getPrimaryKey() {
+-        return stack.getChemical();
++        return resource.getChemical();
+     }
+ 
+     @Override
+-    public ResourceLocation getId() {
+-        return stack.getChemicalHolder().getKey().location();
++    public Identifier getId() {
++        return resource.typeHolder().unwrapKey().orElseThrow().identifier();
+     }
+ 
+     @Override
+     public void addDrops(long amount, List<ItemStack> drops, Level level, BlockPos pos) {
+-        IRadiationManager.INSTANCE.dumpRadiation(GlobalPos.of(level.dimension(), pos), withAmount(amount));
++        IRadiationManager.INSTANCE.dumpRadiation(level, pos, resource, amount);
+     }
+ 
+     @Override
+     protected Component computeDisplayName() {
+-        return stack.getChemical().getTextComponent();
++        return Component.translatable(resource.getTranslationKey());
+     }
+ 
+     @Override
++    @SuppressWarnings("unchecked")
+     public boolean isTagged(TagKey<?> tag) {
+-        // This will just return false for incorrectly cast tags
+-        return stack.is((TagKey<Chemical>) tag);
++        return resource.typeHolder().is((TagKey<Chemical>) tag);
+     }
+ 
+     @Override
+@@ -126,11 +127,11 @@
+ 
+     @Override
+     public void writeToPacket(RegistryFriendlyByteBuf data) {
+-        ChemicalStack.STREAM_CODEC.encode(data, stack);
++        ChemicalResource.STREAM_CODEC.encode(data, resource);
+     }
+ 
+     public static MekanismKey fromPacket(RegistryFriendlyByteBuf data) {
+-        return new MekanismKey(ChemicalStack.STREAM_CODEC.decode(data));
++        return new MekanismKey(ChemicalResource.STREAM_CODEC.decode(data));
+     }
+ 
+     @Override
+@@ -140,18 +141,16 @@
+         if (o == null || getClass() != o.getClass())
+             return false;
+         var that = (MekanismKey) o;
+-        return Objects.equals(stack.getChemical(), that.stack.getChemical());
++        return Objects.equals(resource, that.resource);
+     }
+ 
+     @Override
+     public int hashCode() {
+-        return Objects.hash(stack.getChemical());
++        return resource.hashCode();
+     }
+ 
+     @Override
+     public String toString() {
+-        return "MekanismKey{" +
+-                "stack=" + stack.getChemical() +
+-                '}';
++        return "MekanismKey{resource=" + resource + '}';
+     }
+ }
+diff --git a/src/main/java/me/ramidzkh/mekae2/ae2/MekanismKeyType.java b/src/main/java/me/ramidzkh/mekae2/ae2/MekanismKeyType.java
+--- a/src/main/java/me/ramidzkh/mekae2/ae2/MekanismKeyType.java
++++ b/src/main/java/me/ramidzkh/mekae2/ae2/MekanismKeyType.java
+@@ -5,14 +5,12 @@
+ 
+ import com.mojang.serialization.MapCodec;
+ 
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.network.RegistryFriendlyByteBuf;
+ import net.minecraft.tags.TagKey;
++import net.minecraft.world.level.storage.ValueInput;
+ 
+ import me.ramidzkh.mekae2.AMText;
+ import me.ramidzkh.mekae2.AppliedMekanistics;
+-import mekanism.api.MekanismAPI;
+ 
+ import appeng.api.stacks.AEFluidKey;
+ import appeng.api.stacks.AEKey;
+@@ -31,14 +29,11 @@
+         return MekanismKey.MAP_CODEC;
+     }
+ 
+-    // Copied from AEFluidKey
+     @Override
+     public int getAmountPerOperation() {
+-        // On Forge this was 125mb (so 125/1000th of a bucket)
+         return AEFluidKey.AMOUNT_BUCKET * 125 / 1000;
+     }
+ 
+-    // Copied from AEFluidKey
+     @Override
+     public int getAmountPerByte() {
+         return 8 * AEFluidKey.AMOUNT_BUCKET;
+@@ -51,11 +46,10 @@
+     }
+ 
+     @Override
+-    public AEKey loadKeyFromTag(HolderLookup.Provider registries, CompoundTag tag) {
+-        return MekanismKey.fromTag(registries, tag);
++    public AEKey loadKeyFromTag(ValueInput input) {
++        return MekanismKey.fromTag(input);
+     }
+ 
+-    // Copied from AEFluidKey
+     @Override
+     public int getAmountPerUnit() {
+         return AEFluidKey.AMOUNT_BUCKET;
+@@ -63,10 +57,9 @@
+ 
+     @Override
+     public Stream<TagKey<?>> getTagNames() {
+-        return MekanismAPI.CHEMICAL_REGISTRY.getTagNames().map(t -> t);
++        return Stream.empty();
+     }
+ 
+-    // Copied from AEFluidKey
+     @Override
+     public String getUnitSymbol() {
+         return "B";
+diff --git a/src/main/java/me/ramidzkh/mekae2/ae2/package-info.java b/src/main/java/me/ramidzkh/mekae2/ae2/package-info.java
+--- a/src/main/java/me/ramidzkh/mekae2/ae2/package-info.java
++++ b/src/main/java/me/ramidzkh/mekae2/ae2/package-info.java
+@@ -1,7 +1,5 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ package me.ramidzkh.mekae2.ae2;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
+diff --git a/src/main/java/me/ramidzkh/mekae2/ae2/stack/ChemicalHandlerFacade.java b/src/main/java/me/ramidzkh/mekae2/ae2/stack/ChemicalHandlerFacade.java
+--- a/src/main/java/me/ramidzkh/mekae2/ae2/stack/ChemicalHandlerFacade.java
++++ b/src/main/java/me/ramidzkh/mekae2/ae2/stack/ChemicalHandlerFacade.java
+@@ -1,11 +1,12 @@
+ package me.ramidzkh.mekae2.ae2.stack;
+ 
+ import net.minecraft.network.chat.Component;
++import net.neoforged.neoforge.transfer.ResourceHandler;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
+ 
+ import me.ramidzkh.mekae2.AMText;
+ import me.ramidzkh.mekae2.ae2.MekanismKey;
+-import mekanism.api.Action;
+-import mekanism.api.chemical.IChemicalHandler;
++import mekanism.api.chemical.ChemicalResource;
+ 
+ import appeng.api.config.Actionable;
+ import appeng.api.networking.security.IActionSource;
+@@ -14,22 +15,24 @@
+ import appeng.api.storage.MEStorage;
+ import appeng.core.localization.GuiText;
+ 
+-public record ChemicalHandlerFacade(IChemicalHandler handler, boolean extractableOnly,
++public record ChemicalHandlerFacade(ResourceHandler<ChemicalResource> handler, boolean extractableOnly,
+         Runnable changeListener) implements MEStorage {
+ 
+-    /**
+-     * Clamp reported values to avoid overflows when amounts get too close to Long.MAX_VALUE.
+-     */
+     private static final long MAX_REPORTED_AMOUNT = 1L << 42;
+ 
+     @Override
+     public long insert(AEKey what, long amount, Actionable mode, IActionSource source) {
+-        if (!(what instanceof MekanismKey key)) {
++        if (!(what instanceof MekanismKey key) || amount <= 0) {
+             return 0;
+         }
+ 
+-        var inserted = amount - handler
+-                .insertChemical(key.withAmount(amount), Action.fromFluidAction(mode.getFluidAction())).getAmount();
++        int inserted;
++        try (Transaction tx = Transaction.openRoot()) {
++            inserted = handler.insert(key.toResource(), (int) Math.min(Integer.MAX_VALUE, amount), tx);
++            if (mode == Actionable.MODULATE) {
++                tx.commit();
++            }
++        }
+ 
+         if (inserted > 0 && mode == Actionable.MODULATE) {
+             this.changeListener.run();
+@@ -40,12 +43,17 @@
+ 
+     @Override
+     public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
+-        if (!(what instanceof MekanismKey key)) {
++        if (!(what instanceof MekanismKey key) || amount <= 0) {
+             return 0;
+         }
+ 
+-        var extracted = handler.extractChemical(key.withAmount(amount), Action.fromFluidAction(mode.getFluidAction()))
+-                .getAmount();
++        int extracted;
++        try (Transaction tx = Transaction.openRoot()) {
++            extracted = handler.extract(key.toResource(), (int) Math.min(Integer.MAX_VALUE, amount), tx);
++            if (mode == Actionable.MODULATE) {
++                tx.commit();
++            }
++        }
+ 
+         if (extracted > 0 && mode == Actionable.MODULATE) {
+             this.changeListener.run();
+@@ -61,20 +69,28 @@
+ 
+     @Override
+     public void getAvailableStacks(KeyCounter out) {
+-        for (var i = 0; i < handler.getChemicalTanks(); i++) {
+-            var stack = handler.getChemicalInTank(i);
+-            var key = MekanismKey.of(stack);
++        for (var i = 0; i < handler.size(); i++) {
++            var resource = handler.getResource(i);
++            var key = MekanismKey.of(resource);
+ 
+             if (key == null) {
+                 continue;
+             }
+ 
+-            // Skip resources that cannot be extracted if that filter was enabled
+-            if (extractableOnly && handler.extractChemical(stack, Action.SIMULATE).isEmpty()) {
++            long amount = handler.getAmountAsLong(i);
++            if (amount <= 0) {
+                 continue;
+             }
+ 
+-            out.add(key, Math.min(stack.getAmount(), MAX_REPORTED_AMOUNT));
++            if (extractableOnly) {
++                try (Transaction tx = Transaction.openRoot()) {
++                    if (handler.extract(i, resource, 1, tx) <= 0) {
++                        continue;
++                    }
++                }
++            }
++
++            out.add(key, Math.min(amount, MAX_REPORTED_AMOUNT));
+         }
+     }
+ }
+diff --git a/src/main/java/me/ramidzkh/mekae2/ae2/stack/MekanismExternalStorageStrategy.java b/src/main/java/me/ramidzkh/mekae2/ae2/stack/MekanismExternalStorageStrategy.java
+--- a/src/main/java/me/ramidzkh/mekae2/ae2/stack/MekanismExternalStorageStrategy.java
++++ b/src/main/java/me/ramidzkh/mekae2/ae2/stack/MekanismExternalStorageStrategy.java
+@@ -6,16 +6,17 @@
+ import net.minecraft.core.Direction;
+ import net.minecraft.server.level.ServerLevel;
+ import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
++import net.neoforged.neoforge.transfer.ResourceHandler;
+ 
+ import me.ramidzkh.mekae2.MekCapabilities;
+-import mekanism.api.chemical.IChemicalHandler;
++import mekanism.api.chemical.ChemicalResource;
+ 
+ import appeng.api.behaviors.ExternalStorageStrategy;
+ import appeng.api.storage.MEStorage;
+ 
+ public class MekanismExternalStorageStrategy implements ExternalStorageStrategy {
+ 
+-    private final BlockCapabilityCache<IChemicalHandler, Direction> cache;
++    private final BlockCapabilityCache<ResourceHandler<ChemicalResource>, Direction> cache;
+ 
+     public MekanismExternalStorageStrategy(ServerLevel level, BlockPos fromPos, Direction fromSide) {
+         this.cache = BlockCapabilityCache.create(MekCapabilities.CHEMICAL.block(), level, fromPos, fromSide);
+diff --git a/src/main/java/me/ramidzkh/mekae2/ae2/stack/MekanismStackExportStrategy.java b/src/main/java/me/ramidzkh/mekae2/ae2/stack/MekanismStackExportStrategy.java
+--- a/src/main/java/me/ramidzkh/mekae2/ae2/stack/MekanismStackExportStrategy.java
++++ b/src/main/java/me/ramidzkh/mekae2/ae2/stack/MekanismStackExportStrategy.java
+@@ -7,11 +7,12 @@
+ import net.minecraft.core.Direction;
+ import net.minecraft.server.level.ServerLevel;
+ import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
++import net.neoforged.neoforge.transfer.ResourceHandler;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
+ 
+ import me.ramidzkh.mekae2.MekCapabilities;
+ import me.ramidzkh.mekae2.ae2.MekanismKey;
+-import mekanism.api.Action;
+-import mekanism.api.chemical.IChemicalHandler;
++import mekanism.api.chemical.ChemicalResource;
+ 
+ import appeng.api.behaviors.StackExportStrategy;
+ import appeng.api.behaviors.StackTransferContext;
+@@ -22,7 +23,7 @@
+ public class MekanismStackExportStrategy implements StackExportStrategy {
+ 
+     private static final Logger LOGGER = LoggerFactory.getLogger(MekanismStackExportStrategy.class);
+-    private final BlockCapabilityCache<IChemicalHandler, Direction> cache;
++    private final BlockCapabilityCache<ResourceHandler<ChemicalResource>, Direction> cache;
+ 
+     public MekanismStackExportStrategy(ServerLevel level, BlockPos fromPos, Direction fromSide) {
+         this.cache = BlockCapabilityCache.create(MekCapabilities.CHEMICAL.block(), level, fromPos, fromSide);
+@@ -30,18 +31,16 @@
+ 
+     @Override
+     public long transfer(StackTransferContext context, AEKey what, long amount) {
+-        if (!(what instanceof MekanismKey mekanismKey)) {
++        if (!(what instanceof MekanismKey mekanismKey) || amount <= 0) {
+             return 0;
+         }
+ 
+         var storage = cache.getCapability();
+-
+         if (storage == null) {
+             return 0;
+         }
+ 
+         var inv = context.getInternalStorage();
+-
+         var extracted = StorageHelper.poweredExtraction(
+                 context.getEnergySource(),
+                 inv.getInventory(),
+@@ -50,9 +49,14 @@
+                 context.getActionSource(),
+                 Actionable.SIMULATE);
+ 
+-        var wasInserted = extracted
+-                - storage.insertChemical(mekanismKey.withAmount(extracted),
+-                        Action.SIMULATE).getAmount();
++        if (extracted <= 0) {
++            return 0;
++        }
++
++        long wasInserted;
++        try (Transaction tx = Transaction.openRoot()) {
++            wasInserted = storage.insert(mekanismKey.toResource(), (int) Math.min(Integer.MAX_VALUE, extracted), tx);
++        }
+ 
+         if (wasInserted > 0) {
+             extracted = StorageHelper.poweredExtraction(
+@@ -63,11 +67,12 @@
+                     context.getActionSource(),
+                     Actionable.MODULATE);
+ 
+-            wasInserted = extracted
+-                    - storage.insertChemical(mekanismKey.withAmount(extracted), Action.EXECUTE).getAmount();
++            try (Transaction tx = Transaction.openRoot()) {
++                wasInserted = storage.insert(mekanismKey.toResource(), (int) Math.min(Integer.MAX_VALUE, extracted), tx);
++                tx.commit();
++            }
+ 
+             if (wasInserted < extracted) {
+-                // Be nice and try to give the overflow back
+                 var leftover = extracted - wasInserted;
+                 leftover -= inv.getInventory().insert(what, leftover, Actionable.MODULATE, context.getActionSource());
+ 
+@@ -83,18 +88,21 @@
+ 
+     @Override
+     public long push(AEKey what, long amount, Actionable mode) {
+-        if (!(what instanceof MekanismKey mekanismKey)) {
++        if (!(what instanceof MekanismKey mekanismKey) || amount <= 0) {
+             return 0;
+         }
+ 
+         var storage = cache.getCapability();
+-
+         if (storage == null) {
+             return 0;
+         }
+ 
+-        return amount
+-                - storage.insertChemical(mekanismKey.withAmount(amount), Action.fromFluidAction(mode.getFluidAction()))
+-                        .getAmount();
++        try (Transaction tx = Transaction.openRoot()) {
++            int inserted = storage.insert(mekanismKey.toResource(), (int) Math.min(Integer.MAX_VALUE, amount), tx);
++            if (mode == Actionable.MODULATE) {
++                tx.commit();
++            }
++            return inserted;
++        }
+     }
+ }
+diff --git a/src/main/java/me/ramidzkh/mekae2/ae2/stack/MekanismStackImportStrategy.java b/src/main/java/me/ramidzkh/mekae2/ae2/stack/MekanismStackImportStrategy.java
+--- a/src/main/java/me/ramidzkh/mekae2/ae2/stack/MekanismStackImportStrategy.java
++++ b/src/main/java/me/ramidzkh/mekae2/ae2/stack/MekanismStackImportStrategy.java
+@@ -4,12 +4,13 @@
+ import net.minecraft.core.Direction;
+ import net.minecraft.server.level.ServerLevel;
+ import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
++import net.neoforged.neoforge.transfer.ResourceHandler;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
+ 
+ import me.ramidzkh.mekae2.MekCapabilities;
+ import me.ramidzkh.mekae2.ae2.MekanismKey;
+ import me.ramidzkh.mekae2.ae2.MekanismKeyType;
+-import mekanism.api.Action;
+-import mekanism.api.chemical.IChemicalHandler;
++import mekanism.api.chemical.ChemicalResource;
+ 
+ import appeng.api.behaviors.StackImportStrategy;
+ import appeng.api.behaviors.StackTransferContext;
+@@ -18,7 +19,7 @@
+ 
+ public class MekanismStackImportStrategy implements StackImportStrategy {
+ 
+-    private final BlockCapabilityCache<IChemicalHandler, Direction> cache;
++    private final BlockCapabilityCache<ResourceHandler<ChemicalResource>, Direction> cache;
+ 
+     public MekanismStackImportStrategy(ServerLevel level, BlockPos fromPos, Direction fromSide) {
+         this.cache = BlockCapabilityCache.create(MekCapabilities.CHEMICAL.block(), level, fromPos, fromSide);
+@@ -31,7 +32,6 @@
+         }
+ 
+         var handler = cache.getCapability();
+-
+         if (handler == null) {
+             return false;
+         }
+@@ -41,36 +41,43 @@
+ 
+         var inv = context.getInternalStorage();
+ 
+-        // Try to find an extractable resource that fits our filter
+-        for (var i = 0; i < handler.getChemicalTanks() && remainingTransferAmount > 0; i++) {
+-            var stack = handler.getChemicalInTank(i);
+-            var resource = MekanismKey.of(stack);
++        for (var i = 0; i < handler.size() && remainingTransferAmount > 0; i++) {
++            var chemRes = handler.getResource(i);
++            var resource = MekanismKey.of(chemRes);
+ 
+             if (resource == null
+-                    // Regard a filter that is set on the bus
+                     || context.isInFilter(resource) == context.isInverted()) {
+                 continue;
+             }
+ 
+-            // Check how much of *this* resource we can actually insert into the network, it might be 0
+-            // if the cells are partitioned or there's not enough types left, etc.
+             var amountForThisResource = inv.getInventory().insert(resource, remainingTransferAmount,
+                     Actionable.SIMULATE,
+                     context.getActionSource());
+ 
+-            // Try to simulate-extract it
+-            var amount = handler.extractChemical(resource.withAmount(amountForThisResource), Action.EXECUTE)
+-                    .getAmount();
++            if (amountForThisResource <= 0) {
++                continue;
++            }
++
++            long amount;
++            try (Transaction tx = Transaction.openRoot()) {
++                amount = handler.extract(chemRes, (int) Math.min(Integer.MAX_VALUE, amountForThisResource), tx);
++                if (amount > 0) {
++                    tx.commit();
++                }
++            }
+ 
+             if (amount > 0) {
+                 var inserted = inv.getInventory().insert(resource, amount, Actionable.MODULATE,
+                         context.getActionSource());
+ 
+                 if (inserted < amount) {
+-                    // Be nice and try to give the overflow back
+                     var leftover = amount - inserted;
+-                    leftover = handler
+-                            .insertChemical(resource.withAmount(leftover), Action.EXECUTE).getAmount();
++                    int returned;
++                    try (Transaction tx = Transaction.openRoot()) {
++                        returned = handler.insert(chemRes, (int) Math.min(Integer.MAX_VALUE, leftover), tx);
++                        tx.commit();
++                    }
++                    leftover -= returned;
+ 
+                     if (leftover > 0) {
+                         AELog.warn("Extracted %dx%s from adjacent storage and voided it because network refused insert",
+diff --git a/src/main/java/me/ramidzkh/mekae2/ae2/stack/package-info.java b/src/main/java/me/ramidzkh/mekae2/ae2/stack/package-info.java
+--- a/src/main/java/me/ramidzkh/mekae2/ae2/stack/package-info.java
++++ b/src/main/java/me/ramidzkh/mekae2/ae2/stack/package-info.java
+@@ -1,7 +1,5 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ package me.ramidzkh.mekae2.ae2.stack;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
+diff --git a/src/main/java/me/ramidzkh/mekae2/AMItems.java b/src/main/java/me/ramidzkh/mekae2/AMItems.java
+--- a/src/main/java/me/ramidzkh/mekae2/AMItems.java
++++ b/src/main/java/me/ramidzkh/mekae2/AMItems.java
+@@ -1,6 +1,5 @@
+ package me.ramidzkh.mekae2;
+ 
+-import net.minecraft.Util;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.world.item.CreativeModeTab;
+ import net.minecraft.world.item.Item;
+@@ -14,13 +13,11 @@
+ import me.ramidzkh.mekae2.item.ChemicalPortableCellItem;
+ import me.ramidzkh.mekae2.item.ChemicalStorageCell;
+ 
+-import appeng.api.parts.PartModels;
+ import appeng.block.AEBaseBlock;
+ import appeng.block.AEBaseBlockItem;
+ import appeng.items.AEBaseItem;
+ import appeng.items.materials.MaterialItem;
+ import appeng.items.parts.PartItem;
+-import appeng.items.parts.PartModelsHelper;
+ import appeng.items.storage.StorageTier;
+ 
+ public class AMItems {
+@@ -34,14 +31,6 @@
+         ITEMS.register(bus);
+     }
+ 
+-    private static Item basic() {
+-        return new MaterialItem(properties());
+-    }
+-
+-    private static Item.Properties properties() {
+-        return new Item.Properties();
+-    }
+-
+     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> CREATIVE_TAB = TABS.register("main",
+             () -> CreativeModeTab.builder()
+                     .title(AMText.CREATIVE_TAB.formatted())
+@@ -50,7 +39,6 @@
+                         for (var entry : ITEMS.getEntries()) {
+                             var item = entry.get();
+ 
+-                            // For block items, the block controls the creative tab
+                             if (item instanceof AEBaseBlockItem baseItem
+                                     && baseItem.getBlock() instanceof AEBaseBlock baseBlock) {
+                                 baseBlock.addToMainCreativeTab(params, output);
+@@ -63,46 +51,44 @@
+                     })
+                     .build());
+ 
+-    public static final DeferredItem<Item> CHEMICAL_CELL_HOUSING = ITEMS.register("chemical_cell_housing",
+-            AMItems::basic);
++    public static final DeferredItem<Item> CHEMICAL_CELL_HOUSING = ITEMS.registerItem("chemical_cell_housing",
++            MaterialItem::new);
+ 
+-    public static final DeferredItem<Item> CHEMICAL_CELL_1K = ITEMS.register("chemical_storage_cell_1k",
+-            () -> new ChemicalStorageCell(properties().stacksTo(1), StorageTier.SIZE_1K));
+-    public static final DeferredItem<Item> CHEMICAL_CELL_4K = ITEMS.register("chemical_storage_cell_4k",
+-            () -> new ChemicalStorageCell(properties().stacksTo(1), StorageTier.SIZE_4K));
+-    public static final DeferredItem<Item> CHEMICAL_CELL_16K = ITEMS.register("chemical_storage_cell_16k",
+-            () -> new ChemicalStorageCell(properties().stacksTo(1), StorageTier.SIZE_16K));
+-    public static final DeferredItem<Item> CHEMICAL_CELL_64K = ITEMS.register("chemical_storage_cell_64k",
+-            () -> new ChemicalStorageCell(properties().stacksTo(1), StorageTier.SIZE_64K));
+-    public static final DeferredItem<Item> CHEMICAL_CELL_256K = ITEMS.register("chemical_storage_cell_256k",
+-            () -> new ChemicalStorageCell(properties().stacksTo(1), StorageTier.SIZE_256K));
++    public static final DeferredItem<Item> CHEMICAL_CELL_1K = ITEMS.registerItem("chemical_storage_cell_1k",
++            p -> new ChemicalStorageCell(p.stacksTo(1), StorageTier.SIZE_1K));
++    public static final DeferredItem<Item> CHEMICAL_CELL_4K = ITEMS.registerItem("chemical_storage_cell_4k",
++            p -> new ChemicalStorageCell(p.stacksTo(1), StorageTier.SIZE_4K));
++    public static final DeferredItem<Item> CHEMICAL_CELL_16K = ITEMS.registerItem("chemical_storage_cell_16k",
++            p -> new ChemicalStorageCell(p.stacksTo(1), StorageTier.SIZE_16K));
++    public static final DeferredItem<Item> CHEMICAL_CELL_64K = ITEMS.registerItem("chemical_storage_cell_64k",
++            p -> new ChemicalStorageCell(p.stacksTo(1), StorageTier.SIZE_64K));
++    public static final DeferredItem<Item> CHEMICAL_CELL_256K = ITEMS.registerItem("chemical_storage_cell_256k",
++            p -> new ChemicalStorageCell(p.stacksTo(1), StorageTier.SIZE_256K));
+ 
+-    public static final DeferredItem<Item> PORTABLE_CHEMICAL_CELL_1K = ITEMS.register(
++    public static final DeferredItem<Item> PORTABLE_CHEMICAL_CELL_1K = ITEMS.registerItem(
+             "portable_chemical_cell_1k",
+-            () -> new ChemicalPortableCellItem(18, AMMenus.PORTABLE_CHEMICAL_CELL_TYPE, StorageTier.SIZE_1K,
+-                    properties().stacksTo(1), 0x80caff));
+-    public static final DeferredItem<Item> PORTABLE_CHEMICAL_CELL_4K = ITEMS.register(
++            p -> new ChemicalPortableCellItem(18, AMMenus.PORTABLE_CHEMICAL_CELL_TYPE, StorageTier.SIZE_1K,
++                    p.stacksTo(1), 0x80caff));
++    public static final DeferredItem<Item> PORTABLE_CHEMICAL_CELL_4K = ITEMS.registerItem(
+             "portable_chemical_cell_4k",
+-            () -> new ChemicalPortableCellItem(18, AMMenus.PORTABLE_CHEMICAL_CELL_TYPE, StorageTier.SIZE_4K,
+-                    properties().stacksTo(1), 0x80caff));
+-    public static final DeferredItem<Item> PORTABLE_CHEMICAL_CELL_16K = ITEMS.register(
++            p -> new ChemicalPortableCellItem(18, AMMenus.PORTABLE_CHEMICAL_CELL_TYPE, StorageTier.SIZE_4K,
++                    p.stacksTo(1), 0x80caff));
++    public static final DeferredItem<Item> PORTABLE_CHEMICAL_CELL_16K = ITEMS.registerItem(
+             "portable_chemical_cell_16k",
+-            () -> new ChemicalPortableCellItem(18, AMMenus.PORTABLE_CHEMICAL_CELL_TYPE, StorageTier.SIZE_16K,
+-                    properties().stacksTo(1), 0x80caff));
+-    public static final DeferredItem<Item> PORTABLE_CHEMICAL_CELL_64K = ITEMS.register(
++            p -> new ChemicalPortableCellItem(18, AMMenus.PORTABLE_CHEMICAL_CELL_TYPE, StorageTier.SIZE_16K,
++                    p.stacksTo(1), 0x80caff));
++    public static final DeferredItem<Item> PORTABLE_CHEMICAL_CELL_64K = ITEMS.registerItem(
+             "portable_chemical_cell_64k",
+-            () -> new ChemicalPortableCellItem(18, AMMenus.PORTABLE_CHEMICAL_CELL_TYPE, StorageTier.SIZE_64K,
+-                    properties().stacksTo(1), 0x80caff));
+-    public static final DeferredItem<Item> PORTABLE_CHEMICAL_CELL_256K = ITEMS.register(
++            p -> new ChemicalPortableCellItem(18, AMMenus.PORTABLE_CHEMICAL_CELL_TYPE, StorageTier.SIZE_64K,
++                    p.stacksTo(1), 0x80caff));
++    public static final DeferredItem<Item> PORTABLE_CHEMICAL_CELL_256K = ITEMS.registerItem(
+             "portable_chemical_cell_256k",
+-            () -> new ChemicalPortableCellItem(18, AMMenus.PORTABLE_CHEMICAL_CELL_TYPE, StorageTier.SIZE_256K,
+-                    properties().stacksTo(1), 0x80caff));
++            p -> new ChemicalPortableCellItem(18, AMMenus.PORTABLE_CHEMICAL_CELL_TYPE, StorageTier.SIZE_256K,
++                    p.stacksTo(1), 0x80caff));
+ 
+-    public static final DeferredItem<PartItem<ChemicalP2PTunnelPart>> CHEMICAL_P2P_TUNNEL = Util.make(() -> {
+-        PartModels.registerModels(PartModelsHelper.createModels(ChemicalP2PTunnelPart.class));
+-        return ITEMS.register("chemical_p2p_tunnel",
+-                () -> new PartItem<>(properties(), ChemicalP2PTunnelPart.class, ChemicalP2PTunnelPart::new));
+-    });
++    public static final DeferredItem<PartItem<ChemicalP2PTunnelPart>> CHEMICAL_P2P_TUNNEL = ITEMS.registerItem(
++            "chemical_p2p_tunnel",
++            p -> new PartItem<>(p, ChemicalP2PTunnelPart.class, ChemicalP2PTunnelPart::new));
+ 
+     public static DeferredItem<Item> get(Tier tier) {
+         return switch (tier) {
+diff --git a/src/main/java/me/ramidzkh/mekae2/AMMenus.java b/src/main/java/me/ramidzkh/mekae2/AMMenus.java
+--- a/src/main/java/me/ramidzkh/mekae2/AMMenus.java
++++ b/src/main/java/me/ramidzkh/mekae2/AMMenus.java
+@@ -1,12 +1,11 @@
+ package me.ramidzkh.mekae2;
+ 
++import net.minecraft.core.registries.Registries;
+ import net.minecraft.world.inventory.MenuType;
+ import net.neoforged.bus.api.IEventBus;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import appeng.api.implementations.menuobjects.IPortableTerminal;
+-import appeng.client.gui.me.common.MEStorageScreen;
+-import appeng.init.client.InitScreens;
+ import appeng.menu.implementations.MenuTypeBuilder;
+ import appeng.menu.me.common.MEStorageMenu;
+ 
+@@ -16,11 +15,12 @@
+             .create(MEStorageMenu::new, IPortableTerminal.class)
+             .build(AppliedMekanistics.id("portable_chemical_cell"));
+ 
+-    @SuppressWarnings("RedundantTypeArguments")
+     public static void initialize(IEventBus bus) {
+-        bus.addListener((RegisterMenuScreensEvent event) -> {
+-            InitScreens.<MEStorageMenu, MEStorageScreen<MEStorageMenu>>register(event, PORTABLE_CHEMICAL_CELL_TYPE,
+-                    MEStorageScreen::new, "/screens/terminals/portable_chemical_cell.json");
++        bus.addListener((RegisterEvent event) -> {
++            if (event.getRegistryKey().equals(Registries.MENU)) {
++                event.register(Registries.MENU, AppliedMekanistics.id("portable_chemical_cell"),
++                        () -> PORTABLE_CHEMICAL_CELL_TYPE);
++            }
+         });
+     }
+ }
+diff --git a/src/main/java/me/ramidzkh/mekae2/AppliedMekanistics.java b/src/main/java/me/ramidzkh/mekae2/AppliedMekanistics.java
+--- a/src/main/java/me/ramidzkh/mekae2/AppliedMekanistics.java
++++ b/src/main/java/me/ramidzkh/mekae2/AppliedMekanistics.java
+@@ -5,7 +5,7 @@
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.block.Block;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.EventPriority;
+@@ -21,14 +21,12 @@
+ import me.ramidzkh.mekae2.ae2.stack.MekanismExternalStorageStrategy;
+ import me.ramidzkh.mekae2.ae2.stack.MekanismStackExportStrategy;
+ import me.ramidzkh.mekae2.ae2.stack.MekanismStackImportStrategy;
+-import me.ramidzkh.mekae2.data.MekAE2DataGenerators;
+ import me.ramidzkh.mekae2.qio.QioSupport;
+ 
+ import appeng.api.AECapabilities;
+ import appeng.api.behaviors.ContainerItemStrategy;
+ import appeng.api.behaviors.GenericInternalInventory;
+ import appeng.api.behaviors.GenericSlotCapacities;
+-import appeng.api.client.StorageCellModels;
+ import appeng.api.features.P2PTunnelAttunement;
+ import appeng.api.parts.RegisterPartCapabilitiesEvent;
+ import appeng.api.stacks.AEKeyType;
+@@ -43,15 +41,13 @@
+ 
+     public static final String ID = "appmek";
+ 
+-    public static ResourceLocation id(String path) {
+-        return ResourceLocation.fromNamespaceAndPath(ID, path);
++    public static Identifier id(String path) {
++        return Identifier.fromNamespaceAndPath(ID, path);
+     }
+ 
+     public AppliedMekanistics(IEventBus bus) {
+         AMItems.initialize(bus);
+         AMMenus.initialize(bus);
+-
+-        bus.addListener(MekAE2DataGenerators::onGatherData);
+ 
+         bus.addListener((RegisterEvent event) -> {
+             if (!event.getRegistryKey().equals(Registries.BLOCK)) {
+@@ -74,12 +70,11 @@
+         bus.addListener(this::registerPartCapabilities);
+ 
+         bus.addListener((FMLCommonSetupEvent event) -> {
+-            event.enqueueWork(this::initializeModels);
+             event.enqueueWork(this::initializeUpgrades);
+             event.enqueueWork(this::initializeAttunement);
+         });
+ 
+-        if (FMLEnvironment.dist == Dist.CLIENT) {
++        if (FMLEnvironment.getDist() == Dist.CLIENT) {
+             AppliedMekanisticsClient.initialize(bus);
+         }
+     }
+@@ -95,17 +90,6 @@
+                 registerGenericInvAdapter(event, block, MekCapabilities.CHEMICAL.block(),
+                         GenericStackChemicalStorage::new);
+             }
+-        }
+-    }
+-
+-    private void initializeModels() {
+-        for (var tier : AMItems.Tier.values()) {
+-            var cell = AMItems.get(tier);
+-            var portable = AMItems.getPortableCell(tier);
+-            var path = cell.getId().getPath();
+-
+-            StorageCellModels.registerModel(cell.get(), id("block/drive/cells/" + path));
+-            StorageCellModels.registerModel(portable.get(), id("block/drive/cells/" + path));
+         }
+     }
+ 
+diff --git a/src/main/java/me/ramidzkh/mekae2/AppliedMekanisticsClient.java b/src/main/java/me/ramidzkh/mekae2/AppliedMekanisticsClient.java
+--- a/src/main/java/me/ramidzkh/mekae2/AppliedMekanisticsClient.java
++++ b/src/main/java/me/ramidzkh/mekae2/AppliedMekanisticsClient.java
+@@ -1,33 +1,12 @@
+ package me.ramidzkh.mekae2;
+ 
+-import net.minecraft.client.color.item.ItemColor;
+-import net.minecraft.util.FastColor;
+ import net.neoforged.bus.api.IEventBus;
+-import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
+ 
+ import me.ramidzkh.mekae2.ae2.AMChemicalStackRenderer;
+-
+-import appeng.items.storage.BasicStorageCell;
+-import appeng.items.tools.powered.PortableCellItem;
+ 
+ public class AppliedMekanisticsClient {
+ 
+     public static void initialize(IEventBus bus) {
+-        bus.addListener(AppliedMekanisticsClient::registerItemColors);
+         AMChemicalStackRenderer.initialize(bus);
+     }
+-
+-    private static void registerItemColors(RegisterColorHandlersEvent.Item event) {
+-        ItemColor cells = (stack, tintIndex) -> {
+-            return FastColor.ARGB32.opaque(BasicStorageCell.getColor(stack, tintIndex));
+-        };
+-        ItemColor portableCells = (stack, tintIndex) -> {
+-            return FastColor.ARGB32.opaque(PortableCellItem.getColor(stack, tintIndex));
+-        };
+-
+-        for (var tier : AMItems.Tier.values()) {
+-            event.register(cells, AMItems.get(tier)::get);
+-            event.register(portableCells, AMItems.getPortableCell(tier)::get);
+-        }
+-    }
+ }
+diff --git a/src/main/java/me/ramidzkh/mekae2/data/package-info.java b/src/main/java/me/ramidzkh/mekae2/data/package-info.java
+--- a/src/main/java/me/ramidzkh/mekae2/data/package-info.java
++++ b/src/main/java/me/ramidzkh/mekae2/data/package-info.java
+@@ -1,7 +1,5 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ package me.ramidzkh.mekae2.data;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
+diff --git a/src/main/java/me/ramidzkh/mekae2/integration/emi/package-info.java b/src/main/java/me/ramidzkh/mekae2/integration/emi/package-info.java
+--- a/src/main/java/me/ramidzkh/mekae2/integration/emi/package-info.java
++++ b/src/main/java/me/ramidzkh/mekae2/integration/emi/package-info.java
+@@ -1,7 +1,5 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ package me.ramidzkh.mekae2.integration.emi;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
+diff --git a/src/main/java/me/ramidzkh/mekae2/integration/jade/package-info.java b/src/main/java/me/ramidzkh/mekae2/integration/jade/package-info.java
+--- a/src/main/java/me/ramidzkh/mekae2/integration/jade/package-info.java
++++ b/src/main/java/me/ramidzkh/mekae2/integration/jade/package-info.java
+@@ -1,7 +1,5 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ package me.ramidzkh.mekae2.integration.jade;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
+diff --git a/src/main/java/me/ramidzkh/mekae2/integration/jei/package-info.java b/src/main/java/me/ramidzkh/mekae2/integration/jei/package-info.java
+--- a/src/main/java/me/ramidzkh/mekae2/integration/jei/package-info.java
++++ b/src/main/java/me/ramidzkh/mekae2/integration/jei/package-info.java
+@@ -1,7 +1,5 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ package me.ramidzkh.mekae2.integration.jei;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
+diff --git a/src/main/java/me/ramidzkh/mekae2/item/ChemicalPortableCellItem.java b/src/main/java/me/ramidzkh/mekae2/item/ChemicalPortableCellItem.java
+--- a/src/main/java/me/ramidzkh/mekae2/item/ChemicalPortableCellItem.java
++++ b/src/main/java/me/ramidzkh/mekae2/item/ChemicalPortableCellItem.java
+@@ -2,13 +2,13 @@
+ 
+ import java.util.Objects;
+ 
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.inventory.MenuType;
+ import net.minecraft.world.item.ItemStack;
+ 
+ import me.ramidzkh.mekae2.ae2.MekanismKey;
+ import me.ramidzkh.mekae2.ae2.MekanismKeyType;
+-import mekanism.api.chemical.attribute.ChemicalAttributeValidator;
++import mekanism.api.chemical.ChemicalAttributeValidator;
+ 
+ import appeng.api.stacks.AEKey;
+ import appeng.items.storage.StorageTier;
+@@ -24,15 +24,14 @@
+     @Override
+     public boolean isBlackListed(ItemStack cellItem, AEKey requestedAddition) {
+         if (requestedAddition instanceof MekanismKey key) {
+-            // Disallow storage cells to contain radioactive stuff
+-            return !ChemicalAttributeValidator.DEFAULT.process(key.getStack());
++            return !ChemicalAttributeValidator.DEFAULT.process(key.toResource());
+         }
+ 
+         return true;
+     }
+ 
+     @Override
+-    public ResourceLocation getRecipeId() {
++    public Identifier getRecipeId() {
+         return Objects.requireNonNull(getRegistryName());
+     }
+ }
+diff --git a/src/main/java/me/ramidzkh/mekae2/item/ChemicalStorageCell.java b/src/main/java/me/ramidzkh/mekae2/item/ChemicalStorageCell.java
+--- a/src/main/java/me/ramidzkh/mekae2/item/ChemicalStorageCell.java
++++ b/src/main/java/me/ramidzkh/mekae2/item/ChemicalStorageCell.java
+@@ -4,7 +4,7 @@
+ 
+ import me.ramidzkh.mekae2.ae2.MekanismKey;
+ import me.ramidzkh.mekae2.ae2.MekanismKeyType;
+-import mekanism.api.chemical.attribute.ChemicalAttributeValidator;
++import mekanism.api.chemical.ChemicalAttributeValidator;
+ 
+ import appeng.api.stacks.AEKey;
+ import appeng.items.storage.BasicStorageCell;
+@@ -19,8 +19,7 @@
+     @Override
+     public boolean isBlackListed(ItemStack cellItem, AEKey requestedAddition) {
+         if (requestedAddition instanceof MekanismKey key) {
+-            // Disallow storage cells to contain radioactive stuff
+-            return !ChemicalAttributeValidator.DEFAULT.process(key.getStack());
++            return !ChemicalAttributeValidator.DEFAULT.process(key.toResource());
+         }
+ 
+         return true;
+diff --git a/src/main/java/me/ramidzkh/mekae2/item/package-info.java b/src/main/java/me/ramidzkh/mekae2/item/package-info.java
+--- a/src/main/java/me/ramidzkh/mekae2/item/package-info.java
++++ b/src/main/java/me/ramidzkh/mekae2/item/package-info.java
+@@ -1,7 +1,5 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ package me.ramidzkh.mekae2.item;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
+diff --git a/src/main/java/me/ramidzkh/mekae2/MekCapabilities.java b/src/main/java/me/ramidzkh/mekae2/MekCapabilities.java
+--- a/src/main/java/me/ramidzkh/mekae2/MekCapabilities.java
++++ b/src/main/java/me/ramidzkh/mekae2/MekCapabilities.java
+@@ -1,30 +1,14 @@
+ package me.ramidzkh.mekae2;
+ 
+-import org.jetbrains.annotations.Nullable;
+-
+-import net.minecraft.core.Direction;
+-import net.minecraft.resources.ResourceLocation;
+-import net.neoforged.neoforge.capabilities.BlockCapability;
+-import net.neoforged.neoforge.capabilities.ItemCapability;
+-
+-import mekanism.api.MekanismAPI;
+-import mekanism.api.chemical.IChemicalHandler;
++import mekanism.api.chemical.ChemicalResource;
++import mekanism.common.capabilities.Capabilities;
++import mekanism.common.capabilities.MultiTypeCapability;
++import net.neoforged.neoforge.transfer.ResourceHandler;
+ 
+ public class MekCapabilities {
+ 
+     private MekCapabilities() {
+     }
+ 
+-    public static final CapSet<IChemicalHandler> CHEMICAL = new CapSet<>(rl("chemical_handler"),
+-            IChemicalHandler.class);
+-
+-    public record CapSet<T>(BlockCapability<T, @Nullable Direction> block, ItemCapability<T, Void> item) {
+-        public CapSet(ResourceLocation name, Class<T> handlerClass) {
+-            this(BlockCapability.createSided(name, handlerClass), ItemCapability.createVoid(name, handlerClass));
+-        }
+-    }
+-
+-    private static ResourceLocation rl(String path) {
+-        return ResourceLocation.fromNamespaceAndPath(MekanismAPI.MEKANISM_MODID, path);
+-    }
++    public static final MultiTypeCapability<ResourceHandler<ChemicalResource>> CHEMICAL = Capabilities.CHEMICAL;
+ }
+diff --git a/src/main/java/me/ramidzkh/mekae2/mixin/CondenserMEStorageMixin.java b/src/main/java/me/ramidzkh/mekae2/mixin/CondenserMEStorageMixin.java
+--- a/src/main/java/me/ramidzkh/mekae2/mixin/CondenserMEStorageMixin.java
++++ b/src/main/java/me/ramidzkh/mekae2/mixin/CondenserMEStorageMixin.java
+@@ -6,7 +6,7 @@
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ 
+ import me.ramidzkh.mekae2.ae2.MekanismKey;
+-import mekanism.api.chemical.attribute.ChemicalAttributeValidator;
++import mekanism.api.chemical.ChemicalAttributeValidator;
+ 
+ import appeng.api.config.Actionable;
+ import appeng.api.networking.security.IActionSource;
+@@ -19,7 +19,7 @@
+     private void onInsert(AEKey what, long amount, Actionable mode, IActionSource source,
+             CallbackInfoReturnable<Long> cir) {
+         if (what instanceof MekanismKey key) {
+-            if (!ChemicalAttributeValidator.DEFAULT.process(key.getStack())) {
++            if (!ChemicalAttributeValidator.DEFAULT.process(key.toResource())) {
+                 cir.setReturnValue(0L);
+             }
+         }
+diff --git a/src/main/java/me/ramidzkh/mekae2/mixin/MEInventoryHandlerMixin.java b/src/main/java/me/ramidzkh/mekae2/mixin/MEInventoryHandlerMixin.java
+--- a/src/main/java/me/ramidzkh/mekae2/mixin/MEInventoryHandlerMixin.java
++++ b/src/main/java/me/ramidzkh/mekae2/mixin/MEInventoryHandlerMixin.java
+@@ -6,7 +6,7 @@
+ import org.spongepowered.asm.mixin.injection.At;
+ 
+ import me.ramidzkh.mekae2.ae2.MekanismKey;
+-import mekanism.api.chemical.attribute.ChemicalAttributeValidator;
++import mekanism.api.chemical.ChemicalAttributeValidator;
+ 
+ import appeng.api.stacks.AEKey;
+ import appeng.me.storage.MEInventoryHandler;
+@@ -17,7 +17,7 @@
+     @ModifyExpressionValue(method = "insert", at = @At(value = "FIELD", target = "Lappeng/me/storage/MEInventoryHandler;voidOverflow:Z"))
+     private boolean voidOverflow(boolean original, AEKey what) {
+         if (what instanceof MekanismKey key) {
+-            if (!ChemicalAttributeValidator.DEFAULT.process(key.getStack())) {
++            if (!ChemicalAttributeValidator.DEFAULT.process(key.toResource())) {
+                 return false;
+             }
+         }
+diff --git a/src/main/java/me/ramidzkh/mekae2/package-info.java b/src/main/java/me/ramidzkh/mekae2/package-info.java
+--- a/src/main/java/me/ramidzkh/mekae2/package-info.java
++++ b/src/main/java/me/ramidzkh/mekae2/package-info.java
+@@ -1,7 +1,5 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ package me.ramidzkh.mekae2;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
+diff --git a/src/main/java/me/ramidzkh/mekae2/qio/package-info.java b/src/main/java/me/ramidzkh/mekae2/qio/package-info.java
+--- a/src/main/java/me/ramidzkh/mekae2/qio/package-info.java
++++ b/src/main/java/me/ramidzkh/mekae2/qio/package-info.java
+@@ -1,7 +1,5 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ package me.ramidzkh.mekae2.qio;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
+diff --git a/src/main/java/me/ramidzkh/mekae2/qio/QioStorageAdapter.java b/src/main/java/me/ramidzkh/mekae2/qio/QioStorageAdapter.java
+--- a/src/main/java/me/ramidzkh/mekae2/qio/QioStorageAdapter.java
++++ b/src/main/java/me/ramidzkh/mekae2/qio/QioStorageAdapter.java
+@@ -1,8 +1,6 @@
+ package me.ramidzkh.mekae2.qio;
+ 
+-import java.util.Map;
+ import java.util.UUID;
+-import java.util.WeakHashMap;
+ 
+ import org.jetbrains.annotations.Nullable;
+ 
+@@ -10,10 +8,10 @@
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
++import net.neoforged.neoforge.transfer.item.ItemResource;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
+ 
+ import me.ramidzkh.mekae2.AMText;
+-import mekanism.api.Action;
+-import mekanism.api.inventory.IHashedItem;
+ import mekanism.api.inventory.qio.IQIOComponent;
+ import mekanism.api.inventory.qio.IQIOFrequency;
+ import mekanism.api.security.ISecurityObject;
+@@ -27,13 +25,7 @@
+ import appeng.api.stacks.KeyCounter;
+ import appeng.api.storage.MEStorage;
+ 
+-/**
+- * This generic trick allows us to capture both the BE and the IQIOComponent without depending on the actual Mekanism
+- * block entity class.
+- */
+ public class QioStorageAdapter<DASHBOARD extends BlockEntity & IQIOComponent & ISecurityObject> implements MEStorage {
+-
+-    private static final Map<IHashedItem, AEItemKey> CACHE = new WeakHashMap<>();
+ 
+     private final DASHBOARD dashboard;
+     private final @Nullable Direction queriedSide;
+@@ -47,24 +39,19 @@
+ 
+     @Nullable
+     public IQIOFrequency getFrequency() {
+-        // Check dashboard facing.
+         if (dashboard.getBlockState().getValue(BlockStateProperties.FACING).getOpposite() != queriedSide) {
+             return null;
+         }
+ 
+-        // Check that it has a frequency.
+         var freq = dashboard.getQIOFrequency();
+-
+         if (freq == null || !freq.isValid()) {
+             return null;
+         }
+ 
+-        // Check security.
+         var utils = ISecurityUtils.INSTANCE;
+         var securityMode = utils.getSecurityMode(() -> dashboard, () -> dashboard, dashboard.getLevel().isClientSide());
+ 
+         if (securityMode != SecurityMode.PUBLIC) {
+-            // Private or trusted: the player who placed the storage bus must have dashboard access.
+             if (!utils.canAccessObject(owner, dashboard, dashboard.getLevel().isClientSide())) {
+                 return null;
+             }
+@@ -77,14 +64,17 @@
+     public long insert(AEKey what, long amount, Actionable mode, IActionSource source) {
+         if (what instanceof AEItemKey itemKey && amount > 0) {
+             var freq = getFrequency();
+-
+             if (freq == null) {
+                 return 0;
+             }
+-
+-            return freq.massInsert(itemKey.toStack(), amount, Action.fromFluidAction(mode.getFluidAction()));
++            try (Transaction tx = Transaction.openRoot()) {
++                long inserted = freq.massInsert(ItemResource.of(itemKey.toStack()), amount, tx);
++                if (mode == Actionable.MODULATE) {
++                    tx.commit();
++                }
++                return inserted;
++            }
+         }
+-
+         return 0;
+     }
+ 
+@@ -92,39 +82,39 @@
+     public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
+         if (what instanceof AEItemKey itemKey && amount > 0) {
+             var freq = getFrequency();
+-
+             if (freq == null) {
+                 return 0;
+             }
+-
+-            return freq.massExtract(itemKey.toStack(), amount, Action.fromFluidAction(mode.getFluidAction()));
++            try (Transaction tx = Transaction.openRoot()) {
++                long extracted = freq.massExtract(ItemResource.of(itemKey.toStack()), amount, tx);
++                if (mode == Actionable.MODULATE) {
++                    tx.commit();
++                }
++                return extracted;
++            }
+         }
+-
+         return 0;
+     }
+ 
+     @Override
+     public void getAvailableStacks(KeyCounter out) {
+         var freq = getFrequency();
+-
+         if (freq == null) {
+             return;
+         }
+-
+-        freq.forAllHashedStored((type, count) -> {
+-            // noinspection ConstantConditions
+-            out.add(CACHE.computeIfAbsent(type, it -> AEItemKey.of(it.getInternalStack())), count);
++        freq.forAllStoredTypes((resource, count) -> {
++            if (!resource.isEmpty() && count > 0) {
++                out.add(AEItemKey.of(resource.toStack()), count);
++            }
+         });
+     }
+ 
+     @Override
+     public Component getDescription() {
+         var freq = getFrequency();
+-
+         if (freq == null) {
+             throw new IllegalStateException("Unexpected null frequency!");
+         }
+-
+         return AMText.QIO_FREQUENCY.formatted(freq.getName());
+     }
+ }
+diff --git a/src/main/java/me/ramidzkh/mekae2/qio/QioSupport.java b/src/main/java/me/ramidzkh/mekae2/qio/QioSupport.java
+--- a/src/main/java/me/ramidzkh/mekae2/qio/QioSupport.java
++++ b/src/main/java/me/ramidzkh/mekae2/qio/QioSupport.java
+@@ -1,7 +1,7 @@
+ package me.ramidzkh.mekae2.qio;
+ 
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+ 
+@@ -46,6 +46,6 @@
+ 
+             return null;
+         }, BuiltInRegistries.BLOCK
+-                .get(ResourceLocation.fromNamespaceAndPath(MekanismAPI.MEKANISM_MODID, "qio_dashboard")));
++                .getValue(Identifier.fromNamespaceAndPath(MekanismAPI.MEKANISM_MODID, "qio_dashboard")));
+     }
+ }

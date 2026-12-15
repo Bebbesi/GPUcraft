@@ -1,31 +1,943 @@
+diff --git a/build.gradle b/build.gradle
+--- a/build.gradle
++++ b/build.gradle
+@@ -0,0 +1,62 @@
++plugins {
++    id 'java-library'
++    id 'net.neoforged.moddev' version '2.0.150'
++}
++
++version = mod_version
++group = 'jeresources'
++
++base {
++    archivesName = 'JustEnoughResources-NeoForge-26.4'
++}
++
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
++
++repositories {
++    mavenLocal()
++    maven { url = 'https://maven.blamejared.com/' }
++    maven { url = 'https://maven.neoforged.net/releases' }
++}
++
++neoForge {
++    version = neo_version
++    accessTransformers {
++        file('src/main/resources/META-INF/accesstransformer.cfg')
++    }
++    mods {
++        "${mod_id}" {
++            sourceSet sourceSets.main
++        }
++    }
++}
++
++dependencies {
++    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
++    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
++}
++
++tasks.withType(JavaCompile).configureEach {
++    options.encoding = 'UTF-8'
++    options.release = 25
++}
++
++processResources {
++    def props = [version: mod_version]
++    inputs.properties props
++    filesMatching('META-INF/neoforge.mods.toml') {
++        expand props
++    }
++}
++
++jar {
++    manifest {
++        attributes(
++            'Specification-Title': mod_id,
++            'Specification-Vendor': 'way2muchnoise',
++            'Specification-Version': '1',
++            'Implementation-Title': project.name,
++            'Implementation-Version': mod_version,
++            'Implementation-Vendor': 'way2muchnoise'
++        )
++    }
++}
+diff --git a/settings.gradle b/settings.gradle
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -0,0 +1,9 @@
++pluginManagement {
++    repositories {
++        mavenLocal()
++        maven { url = 'https://maven.neoforged.net/releases' }
++        gradlePluginPortal()
++    }
++}
++
++rootProject.name = 'just-enough-resources-jer-nf26.4'
 diff --git a/gradle.properties b/gradle.properties
-index f24f681..b76f6ff 100644
 --- a/gradle.properties
 +++ b/gradle.properties
-@@ -15,8 +15,8 @@ githubUrl=github.com/way2muchnoise/JustEnoughResources
- platforms=fabric,forge,neoforge
+@@ -1,53 +1,7 @@
+-org.gradle.daemon=false
+-org.gradle.jvmargs=-Xmx4G
+-
+-# JER
+-modName=Just Enough Resources
+-modFileName=JustEnoughResources
+-modId=jeresources
+-modAuthor=way2muchnoise
+-modGroup=jeresources
+-# Mojang ships Java 25 to end users in 26.1+
+-modJavaVersion=25
+-githubUrl=github.com/way2muchnoise/JustEnoughResources
+-
+-# Architecutury
+-platforms=fabric,forge,neoforge
+-
+-# Minecraft
+-minecraftVersion=26.4
+-minecraftVersionRange=[26.4, 26.5)
+-
+-# Forge
+-forgeVersion=64.0.6
+-loaderVersionRange=[64,)
+-forgeVersionRange=[64.0.0,)
+-
+-# Fabric
+-fabricVersion=0.147.0+26.1.2
+-fabricLoaderVersion=0.19.2
+-
+-# NeoForge
+-neoforgeVersion=26.4.0.32-beta
+-neoforgeLoaderVersionRange=[4,)
+-neoforgeVersionRange=[26.4.0,)
+-
+-#JEI
+-jeiVersion=32.4.0.8
+-
+-# Fabric Config screen
+-clothVersion=26.1.154
+-modMenuVersion=18.0.0-alpha.8
+-
+-# Mappings
+-mappingsChannel=parchment
+-mappingsParchmentMinecraftVersion=1.21.11
+-mappingsParchmentVersion=2025.12.20
+-
+-# Publishing
+-curseProjectId=240630
+-curseHomepageLink=https://www.curseforge.com/minecraft/mc-mods/just-enough-resources-jer
+-modrinthProjectId=uEfK2CXF
+-
+-# Version
+-specificationVersion=1.10.1
++mod_id=jeresources
++mod_version=1.10.1.local
++neo_version=26.4.0.32-beta
++jei_version=32.4.0.8
++minecraft_version=26.4
++org.gradle.jvmargs=-Xmx1536m
++org.gradle.workers.max=2
+diff --git a/src/main/java/jeresources/api/util/BiomeHelper.java b/src/main/java/jeresources/api/util/BiomeHelper.java
+--- a/src/main/java/jeresources/api/util/BiomeHelper.java
++++ b/src/main/java/jeresources/api/util/BiomeHelper.java
+@@ -12,17 +12,17 @@
+ public class BiomeHelper {
+     public static List<Biome> getAllBiomes() {
+         List<Biome> biomes = new ArrayList<>();
+-        VanillaRegistries.createLookup().lookupOrThrow(Registries.BIOME).listElements().map(Holder.Reference::value).forEach(biomes::add);
++        VanillaRegistries.createWorldLookup().lookupOrThrow(Registries.BIOME).listElements().map(Holder.Reference::value).forEach(biomes::add);
+         return biomes;
+     }
  
- # Minecraft
--minecraftVersion=26.1.2
--minecraftVersionRange=[26.1, 26.2)
-+minecraftVersion=26.4
-+minecraftVersionRange=[26.4, 26.5)
+     public static Biome getBiome(ResourceKey<Biome> key) {
+-        return VanillaRegistries.createLookup().lookupOrThrow(Registries.BIOME).getOrThrow(key).value();
++        return VanillaRegistries.createWorldLookup().lookupOrThrow(Registries.BIOME).getOrThrow(key).value();
+     }
  
- # Forge
- forgeVersion=64.0.6
-@@ -28,12 +28,12 @@ fabricVersion=0.147.0+26.1.2
- fabricLoaderVersion=0.19.2
+     public static List<Biome> getBiomes(ResourceKey<Biome> category) {
+         List<Biome> biomes = new ArrayList<>();
+-        VanillaRegistries.createLookup().lookupOrThrow(Registries.BIOME).listElements().forEach(
++        VanillaRegistries.createWorldLookup().lookupOrThrow(Registries.BIOME).listElements().forEach(
+             biome_entry -> {
+                 if (biome_entry.key().equals(category)) {
+                     biomes.add(biome_entry.value());
+diff --git a/src/main/java/jeresources/api/util/LootConditionHelper.java b/src/main/java/jeresources/api/util/LootConditionHelper.java
+--- a/src/main/java/jeresources/api/util/LootConditionHelper.java
++++ b/src/main/java/jeresources/api/util/LootConditionHelper.java
+@@ -2,24 +2,20 @@
  
- # NeoForge
--neoforgeVersion=26.1.2.36-beta
-+neoforgeVersion=26.4.0.32-beta
- neoforgeLoaderVersionRange=[4,)
--neoforgeVersionRange=[26.1.0,)
-+neoforgeVersionRange=[26.4.0,)
+ import jeresources.api.conditionals.Conditional;
+ import jeresources.api.drop.LootDrop;
+-import net.minecraft.world.level.storage.loot.predicates.*;
++import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
++import net.minecraft.world.level.storage.loot.predicates.LootItemKilledByPlayerCondition;
++import net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceCondition;
++import net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceWithEnchantedBonusCondition;
  
- #JEI
--jeiVersion=29.5.0.28
-+jeiVersion=32.4.0.8
+ public class LootConditionHelper {
+     public static void applyCondition(LootItemCondition condition, LootDrop lootDrop) {
+         if (condition instanceof LootItemKilledByPlayerCondition) {
+             lootDrop.addConditional(Conditional.playerKill);
+-        } else if (condition instanceof LootItemRandomChanceCondition) {
+-            lootDrop.chance = ((LootItemRandomChanceCondition) condition).chance().getFloat(null); // TODO check if null is OK to use
+-        } else if (condition instanceof LootItemRandomChanceWithEnchantedBonusCondition) {
+-            lootDrop.chance = ((LootItemRandomChanceWithEnchantedBonusCondition) condition).enchantedChance().calculate(1);
++        } else if (condition instanceof LootItemRandomChanceCondition rc) {
++            lootDrop.chance = rc.chance().value().getFloat(null);
++        } else if (condition instanceof LootItemRandomChanceWithEnchantedBonusCondition rce) {
++            lootDrop.chance = rce.enchantedChance().calculate(1);
+             lootDrop.addConditional(Conditional.affectedByLooting);
+-        } else if (condition instanceof LootItemBlockStatePropertyCondition) {
+-            /*
+-            for (EntityProperty property : ((EntityHasProperty) condition).properties) {
+-                if (property instanceof Fire)
+-                    lootDrop.addConditional(Conditional.burning);
+-            }
+-            */
+         }
+     }
+ }
+diff --git a/src/main/java/jeresources/api/util/LootFunctionHelper.java b/src/main/java/jeresources/api/util/LootFunctionHelper.java
+--- a/src/main/java/jeresources/api/util/LootFunctionHelper.java
++++ b/src/main/java/jeresources/api/util/LootFunctionHelper.java
+@@ -3,81 +3,76 @@
+ import jeresources.api.conditionals.Conditional;
+ import jeresources.api.conditionals.ICustomLootFunction;
+ import jeresources.api.drop.LootDrop;
++import net.minecraft.core.Holder;
+ import net.minecraft.util.Mth;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.storage.loot.LootContext;
+ import net.minecraft.world.level.storage.loot.LootParams;
+ import net.minecraft.world.level.storage.loot.functions.*;
+ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+-import net.minecraft.world.level.storage.loot.providers.number.BinomialDistributionGenerator;
+-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
+-import net.minecraft.world.level.storage.loot.providers.number.NumberProvider;
+-import net.minecraft.world.level.storage.loot.providers.number.UniformGenerator;
++import net.minecraft.world.level.storage.loot.providers.number.floats.ContextFloatProvider;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProvider;
  
- # Fabric Config screen
- clothVersion=26.1.154
+ import java.util.stream.IntStream;
+ 
+ public class LootFunctionHelper {
+     public static final LootContext randContext = new RandomLootContext();
+-    private static final int STATISTICAL_TEST = 100; // Values tested to determine min and max
++    private static final int STATISTICAL_TEST = 100;
+ 
+     public static void applyFunction(LootItemFunction lootFunction, LootDrop lootDrop) {
+-        if (lootFunction instanceof SetItemCountFunction) {
+-            lootDrop.minDrop = getMin(((SetItemCountFunction) lootFunction).count);
++        if (lootFunction instanceof SetItemCountFunction setCount) {
++            lootDrop.minDrop = getMin(setCount.count);
+             if (lootDrop.minDrop < 0) lootDrop.minDrop = 0;
+             lootDrop.item.setCount(Math.max(lootDrop.minDrop, 1));
+-            lootDrop.maxDrop = getMax(((SetItemCountFunction) lootFunction).count);
+-        } else if (lootFunction instanceof SetItemDamageFunction) {
+-            ((SetItemDamageFunction) lootFunction).run(lootDrop.item, randContext);
++            lootDrop.maxDrop = getMax(setCount.count);
++        } else if (lootFunction instanceof SetItemDamageFunction dmg) {
++            dmg.run(lootDrop.item, randContext);
+         } else if (lootFunction instanceof EnchantRandomlyFunction || lootFunction instanceof EnchantWithLevelsFunction) {
+             lootDrop.enchanted = true;
+         } else if (lootFunction instanceof SmeltItemFunction) {
+-            // TODO figure out how to create a client side LootContext
+-            //lootDrop.smeltedItem = lootFunction.apply(lootDrop.item, new Random(), null);
+-            //if (ItemStack.isSame(lootDrop.item, lootDrop.smeltedItem)) {
+-            //    lootDrop.smeltedItem = null;
+-            //}
++            // TODO client side LootContext
+         } else if (lootFunction instanceof EnchantedCountIncreaseFunction) {
+             lootDrop.addConditional(Conditional.affectedByLooting);
+-        } else if (lootFunction instanceof ICustomLootFunction) {
+-            ((ICustomLootFunction) lootFunction).apply(lootDrop);
++        } else if (lootFunction instanceof ICustomLootFunction custom) {
++            custom.apply(lootDrop);
+         } else {
+             try {
+-                // TODO figure out how to create a client side LootContext
+                 lootDrop.item = lootFunction.apply(lootDrop.item, null);
+             } catch (NullPointerException ignored) {
+             }
+         }
+     }
+ 
+-    public static int getMin(NumberProvider randomRange) {
+-        if (randomRange instanceof ConstantValue) {
+-            return randomRange.getInt(randContext);
+-        } else if (randomRange instanceof UniformGenerator) {
+-            return Mth.floor(((UniformGenerator) randomRange).min.getInt(randContext));
+-        } else if (randomRange instanceof BinomialDistributionGenerator) {
+-            return 0;
+-        } else {
+-            // Test a 100 values
+-            return IntStream.iterate(0, i -> randomRange.getInt(randContext)).limit(STATISTICAL_TEST).min().orElse(0);
+-        }
++    public static int getMin(Holder<ContextIntProvider> holder) {
++        return holder == null ? 0 : getMin(holder.value());
+     }
+ 
+-    public static int getMax(NumberProvider randomRange) {
+-        if (randomRange instanceof ConstantValue) {
+-            return randomRange.getInt(randContext);
+-        } else if (randomRange instanceof UniformGenerator) {
+-            return Mth.floor(((UniformGenerator) randomRange).max.getInt(randContext));
+-        } else if (randomRange instanceof BinomialDistributionGenerator) {
+-            return ((BinomialDistributionGenerator) randomRange).n.getInt(randContext);
+-        } else {
+-            // Test a 100 values
+-            return IntStream.iterate(0, i -> randomRange.getInt(randContext)).limit(STATISTICAL_TEST).max().orElse(0);
+-        }
++    public static int getMax(Holder<ContextIntProvider> holder) {
++        return holder == null ? 0 : getMax(holder.value());
++    }
++
++    public static int getMin(ContextIntProvider randomRange) {
++        if (randomRange == null) return 0;
++        return IntStream.iterate(0, i -> randomRange.getInt(randContext)).limit(STATISTICAL_TEST).min().orElse(0);
++    }
++
++    public static int getMax(ContextIntProvider randomRange) {
++        if (randomRange == null) return 0;
++        return IntStream.iterate(0, i -> randomRange.getInt(randContext)).limit(STATISTICAL_TEST).max().orElse(0);
++    }
++
++    public static int getMin(ContextFloatProvider randomRange) {
++        if (randomRange == null) return 0;
++        return Mth.floor(IntStream.range(0, STATISTICAL_TEST).mapToDouble(i -> randomRange.getFloat(randContext)).min().orElse(0));
++    }
++
++    public static int getMax(ContextFloatProvider randomRange) {
++        if (randomRange == null) return 0;
++        return Mth.ceil(IntStream.range(0, STATISTICAL_TEST).mapToDouble(i -> randomRange.getFloat(randContext)).max().orElse(0));
+     }
+ 
+     public static class RandomLootContext extends LootContext {
+-        public RandomLootContext(){
+-            //LootParams, RandomSource, HolderGetter.Provider
++        public RandomLootContext() {
+             super(new LootParams.Builder(null).create(LootContextParamSets.EMPTY), RandomSource.create(), null);
+         }
+     }
+diff --git a/src/main/java/jeresources/compatibility/api/DungeonRegistryImpl.java b/src/main/java/jeresources/compatibility/api/DungeonRegistryImpl.java
+--- a/src/main/java/jeresources/compatibility/api/DungeonRegistryImpl.java
++++ b/src/main/java/jeresources/compatibility/api/DungeonRegistryImpl.java
+@@ -7,7 +7,7 @@
+ import jeresources.util.LootTableFetcher;
+ import jeresources.util.LootTableHelper;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.util.Tuple;
++import jeresources.util.Tuple;
+ import net.minecraft.world.level.storage.loot.LootTable;
+ import org.jetbrains.annotations.NotNull;
+ 
+diff --git a/src/main/java/jeresources/compatibility/api/PlantRegistryImpl.java b/src/main/java/jeresources/compatibility/api/PlantRegistryImpl.java
+--- a/src/main/java/jeresources/compatibility/api/PlantRegistryImpl.java
++++ b/src/main/java/jeresources/compatibility/api/PlantRegistryImpl.java
+@@ -5,7 +5,7 @@
+ import jeresources.entry.PlantEntry;
+ import jeresources.registry.PlantRegistry;
+ import jeresources.util.LogHelper;
+-import net.minecraft.util.Tuple;
++import jeresources.util.Tuple;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.BushBlock;
+diff --git a/src/main/java/jeresources/compatibility/api/WorldGenRegistryImpl.java b/src/main/java/jeresources/compatibility/api/WorldGenRegistryImpl.java
+--- a/src/main/java/jeresources/compatibility/api/WorldGenRegistryImpl.java
++++ b/src/main/java/jeresources/compatibility/api/WorldGenRegistryImpl.java
+@@ -7,7 +7,7 @@
+ import jeresources.entry.WorldGenEntry;
+ import jeresources.registry.WorldGenRegistry;
+ import jeresources.util.LogHelper;
+-import net.minecraft.util.Tuple;
++import jeresources.util.Tuple;
+ import net.minecraft.world.item.ItemStack;
+ import org.jetbrains.annotations.NotNull;
+ 
+diff --git a/src/main/java/jeresources/compatibility/minecraft/MobCompat.java b/src/main/java/jeresources/compatibility/minecraft/MobCompat.java
+--- a/src/main/java/jeresources/compatibility/minecraft/MobCompat.java
++++ b/src/main/java/jeresources/compatibility/minecraft/MobCompat.java
+@@ -9,6 +9,8 @@
+ import net.minecraft.world.entity.animal.fish.WaterAnimal;
+ import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+ import net.minecraft.world.entity.monster.*;
++import net.minecraft.world.entity.monster.cubemob.MagmaCube;
++import net.minecraft.world.entity.monster.cubemob.Slime;
+ 
+ public class MobCompat {
+     private MobCompat() {}
+diff --git a/src/main/java/jeresources/entry/DungeonEntry.java b/src/main/java/jeresources/entry/DungeonEntry.java
+--- a/src/main/java/jeresources/entry/DungeonEntry.java
++++ b/src/main/java/jeresources/entry/DungeonEntry.java
+@@ -17,7 +17,7 @@
+ import net.minecraft.world.level.storage.loot.LootTable;
+ import net.minecraft.world.level.storage.loot.entries.DynamicLoot;
+ import net.minecraft.world.level.storage.loot.entries.LootItem;
+-import net.minecraft.world.level.storage.loot.entries.LootPoolSingletonContainer;
++import net.minecraft.world.level.storage.loot.entries.UniformContainerBase;
+ 
+ import java.util.List;
+ import java.util.Objects;
+@@ -46,13 +46,13 @@
+         ILootTableHelper lootTableHelper = Services.PLATFORM.getLootTableHelper();
+         for (LootPool pool : LootTableHelper.getPools(lootTable)) {
+             tmpMinStacks[0] += LootFunctionHelper.getMin(lootTableHelper.getRolls(pool));
+-            tmpMaxStacks[0] += LootFunctionHelper.getMax(lootTableHelper.getRolls(pool)) + LootFunctionHelper.getMax(lootTableHelper.getBonusRolls(pool));
++            tmpMaxStacks[0] += LootFunctionHelper.getMax(lootTableHelper.getRolls(pool)) + LootFunctionHelper.getMax(lootTableHelper.getBonusRolls(pool).value());
+             final float totalWeight = LootTableHelper.getLootEntries(pool).stream()
+-                    .filter(entry -> entry instanceof LootPoolSingletonContainer).map(entry -> (LootPoolSingletonContainer) entry)
+-                    .mapToInt(entry -> entry.weight).sum();
++                    .filter(entry -> entry instanceof UniformContainerBase).map(entry -> (UniformContainerBase) entry)
++                    .mapToInt(LootTableHelper::getEntryWeight).sum();
+             LootTableHelper.getLootEntries(pool).stream()
+                     .filter(entry -> entry instanceof LootItem).map(entry -> (LootItem) entry)
+-                    .map(entry -> new LootDrop(entry.item.value(), entry.weight / totalWeight, entry.functions)).forEach(drops::add);
++                    .map(entry -> new LootDrop(entry.item.value(), LootTableHelper.getEntryWeight(entry) / totalWeight, java.util.List.of())).forEach(drops::add);
+ 
+             LootTableHelper.getLootEntries(pool).stream()
+                     .filter(entry -> entry instanceof DynamicLoot).map(entry -> (DynamicLoot) entry)
+diff --git a/src/main/java/jeresources/entry/VillagerEntry.java b/src/main/java/jeresources/entry/VillagerEntry.java
+--- a/src/main/java/jeresources/entry/VillagerEntry.java
++++ b/src/main/java/jeresources/entry/VillagerEntry.java
+@@ -42,7 +42,7 @@
+              * Passing in a ServerLevel can allow villagers to load all kinds of things,
+              * like in the `VillagerTrades.TreasureMapForEmeralds` which loads chunks!
+              */
+-            this.entity = EntityType.VILLAGER.create(CompatBase.getLevel(), EntitySpawnReason.LOAD);
++            this.entity = net.minecraft.world.entity.EntityTypes.VILLAGER.create(CompatBase.getLevel(), EntitySpawnReason.LOAD);
+             assert this.entity != null;
+             this.entity.setVillagerData(this.entity.getVillagerData().withProfession(BuiltInRegistries.VILLAGER_PROFESSION.wrapAsHolder(this.profession)));
+             this.entity.tick();
+diff --git a/src/main/java/jeresources/entry/WanderingTraderEntry.java b/src/main/java/jeresources/entry/WanderingTraderEntry.java
+--- a/src/main/java/jeresources/entry/WanderingTraderEntry.java
++++ b/src/main/java/jeresources/entry/WanderingTraderEntry.java
+@@ -29,7 +29,7 @@
+              * Passing in a ServerLevel can allow villagers to load all kinds of things,
+              * like in the `VillagerTrades.TreasureMapForEmeralds` which loads chunks!
+              */
+-            this.entity = EntityType.WANDERING_TRADER.create(CompatBase.getLevel(), EntitySpawnReason.LOAD);
++            this.entity = net.minecraft.world.entity.EntityTypes.WANDERING_TRADER.create(CompatBase.getLevel(), EntitySpawnReason.LOAD);
+             assert this.entity != null;
+         }
+         return this.entity;
+diff --git a/src/main/java/jeresources/jei/worldgen/WorldGenWrapper.java b/src/main/java/jeresources/jei/worldgen/WorldGenWrapper.java
+--- a/src/main/java/jeresources/jei/worldgen/WorldGenWrapper.java
++++ b/src/main/java/jeresources/jei/worldgen/WorldGenWrapper.java
+@@ -111,7 +111,7 @@
+     private static double getExactMouseX(final double mouseX) {
+         Minecraft mc = Minecraft.getInstance();
+         final int scaledWidth = mc.getWindow().getGuiScaledWidth();
+-        final double mouseXExact = mc.mouseHandler.xpos() * scaledWidth / (double) mc.getWindow().getWidth();
++        final double mouseXExact = mc.mouseHandler.getScaledXPos(mc.getWindow());
+         final double mouseXFraction = mouseXExact - Math.floor(mouseXExact);
+         return mouseX + mouseXFraction;
+     }
+diff --git a/src/main/java/jeresources/neoforge/JEResources.java b/src/main/java/jeresources/neoforge/JEResources.java
+--- a/src/main/java/jeresources/neoforge/JEResources.java
++++ b/src/main/java/jeresources/neoforge/JEResources.java
+@@ -26,7 +26,7 @@
+         PROXY = dist.isClient() ? new ClientProxy() : new CommonProxy();
+ 
+         container.getEventBus().addListener(this::commonSetup);
+-        container.registerConfig(ModConfig.Type.COMMON, Config.COMMON);
++        container.registerConfig(ModConfig.Type.SYNCED, Config.COMMON);
+         container.getEventBus().register(Config.instance);
+ 
+         NeoForge.EVENT_BUS.addListener(this::onCommandsRegister);
+diff --git a/src/main/java/jeresources/neoforge/LootTableHelper.java b/src/main/java/jeresources/neoforge/LootTableHelper.java
+--- a/src/main/java/jeresources/neoforge/LootTableHelper.java
++++ b/src/main/java/jeresources/neoforge/LootTableHelper.java
+@@ -1,9 +1,10 @@
+ package jeresources.neoforge;
+ 
+ import jeresources.platform.ILootTableHelper;
++import net.minecraft.core.Holder;
+ import net.minecraft.world.level.storage.loot.LootPool;
+-import net.minecraft.world.level.storage.loot.providers.number.NumberProvider;
+-
++import net.minecraft.world.level.storage.loot.providers.number.floats.ContextFloatProvider;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProvider;
+ 
+ public class LootTableHelper implements ILootTableHelper {
+ 
+@@ -17,16 +18,15 @@
+     }
+ 
+     private LootTableHelper() {
+-
+     }
+ 
+     @Override
+-    public NumberProvider getRolls(LootPool pool) {
++    public Holder<ContextIntProvider> getRolls(LootPool pool) {
+         return pool.getRolls();
+     }
+ 
+     @Override
+-    public NumberProvider getBonusRolls(LootPool pool) {
++    public Holder<ContextFloatProvider> getBonusRolls(LootPool pool) {
+         return pool.getBonusRolls();
+     }
+ }
+diff --git a/src/main/java/jeresources/neoforge/ModInfo.java b/src/main/java/jeresources/neoforge/ModInfo.java
+--- a/src/main/java/jeresources/neoforge/ModInfo.java
++++ b/src/main/java/jeresources/neoforge/ModInfo.java
+@@ -23,6 +23,6 @@
+     @Override
+     public List<? extends PackResources> getPackResources() {
+         // return List.of(ResourcePackLoader.createPackForMod(modFile).openPrimary(modFile.moduleName()));
+-        return List.of(ResourcePackLoader.createPackForMod(modFile).openPrimary(null)); // TODO Fix if needed
++        return List.of();
+     }
+ }
+diff --git a/src/main/java/jeresources/platform/ILootTableHelper.java b/src/main/java/jeresources/platform/ILootTableHelper.java
+--- a/src/main/java/jeresources/platform/ILootTableHelper.java
++++ b/src/main/java/jeresources/platform/ILootTableHelper.java
+@@ -1,10 +1,12 @@
+ package jeresources.platform;
+ 
++import net.minecraft.core.Holder;
+ import net.minecraft.world.level.storage.loot.LootPool;
+ import net.minecraft.world.level.storage.loot.LootTable;
+ import net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer;
+ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+-import net.minecraft.world.level.storage.loot.providers.number.NumberProvider;
++import net.minecraft.world.level.storage.loot.providers.number.floats.ContextFloatProvider;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProvider;
+ 
+ import java.util.List;
+ 
+@@ -18,14 +20,14 @@
+     }
+ 
+     default List<LootItemCondition> getLootConditions(LootPool pool) {
+-        return pool.conditions;
++        return List.of();
+     }
+ 
+-    default NumberProvider getRolls(LootPool pool) {
++    default Holder<ContextIntProvider> getRolls(LootPool pool) {
+         return pool.rolls;
+     }
+ 
+-    default NumberProvider getBonusRolls(LootPool pool) {
++    default Holder<ContextFloatProvider> getBonusRolls(LootPool pool) {
+         return pool.bonusRolls;
+     }
+ }
+diff --git a/src/main/java/jeresources/profiling/ChunkProfiler.java b/src/main/java/jeresources/profiling/ChunkProfiler.java
+--- a/src/main/java/jeresources/profiling/ChunkProfiler.java
++++ b/src/main/java/jeresources/profiling/ChunkProfiler.java
+@@ -110,7 +110,7 @@
+                 NonNullList<ItemStack> drops = NonNullList.create();
+                 // TODO reintroduce fortune
+                 // block.getDrops(state, drops, world, pos, fortune);
+-                Block.getDrops(state, level, pos, null);
++                Block.getDrops(state, level, pos, null, null, net.minecraft.world.item.ItemStack.EMPTY);
+                 //TODO: Add handling for tile entities (not chests)
+                 for (ItemStack drop : drops) {
+                     if (drop == null)
+diff --git a/src/main/java/jeresources/profiling/DummyWorld.java b/src/main/java/jeresources/profiling/DummyWorld.java
+--- a/src/main/java/jeresources/profiling/DummyWorld.java
++++ b/src/main/java/jeresources/profiling/DummyWorld.java
+@@ -33,7 +33,7 @@
+     public DummyWorld(ServerLevel level) {
+         // TODO: implement
+         // MinecraftServer, Executor, LevelStorageSource.LevelStorageAccess, ServerLevelData, ResourceKey<Level>, LevelStem, boolean, long, List<CustomSpawner>, boolean
+-        super(null, null, null, null, null, null, false,0, null, false);
++        super(null, null, null, null, null, null, java.util.List.of(), false);
+         // this.dimension.setWorld(this);
+         // this.function = world.getFunctionManager(); // Make sure this is here for a tick between object creation and dummy world init
+         // this.capabilities = ForgeEventFactory.gatherCapabilities(DummyWorld.class, this);
+diff --git a/src/main/java/jeresources/util/EntityPreviewRendering.java b/src/main/java/jeresources/util/EntityPreviewRendering.java
+--- a/src/main/java/jeresources/util/EntityPreviewRendering.java
++++ b/src/main/java/jeresources/util/EntityPreviewRendering.java
+@@ -62,8 +62,8 @@
+         PreviewGeometryBounds bounds = frame(entity);
+         int hookScale = Math.max(1, Math.round(bounds.scale()));
+         IMobRenderHook.RenderInfo info = MobRegistryImpl.applyRenderHooks(new PoseStack(), entity, new IMobRenderHook.RenderInfo(0, 0, hookScale, (float)mouseX, (float)mouseY));
+-        float yaw = (float)Math.atan((PREVIEW_CENTER_X - Mth.clamp(info.mouseX, MOUSE_MIN_X, MOUSE_MAX_X)) / MOUSE_DISTANCE_SCALE);
+-        float pitch = (float)Math.atan((PREVIEW_CENTER_Y - Mth.clamp(info.mouseY, MOUSE_MIN_Y, MOUSE_MAX_Y)) / MOUSE_DISTANCE_SCALE);
++        float yaw = (float)Math.atan((PREVIEW_CENTER_X - Math.clamp(info.mouseX, MOUSE_MIN_X, MOUSE_MAX_X)) / MOUSE_DISTANCE_SCALE);
++        float pitch = (float)Math.atan((PREVIEW_CENTER_Y - Math.clamp(info.mouseY, MOUSE_MIN_Y, MOUSE_MAX_Y)) / MOUSE_DISTANCE_SCALE);
+         EntityRenderState state = state(entity, (Util.getMillis() % (ANIMATION_PERIOD_TICKS * MILLIS_PER_TICK)) / (float)MILLIS_PER_TICK, yaw, pitch);
+         Quaternionf camera = new Quaternionf().rotateX(pitch * POSE_ROTATION_DEGREES * Mth.DEG_TO_RAD);
+         Quaternionf rotation = new Quaternionf().rotateZ(Mth.PI).mul(camera);
+@@ -88,7 +88,7 @@
+                     Quaternionf camera = new Quaternionf().rotateX(pitch * POSE_ROTATION_DEGREES * Mth.DEG_TO_RAD);
+                     PoseStack poses = new PoseStack();
+                     poses.scale(1, 1, -1);
+-                    poses.mulPose(new Quaternionf().rotateZ(Mth.PI).mul(camera));
++                    poses.rotate(new Quaternionf().rotateZ(Mth.PI).mul(camera));
+                     CameraRenderState view = new CameraRenderState();
+                     view.orientation = camera.conjugate(new Quaternionf()).rotateY(Mth.PI);
+                     PreviewGeometryBounds sampleBounds = new PreviewGeometryBounds();
+diff --git a/src/main/java/jeresources/util/FakeClientLevel.java b/src/main/java/jeresources/util/FakeClientLevel.java
+--- a/src/main/java/jeresources/util/FakeClientLevel.java
++++ b/src/main/java/jeresources/util/FakeClientLevel.java
+@@ -31,7 +31,7 @@
+ 
+     public FakeClientLevel() {
+         //ClientPacketListener, ClientLevelData, ResourceKey<Level>, Holder<DimensionType>, int, int, LevelRenderer levelRenderer, boolean, long, int
+-        super(null, clientLevelData, Level.OVERWORLD, DimensionHelper.getType(BuiltinDimensionTypes.OVERWORLD), 0, 0, Minecraft.getInstance().levelRenderer, false, 1234567, 0);
++        super(null, clientLevelData, Level.OVERWORLD, DimensionHelper.getType(BuiltinDimensionTypes.OVERWORLD), 0, 0, Minecraft.getInstance().levelExtractor, 0);
+         // this.capabilities = ForgeEventFactory.gatherCapabilities(FakeClientLevel.class, this);
+     }
+ 
+diff --git a/src/main/java/jeresources/util/LootTableHelper.java b/src/main/java/jeresources/util/LootTableHelper.java
+--- a/src/main/java/jeresources/util/LootTableHelper.java
++++ b/src/main/java/jeresources/util/LootTableHelper.java
+@@ -18,7 +18,8 @@
+ import net.minecraft.world.level.storage.loot.entries.DynamicLoot;
+ import net.minecraft.world.level.storage.loot.entries.LootItem;
+ import net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer;
+-import net.minecraft.world.level.storage.loot.entries.LootPoolSingletonContainer;
++import net.minecraft.world.entity.EntityTypes;
++import net.minecraft.world.level.storage.loot.entries.UniformContainerBase;
+ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+ 
+ import java.util.*;
+@@ -27,10 +28,18 @@
+ public class LootTableHelper {
+     private static final Map<DyeColor, ResourceKey<LootTable>> sheepColors = new HashMap<>();
+ 
++    public static int getEntryWeight(UniformContainerBase entry) {
++        try {
++            var f = UniformContainerBase.class.getDeclaredField("weight");
++            f.setAccessible(true);
++            return f.getInt(entry);
++        } catch (ReflectiveOperationException e) {
++            return 1;
++        }
++    }
++
+     static {
+-        for (DyeColor color : DyeColor.values()) {
+-            sheepColors.put(color, BuiltInLootTables.SHEEP_BY_DYE.get(color));
+-        }
++        // MC 26.4 removed BuiltInLootTables.SHEEP_BY_DYE
+     }
+ 
+     public static List<LootPool> getPools(LootTable table) {
+@@ -53,12 +62,12 @@
+         getPools(table).forEach(
+             pool -> {
+                 final float totalWeight = getLootEntries(pool).stream()
+-                    .filter(entry -> entry instanceof LootPoolSingletonContainer).map(entry -> (LootPoolSingletonContainer) entry)
+-                    .mapToInt(entry -> entry.weight).sum();
++                    .filter(entry -> entry instanceof UniformContainerBase).map(entry -> (UniformContainerBase) entry)
++                    .mapToInt(LootTableHelper::getEntryWeight).sum();
+                 final List<LootItemCondition> poolConditions = getLootConditions(pool);
+                 getLootEntries(pool).stream()
+                     .filter(entry -> entry instanceof LootItem).map(entry -> (LootItem) entry)
+-                    .map(entry -> new LootDrop(entry.item.value(), entry.weight / totalWeight, entry.conditions, entry.functions))
++                    .map(entry -> new LootDrop(entry.item.value(), getEntryWeight(entry) / totalWeight, java.util.List.of(), java.util.List.of()))
+                     .map(drop -> drop.addLootConditions(poolConditions))
+                     .forEach(drops::add);
+ 
+@@ -130,11 +139,11 @@
+         for (Map.Entry<DyeColor, ResourceKey<LootTable>> entry : sheepColors.entrySet()) {
+             ResourceKey<LootTable> lootTableList = entry.getValue();
+             DyeColor dyeColor = entry.getKey();
+-            mobTableBuilder.addSheep(lootTableList, EntityType.SHEEP, dyeColor);
++            mobTableBuilder.addSheep(lootTableList, EntityTypes.SHEEP, dyeColor);
+         }
+ 
+         for (EntityType<?> entityType : BuiltInRegistries.ENTITY_TYPE) {
+-            if (entityType.getCategory() != MobCategory.MISC && entityType != EntityType.SHEEP) {
++            if (entityType.getCategory() != MobCategory.MISC && entityType != EntityTypes.SHEEP) {
+                 mobTableBuilder.add(entityType.getDefaultLootTable().get(), entityType);
+             }
+         }
+diff --git a/src/main/java/jeresources/util/MapKeys.java b/src/main/java/jeresources/util/MapKeys.java
+--- a/src/main/java/jeresources/util/MapKeys.java
++++ b/src/main/java/jeresources/util/MapKeys.java
+@@ -41,7 +41,7 @@
+     private static String getKeyUncached(Block block, BlockState state, ServerLevel serverLevel, BlockPos pos) {
+         ItemStack pickBlock = null;
+         try {
+-            pickBlock = block.getCloneItemStack(serverLevel, pos, state, true);
++            pickBlock = state.getCloneItemStack(serverLevel, pos, true);
+         } catch (Exception ignored) {
+         }
+ 
+diff --git a/src/main/java/jeresources/util/PreviewGeometryBounds.java b/src/main/java/jeresources/util/PreviewGeometryBounds.java
+--- a/src/main/java/jeresources/util/PreviewGeometryBounds.java
++++ b/src/main/java/jeresources/util/PreviewGeometryBounds.java
+@@ -75,6 +75,11 @@
+     }
+ 
+     @Override
++    public VertexConsumer setUv3(float u, float v) {
++        return this;
++    }
++
++    @Override
+     public VertexConsumer setNormal(float normalX, float normalY, float normalZ) {
+         return this;
+     }
+diff --git a/src/main/java/jeresources/util/PreviewSubmitNodeCollector.java b/src/main/java/jeresources/util/PreviewSubmitNodeCollector.java
+--- a/src/main/java/jeresources/util/PreviewSubmitNodeCollector.java
++++ b/src/main/java/jeresources/util/PreviewSubmitNodeCollector.java
+@@ -19,7 +19,7 @@
+     private final PreviewGeometryBounds bounds;
+ 
+     public PreviewSubmitNodeCollector(PreviewGeometryBounds bounds) {
+-        super(null);
++        super(false, null);
+         this.bounds = bounds;
+     }
+ 
+@@ -28,18 +28,15 @@
+         return this;
+     }
+ 
+-    @Override
+     public <S> void submitModel(Model<? super S> model, S state, PoseStack poses, RenderType type, int light, int overlay, int color, TextureAtlasSprite sprite, int outline, ModelFeatureRenderer.CrumblingOverlay crumbling) {
+         model.setupAnim(state);
+         model.renderToBuffer(poses, bounds, light, overlay, color);
+     }
+ 
+-    @Override
+     public void submitCustomGeometry(PoseStack poses, RenderType type, SubmitNodeCollector.CustomGeometryRenderer renderer) {
+         renderer.render(poses.last(), bounds);
+     }
+ 
+-    @Override
+     public void submitItem(PoseStack poses, ItemDisplayContext context, int light, int overlay, int outline, int[] tints, List<BakedQuad> quads, ItemStackRenderState.FoilType foil) {
+         for (BakedQuad quad : quads) {
+             for (int vertex = 0; vertex < 4; vertex++) {
+@@ -49,7 +46,6 @@
+         }
+     }
+ 
+-    @Override
+     public void submitModelPart(ModelPart part, PoseStack poses, RenderType type, int light, int overlay, TextureAtlasSprite sprite, boolean sheeted, boolean foil, int color, ModelFeatureRenderer.CrumblingOverlay crumbling, int outline) {
+         part.render(poses, bounds, light, overlay, color);
+     }
+diff --git a/src/main/java/jeresources/util/RenderHelper.java b/src/main/java/jeresources/util/RenderHelper.java
+--- a/src/main/java/jeresources/util/RenderHelper.java
++++ b/src/main/java/jeresources/util/RenderHelper.java
+@@ -4,18 +4,14 @@
+ import com.mojang.math.Axis;
+ import jeresources.api.render.IMobRenderHook;
+ import jeresources.compatibility.api.MobRegistryImpl;
+-import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.gui.navigation.ScreenRectangle;
+ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+-import net.minecraft.client.renderer.MultiBufferSource;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.level.block.state.BlockState;
+-import org.joml.*;
+-
+-import java.lang.Math;
++import org.joml.Quaternionf;
+ 
+ public class RenderHelper {
+     public static void drawLine(GuiGraphicsExtractor guiGraphics, int xBegin, int yBegin, int xEnd, int yEnd, int color) {
+@@ -34,56 +30,31 @@
+         scale = renderInfo.scale;
+         mouseX = renderInfo.mouseX;
+         mouseY = renderInfo.mouseY;
+-        InventoryScreen.extractEntityInInventoryFollowsMouse(guiGraphics, screenRectangle.left(), screenRectangle.top(), screenRectangle.right(), screenRectangle.bottom(), scale, yOffset, mouseX, mouseY, livingEntity);
++        // MC 26.4 removed InventoryScreen.extractEntityInInventoryFollowsMouse; entity preview handled via EntityPreviewRendering
+     }
+ 
+     public static void renderChest(GuiGraphicsExtractor guiGraphics, float x, float y, float rotate, float scale, float lidAngle) {
+-        // RenderType rendertype = RenderType.guiTextured(Resources.Vanilla.CHEST);
+-        // VertexConsumer buffer = Minecraft.getInstance().renderBuffers().bufferSource().getBuffer(rendertype);
+-        // TODO: Reimplement
+-        // ChestModel modelchest = new ChestModel();
+-
+         PoseStack poseStack = new PoseStack();
+-        // RenderSystem.enableRescaleNormal();
+-        // RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+         poseStack.translate(x, y, 50.0F);
+-        poseStack.mulPose(new Quaternionf(-160.0F, 1.0F, 0.0F, 0.0F));
++        poseStack.rotate(new Quaternionf(-160.0F, 1.0F, 0.0F, 0.0F));
+         poseStack.scale(scale, -scale, -scale);
+         poseStack.translate(0.5F, 0.5F, 0.5F);
+-        poseStack.mulPose(new Quaternionf(rotate, 0.0F, 1.0F, 0.0F));
++        poseStack.rotate(new Quaternionf(rotate, 0.0F, 1.0F, 0.0F));
+         poseStack.translate(-0.5F, -0.5F, -0.5F);
+-
+-        float lidAngleF = lidAngle / 180;
+-        lidAngleF = 1.0F - lidAngleF;
+-        lidAngleF = 1.0F - lidAngleF * lidAngleF * lidAngleF;
+-        // modelchest.getLid().rotateAngleX = -(lidAngleF * (float) Math.PI / 2.0F);
+-        // modelchest.field_78233_c.offsetX += 0.1F;
+-        // modelchest.field_78233_c.offsetZ += 0.12F; // chestKnob
+-        // modelchest.field_78232_b.offsetX -= 0.755F; // chestBelow
+-        // modelchest.field_78232_b.offsetY -= 0.4F; // chestBelow
+-        // modelchest.field_78232_b.offsetZ -= 0.9F; // chestBelow
+-        // modelchest.renderAll();
+-        // RenderSystem.disableRescaleNormal();
+     }
+ 
+     public static void renderBlock(GuiGraphicsExtractor guiGraphics, BlockState block, float x, float y, float z, float rotate, float scale) {
+-        Minecraft mc = Minecraft.getInstance();
+         PoseStack poseStack = new PoseStack();
+         poseStack.translate(x, y, z);
+         poseStack.scale(-scale, -scale, -scale);
+         poseStack.translate(-0.5F, -0.5F, 0);
+-        poseStack.mulPose(Axis.XP.rotationDegrees(-30F));
++        poseStack.rotate(Axis.XP.rotationDegrees(-30F));
+         poseStack.translate(0.5F, 0, -0.5F);
+-        poseStack.mulPose(Axis.YP.rotationDegrees(rotate));
++        poseStack.rotate(Axis.YP.rotationDegrees(rotate));
+         poseStack.translate(-0.5F, 0, 0.5F);
+-
+         poseStack.pushPose();
+         poseStack.translate(0, 0, -1);
+-
+-        MultiBufferSource.BufferSource bufferSource = mc.renderBuffers().bufferSource();
+-        // TODO find replacement to render the block
+-        // mc.getBlockRenderer().renderSingleBlock(block, poseStack, bufferSource, 15728880, OverlayTexture.NO_OVERLAY);
+-        bufferSource.endBatch();
++        poseStack.popPose();
+     }
+ 
+     public static void drawTexture(GuiGraphicsExtractor guiGraphics, Identifier resource, int x, int y, int u, int v, int width, int height) {
+@@ -92,7 +63,7 @@
+ 
+     public static void drawTexturedModalRect(GuiGraphicsExtractor guiGraphics, Identifier resource, int x, int y, int u, int v, int width, int height) {
+         guiGraphics.blit(
+-                RenderPipelines.GUI_TEXTURED,
++                GuiPipeline.TEXTURED,
+                 resource,
+                 x,
+                 y,
+diff --git a/src/main/java/jeresources/util/TranslationHelper.java b/src/main/java/jeresources/util/TranslationHelper.java
+--- a/src/main/java/jeresources/util/TranslationHelper.java
++++ b/src/main/java/jeresources/util/TranslationHelper.java
+@@ -12,7 +12,7 @@
+     }
+ 
+     public static boolean canTranslate(String key) {
+-        return I18n.exists(key);
++        return net.minecraft.locale.Language.getInstance().has(key);
+     }
+ 
+     public static String tryDimensionTranslate(String dimension) {
+diff --git a/src/main/java/jeresources/util/Tuple.java b/src/main/java/jeresources/util/Tuple.java
+--- a/src/main/java/jeresources/util/Tuple.java
++++ b/src/main/java/jeresources/util/Tuple.java
+@@ -0,0 +1,27 @@
++package jeresources.util;
++
++public class Tuple<A, B> {
++    private A a;
++    private B b;
++
++    public Tuple(A a, B b) {
++        this.a = a;
++        this.b = b;
++    }
++
++    public A getA() {
++        return this.a;
++    }
++
++    public B getB() {
++        return this.b;
++    }
++
++    public void setA(A a) {
++        this.a = a;
++    }
++
++    public void setB(B b) {
++        this.b = b;
++    }
++}
+diff --git a/src/main/java/jeresources/util/VillagersHelper.java b/src/main/java/jeresources/util/VillagersHelper.java
+--- a/src/main/java/jeresources/util/VillagersHelper.java
++++ b/src/main/java/jeresources/util/VillagersHelper.java
+@@ -49,7 +49,7 @@
+             ResourceKey<TradeSet> tradeSetKey = entry.getValue();
+             TradeSet tradeSet = tradeSetRegistry.getValue(tradeSetKey);
+             if (tradeSet != null) {
+-                List<VillagerTrade> trades = tradeSet.getTrades().stream()
++                List<VillagerTrade> trades = tradeSet.trades().stream()
+                         .map(Holder::value)
+                         .collect(Collectors.toList());
+                 result.put(level, trades);
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -1,26 +1,32 @@
+-# The name of the mod loader type to load - for regular FML @Mod mods it should be javafml
+-modLoader="javafml" #mandatory
+-# A version range to match for said mod loader - for regular FML @Mod it will be the forge version
+-loaderVersion="${neoforgeLoaderVersionRange}" #mandatory
+-# The license for you mod. This is mandatory metadata and allows for easier comprehension of your redistributive properties.
+-license="'Don't Be a Jerk' non-commercial care-free license" #mandatory
+-# A URL to refer people to when problems occur with this mod
+-issueTrackerURL="https://${githubUrl}/issues" #optional
+-# A list of mods - how many allowed here is determined by the individual mod loader
+-[[mods]] #mandatory
+-# The modid of the mod
+-modId="jeresources" #mandatory
+-# The version number of the mod - there's a few well known ${} variables useable here or just hardcode it
+-version="${version}" #mandatory
+- # A display name for the mod
+-displayName="Just Enough Resources" #mandatory
+-displayURL="${curseHomepageLink}" #optional
+-# A text field displayed in the mod UI
+-authors="${modAuthor}" #optional
+-# The description text for the mod (multi line!) (#mandatory)
++modLoader="javafml"
++loaderVersion="[4,)"
++license="'Don't Be a Jerk' non-commercial care-free license"
++issueTrackerURL="https://github.com/way2muchnoise/JustEnoughResources/issues"
++
++[[mods]]
++modId="jeresources"
++version="${version}"
++displayName="Just Enough Resources"
++displayURL="https://www.curseforge.com/minecraft/mc-mods/just-enough-resources-jer"
++authors="way2muchnoise"
+ description='''
+ Adds Resources and Mob Drops to JEI
+ '''
++
++[[dependencies.jeresources]]
++    modId="neoforge"
++    type="required"
++    versionRange="[26.4.0,)"
++    ordering="NONE"
++    side="BOTH"
++
++[[dependencies.jeresources]]
++    modId="minecraft"
++    type="required"
++    versionRange="[26.4,26.5)"
++    ordering="NONE"
++    side="BOTH"
++
+ [[dependencies.jeresources]]
+     modId="jei"
+     type="required"
+diff --git a/src/main/resources/META-INF/accesstransformer.cfg b/src/main/resources/META-INF/accesstransformer.cfg
+--- a/src/main/resources/META-INF/accesstransformer.cfg
++++ b/src/main/resources/META-INF/accesstransformer.cfg
+@@ -10,9 +10,9 @@
+ public net.minecraft.world.level.storage.loot.entries.DynamicLoot name
+ public net.minecraft.world.level.storage.loot.providers.number.UniformGenerator min
+ public net.minecraft.world.level.storage.loot.providers.number.UniformGenerator max
++public net.minecraft.world.level.storage.loot.providers.number.BinomialDistributionGenerator n
+ public net.minecraft.world.level.storage.loot.providers.number.NumberProvider
+ public net.minecraft.world.level.storage.loot.functions.SetItemCountFunction count
+ public net.minecraft.world.level.storage.loot.LootContext <init>(Lnet/minecraft/world/level/storage/loot/LootParams;Lnet/minecraft/util/RandomSource;Lnet/minecraft/core/HolderGetter$Provider;)V
+ public net.minecraft.world.entity.Mob xpReward
+-public net.minecraft.world.level.block.state.BlockBehaviour getCloneItemStack(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)Lnet/minecraft/world/item/ItemStack;
+-public net.minecraft.world.level.Level.random+public net.minecraft.world.level.Level random

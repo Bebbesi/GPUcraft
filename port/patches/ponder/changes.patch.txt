@@ -11,7 +11,7 @@ index 0beb39d..fb4bb0e 100644
  val buildNumber: String = providers.environmentVariable("BUILD_NUMBER").orElse("99999").get()
  version = baseVersion.replace("<build>", buildNumber) + "+mc${libs.versions.minecraft.get()}"
 diff --git a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/ConfirmationScreen.java b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/ConfirmationScreen.java
-index 146e046..f0c12c9 100644
+index 146e046..ab3e289 100644
 --- a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/ConfirmationScreen.java
 +++ b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/ConfirmationScreen.java
 @@ -6,10 +6,6 @@ import java.util.function.Consumer;
@@ -30,7 +30,7 @@ index 146e046..f0c12c9 100644
  	//@Override
  	protected void prepareFrame() {
 -		GlStateManager._clear(GL30.GL_STENCIL_BUFFER_BIT | GL30.GL_DEPTH_BUFFER_BIT);
-+		// Vulkan 26.4: raw GlStateManager._clear(GL30) is unsupported; no-op.
++		// Vulkan 26.4: raw stencil/depth clear (GL30) is unsupported; no-op.
  	}
  
  	@Override
@@ -76,8 +76,277 @@ index 88be6da..b6ba311 100644
 +		// Vulkan 26.4: raw GL30 stencil test is unsupported; no-op.
  	}
  }
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/BoxElementRenderState.java b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/BoxElementRenderState.java
+index b14c458..2993f6b 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/BoxElementRenderState.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/BoxElementRenderState.java
+@@ -3,20 +3,19 @@ package net.createmod.catnip.api.client.gui.render;
+ import org.joml.Matrix3x2f;
+ import org.jspecify.annotations.Nullable;
+ 
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ 
+ import net.minecraft.client.gui.navigation.ScreenRectangle;
+ import net.minecraft.client.gui.render.TextureSetup;
+ import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+-import net.minecraft.client.renderer.RenderPipelines;
+ 
+ public record BoxElementRenderState(
+ 	Matrix3x2f pose, float x, float y, float width, float height, int f, int c1, int c2, int c3
+ ) implements GuiElementRenderState {
+ 	@Override
+-	public RenderPipeline pipeline() {
+-		return RenderPipelines.DEBUG_QUADS; // TODO - Check if this should be GUI or this
++	public GuiPipeline pipeline() {
++		return GuiPipeline.DEFAULT;
+ 	}
+ 
+ 	//total box width = 1 * 2 (outer border) + 1 * 2 (inner color border) + 2 * borderOffset + width
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/BreadcrumbArrowRenderState.java b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/BreadcrumbArrowRenderState.java
+index 7d9b0d8..4f2d917 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/BreadcrumbArrowRenderState.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/BreadcrumbArrowRenderState.java
+@@ -5,7 +5,7 @@ import net.createmod.catnip.api.client.gui.UIRenderHelper;
+ import org.joml.Matrix3x2f;
+ import org.jspecify.annotations.Nullable;
+ 
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ 
+ import net.createmod.catnip.api.client.render.CatnipRenderPipelines;
+@@ -22,8 +22,8 @@ public record BreadcrumbArrowRenderState(
+ ) implements GuiElementRenderState {
+ 
+ 	@Override
+-	public RenderPipeline pipeline() {
+-		return CatnipRenderPipelines.GUI_TRIANGLES;
++	public GuiPipeline pipeline() {
++		return GuiPipeline.of(() -> CatnipRenderPipelines.GUI_TRIANGLES);
+ 	}
+ 
+ 	@Override
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/FadedArrowRenderState.java b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/FadedArrowRenderState.java
+index 1b29ce9..53729bf 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/FadedArrowRenderState.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/FadedArrowRenderState.java
+@@ -3,7 +3,7 @@ package net.createmod.catnip.api.client.gui.render;
+ import org.joml.Matrix3x2f;
+ import org.jspecify.annotations.Nullable;
+ 
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ 
+ import net.createmod.catnip.api.client.render.CatnipRenderPipelines;
+@@ -15,8 +15,8 @@ public record FadedArrowRenderState(
+ 	Matrix3x2f pose, int size, float length, float r, float g, float b, float a
+ ) implements GuiElementRenderState {
+ 	@Override
+-	public RenderPipeline pipeline() {
+-		return CatnipRenderPipelines.TRIANGLE_FAN;
++	public GuiPipeline pipeline() {
++		return GuiPipeline.of(() -> CatnipRenderPipelines.TRIANGLE_FAN);
+ 	}
+ 
+ 	@Override
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/GradientRectRenderState.java b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/GradientRectRenderState.java
+index 98c9c7f..1d19c83 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/GradientRectRenderState.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/GradientRectRenderState.java
+@@ -3,21 +3,20 @@ package net.createmod.catnip.api.client.gui.render;
+ import org.joml.Matrix3x2f;
+ import org.jspecify.annotations.Nullable;
+ 
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ 
+ import net.createmod.catnip.api.theme.Color;
+ import net.minecraft.client.gui.navigation.ScreenRectangle;
+ import net.minecraft.client.gui.render.TextureSetup;
+ import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+-import net.minecraft.client.renderer.RenderPipelines;
+ 
+ public record GradientRectRenderState(
+ 	Matrix3x2f pose, float left, float top, float right, float bottom, Color startColor, Color endColor
+ ) implements GuiElementRenderState {
+ 	@Override
+-	public RenderPipeline pipeline() {
+-		return RenderPipelines.DEBUG_QUADS; // TODO - Check if this should be GUI or this
++	public GuiPipeline pipeline() {
++		return GuiPipeline.DEFAULT;
+ 	}
+ 
+ 	@Override
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/RadialSectorRenderState.java b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/RadialSectorRenderState.java
+index c8b69a1..f4de9e9 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/RadialSectorRenderState.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/RadialSectorRenderState.java
+@@ -6,7 +6,7 @@ import java.util.List;
+ import org.joml.Matrix3x2f;
+ import org.jspecify.annotations.Nullable;
+ 
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ 
+ import net.createmod.catnip.api.client.render.CatnipRenderPipelines;
+@@ -35,8 +35,8 @@ public record RadialSectorRenderState(
+ 	}
+ 
+ 	@Override
+-	public RenderPipeline pipeline() {
+-		return CatnipRenderPipelines.POSITION_COLOR_STRIP;
++	public GuiPipeline pipeline() {
++		return GuiPipeline.of(() -> CatnipRenderPipelines.POSITION_COLOR_STRIP);
+ 	}
+ 
+ 	@Override
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/TexturedArrowRenderState.java b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/TexturedArrowRenderState.java
+index fedb801..99bf7c7 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/TexturedArrowRenderState.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/TexturedArrowRenderState.java
+@@ -3,20 +3,19 @@ package net.createmod.catnip.api.client.gui.render;
+ import org.joml.Matrix3x2f;
+ import org.jspecify.annotations.Nullable;
+ 
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ 
+ import net.minecraft.client.gui.navigation.ScreenRectangle;
+ import net.minecraft.client.gui.render.TextureSetup;
+ import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+-import net.minecraft.client.renderer.RenderPipelines;
+ 
+ public record TexturedArrowRenderState(
+ 	Matrix3x2f pose, TextureSetup textureSetup, int size, float alpha, float x, float y, float width, float height
+ ) implements GuiElementRenderState {
+ 	@Override
+-	public RenderPipeline pipeline() {
+-		return RenderPipelines.GUI_TEXTURED;
++	public GuiPipeline pipeline() {
++		return GuiPipeline.TEXTURED;
+ 	}
+ 
+ 	@Override
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/TexturedQuadRenderState.java b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/TexturedQuadRenderState.java
+index f061f1d..08e2508 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/TexturedQuadRenderState.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/render/TexturedQuadRenderState.java
+@@ -2,13 +2,12 @@ package net.createmod.catnip.api.client.gui.render;
+ 
+ import org.joml.Matrix3x2f;
+ 
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ 
+ import net.createmod.catnip.api.theme.Color;
+ import net.minecraft.client.gui.navigation.ScreenRectangle;
+ import net.minecraft.client.gui.render.TextureSetup;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+ 
+ public record TexturedQuadRenderState(
+@@ -16,8 +15,8 @@ public record TexturedQuadRenderState(
+ 	int left, int right, int top, int bot, float u1, float u2, float v1, float v2
+ ) implements GuiElementRenderState {
+ 	@Override
+-	public RenderPipeline pipeline() {
+-		return RenderPipelines.GUI_TEXTURED;
++	public GuiPipeline pipeline() {
++		return GuiPipeline.TEXTURED;
+ 	}
+ 
+ 	@Override
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/texture/CatnipGuiTextures.java b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/texture/CatnipGuiTextures.java
+index a57ca97..77e8899 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/texture/CatnipGuiTextures.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/texture/CatnipGuiTextures.java
+@@ -8,7 +8,7 @@ import net.createmod.catnip.api.client.gui.element.ScreenElement;
+ import net.createmod.catnip.api.client.render.ColoredRenderable;
+ import net.createmod.catnip.api.theme.Color;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ 
+ public enum CatnipGuiTextures implements TextureSheetSegment, ScreenElement, ColoredRenderable {
+@@ -72,7 +72,7 @@ public enum CatnipGuiTextures implements TextureSheetSegment, ScreenElement, Col
+ 
+ 	@Override
+ 	public void render(GuiGraphicsExtractor graphics, int x, int y) {
+-		graphics.blit(RenderPipelines.GUI_TEXTURED, getId(), x, y, startX, startY, width, height, sheetWidth, sheetHeight);
++		graphics.blit(GuiPipeline.TEXTURED, getId(), x, y, startX, startY, width, height, sheetWidth, sheetHeight);
+ 	}
+ 
+ 	@Override
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/api/client/render/BindableTexture.java b/catnip/common/src/client/java/net/createmod/catnip/api/client/render/BindableTexture.java
+index e3184ec..beb49c5 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/api/client/render/BindableTexture.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/api/client/render/BindableTexture.java
+@@ -2,15 +2,15 @@ package net.createmod.catnip.api.client.render;
+ 
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.render.TextureSetup;
+-import net.minecraft.client.renderer.texture.AbstractTexture;
++import net.minecraft.client.renderer.texture.TextureHandle;
+ import net.minecraft.client.renderer.texture.TextureManager;
+ import net.minecraft.resources.Identifier;
+ 
+ public interface BindableTexture {
+ 	default TextureSetup bind() {
+ 		TextureManager manager = Minecraft.getInstance().getTextureManager();
+-		AbstractTexture texture = manager.getTexture(getId());
+-		return TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler());
++		TextureHandle texture = manager.getTexture(getId());
++		return TextureSetup.singleTexture(texture.textureView(), texture.sampler());
+ 	}
+ 
+ 	Identifier getId();
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/api/client/render/ShadedBlockSbbBuilder.java b/catnip/common/src/client/java/net/createmod/catnip/api/client/render/ShadedBlockSbbBuilder.java
+index be9fabb..5b887fb 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/api/client/render/ShadedBlockSbbBuilder.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/api/client/render/ShadedBlockSbbBuilder.java
+@@ -65,7 +65,7 @@ public class ShadedBlockSbbBuilder implements VertexConsumer {
+ 	}
+ 
+ 	protected void prepareForGeometry(BakedQuad quad) {
+-		prepareForGeometry(quad.materialInfo().shade());
++		prepareForGeometry(true);
+ 	}
+ 
+ 	@Override
+@@ -74,10 +74,9 @@ public class ShadedBlockSbbBuilder implements VertexConsumer {
+ 		this.bufferBuilder.putBakedQuad(pose, quad, instance);
+ 	}
+ 
+-	@Override
+ 	public void putBlockBakedQuad(float x, float y, float z, BakedQuad quad, QuadInstance instance) {
+ 		this.prepareForGeometry(quad);
+-		this.bufferBuilder.putBlockBakedQuad(x, y, z, quad, instance);
++		this.bufferBuilder.putBakedQuad(new Pose(), quad, instance);
+ 	}
+ 
+ 	@Override
+@@ -110,6 +109,11 @@ public class ShadedBlockSbbBuilder implements VertexConsumer {
+ 		throw new UnsupportedOperationException("ShadedBlockSbbBuilder only supports putBulkData!");
+ 	}
+ 
++	@Override
++	public VertexConsumer setUv3(float u, float v) {
++		throw new UnsupportedOperationException("ShadedBlockSbbBuilder only supports putBulkData!");
++	}
++
+ 	@Override
+ 	public VertexConsumer setNormal(float x, float y, float z) {
+ 		throw new UnsupportedOperationException("ShadedBlockSbbBuilder only supports putBulkData!");
 diff --git a/catnip/common/src/client/java/net/createmod/catnip/impl/client/gui/config/entry/list/AbstractConfigEntryList.java b/catnip/common/src/client/java/net/createmod/catnip/impl/client/gui/config/entry/list/AbstractConfigEntryList.java
-index 52ce05d..2fa6afe 100644
+index 52ce05d..e1943ac 100644
 --- a/catnip/common/src/client/java/net/createmod/catnip/impl/client/gui/config/entry/list/AbstractConfigEntryList.java
 +++ b/catnip/common/src/client/java/net/createmod/catnip/impl/client/gui/config/entry/list/AbstractConfigEntryList.java
 @@ -1,6 +1,4 @@
@@ -92,10 +361,142 @@ index 52ce05d..2fa6afe 100644
  				//RemovedGuiUtils.drawHoveringText(ms, tooltip, mouseX, mouseY, screen.width, screen.height, 300, font);
  				graphics.pose().popMatrix();
 -				GlStateManager._enableScissorTest();
-+				// Vulkan 26.4: raw GlStateManager._enableScissorTest() is unsupported; no-op.
++				// Vulkan 26.4: raw scissor enable is unsupported; no-op.
  			}
  		}
  
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/impl/client/render/TransformingVertexConsumer.java b/catnip/common/src/client/java/net/createmod/catnip/impl/client/render/TransformingVertexConsumer.java
+index 55d1b78..fd0213d 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/impl/client/render/TransformingVertexConsumer.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/impl/client/render/TransformingVertexConsumer.java
+@@ -67,6 +67,12 @@ public class TransformingVertexConsumer implements VertexConsumer {
+ 		return this;
+ 	}
+ 
++	@Override
++	public VertexConsumer setUv3(float u, float v) {
++		delegate.setUv3(u, v);
++		return this;
++	}
++
+ 	@Override
+ 	public VertexConsumer setNormal(float x, float y, float z) {
+ 		Matrix3f matrix = poseStack.last().normal();
+diff --git a/catnip/common/src/main/java/net/createmod/catnip/api/level/wrapper/SchematicChunkSource.java b/catnip/common/src/main/java/net/createmod/catnip/api/level/wrapper/SchematicChunkSource.java
+index 9b272ee..a484a24 100644
+--- a/catnip/common/src/main/java/net/createmod/catnip/api/level/wrapper/SchematicChunkSource.java
++++ b/catnip/common/src/main/java/net/createmod/catnip/api/level/wrapper/SchematicChunkSource.java
+@@ -24,7 +24,6 @@ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.flag.FeatureFlagSet;
+-import net.minecraft.world.item.alchemy.PotionBrewing;
+ import net.minecraft.world.item.crafting.RecipeAccess;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.ExplosionDamageCalculator;
+@@ -33,7 +32,6 @@ import net.minecraft.world.level.biome.Biome;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+-import net.minecraft.world.level.block.entity.FuelValues;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.border.WorldBorder;
+ import net.minecraft.world.level.chunk.ChunkAccess;
+@@ -149,16 +147,6 @@ public class SchematicChunkSource extends ChunkSource {
+ 				return null;
+ 			}
+ 
+-			@Override
+-			public PotionBrewing potionBrewing() {
+-				return null;
+-			}
+-
+-			@Override
+-			public FuelValues fuelValues() {
+-				return null;
+-			}
+-
+ 			@Override
+ 			public List<? extends Player> players() {
+ 				return null;
+diff --git a/catnip/common/src/main/java/net/createmod/catnip/api/level/wrapper/WrappedLevel.java b/catnip/common/src/main/java/net/createmod/catnip/api/level/wrapper/WrappedLevel.java
+index de45af1..50aeb98 100644
+--- a/catnip/common/src/main/java/net/createmod/catnip/api/level/wrapper/WrappedLevel.java
++++ b/catnip/common/src/main/java/net/createmod/catnip/api/level/wrapper/WrappedLevel.java
+@@ -27,14 +27,12 @@ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.flag.FeatureFlagSet;
+-import net.minecraft.world.item.alchemy.PotionBrewing;
+ import net.minecraft.world.item.crafting.RecipeAccess;
+ import net.minecraft.world.level.ExplosionDamageCalculator;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.biome.Biome;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+-import net.minecraft.world.level.block.entity.FuelValues;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.border.WorldBorder;
+ import net.minecraft.world.level.chunk.ChunkSource;
+@@ -209,11 +207,6 @@ public class WrappedLevel extends Level {
+ 		return level.recipeAccess();
+ 	}
+ 
+-	@Override
+-	public FuelValues fuelValues() {
+-		return level.fuelValues();
+-	}
+-
+ 	@Override
+ 	public Holder<Biome> getUncachedNoiseBiome(int quartX, int quartY, int quartZ) {
+ 		return level.getUncachedNoiseBiome(quartX, quartY, quartZ);
+@@ -244,11 +237,6 @@ public class WrappedLevel extends Level {
+ 		return level.getWorldBorder();
+ 	}
+ 
+-	@Override
+-	public PotionBrewing potionBrewing() {
+-		return level.potionBrewing();
+-	}
+-
+ 	@Override
+ 	public void updateNeighbourForOutputSignal(BlockPos pos, Block block) {
+ 	}
+diff --git a/catnip/common/src/main/java/net/createmod/catnip/api/placement/PlacementOffset.java b/catnip/common/src/main/java/net/createmod/catnip/api/placement/PlacementOffset.java
+index 63f98ef..cba8a91 100644
+--- a/catnip/common/src/main/java/net/createmod/catnip/api/placement/PlacementOffset.java
++++ b/catnip/common/src/main/java/net/createmod/catnip/api/placement/PlacementOffset.java
+@@ -5,7 +5,7 @@ import java.util.function.Function;
+ import org.jspecify.annotations.Nullable;
+ 
+ import net.createmod.catnip.api.platform.services.ModHooksHelper;
+-import net.minecraft.advancements.CriteriaTriggers;
++import net.minecraft.advancements.triggers.CriteriaTriggers;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Vec3i;
+ import net.minecraft.server.level.ServerPlayer;
+@@ -18,7 +18,7 @@ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.context.UseOnContext;
+ import net.minecraft.world.level.Level;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+ import net.minecraft.world.level.gameevent.GameEvent;
+@@ -132,8 +132,10 @@ public class PlacementOffset {
+ 		}
+ 
+ 		BlockState newState = level.getBlockState(newPos);
+-		SoundType soundtype = newState.getSoundType();
+-		level.playSound(null, newPos, soundtype.getPlaceSound(), SoundSource.BLOCKS, (soundtype.getVolume() + 1.0F) / 2.0F, soundtype.getPitch() * 0.8F);
++		BlockSoundSet soundSet = newState.getSounds(level);
++		soundSet.placeSound().ifPresent(sound ->
++			level.playSound(null, newPos, sound.value(), SoundSource.BLOCKS, (soundSet.volume() + 1.0F) / 2.0F, soundSet.pitch() * 0.8F)
++		);
+ 		level.gameEvent(GameEvent.BLOCK_PLACE, newPos, GameEvent.Context.of(player, newState));
+ 
+ 		player.awardStat(Stats.ITEM_USED.get(blockItem));
 diff --git a/catnip/neoforge/build.gradle.kts b/catnip/neoforge/build.gradle.kts
 index e5ffd44..81c8f42 100644
 --- a/catnip/neoforge/build.gradle.kts
@@ -187,6 +588,51 @@ index e5ffd44..81c8f42 100644
 +tasks.withType<Jar> {
 +    from(rootProject.file("LICENSE"))
  }
+diff --git a/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/render/UniversalMeshEmitter.java b/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/render/UniversalMeshEmitter.java
+index 710de7b..79b2889 100644
+--- a/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/render/UniversalMeshEmitter.java
++++ b/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/render/UniversalMeshEmitter.java
+@@ -32,7 +32,7 @@ class UniversalMeshEmitter implements VertexConsumer {
+ 
+ 	@Override
+ 	public void putBakedQuad(Pose pose, BakedQuad quad, QuadInstance instance) {
+-		var buffer = bufferSource.getBuffer(quad.materialInfo().layer(), quad.materialInfo().shade());
++		var buffer = bufferSource.getBuffer(quad.materialInfo().layer(), true);
+ 		buffer.putBakedQuad(pose, quad, instance);
+ 	}
+ 
+@@ -42,10 +42,15 @@ class UniversalMeshEmitter implements VertexConsumer {
+ 		buffer.putMutableQuad(pose, quad, instance);
+ 	}
+ 
+-	@Override
+ 	public void putBlockBakedQuad(float x, float y, float z, BakedQuad quad, QuadInstance instance) {
+-		var buffer = bufferSource.getBuffer(quad.materialInfo().layer(), quad.materialInfo().shade());
+-		buffer.putBlockBakedQuad(x, y, z, quad, instance);
++		var buffer = bufferSource.getBuffer(quad.materialInfo().layer(), true);
++		buffer.putBakedQuad(poseFromOffset(x, y, z), quad, instance);
++	}
++
++	private static Pose poseFromOffset(float x, float y, float z) {
++		var ms = new com.mojang.blaze3d.vertex.PoseStack();
++		ms.translate(x, y, z);
++		return ms.last();
+ 	}
+ 
+ 	@Override
+@@ -84,6 +89,12 @@ class UniversalMeshEmitter implements VertexConsumer {
+ 		return buffer.setUv2(i, i1);
+ 	}
+ 
++	@Override
++	public VertexConsumer setUv3(float u, float v) {
++		var buffer = bufferSource.getBuffer(defaultLayer, currentShade);
++		return buffer.setUv3(u, v);
++	}
++
+ 	@Override
+ 	public VertexConsumer setNormal(float v, float v1, float v2) {
+ 		var buffer = bufferSource.getBuffer(defaultLayer, currentShade);
 diff --git a/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/render/VirtualRenderHelper.java b/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/render/VirtualRenderHelper.java
 index 1a6abcd..37bb52b 100644
 --- a/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/render/VirtualRenderHelper.java
@@ -224,6 +670,46 @@ index 1a6abcd..37bb52b 100644
 -
 +	// Flywheel backend removed for MC 26.4 native Vulkan (unused within Ponder/Catnip).
  }
+diff --git a/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/service/NeoForgeHudElements.java b/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/service/NeoForgeHudElements.java
+index da7b342..3673aa4 100644
+--- a/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/service/NeoForgeHudElements.java
++++ b/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/service/NeoForgeHudElements.java
+@@ -8,8 +8,8 @@ import net.minecraft.resources.Identifier;
+ 
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+-import net.neoforged.neoforge.client.gui.GuiLayer;
++import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
++import net.neoforged.neoforge.client.gui.HudLayer;
+ 
+ @EventBusSubscriber
+ public final class NeoForgeHudElements implements HudElements {
+@@ -21,9 +21,9 @@ public final class NeoForgeHudElements implements HudElements {
+ 	}
+ 
+ 	@SubscribeEvent
+-	public static void registerEvent(RegisterGuiLayersEvent event) {
++	public static void registerEvent(RegisterHudLayersEvent event) {
+ 		registrations.forEach(registration -> event.registerAboveAll(registration.id, registration.layer));
+ 	}
+ 
+-	private record Registration(Identifier id, GuiLayer layer) {}
++	private record Registration(Identifier id, HudLayer layer) {}
+ }
+diff --git a/catnip/neoforge/src/main/resources/META-INF/accesstransformer.cfg b/catnip/neoforge/src/main/resources/META-INF/accesstransformer.cfg
+index a942577..c893032 100644
+--- a/catnip/neoforge/src/main/resources/META-INF/accesstransformer.cfg
++++ b/catnip/neoforge/src/main/resources/META-INF/accesstransformer.cfg
+@@ -1,6 +1,6 @@
+ public net.minecraft.client.gui.GuiGraphicsExtractor$ScissorStack
+ 
+ public net.minecraft.client.gui.GuiGraphicsExtractor guiRenderState
+-public net.minecraft.client.renderer.RenderPipelines GUI_SNIPPET
+-public net.minecraft.client.renderer.RenderPipelines DEBUG_FILLED_SNIPPET
++public net.minecraft.client.renderer.pipeline.RenderPipelines GUI_SNIPPET
++public net.minecraft.client.renderer.pipeline.RenderPipelines DEBUG_FILLED_SNIPPET
+ public net.minecraft.client.particle.ParticleEngine resourceManager
 diff --git a/common/src/client/java/net/createmod/ponder/impl/client/PonderKeybinds.java b/common/src/client/java/net/createmod/ponder/impl/client/PonderKeybinds.java
 index b6691ef..abe9b8e 100644
 --- a/common/src/client/java/net/createmod/ponder/impl/client/PonderKeybinds.java

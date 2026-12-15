@@ -1,0 +1,858 @@
+diff --git a/build.gradle b/build.gradle
+index 037ec4e..309933b 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,101 +1,68 @@
+ plugins {
+-    id "net.neoforged.gradle.userdev" version "7.0.183"
++    id 'java-library'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+-apply plugin: "java-library"
+-apply plugin: "maven-publish"
++version = "${mc_version}-${mod_version}"
++group = maven_group
+ 
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+-sourceCompatibility = JavaVersion.VERSION_21
+-targetCompatibility = JavaVersion.VERSION_21
+-
+-archivesBaseName = rootProject.archives_base_name
+-version = "${rootProject.mc_version}-${rootProject.mod_version}"
+-group = rootProject.maven_group
+-
+-repositories {
+-    maven {
+-        name "JEI"
+-        url "https://maven.blamejared.com"
+-    }
+-    maven {
+-        name "ModMaven"
+-        url "https://modmaven.dev"
+-    }
+-    maven {
+-        name "CurseForge"
+-        url "https://www.cursemaven.com"
+-    }
++base {
++    archivesName = archives_base_name
+ }
+ 
+-runs {
+-    configureEach {
+-        systemProperty "forge.logging.markers", "REGISTRIES"
+-        systemProperty "forge.logging.console.level", "debug"
+-
+-        modSource project.sourceSets.main
+-    }
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+-    client {
+-        systemProperty "forge.enabledGameTestNamespaces", project.mod_id
+-    }
+-
+-    server {
+-        systemProperty "forge.enabledGameTestNamespaces", project.mod_id
+-        programArgument '--nogui'
+-    }
+-
+-    gameTestServer {
+-        systemProperty "forge.enabledGameTestNamespaces", project.mod_id
++sourceSets {
++    main {
++        java {
++            exclude 'gisellevonbingen/mmp/common/datagen/**'
++        }
++        resources {
++            srcDir('src/generated/resources')
++        }
+     }
++}
+ 
+-    data {
+-        programArguments.addAll "--mod", project.mod_id, "--all", "--output", file("src/generated/resources/").getAbsolutePath(), "--existing", file("src/main/resources/").getAbsolutePath()
++neoForge {
++    version = neoforge_api_version
++    mods {
++        "${mod_id}" {
++            sourceSet sourceSets.main
++        }
+     }
+ }
+ 
+-sourceSets.main.resources { srcDir "src/generated/resources" }
+-
+ dependencies {
+-    implementation "net.neoforged:neoforge:${neoforge_api_version}"
+-
+-    // Implementation
+-    implementation "mekanism:Mekanism:${mc_version}-${mekanism_version}"
+-    implementation "mekanism:Mekanism:${mc_version}-${mekanism_version}:generators"
+-    runtimeOnly "mekanism:Mekanism:${mc_version}-${mekanism_version}:additions"
+-    runtimeOnly "mekanism:Mekanism:${mc_version}-${mekanism_version}:tools"
++    compileOnly files(
++        'C:/Users/SHC/Desktop/bebbe/_build/port-26-jars/Mekanism-26.4-10.8.0.homebaked.jar',
++        'C:/Users/SHC/Desktop/bebbe/_build/port-26-jars/MekanismGenerators-26.4-10.8.0.homebaked.jar',
++        'C:/Users/SHC/Desktop/bebbe/_build/port-26-bump-jars/jei-26.4-neoforge-32.4.0.8.jar'
++    )
++}
+ 
+-    // Runtiem Only
+-    implementation "mezz.jei:jei-${mc_version}-neoforge:${jei_version}"
++tasks.withType(JavaCompile).configureEach {
++    options.encoding = 'UTF-8'
++    options.release = 25
+ }
+ 
+-tasks.withType(ProcessResources).configureEach {
+-    var resourceTargets = ["META-INF/neoforge.mods.toml", "*.json"]
+-    var intoTargets = ["$rootDir/out/production/resources/", "$rootDir/out/production/${project.name}.main/", "$rootDir/bin/main/"]
+-    var replaceProperties = [mc_version: mc_version,
+-        mod_id: mod_id, mod_version: mod_version, mod_name: mod_name, mod_description: mod_description, mod_license: mod_license, mod_homepage: mod_homepage, mod_source: mod_source, mod_issues: mod_issues,
+-        neoforge_api_version: neoforge_api_version, neoforge_api_version_range: neoforge_api_version_range, neoforge_loader_version: neoforge_loader_version,
++processResources {
++    var replaceProperties = [
++        mc_version: mc_version,
++        mod_id: mod_id,
++        mod_version: mod_version,
++        mod_name: mod_name,
++        mod_description: mod_description,
++        mod_license: mod_license,
++        mod_homepage: mod_homepage,
++        mod_source: mod_source,
++        mod_issues: mod_issues,
++        neoforge_api_version: neoforge_api_version,
++        neoforge_api_version_range: neoforge_api_version_range,
++        neoforge_loader_version: neoforge_loader_version,
+         mekanism_version_range: mekanism_version_range
+     ]
+     inputs.properties replaceProperties
+-
+-    filesMatching(resourceTargets) {
+-        expand replaceProperties + [project: project]
++    filesMatching(['META-INF/neoforge.mods.toml']) {
++        expand replaceProperties
+     }
+-
+-    intoTargets.each { target ->
+-        if (file(target).exists()) {
+-            copy {
+-                from(sourceSets.main.resources) {
+-                    include resourceTargets
+-                    expand replaceProperties
+-                }
+-                into target
+-            }
+-        }
+-    }
+-}
+-
+-tasks.withType(JavaCompile).configureEach {
+-    options.encoding = "UTF-8"
+ }
+diff --git a/gradle.properties b/gradle.properties
+index d9135c7..50043c6 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -16,17 +16,17 @@ mod_source=https://github.com/gisellevonbingen/Minecraft-MoreMekanismProcessing
+ mod_issues=https://github.com/gisellevonbingen/Minecraft-MoreMekanismProcessing/issues
+ 
+ // Minecraft, Mod Loader
+-mc_version=1.21.1
+-neoforge_loader_version=4
+-neoforge_api_version=21.1.133
+-neoforge_api_version_range=[21.1.133,)
++mc_version=26.4
++neoforge_loader_version=13
++neoforge_api_version=26.4.0.32-beta
++neoforge_api_version_range=[26.4.0,)
+ neogradle.subsystems.parchment.minecraftVersion=1.21.1
+ neogradle.subsystems.parchment.mappingsVersion=2024.11.17
+ neogradle.subsystems.conventions.sourcesets.enabled=false
+ 
+ // Implementation
+-mekanism_version=10.7.11.76
+-mekanism_version_range=[10.7.11,)
++mekanism_version=10.8.0
++mekanism_version_range=[10.8.0,)
+ 
+ // Runtime Only
+ jei_version=19.21.0.247
+diff --git a/src/main/java/gisellevonbingen/mmp/common/MoreMekanismProcessing.java b/src/main/java/gisellevonbingen/mmp/common/MoreMekanismProcessing.java
+index e08aa01..e38e004 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/MoreMekanismProcessing.java
++++ b/src/main/java/gisellevonbingen/mmp/common/MoreMekanismProcessing.java
+@@ -10,7 +10,7 @@ import gisellevonbingen.mmp.common.crafting.conditions.MMPCraftingConditions;
+ import gisellevonbingen.mmp.common.integration.MMPIntagrations;
+ import gisellevonbingen.mmp.common.item.MMPCreativeModeTabs;
+ import gisellevonbingen.mmp.common.item.MMPItems;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.ModLoadingContext;
+ import net.neoforged.fml.common.Mod;
+@@ -49,9 +49,9 @@ public class MoreMekanismProcessing
+ 		TAGS_UPDATED_REVISION++;
+ 	}
+ 
+-	public static ResourceLocation rl(String path)
++	public static Identifier rl(String path)
+ 	{
+-		return ResourceLocation.fromNamespaceAndPath(MODID, path);
++		return Identifier.fromNamespaceAndPath(MODID, path);
+ 	}
+ 
+ }
+diff --git a/src/main/java/gisellevonbingen/mmp/common/chemical/MMPSlurryBuilder.java b/src/main/java/gisellevonbingen/mmp/common/chemical/MMPSlurryBuilder.java
+index d3dc39d..5bd0d21 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/chemical/MMPSlurryBuilder.java
++++ b/src/main/java/gisellevonbingen/mmp/common/chemical/MMPSlurryBuilder.java
+@@ -5,7 +5,7 @@ import java.util.Objects;
+ import gisellevonbingen.mmp.common.material.MaterialType;
+ import mekanism.api.chemical.ChemicalBuilder;
+ import mekanism.common.Mekanism;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ public class MMPSlurryBuilder extends ChemicalBuilder
+ {
+@@ -16,7 +16,7 @@ public class MMPSlurryBuilder extends ChemicalBuilder
+ 
+ 	private MaterialType materialType;
+ 
+-	protected MMPSlurryBuilder(String slurryType, ResourceLocation texture)
++	protected MMPSlurryBuilder(String slurryType, Identifier texture)
+ 	{
+ 		super(texture);
+ 
+@@ -53,9 +53,9 @@ public class MMPSlurryBuilder extends ChemicalBuilder
+ 		return new MMPSlurryBuilder(CLEAN, Mekanism.rl(MMPSlurry.SLURRY + "/" + CLEAN));
+ 	}
+ 
+-	public static MMPSlurryBuilder builder(String state, ResourceLocation texture)
++	public static MMPSlurryBuilder builder(String state, Identifier texture)
+ 	{
+-		return new MMPSlurryBuilder(state, Objects.<ResourceLocation> requireNonNull(texture));
++		return new MMPSlurryBuilder(state, Objects.<Identifier> requireNonNull(texture));
+ 	}
+ 
+ }
+diff --git a/src/main/java/gisellevonbingen/mmp/common/config/CommonConfig.java b/src/main/java/gisellevonbingen/mmp/common/config/CommonConfig.java
+index c7b3e84..69e69d3 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/config/CommonConfig.java
++++ b/src/main/java/gisellevonbingen/mmp/common/config/CommonConfig.java
+@@ -8,7 +8,7 @@ import java.util.Map;
+ import gisellevonbingen.mmp.common.material.MaterialResultShape;
+ import gisellevonbingen.mmp.common.material.MaterialState;
+ import gisellevonbingen.mmp.common.material.MaterialType;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.neoforge.common.ModConfigSpec;
+ 
+ public class CommonConfig
+@@ -44,7 +44,7 @@ public class CommonConfig
+ 
+ 			if (materialType.isRespectMekanism() == true)
+ 			{
+-				ResourceLocation dustTag = MaterialState.DUST.getStateTagName(materialType);
++				Identifier dustTag = MaterialState.DUST.getStateTagName(materialType);
+ 				builder.comment("Exist for modpacks, set greater than 2 to enable this material recipes", "less than or equals 2 is use Mekanism Default Recipes", "    warning : when enabled, ore block can infinitely regenerate using Mekanism Combiner Default Recipe", "    propose remove/override Mekanism Combiner Default Recipe",
+ 						"    e.g.) \"ingredient\":{\"tag\":\"" + dustTag + "\"}},\"amount\":8");
+ 				processingLevel = 0;
+diff --git a/src/main/java/gisellevonbingen/mmp/common/datagen/BlockTagsGenerator.java b/src/main/java/gisellevonbingen/mmp/common/datagen/BlockTagsGenerator.java
+index 50181e9..71f3efc 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/datagen/BlockTagsGenerator.java
++++ b/src/main/java/gisellevonbingen/mmp/common/datagen/BlockTagsGenerator.java
+@@ -9,7 +9,7 @@ import gisellevonbingen.mmp.common.MoreMekanismProcessing;
+ import gisellevonbingen.mmp.common.integration.MMPIntagrations;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.data.PackOutput;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.level.block.Block;
+@@ -35,13 +35,13 @@ public class BlockTagsGenerator extends BlockTagsProvider
+ 		MMPIntagrations.getMods().forEach(m -> m.addBlockTags(this));
+ 	}
+ 
+-	public void tagOresOptional(TagKey<Block> tag, ResourceLocation blockName)
++	public void tagOresOptional(TagKey<Block> tag, Identifier blockName)
+ 	{
+ 		this.tagOptional(Blocks.ORES, blockName);
+ 		this.tagOptional(tag, blockName);
+ 	}
+ 
+-	public void tagOptional(TagKey<Block> tag, ResourceLocation blockName)
++	public void tagOptional(TagKey<Block> tag, Identifier blockName)
+ 	{
+ 		this.tag(tag).addOptional(blockName);
+ 	}
+diff --git a/src/main/java/gisellevonbingen/mmp/common/datagen/ItemModelGenerator.java b/src/main/java/gisellevonbingen/mmp/common/datagen/ItemModelGenerator.java
+index e157970..9265a19 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/datagen/ItemModelGenerator.java
++++ b/src/main/java/gisellevonbingen/mmp/common/datagen/ItemModelGenerator.java
+@@ -11,7 +11,7 @@ import gisellevonbingen.mmp.common.material.MaterialType;
+ import mekanism.common.Mekanism;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.data.PackOutput;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+ import net.neoforged.neoforge.client.model.generators.ItemModelBuilder;
+ import net.neoforged.neoforge.client.model.generators.ItemModelProvider;
+@@ -60,12 +60,12 @@ public class ItemModelGenerator extends ItemModelProvider
+ 
+ 	}
+ 
+-	protected ResourceLocation getMekanismTexture(String name)
++	protected Identifier getMekanismTexture(String name)
+ 	{
+ 		return Mekanism.rl("item/" + name);
+ 	}
+ 
+-	protected ResourceLocation getTexture(MaterialState materialState)
++	protected Identifier getTexture(MaterialState materialState)
+ 	{
+ 		if (materialState == MaterialState.GEM || materialState == MaterialState.INGOT)
+ 		{
+diff --git a/src/main/java/gisellevonbingen/mmp/common/datagen/ItemTagsGenerator.java b/src/main/java/gisellevonbingen/mmp/common/datagen/ItemTagsGenerator.java
+index 27b8a18..f0c907e 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/datagen/ItemTagsGenerator.java
++++ b/src/main/java/gisellevonbingen/mmp/common/datagen/ItemTagsGenerator.java
+@@ -9,7 +9,7 @@ import gisellevonbingen.mmp.common.material.MaterialType;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.data.PackOutput;
+ import net.minecraft.data.tags.ItemTagsProvider;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.ItemTags;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.item.Item;
+@@ -45,7 +45,7 @@ public class ItemTagsGenerator extends ItemTagsProvider
+ 
+ 				if (materialState.hasOwnItem() == true)
+ 				{
+-					ResourceLocation itemName = materialState.getItemName(materialType);
++					Identifier itemName = materialState.getItemName(materialType);
+ 					builderCategory.addOptional(itemName);
+ 					builderState.addOptional(itemName);
+ 				}
+@@ -66,7 +66,7 @@ public class ItemTagsGenerator extends ItemTagsProvider
+ 
+ 	}
+ 
+-	public void tagOptional(TagKey<Item> tag, ResourceLocation blockName)
++	public void tagOptional(TagKey<Item> tag, Identifier blockName)
+ 	{
+ 		this.tag(tag).addOptional(blockName);
+ 	}
+diff --git a/src/main/java/gisellevonbingen/mmp/common/datagen/RecipesGenerator.java b/src/main/java/gisellevonbingen/mmp/common/datagen/RecipesGenerator.java
+index 2726faf..9dbb492 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/datagen/RecipesGenerator.java
++++ b/src/main/java/gisellevonbingen/mmp/common/datagen/RecipesGenerator.java
+@@ -41,7 +41,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.data.PackOutput;
+ import net.minecraft.data.recipes.RecipeOutput;
+ import net.minecraft.data.recipes.RecipeProvider;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.ItemTags;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.util.Tuple;
+@@ -77,7 +77,7 @@ public class RecipesGenerator extends RecipeProvider
+ 
+ 	}
+ 
+-	public ResourceLocation getRecipeName(String output, String name)
++	public Identifier getRecipeName(String output, String name)
+ 	{
+ 		return MoreMekanismProcessing.rl((output + "/" + name).toLowerCase());
+ 	}
+@@ -413,7 +413,7 @@ public class RecipesGenerator extends RecipeProvider
+ 
+ 			for (Tuple<String, AbstractCookingRecipe> tuple : list)
+ 			{
+-				ResourceLocation recipeName = this.getRecipeName(stateOutput, this.from(stateInput, tuple.getA()));
++				Identifier recipeName = this.getRecipeName(stateOutput, this.from(stateInput, tuple.getA()));
+ 				this.output.accept(recipeName, tuple.getB(), null, this.collect(t ->
+ 				{
+ 					this.applyConditionWithState(t, stateInput);
+@@ -461,12 +461,12 @@ public class RecipesGenerator extends RecipeProvider
+ 					NonNullList.copyOf(ingredients)), null, this.collect(t -> this.applyConditionWithState(t, stateInput)));
+ 		}
+ 
+-		public ResourceLocation getRecipeName(MaterialState stateOutput, String name)
++		public Identifier getRecipeName(MaterialState stateOutput, String name)
+ 		{
+ 			return this.getRecipeName(stateOutput.getBaseName(), name);
+ 		}
+ 
+-		public ResourceLocation getRecipeName(String stateOutput, String name)
++		public Identifier getRecipeName(String stateOutput, String name)
+ 		{
+ 			return MoreMekanismProcessing.rl(("processing/" + this.materialType.getBaseName() + "/" + stateOutput + "/" + name).toLowerCase());
+ 		}
+diff --git a/src/main/java/gisellevonbingen/mmp/common/integration/IntegrationMod.java b/src/main/java/gisellevonbingen/mmp/common/integration/IntegrationMod.java
+index a47a3a9..beef681 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/integration/IntegrationMod.java
++++ b/src/main/java/gisellevonbingen/mmp/common/integration/IntegrationMod.java
+@@ -2,7 +2,7 @@ package gisellevonbingen.mmp.common.integration;
+ 
+ import gisellevonbingen.mmp.common.datagen.BlockTagsGenerator;
+ import gisellevonbingen.mmp.common.datagen.ItemTagsGenerator;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.neoforge.data.event.GatherDataEvent;
+ 
+ public abstract class IntegrationMod
+@@ -16,9 +16,9 @@ public abstract class IntegrationMod
+ 
+ 	public abstract String getModId();
+ 
+-	public ResourceLocation getResourceLocation(String path)
++	public Identifier getIdentifier(String path)
+ 	{
+-		return ResourceLocation.fromNamespaceAndPath(this.getModId(), path);
++		return Identifier.fromNamespaceAndPath(this.getModId(), path);
+ 	}
+ 
+ 	public void addDataGenerator(GatherDataEvent event)
+diff --git a/src/main/java/gisellevonbingen/mmp/common/integration/IntegrationTags.java b/src/main/java/gisellevonbingen/mmp/common/integration/IntegrationTags.java
+index 0ffb1cc..ab6e621 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/integration/IntegrationTags.java
++++ b/src/main/java/gisellevonbingen/mmp/common/integration/IntegrationTags.java
+@@ -1,6 +1,6 @@
+ package gisellevonbingen.mmp.common.integration;
+ 
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.tags.ItemTags;
+ import net.minecraft.tags.TagKey;
+@@ -9,10 +9,10 @@ import net.minecraft.world.level.block.Block;
+ 
+ public class IntegrationTags
+ {
+-	public static final ResourceLocation NAME_ORES_YELLORITE = ResourceLocation.fromNamespaceAndPath("c", "ores/yellorite");
+-	public static final ResourceLocation NAME_ORES_URANIUM = ResourceLocation.fromNamespaceAndPath("c", "ores/uranium");
+-	public static final ResourceLocation NAME_ORES_ALUMINUM = ResourceLocation.fromNamespaceAndPath("c", "ores/aluminum");
+-	public static final ResourceLocation NAME_ORES_TITANIUM = ResourceLocation.fromNamespaceAndPath("c", "ores/titanium");
++	public static final Identifier NAME_ORES_YELLORITE = Identifier.fromNamespaceAndPath("c", "ores/yellorite");
++	public static final Identifier NAME_ORES_URANIUM = Identifier.fromNamespaceAndPath("c", "ores/uranium");
++	public static final Identifier NAME_ORES_ALUMINUM = Identifier.fromNamespaceAndPath("c", "ores/aluminum");
++	public static final Identifier NAME_ORES_TITANIUM = Identifier.fromNamespaceAndPath("c", "ores/titanium");
+ 
+ 	public static void initialize()
+ 	{
+diff --git a/src/main/java/gisellevonbingen/mmp/common/integration/biggerreactors/BiggerReactorsMod.java b/src/main/java/gisellevonbingen/mmp/common/integration/biggerreactors/BiggerReactorsMod.java
+index d8ca7ec..92718de 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/integration/biggerreactors/BiggerReactorsMod.java
++++ b/src/main/java/gisellevonbingen/mmp/common/integration/biggerreactors/BiggerReactorsMod.java
+@@ -3,13 +3,13 @@ package gisellevonbingen.mmp.common.integration.biggerreactors;
+ import gisellevonbingen.mmp.common.datagen.BlockTagsGenerator;
+ import gisellevonbingen.mmp.common.integration.IntegrationMod;
+ import gisellevonbingen.mmp.common.integration.IntegrationTags;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ public class BiggerReactorsMod extends IntegrationMod
+ {
+ 	public static final String MODID = "biggerreactors";
+ 
+-	public static final ResourceLocation YELLORITE_ORE = rl("yellorite_ore");
++	public static final Identifier YELLORITE_ORE = rl("yellorite_ore");
+ 
+ 	public BiggerReactorsMod()
+ 	{
+@@ -37,9 +37,9 @@ public class BiggerReactorsMod extends IntegrationMod
+ 		return MODID;
+ 	}
+ 
+-	public static ResourceLocation rl(String path)
++	public static Identifier rl(String path)
+ 	{
+-		return ResourceLocation.fromNamespaceAndPath(MODID, path);
++		return Identifier.fromNamespaceAndPath(MODID, path);
+ 	}
+ 
+ }
+diff --git a/src/main/java/gisellevonbingen/mmp/common/integration/bluepower/BluePowerMod.java b/src/main/java/gisellevonbingen/mmp/common/integration/bluepower/BluePowerMod.java
+index 938afe4..34b84f5 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/integration/bluepower/BluePowerMod.java
++++ b/src/main/java/gisellevonbingen/mmp/common/integration/bluepower/BluePowerMod.java
+@@ -4,15 +4,15 @@ import gisellevonbingen.mmp.common.datagen.ItemTagsGenerator;
+ import gisellevonbingen.mmp.common.integration.IntegrationMod;
+ import gisellevonbingen.mmp.common.material.MaterialState;
+ import gisellevonbingen.mmp.common.material.MaterialType;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ public class BluePowerMod extends IntegrationMod
+ {
+ 	public static final String MODID = "bluepower";
+ 
+-	public static final ResourceLocation SILVER_RAW_ITEM = rl("silver_raw");
+-	public static final ResourceLocation ZINC_RAW_ITEM = rl("zinc_raw");
+-	public static final ResourceLocation TUNGSTEN_RAW_ITEM = rl("tungsten_raw");
++	public static final Identifier SILVER_RAW_ITEM = rl("silver_raw");
++	public static final Identifier ZINC_RAW_ITEM = rl("zinc_raw");
++	public static final Identifier TUNGSTEN_RAW_ITEM = rl("tungsten_raw");
+ 
+ 	public BluePowerMod()
+ 	{
+@@ -41,9 +41,9 @@ public class BluePowerMod extends IntegrationMod
+ 		return MODID;
+ 	}
+ 
+-	public static ResourceLocation rl(String path)
++	public static Identifier rl(String path)
+ 	{
+-		return ResourceLocation.fromNamespaceAndPath(MODID, path);
++		return Identifier.fromNamespaceAndPath(MODID, path);
+ 	}
+ 
+ }
+diff --git a/src/main/java/gisellevonbingen/mmp/common/integration/extremereactors/ExtremeReactors2Mod.java b/src/main/java/gisellevonbingen/mmp/common/integration/extremereactors/ExtremeReactors2Mod.java
+index 8c5aa17..36d1bf3 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/integration/extremereactors/ExtremeReactors2Mod.java
++++ b/src/main/java/gisellevonbingen/mmp/common/integration/extremereactors/ExtremeReactors2Mod.java
+@@ -3,13 +3,13 @@ package gisellevonbingen.mmp.common.integration.extremereactors;
+ import gisellevonbingen.mmp.common.datagen.BlockTagsGenerator;
+ import gisellevonbingen.mmp.common.integration.IntegrationMod;
+ import gisellevonbingen.mmp.common.integration.IntegrationTags;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ public class ExtremeReactors2Mod extends IntegrationMod
+ {
+ 	public static final String MODID = "bigreactors";
+ 
+-	public static final ResourceLocation YELLORITE_ORE = rl("yellorite_ore");
++	public static final Identifier YELLORITE_ORE = rl("yellorite_ore");
+ 
+ 	public ExtremeReactors2Mod()
+ 	{
+@@ -37,9 +37,9 @@ public class ExtremeReactors2Mod extends IntegrationMod
+ 		return MODID;
+ 	}
+ 
+-	public static ResourceLocation rl(String path)
++	public static Identifier rl(String path)
+ 	{
+-		return ResourceLocation.fromNamespaceAndPath(MODID, path);
++		return Identifier.fromNamespaceAndPath(MODID, path);
+ 	}
+ 
+ }
+diff --git a/src/main/java/gisellevonbingen/mmp/common/integration/iceandfire/IceAndFireMod.java b/src/main/java/gisellevonbingen/mmp/common/integration/iceandfire/IceAndFireMod.java
+index 5bff065..9f2cfc8 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/integration/iceandfire/IceAndFireMod.java
++++ b/src/main/java/gisellevonbingen/mmp/common/integration/iceandfire/IceAndFireMod.java
+@@ -4,14 +4,14 @@ import gisellevonbingen.mmp.common.datagen.BlockTagsGenerator;
+ import gisellevonbingen.mmp.common.integration.IntegrationMod;
+ import gisellevonbingen.mmp.common.material.MaterialState;
+ import gisellevonbingen.mmp.common.material.MaterialType;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ public class IceAndFireMod extends IntegrationMod
+ {
+ 	public static final String MODID = "iceandfire";
+ 
+-	public static final ResourceLocation AMYTHEST_ORE = rl("amythest_ore");
+-	public static final ResourceLocation SAPPHIRE_ORE = rl("sapphire_ore");
++	public static final Identifier AMYTHEST_ORE = rl("amythest_ore");
++	public static final Identifier SAPPHIRE_ORE = rl("sapphire_ore");
+ 
+ 	public IceAndFireMod()
+ 	{
+@@ -39,9 +39,9 @@ public class IceAndFireMod extends IntegrationMod
+ 		return MODID;
+ 	}
+ 
+-	public static ResourceLocation rl(String path)
++	public static Identifier rl(String path)
+ 	{
+-		return ResourceLocation.fromNamespaceAndPath(MODID, path);
++		return Identifier.fromNamespaceAndPath(MODID, path);
+ 	}
+ 
+ }
+diff --git a/src/main/java/gisellevonbingen/mmp/common/integration/libvulpes/LibVulpesMod.java b/src/main/java/gisellevonbingen/mmp/common/integration/libvulpes/LibVulpesMod.java
+index edb56b2..9427755 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/integration/libvulpes/LibVulpesMod.java
++++ b/src/main/java/gisellevonbingen/mmp/common/integration/libvulpes/LibVulpesMod.java
+@@ -4,13 +4,13 @@ import gisellevonbingen.mmp.common.datagen.BlockTagsGenerator;
+ import gisellevonbingen.mmp.common.integration.IntegrationMod;
+ import gisellevonbingen.mmp.common.material.MaterialState;
+ import gisellevonbingen.mmp.common.material.MaterialType;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ public class LibVulpesMod extends IntegrationMod
+ {
+ 	public static final String MODID = "libvulpes";
+ 
+-	public static final ResourceLocation RUTILE_ORE = rl("orerutile");
++	public static final Identifier RUTILE_ORE = rl("orerutile");
+ 
+ 	public LibVulpesMod()
+ 	{
+@@ -37,9 +37,9 @@ public class LibVulpesMod extends IntegrationMod
+ 		return MODID;
+ 	}
+ 
+-	public static ResourceLocation rl(String path)
++	public static Identifier rl(String path)
+ 	{
+-		return ResourceLocation.fromNamespaceAndPath(MODID, path);
++		return Identifier.fromNamespaceAndPath(MODID, path);
+ 	}
+ 
+ }
+diff --git a/src/main/java/gisellevonbingen/mmp/common/integration/voluminousenergy/VoluminousEnergyMod.java b/src/main/java/gisellevonbingen/mmp/common/integration/voluminousenergy/VoluminousEnergyMod.java
+index da141ec..0a96cd2 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/integration/voluminousenergy/VoluminousEnergyMod.java
++++ b/src/main/java/gisellevonbingen/mmp/common/integration/voluminousenergy/VoluminousEnergyMod.java
+@@ -6,21 +6,21 @@ import gisellevonbingen.mmp.common.integration.IntegrationMod;
+ import gisellevonbingen.mmp.common.integration.IntegrationTags;
+ import gisellevonbingen.mmp.common.material.MaterialState;
+ import gisellevonbingen.mmp.common.material.MaterialType;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ public class VoluminousEnergyMod extends IntegrationMod
+ {
+ 	public static final String MODID = "voluminousenergy";
+ 
+-	public static final ResourceLocation BAUXITE_ORE = rl("bauxiteore");
+-	public static final ResourceLocation BAUXITE_DEEPSLATE_ORE = rl("deepslate_bauxite_ore");
+-	public static final ResourceLocation BAUXITE_RAW_ITEM = rl("raw_bauxite");
+-	public static final ResourceLocation BAUXITE_RAW_STORAGE_BLOCK = rl("raw_bauxite_block");
++	public static final Identifier BAUXITE_ORE = rl("bauxiteore");
++	public static final Identifier BAUXITE_DEEPSLATE_ORE = rl("deepslate_bauxite_ore");
++	public static final Identifier BAUXITE_RAW_ITEM = rl("raw_bauxite");
++	public static final Identifier BAUXITE_RAW_STORAGE_BLOCK = rl("raw_bauxite_block");
+ 
+-	public static final ResourceLocation RUTILE_ORE = rl("rutileore");
+-	public static final ResourceLocation RUTILE_DEEPSLATE_ORE = rl("deepslate_rutile_ore");
+-	public static final ResourceLocation RUTILE_RAW_ITEM = rl("raw_rutile");
+-	public static final ResourceLocation RUTILE_RAW_STORAGE_BLOCK = rl("raw_rutile_block");
++	public static final Identifier RUTILE_ORE = rl("rutileore");
++	public static final Identifier RUTILE_DEEPSLATE_ORE = rl("deepslate_rutile_ore");
++	public static final Identifier RUTILE_RAW_ITEM = rl("raw_rutile");
++	public static final Identifier RUTILE_RAW_STORAGE_BLOCK = rl("raw_rutile_block");
+ 
+ 	public VoluminousEnergyMod()
+ 	{
+@@ -63,9 +63,9 @@ public class VoluminousEnergyMod extends IntegrationMod
+ 		return MODID;
+ 	}
+ 
+-	public static ResourceLocation rl(String path)
++	public static Identifier rl(String path)
+ 	{
+-		return ResourceLocation.fromNamespaceAndPath(MODID, path);
++		return Identifier.fromNamespaceAndPath(MODID, path);
+ 	}
+ 
+ }
+diff --git a/src/main/java/gisellevonbingen/mmp/common/item/MMPItems.java b/src/main/java/gisellevonbingen/mmp/common/item/MMPItems.java
+index 7f1d223..71d4aa5 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/item/MMPItems.java
++++ b/src/main/java/gisellevonbingen/mmp/common/item/MMPItems.java
+@@ -13,7 +13,7 @@ import gisellevonbingen.mmp.common.material.MaterialType;
+ import mekanism.common.registration.impl.ItemDeferredRegister;
+ import mekanism.common.registration.impl.ItemRegistryObject;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+ import net.neoforged.neoforge.common.ModConfigSpec.ConfigValue;
+ 
+@@ -31,9 +31,9 @@ public class MMPItems
+ 
+ 	}
+ 
+-	public static ResourceLocation getProcessingItemName(MaterialType materialType, MaterialState materialState)
++	public static Identifier getProcessingItemName(MaterialType materialType, MaterialState materialState)
+ 	{
+-		ResourceLocation presetName = materialType.getPresetItem(materialState);
++		Identifier presetName = materialType.getPresetItem(materialState);
+ 
+ 		if (presetName != null)
+ 		{
+@@ -56,7 +56,7 @@ public class MMPItems
+ 
+ 	public static Item getProcessingItem(MaterialType materialType, MaterialState materialState)
+ 	{
+-		ResourceLocation presetName = materialType.getPresetItem(materialState);
++		Identifier presetName = materialType.getPresetItem(materialState);
+ 
+ 		if (presetName != null)
+ 		{
+@@ -141,7 +141,7 @@ public class MMPItems
+ 
+ 		for (MaterialState materialState : materialType.getResultShape().getProcessableStates())
+ 		{
+-			ResourceLocation presetName = materialType.getPresetItem(materialState);
++			Identifier presetName = materialType.getPresetItem(materialState);
+ 
+ 			if (presetName != null)
+ 			{
+diff --git a/src/main/java/gisellevonbingen/mmp/common/material/MaterialState.java b/src/main/java/gisellevonbingen/mmp/common/material/MaterialState.java
+index bf38287..6c41eab 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/material/MaterialState.java
++++ b/src/main/java/gisellevonbingen/mmp/common/material/MaterialState.java
+@@ -6,10 +6,10 @@ import gisellevonbingen.mmp.common.MoreMekanismProcessing;
+ import gisellevonbingen.mmp.common.item.MMPItems;
+ import gisellevonbingen.mmp.common.tag.MMPTags;
+ import mekanism.common.tags.MekanismTags;
+-import net.minecraft.Util;
++import net.minecraft.util.Util;
+ import net.minecraft.locale.Language;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.tags.ItemTags;
+ import net.minecraft.tags.TagKey;
+@@ -34,7 +34,7 @@ public enum MaterialState
+ 
+ 	private static TagKey<Item> commonTag(String name)
+ 	{
+-		return ItemTags.create(ResourceLocation.fromNamespaceAndPath("c", name));
++		return ItemTags.create(Identifier.fromNamespaceAndPath("c", name));
+ 	}
+ 
+ 	public static class MaterialStateBuilder
+@@ -92,9 +92,9 @@ public enum MaterialState
+ 		this.tagPrefix = builder.tagPrefix;
+ 	}
+ 
+-	public ResourceLocation getStateTagName(MaterialType materialType)
++	public Identifier getStateTagName(MaterialType materialType)
+ 	{
+-		ResourceLocation stateTagName = this.stateTag.location();
++		Identifier stateTagName = this.stateTag.location();
+ 		String tagPrefix = this.getTagPrefix();
+ 
+ 		StringBuilder pathBuilder = new StringBuilder();
+@@ -102,7 +102,7 @@ public enum MaterialState
+ 		pathBuilder.append("/");
+ 		pathBuilder.append(tagPrefix);
+ 		pathBuilder.append(materialType.getBaseName());
+-		return ResourceLocation.fromNamespaceAndPath(stateTagName.getNamespace(), pathBuilder.toString());
++		return Identifier.fromNamespaceAndPath(stateTagName.getNamespace(), pathBuilder.toString());
+ 	}
+ 
+ 	public TagKey<Item> getStateTag(MaterialType materialType)
+@@ -113,7 +113,7 @@ public enum MaterialState
+ 		}
+ 		else
+ 		{
+-			ResourceLocation tagName = this.getStateTagName(materialType);
++			Identifier tagName = this.getStateTagName(materialType);
+ 			return ItemTags.create(tagName);
+ 		}
+ 
+@@ -121,7 +121,7 @@ public enum MaterialState
+ 
+ 	public TagKey<Block> getStateBlockTag(MaterialType materialType)
+ 	{
+-		ResourceLocation tagName = this.getStateTagName(materialType);
++		Identifier tagName = this.getStateTagName(materialType);
+ 		return BlockTags.create(tagName);
+ 	}
+ 
+@@ -141,7 +141,7 @@ public enum MaterialState
+ 
+ 	}
+ 
+-	public ResourceLocation getItemName(MaterialType materialType)
++	public Identifier getItemName(MaterialType materialType)
+ 	{
+ 		if (this.hasOwnItem() == true)
+ 		{
+diff --git a/src/main/java/gisellevonbingen/mmp/common/material/MaterialType.java b/src/main/java/gisellevonbingen/mmp/common/material/MaterialType.java
+index dedad16..d61dc61 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/material/MaterialType.java
++++ b/src/main/java/gisellevonbingen/mmp/common/material/MaterialType.java
+@@ -10,8 +10,8 @@ import org.apache.commons.lang3.StringUtils;
+ import gisellevonbingen.mmp.common.MoreMekanismProcessing;
+ import gisellevonbingen.mmp.common.config.MMPConfigs;
+ import mekanism.common.registries.MekanismItems;
+-import net.minecraft.Util;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.util.Util;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Items;
+ 
+ public enum MaterialType
+@@ -62,7 +62,7 @@ public enum MaterialType
+ 	;
+ 
+ 	private final String baseName;
+-	private final Map<MaterialState, ResourceLocation> presetItems;
++	private final Map<MaterialState, Identifier> presetItems;
+ 	private final MaterialResultShape resultShape;
+ 	private final String displayName;
+ 	private final int defaultColor;
+@@ -98,12 +98,12 @@ public enum MaterialType
+ 		return this.baseName;
+ 	}
+ 
+-	public Map<MaterialState, ResourceLocation> getPresetItems()
++	public Map<MaterialState, Identifier> getPresetItems()
+ 	{
+ 		return new HashMap<>(this.presetItems);
+ 	}
+ 
+-	public ResourceLocation getPresetItem(MaterialState materialState)
++	public Identifier getPresetItem(MaterialState materialState)
+ 	{
+ 		return this.presetItems.get(materialState);
+ 	}
+diff --git a/src/main/java/gisellevonbingen/mmp/common/material/MaterialTypeBuilder.java b/src/main/java/gisellevonbingen/mmp/common/material/MaterialTypeBuilder.java
+index 8c3156c..045a7af 100644
+--- a/src/main/java/gisellevonbingen/mmp/common/material/MaterialTypeBuilder.java
++++ b/src/main/java/gisellevonbingen/mmp/common/material/MaterialTypeBuilder.java
+@@ -5,13 +5,13 @@ import java.util.Map;
+ 
+ import mekanism.common.registration.impl.ItemRegistryObject;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+ 
+ public class MaterialTypeBuilder
+ {
+ 	private final String baseName;
+-	private final Map<MaterialState, ResourceLocation> presetItems;
++	private final Map<MaterialState, Identifier> presetItems;
+ 	private MaterialResultShape resultShape;
+ 	private String displayName;
+ 	private int color;
+@@ -23,17 +23,17 @@ public class MaterialTypeBuilder
+ 		this.presetItems = new HashMap<>();
+ 	}
+ 
+-	public Map<MaterialState, ResourceLocation> presetItems()
++	public Map<MaterialState, Identifier> presetItems()
+ 	{
+ 		return this.presetItems;
+ 	}
+ 
+-	public ResourceLocation presetItem(MaterialState state)
++	public Identifier presetItem(MaterialState state)
+ 	{
+ 		return this.presetItems.get(state);
+ 	}
+ 
+-	public MaterialTypeBuilder presetItem(MaterialState state, ResourceLocation name)
++	public MaterialTypeBuilder presetItem(MaterialState state, Identifier name)
+ 	{
+ 		this.presetItems.put(state, name);
+ 		return this;

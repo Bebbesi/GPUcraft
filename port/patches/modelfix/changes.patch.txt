@@ -1,0 +1,850 @@
+diff --git a/build.gradle b/build.gradle
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,142 +1,51 @@
+ plugins {
+-    id "architectury-plugin" version "3.4-SNAPSHOT"
+-    id "dev.architectury.loom" version "1.11-SNAPSHOT" apply false
+-    id 'io.github.juuxel.loom-quiltflower' version '1.7.1' apply false
+-    id 'com.github.johnrengelman.shadow' version '8.1.1' apply false
+-    id "com.matthewprenger.cursegradle" version "1.4.0"
+-    id "com.modrinth.minotaur" version "2.+"
++    id 'java-library'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+-architectury {
+-    minecraft = minecraft_version
++version = mod_version
++group = 'net.mehvahdjukaar'
++
++base {
++    archivesName = 'modelfix-neoforge-26.4'
+ }
+ 
+-subprojects {
+-    apply plugin: "dev.architectury.loom"
+-    apply plugin: "io.github.juuxel.loom-quiltflower"
+-    apply plugin: "com.matthewprenger.cursegradle"
+-    apply plugin: "com.modrinth.minotaur"
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+-    loom {
+-        silentMojangMappingsLicense()
++neoForge {
++    version = neo_version
++    accessTransformers {
++        file('src/main/resources/META-INF/accesstransformer.cfg')
+     }
+-
+-    dependencies {
+-        minecraft "com.mojang:minecraft:${minecraft_version}"
+-        mappings loom.layered() {
+-            it.officialMojangMappings {
+-                setNameSyntheticMembers(false)
+-            }
+-            it.parchment("org.parchmentmc.data:parchment-${parchment_version}")
+-        }
+-    }
+-
+-    var env = System.getenv()
+-    var modLoader = name
+-
+-    var changelogFile = rootProject.file("changelog.md")
+-    var changelogText = changelogFile.exists() ? changelogFile.text : ""
+-
+-    if (env.MODRINTH_TOKEN) {
+-        modrinth {
+-            projectId = rootProject.mod_id
+-            uploadFile = tasks.remapJar
+-            gameVersions = [minecraft_version]
+-            if (modLoader == "forge") {
+-                loaders = ["neoforge"]
+-            } else loaders = [modLoader]
+-            changelog = changelogText
+-
+-            if (modLoader == "fabric") {
+-                dependencies {
+-                    required.project "fabric-api"
+-                }
+-            } else {
+-                dependencies {
+-                }
+-            }
+-        }
+-    }
+-
+-    if (env.CURSEFORGE_TOKEN) {
+-        curseforge {
+-            apiKey = env.CURSEFORGE_TOKEN
+-            project {
+-                id = project_id
+-                changelog = changelogText
+-                releaseType = 'release'
+-                addGameVersion minecraft_version
+-
+-                if (modLoader == "neoforge") {
+-                    addGameVersion("NeoForge")
+-                } else addGameVersion modLoader.capitalize()
+-
+-                mainArtifact(tasks.remapJar)
+-
+-                if (modLoader == "fabric") {
+-                    relations {
+-                        requiredDependency "fabric-api"
+-                    }
+-                } else {
+-                }
+-            }
++    mods {
++        "${mod_id}" {
++            sourceSet sourceSets.main
+         }
+     }
+ }
+ 
+-allprojects {
+-    apply plugin: "java"
+-    apply plugin: "architectury-plugin"
+-    apply plugin: "maven-publish"
++tasks.withType(JavaCompile).configureEach {
++    options.encoding = 'UTF-8'
++    options.release = 25
++}
+ 
+-    archivesBaseName = mod_id
+-    version = mod_version
+-    group = mod_group_id
+-
+-
+-    repositories {
+-
+-        flatDir {
+-            dirs 'mods'
+-        }
+-
+-        mavenLocal()
+-
+-        maven { url "https://maven.parchmentmc.org" }
+-
+-        maven {
+-            url = "https://www.cursemaven.com"
+-            allowInsecureProtocol = true
+-        }
+-
+-        maven {
+-            url "https://maven.firstdarkdev.xyz/snapshots"
+-        }
+-
+-        maven {
+-            name = 'Ladysnake Mods'
+-            url = 'https://maven.ladysnake.org/releases'
+-        }
+-
+-        maven { url 'https://jitpack.io' }
+-
+-        maven {
+-            url = 'https://maven.neoforged.net'
+-        }
+-
+-        maven {
+-            url = "https://api.modrinth.com/maven"
+-        }
+-
+-
+-    }
+-
+-    tasks.withType(JavaCompile) {
+-        options.encoding = "UTF-8"
+-        options.release = 21
+-    }
+-
+-    java {
+-        withSourcesJar()
++processResources {
++    def props = [version: mod_version]
++    inputs.properties props
++    filesMatching('META-INF/neoforge.mods.toml') {
++        expand props
+     }
+ }
++
++jar {
++    manifest {
++        attributes(
++            'Specification-Title': mod_id,
++            'Specification-Vendor': 'MehVahdJukaar',
++            'Specification-Version': '1',
++            'Implementation-Title': project.name,
++            'Implementation-Version': mod_version,
++            'Implementation-Vendor': 'MehVahdJukaar'
++        )
++    }
++}
+diff --git a/settings.gradle b/settings.gradle
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -1,15 +1,9 @@
+ pluginManagement {
+     repositories {
+-        maven { url "https://maven.fabricmc.net/" }
+-        maven { url "https://maven.architectury.dev/" }
+-        maven { url "https://maven.minecraftforge.net/" }
++        mavenLocal()
++        maven { url = 'https://maven.neoforged.net/releases' }
+         gradlePluginPortal()
+     }
+ }
+ 
+-include("common")
+-include("fabric")
+-include("neoforge")
+-
+-rootProject.name = "modefix-multi"
+-
++rootProject.name = 'modelfix-nf26.4'
+diff --git a/gradle.properties b/gradle.properties
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,52 +1,9 @@
+-org.gradle.jvmargs=-Xmx4096M
+-org.gradle.daemon = false
+-#loom.ignoreDependencyLoomVersionValidation = true
+-#loom.allowMismatchedPlatformVersions = true
+-#fabric.loom.multiProjectOptimisation = false
+-
+-
+-# Mc stuff
+-minecraft_version = 1.21.10
+-minecraft_min_version = 1.21.10
+-minecraft_max_version = 1.22
+-
+-enabled_platforms = fabric,neoforge
+-pack_format_number = 20
+-
+-# Mod stuff
+-mod_id = modelfix
+-mod_name = Model Gap Fix
+-mod_version = 1.21.10-1.12
+-mod_license = GLP3
+-mod_group_id = net.mehvahdjukaar
+-mod_authors = MehVahdJukaar
+-mod_description = Removes small gaps in item and block models
+-mod_homepage = https://www.curseforge.com/minecraft/mc-mods/model-gap-fix
+-mod_github = https://github.com/MehVahdJukaar/modelfix-multi
+-mod_credits = MehVahdJukaar
+-
+-project_id = 676136
+-
+-
+-# Loaders
+-
+-parchment_version = 1.21:2024.07.28
+-
+-fabric_loader_version = 0.17.3
+-fabric_api_version = 0.135.0+1.21.10
+-
+-neo_version = 21.10.16-beta
+-neo_version_range = *
+-loader_version_range = *
+-
+-modmenu_version = 14.0.0-rc.2
+-yacl_version = 3.6.6+1.21.5-fabric
+-cloth_version = 15.0.127
+-
+-
+-
+-
+-
+-
+-
+-
++mod_id=modelfix
++mod_name=Model Gap Fix
++mod_version=26.4-1.12
++mod_license=GPL-3.0-only
++mod_authors=MehVahdJukaar
++mod_description=Removes small gaps in item and block models
++neo_version=26.4.0.32-beta
++org.gradle.jvmargs=-Xmx1536m
++org.gradle.workers.max=2
+diff --git a/src/main/java/net/mehvahdjukaar/modelfix/ModelFix.java b/src/main/java/net/mehvahdjukaar/modelfix/ModelFix.java
+--- a/src/main/java/net/mehvahdjukaar/modelfix/ModelFix.java
++++ b/src/main/java/net/mehvahdjukaar/modelfix/ModelFix.java
+@@ -3,10 +3,10 @@
+ import net.mehvahdjukaar.modelfix.moonlight_configs.ConfigBuilder;
+ import net.mehvahdjukaar.modelfix.moonlight_configs.ConfigSpec;
+ import net.mehvahdjukaar.modelfix.moonlight_configs.ConfigType;
+-import net.minecraft.Util;
++import net.minecraft.util.Util;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.screens.Screen;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.apache.logging.log4j.LogManager;
+ import org.apache.logging.log4j.Logger;
+ 
+@@ -28,7 +28,7 @@
+ 
+     public static void init(boolean fabric) {
+ 
+-        ConfigBuilder builder = ConfigBuilder.create(ResourceLocation.fromNamespaceAndPath(MOD_ID, "client"), ConfigType.CLIENT);
++        ConfigBuilder builder = ConfigBuilder.create(Identifier.fromNamespaceAndPath(MOD_ID, "client"), ConfigType.CLIENT);
+ 
+         builder.push("default");
+         var e = builder.comment("quad expansion increment. enlarges each quad. Use to hide gaps. " +
+diff --git a/src/main/java/net/mehvahdjukaar/modelfix/ModelFixGeom.java b/src/main/java/net/mehvahdjukaar/modelfix/ModelFixGeom.java
+--- a/src/main/java/net/mehvahdjukaar/modelfix/ModelFixGeom.java
++++ b/src/main/java/net/mehvahdjukaar/modelfix/ModelFixGeom.java
+@@ -1,83 +1,43 @@
+ package net.mehvahdjukaar.modelfix;
+ 
+-import net.minecraft.client.renderer.block.model.BlockElement;
+-import net.minecraft.client.renderer.block.model.ItemModelGenerator;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.core.Direction;
++import net.minecraft.resources.Identifier;
+ import org.joml.Vector3f;
+-
+-import java.util.List;
+ 
+ import static net.mehvahdjukaar.modelfix.ModelFix.*;
+ 
+ public class ModelFixGeom {
+ 
+-    private static final ResourceLocation BLOCK_ATLAS = ResourceLocation.parse("textures/atlas/blocks.png");
++    private static final Identifier BLOCK_ATLAS = Identifier.parse("textures/atlas/blocks.png");
+ 
+-    //who needs anti atlas bleeding when it doesn't occur even on mipmap 4 high render distance lol
+-    //apparently on mac os it does waaa
+-    public static float getShrinkRatio(ResourceLocation atlasLocation, float defaultValue, float returnValue) {
++    public static float getShrinkRatio(Identifier atlasLocation, float defaultValue, float returnValue) {
+         if (atlasLocation.equals(BLOCK_ATLAS) && defaultValue == returnValue) {
+             return (float) (defaultValue * shrinkMult.get());
+         }
+         return -1;
+     }
+ 
+-    public static void createOrExpandSpan(List<ItemModelGenerator.Span> listSpans, ItemModelGenerator.SpanFacing spanFacing,
+-                                          int pixelX, int pixelY) {
+-
+-        ItemModelGenerator.Span existingSpan = null;
+-        for (ItemModelGenerator.Span span : listSpans) {
+-            if (span.getFacing() == spanFacing) {
+-                int i = spanFacing.isHorizontal() ? pixelY : pixelX;
+-                if (span.getAnchor() == i) {
+-                    //skips faces with transparent pixels so we can enlarge safely
+-                    if (expansion.get() != 0 && span.getMax() != (!spanFacing.isHorizontal() ? pixelY : pixelX) - 1)
+-                        continue;
+-                    existingSpan = span;
+-                    break;
+-                }
++    public static void adjustSideQuad(Direction dir, Vector3f from, Vector3f to) {
++        float inc = indent.get().floatValue();
++        float inc2 = expansion.get().floatValue();
++        switch (dir) {
++            case UP -> {
++                from.set(from.x() - inc2, from.y() - inc, from.z() - inc2);
++                to.set(to.x() + inc2, to.y() - inc, to.z() + inc2);
+             }
+-        }
+-
+-
+-        int length = spanFacing.isHorizontal() ? pixelX : pixelY;
+-        if (existingSpan == null) {
+-            int newStart = spanFacing.isHorizontal() ? pixelY : pixelX;
+-            listSpans.add(new ItemModelGenerator.Span(spanFacing, length, newStart));
+-        } else {
+-            existingSpan.expand(length);
+-        }
+-    }
+-
+-
+-    public static void enlargeFaces(List<BlockElement> original) {
+-        double inc = indent.get();
+-        double inc2 = expansion.get();
+-        for (var e : original) {
+-            Vector3f from = (Vector3f) e.from();
+-            Vector3f to = (Vector3f) e.to();
+-
+-            var set = e.faces().keySet();
+-            if (set.size() == 1) {
+-                var dir = set.stream().findAny().get();
+-                switch (dir) {
+-                    case UP -> {
+-                        from.set(from.x() - inc2, from.y() - inc, from.z() - inc2);
+-                        to.set(to.x() + inc2, to.y() - inc, to.z() + inc2);
+-                    }
+-                    case DOWN -> {
+-                        from.set(from.x() - inc2, from.y() + inc, from.z() - inc2);
+-                        to.set(to.x() + inc2, to.y() + inc, to.z() + inc2);
+-                    }
+-                    case WEST -> {
+-                        from.set(from.x() - inc, from.y() + inc2, from.z() - inc2);
+-                        to.set(to.x() - inc, to.y() - inc2, to.z() + inc2);
+-                    }
+-                    case EAST -> {
+-                        from.set(from.x() + inc, from.y() + inc2, from.z() - inc2);
+-                        to.set(to.x() + inc, to.y() - inc2, to.z() + inc2);
+-                    }
+-                }
++            case DOWN -> {
++                from.set(from.x() - inc2, from.y() + inc, from.z() - inc2);
++                to.set(to.x() + inc2, to.y() + inc, to.z() + inc2);
++            }
++            case WEST -> {
++                from.set(from.x() - inc, from.y() + inc2, from.z() - inc2);
++                to.set(to.x() - inc, to.y() - inc2, to.z() + inc2);
++            }
++            case EAST -> {
++                from.set(from.x() + inc, from.y() + inc2, from.z() - inc2);
++                to.set(to.x() + inc, to.y() - inc2, to.z() + inc2);
++            }
++            default -> {
+             }
+         }
+     }
+diff --git a/src/main/java/net/mehvahdjukaar/modelfix/PlatStuff.java b/src/main/java/net/mehvahdjukaar/modelfix/PlatStuff.java
+--- a/src/main/java/net/mehvahdjukaar/modelfix/PlatStuff.java
++++ b/src/main/java/net/mehvahdjukaar/modelfix/PlatStuff.java
+@@ -1,10 +1,9 @@
+ package net.mehvahdjukaar.modelfix;
+ 
+-import dev.architectury.injectables.annotations.ExpectPlatform;
++import net.mehvahdjukaar.modelfix.neoforge.PlatStuffImpl;
+ 
+ public class PlatStuff {
+-    @ExpectPlatform
+     public static boolean isModStateValid() {
+-        throw new AssertionError();
++        return PlatStuffImpl.isModStateValid();
+     }
+ }
+diff --git a/src/main/java/net/mehvahdjukaar/modelfix/mixins/ItemModelMixin.java b/src/main/java/net/mehvahdjukaar/modelfix/mixins/ItemModelMixin.java
+--- a/src/main/java/net/mehvahdjukaar/modelfix/mixins/ItemModelMixin.java
++++ b/src/main/java/net/mehvahdjukaar/modelfix/mixins/ItemModelMixin.java
+@@ -1,34 +1,51 @@
+ package net.mehvahdjukaar.modelfix.mixins;
+ 
+-import com.llamalad7.mixinextras.injector.ModifyReturnValue;
++import com.mojang.math.Quadrant;
+ import net.mehvahdjukaar.modelfix.ModelFixGeom;
+ import net.mehvahdjukaar.modelfix.PlatStuff;
+-import net.minecraft.client.renderer.block.model.BlockElement;
+-import net.minecraft.client.renderer.block.model.ItemModelGenerator;
++import net.minecraft.client.renderer.block.dispatch.ModelState;
++import net.minecraft.client.resources.model.ModelBaker;
++import net.minecraft.client.resources.model.cuboid.CuboidFace;
++import net.minecraft.client.resources.model.cuboid.CuboidRotation;
++import net.minecraft.client.resources.model.cuboid.FaceBakery;
++import net.minecraft.client.resources.model.cuboid.ItemModelGenerator;
++import net.minecraft.client.resources.model.geometry.BakedQuad;
++import net.minecraft.core.Direction;
++import net.neoforged.neoforge.client.model.ExtraFaceData;
++import org.joml.Vector3f;
++import org.joml.Vector3fc;
+ import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.Overwrite;
+ import org.spongepowered.asm.mixin.injection.At;
+-
+-import java.util.List;
++import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+ @Mixin(ItemModelGenerator.class)
+ public abstract class ItemModelMixin {
+ 
+-    @ModifyReturnValue(method = "createSideElements", at = @At("RETURN"))
+-    private static List<BlockElement> increaseSide(List<BlockElement> original) {
+-        if (PlatStuff.isModStateValid()) ModelFixGeom.enlargeFaces(original);
+-        return original;
++    @Redirect(
++            method = "bakeSideFaces(Lnet/minecraft/client/resources/model/geometry/QuadCollection$Builder;Lnet/minecraft/client/resources/model/ModelBaker$Interner;Lnet/minecraft/client/renderer/block/dispatch/ModelState;Lnet/minecraft/client/resources/model/geometry/BakedQuad$MaterialInfo;ILnet/neoforged/neoforge/client/model/ExtraFaceData;)V",
++            at = @At(
++                    value = "INVOKE",
++                    target = "Lnet/minecraft/client/resources/model/cuboid/FaceBakery;bakeQuad(Lnet/minecraft/client/resources/model/ModelBaker$Interner;Lorg/joml/Vector3fc;Lorg/joml/Vector3fc;Lnet/minecraft/client/resources/model/cuboid/CuboidFace$UVs;Lcom/mojang/math/Quadrant;Lnet/minecraft/client/resources/model/geometry/BakedQuad$MaterialInfo;Lnet/minecraft/core/Direction;Lnet/minecraft/client/renderer/block/dispatch/ModelState;Lnet/minecraft/client/resources/model/cuboid/CuboidRotation;Lnet/neoforged/neoforge/client/model/ExtraFaceData;)Lnet/minecraft/client/resources/model/geometry/BakedQuad;"
++            )
++    )
++    private static BakedQuad modelfix$adjustSideQuad(
++            ModelBaker.Interner interner,
++            Vector3fc from,
++            Vector3fc to,
++            CuboidFace.UVs uvs,
++            Quadrant rotation,
++            BakedQuad.MaterialInfo materialInfo,
++            Direction direction,
++            ModelState modelState,
++            CuboidRotation elementRotation,
++            ExtraFaceData faceData
++    ) {
++        if (PlatStuff.isModStateValid()) {
++            Vector3f mutFrom = new Vector3f(from);
++            Vector3f mutTo = new Vector3f(to);
++            ModelFixGeom.adjustSideQuad(direction, mutFrom, mutTo);
++            return FaceBakery.bakeQuad(interner, mutFrom, mutTo, uvs, rotation, materialInfo, direction, modelState, elementRotation, faceData);
++        }
++        return FaceBakery.bakeQuad(interner, from, to, uvs, rotation, materialInfo, direction, modelState, elementRotation, faceData);
+     }
+-
+-    /**
+-     * @author MehVahdJukaar
+-     * @reason fixing item models gaps
+-     */
+-    @Overwrite
+-    private static void createOrExpandSpan(List<ItemModelGenerator.Span> listSpans, ItemModelGenerator.SpanFacing spanFacing, int pixelX, int pixelY) {
+-        if (PlatStuff.isModStateValid()){
+-            ModelFixGeom.createOrExpandSpan(listSpans, spanFacing, pixelX, pixelY);
+-        }
+-    }
+-
+ }
+diff --git a/src/main/java/net/mehvahdjukaar/modelfix/mixins/TextureAtlasSpriteMixin.java b/src/main/java/net/mehvahdjukaar/modelfix/mixins/TextureAtlasSpriteMixin.java
+--- a/src/main/java/net/mehvahdjukaar/modelfix/mixins/TextureAtlasSpriteMixin.java
++++ b/src/main/java/net/mehvahdjukaar/modelfix/mixins/TextureAtlasSpriteMixin.java
+@@ -1,29 +0,0 @@
+-package net.mehvahdjukaar.modelfix.mixins;
+-
+-import net.mehvahdjukaar.modelfix.ModelFixGeom;
+-import net.mehvahdjukaar.modelfix.PlatStuff;
+-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+-import net.minecraft.resources.ResourceLocation;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.Shadow;
+-import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+-
+-@Mixin(TextureAtlasSprite.class)
+-public abstract class TextureAtlasSpriteMixin {
+-
+-    @Shadow protected abstract float atlasSize();
+-
+-    @Shadow public abstract ResourceLocation atlasLocation();
+-
+-    @Inject(method = "uvShrinkRatio", at = @At("RETURN"), cancellable = true)
+-    public void cancelShrink(CallbackInfoReturnable<Float> cir) {
+-        if(PlatStuff.isModStateValid()) {
+-            var newS = ModelFixGeom.getShrinkRatio(this.atlasLocation(), 4.0F / this.atlasSize(), cir.getReturnValueF());
+-            if (newS != -1) cir.setReturnValue(newS);
+-        }
+-    }
+-
+-
+-}diff --git a/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/ConfigBuilder.java b/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/ConfigBuilder.java
+--- a/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/ConfigBuilder.java
++++ b/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/ConfigBuilder.java
+@@ -1,8 +1,8 @@
+ package net.mehvahdjukaar.modelfix.moonlight_configs;
+ 
+-import dev.architectury.injectables.annotations.ExpectPlatform;
++import net.mehvahdjukaar.modelfix.moonlight_configs.neoforge.ConfigBuilderImpl;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.*;
+ import java.util.function.Predicate;
+@@ -22,26 +22,25 @@
+     //always on. can be called to disable
+     protected boolean usesDataBuddy = true;
+ 
+-    @ExpectPlatform
+-    public static ConfigBuilder create(ResourceLocation name, ConfigType type) {
+-        throw new AssertionError();
++    public static ConfigBuilder create(Identifier name, ConfigType type) {
++        return ConfigBuilderImpl.create(name, type);
+     }
+ 
+     public static ConfigBuilder create(String modId, ConfigType type) {
+-        return create(ResourceLocation.fromNamespaceAndPath(modId, type.toString().toLowerCase(Locale.ROOT)), type);
++        return create(Identifier.fromNamespaceAndPath(modId, type.toString().toLowerCase(Locale.ROOT)), type);
+     }
+ 
+-    private final ResourceLocation name;
++    private final Identifier name;
+     protected final ConfigType type;
+ 
+-    protected ConfigBuilder(ResourceLocation name, ConfigType type) {
++    protected ConfigBuilder(Identifier name, ConfigType type) {
+         this.name = name;
+         this.type = type;
+     }
+ 
+     public abstract ConfigSpec build();
+ 
+-    public ResourceLocation getName() {
++    public Identifier getName() {
+         return name;
+     }
+ 
+@@ -79,26 +78,26 @@
+     public abstract <V extends Enum<V>> Supplier<V> define(String name, V defaultValue);
+ 
+ 
+-    public Supplier<ResourceLocation> define(String name, ResourceLocation defaultValue) {
+-        return new ResourceLocationConfigValue(this, name, defaultValue);
++    public Supplier<Identifier> define(String name, Identifier defaultValue) {
++        return new IdentifierConfigValue(this, name, defaultValue);
+     }
+ 
+-    private static class ResourceLocationConfigValue implements Supplier<ResourceLocation> {
++    private static class IdentifierConfigValue implements Supplier<Identifier> {
+ 
+         private final Supplier<String> inner;
+-        private ResourceLocation cache;
++        private Identifier cache;
+         private String oldString;
+ 
+-        public ResourceLocationConfigValue(ConfigBuilder builder, String path, ResourceLocation defaultValue) {
+-            this.inner = builder.define(path, defaultValue.toString(), s -> s != null && ResourceLocation.tryParse((String) s) != null);
++        public IdentifierConfigValue(ConfigBuilder builder, String path, Identifier defaultValue) {
++            this.inner = builder.define(path, defaultValue.toString(), s -> s != null && Identifier.tryParse((String) s) != null);
+         }
+ 
+         @Override
+-        public ResourceLocation get() {
++        public Identifier get() {
+             String s = inner.get();
+             if (!s.equals(oldString)) cache = null;
+             oldString = s;
+-            if (cache == null) cache = ResourceLocation.parse(s);
++            if (cache == null) cache = Identifier.parse(s);
+             return cache;
+         }
+     }
+diff --git a/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/ConfigSpec.java b/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/ConfigSpec.java
+--- a/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/ConfigSpec.java
++++ b/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/ConfigSpec.java
+@@ -1,10 +1,8 @@
+ package net.mehvahdjukaar.modelfix.moonlight_configs;
+ 
+-import net.fabricmc.api.EnvType;
+-import net.fabricmc.api.Environment;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.apache.commons.lang3.StringUtils;
+ import org.jetbrains.annotations.Nullable;
+ 
+@@ -18,7 +16,7 @@
+ 
+ public abstract class ConfigSpec {
+ 
+-    private static final Map<ResourceLocation, ConfigSpec> CONFIG_STORAGE = new ConcurrentHashMap<>(); //wack. multithreading mod loading
++    private static final Map<Identifier, ConfigSpec> CONFIG_STORAGE = new ConcurrentHashMap<>(); //wack. multithreading mod loading
+ 
+     public static void addTrackedSpec(ConfigSpec spec) {
+         var old = CONFIG_STORAGE.put(spec.getId(), spec);
+@@ -32,11 +30,11 @@
+     }
+ 
+     @Nullable
+-    public static ConfigSpec getConfigSpec(ResourceLocation configId) {
++    public static ConfigSpec getConfigSpec(Identifier configId) {
+         return CONFIG_STORAGE.get(configId);
+     }
+ 
+-    private final ResourceLocation configId;
++    private final Identifier configId;
+     private final String fileName;
+     private final Component readableName;
+     private final Path filePath;
+@@ -44,7 +42,7 @@
+     @Nullable
+     private final Runnable changeCallback;
+ 
+-    protected ConfigSpec(ResourceLocation id, String fileExtension, Path configDirectory, ConfigType type, @Nullable Runnable changeCallback) {
++    protected ConfigSpec(Identifier id, String fileExtension, Path configDirectory, ConfigType type, @Nullable Runnable changeCallback) {
+         this.configId = id;
+         this.fileName = id.getNamespace() + "-" + id.getPath() + "." + fileExtension;
+         this.filePath = configDirectory.resolve(fileName);
+@@ -79,7 +77,7 @@
+         return configId.getNamespace();
+     }
+ 
+-    public ResourceLocation getId() {
++    public Identifier getId() {
+         return configId;
+     }
+ 
+@@ -98,14 +96,14 @@
+     public abstract void loadFromBytes(InputStream stream);
+ 
+     @Nullable
+-    @Environment(EnvType.CLIENT)
++    @net.neoforged.api.distmarker.OnlyIn(net.neoforged.api.distmarker.Dist.CLIENT)
+     public Screen makeScreen(Screen parent) {
+         return makeScreen(parent, null);
+     }
+ 
+     @Nullable
+-    @Environment(EnvType.CLIENT)
+-    public abstract Screen makeScreen(Screen parent, @Nullable ResourceLocation background);
++    @net.neoforged.api.distmarker.OnlyIn(net.neoforged.api.distmarker.Dist.CLIENT)
++    public abstract Screen makeScreen(Screen parent, @Nullable Identifier background);
+ 
+     //serverside method
+     public abstract boolean hasConfigScreen();
+diff --git a/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/neoforge/ConfigBuilderImpl.java b/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/neoforge/ConfigBuilderImpl.java
+--- a/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/neoforge/ConfigBuilderImpl.java
++++ b/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/neoforge/ConfigBuilderImpl.java
+@@ -2,9 +2,8 @@
+ 
+ import net.mehvahdjukaar.modelfix.moonlight_configs.ConfigBuilder;
+ import net.mehvahdjukaar.modelfix.moonlight_configs.ConfigType;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.neoforge.common.ModConfigSpec;
+-import org.apache.http.annotation.Experimental;
+ 
+ import java.util.*;
+ import java.util.function.Predicate;
+@@ -17,7 +16,7 @@
+     private ModConfigSpec.ConfigValue<?> currentValue;
+     private final List<ValueWrapper<?, ?>> specialValues = new ArrayList<>();
+ 
+-    public static ConfigBuilder create(ResourceLocation name, ConfigType type) {
++    public static ConfigBuilder create(Identifier name, ConfigType type) {
+         return new ConfigBuilderImpl(name, type);
+     }
+ 
+@@ -25,7 +24,7 @@
+ 
+     private final Deque<String> cat = new ArrayDeque<>();
+ 
+-    public ConfigBuilderImpl(ResourceLocation name, ConfigType type) {
++    public ConfigBuilderImpl(Identifier name, ConfigType type) {
+         super(name, type);
+         this.builder = new ModConfigSpec.Builder();
+     }
+@@ -84,7 +83,7 @@
+     }
+ 
+ 
+-    @Experimental
++    @org.jetbrains.annotations.ApiStatus.Experimental
+     @Override
+     public Supplier<Float> define(String name, float defaultValue, float min, float max) {
+         maybeAddTranslationString(name);
+diff --git a/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/neoforge/ConfigSpecWrapper.java b/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/neoforge/ConfigSpecWrapper.java
+--- a/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/neoforge/ConfigSpecWrapper.java
++++ b/src/main/java/net/mehvahdjukaar/modelfix/moonlight_configs/neoforge/ConfigSpecWrapper.java
+@@ -3,7 +3,7 @@
+ import net.mehvahdjukaar.modelfix.moonlight_configs.ConfigSpec;
+ import net.mehvahdjukaar.modelfix.moonlight_configs.ConfigType;
+ import net.minecraft.client.gui.screens.Screen;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.api.distmarker.OnlyIn;
+ import net.neoforged.fml.ModContainer;
+@@ -40,14 +40,14 @@
+     private final Map<ModConfigSpec.ConfigValue<?>, Object> requireRestartValues;
+     private final List<ConfigBuilderImpl.ValueWrapper<?, ?>> specialValues;
+ 
+-    public ConfigSpecWrapper(ResourceLocation name, ModConfigSpec spec, ConfigType type,
++    public ConfigSpecWrapper(Identifier name, ModConfigSpec spec, ConfigType type,
+                              @Nullable Runnable onChange, List<ModConfigSpec.ConfigValue<?>> requireRestart,
+                              List<ConfigBuilderImpl.ValueWrapper<?, ?>> specialValues) {
+         super(name, "toml", FMLPaths.CONFIGDIR.get(), type, onChange);
+         this.spec = spec;
+         this.specialValues = specialValues;
+ 
+-        ModConfig.Type forgeType = this.getConfigType() == ConfigType.CLIENT ? ModConfig.Type.CLIENT : ModConfig.Type.COMMON;
++        ModConfig.Type forgeType = ModConfig.Type.CLIENT;
+ 
+         ModContainer modContainer = ModLoadingContext.get().getActiveContainer();
+         // create config and registers immediately
+@@ -98,7 +98,7 @@
+     @Nullable
+     @Override
+     @OnlyIn(Dist.CLIENT)
+-    public Screen makeScreen(Screen parent, @Nullable ResourceLocation background) {
++    public Screen makeScreen(Screen parent, @Nullable Identifier background) {
+         return ModList.get().getModContainerById(this.getModId())
+                 .flatMap(container -> container.getCustomExtension(IConfigScreenFactory.class)
+                         .map(factory -> factory.createScreen(container, parent)))
+diff --git a/src/main/resources/modelfix.mixins.json b/src/main/resources/modelfix.mixins.json
+--- a/src/main/resources/modelfix.mixins.json
++++ b/src/main/resources/modelfix.mixins.json
+@@ -1,15 +1,13 @@
+ {
+   "minVersion": "0.8",
+   "required": true,
+-  "compatibilityLevel": "JAVA_21",
++  "compatibilityLevel": "JAVA_25",
+   "package": "net.mehvahdjukaar.modelfix.mixins",
+-  "mixins": [
+-  ],
++  "mixins": [],
+   "client": [
+-    "TextureAtlasSpriteMixin",
+     "ItemModelMixin"
+   ],
+   "injectors": {
+     "defaultRequire": 1
+   }
+-}+}
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -1,32 +1,32 @@
+-
+ modLoader = "javafml"
+-loaderVersion = "${neo_version_range}"
+-
+-license = "${mod_license}"
+-issueTrackerURL = "${mod_github}/issues"
++loaderVersion = "[4,)"
++license = "GPL-3.0-only"
++issueTrackerURL = "https://github.com/MehVahdJukaar/modelfix-multi/issues"
+ 
+ [[mods]]
+-modId = "${mod_id}"
+-version = "${mod_version}"
+-displayName = "${mod_name}"
++modId = "modelfix"
++version = "${version}"
++displayName = "Model Gap Fix"
+ logoFile = "icon.png"
+-authors = "${mod_authors}"
+-credits = "${mod_credits}"
+-description = '''${mod_description}'''
+-modUrl = "${mod_homepage}"
+-itemIcon="minecraft:brush" #catalogue icon
++authors = "MehVahdJukaar"
++credits = "MehVahdJukaar"
++description = '''Removes small gaps in item and block models'''
++modUrl = "https://www.curseforge.com/minecraft/mc-mods/model-gap-fix"
++itemIcon = "minecraft:brush"
+ 
+-[[dependencies.${mod_version}]]
++[[mixins]]
++config = "modelfix.mixins.json"
++
++[[dependencies.modelfix]]
+     modId = "neoforge"
+-    mandatory = true
+-    versionRange = "${neo_version_range}"
++    type = "required"
++    versionRange = "[26.4.0,)"
+     ordering = "NONE"
+     side = "CLIENT"
+ 
+-[[dependencies.${mod_version}]]
++[[dependencies.modelfix]]
+     modId = "minecraft"
+-    mandatory = true
+-    versionRange = "[${minecraft_min_version},${minecraft_max_version})"
++    type = "required"
++    versionRange = "[26.4,26.5)"
+     ordering = "NONE"
+     side = "CLIENT"
+-
+diff --git a/src/main/resources/META-INF/accesstransformer.cfg b/src/main/resources/META-INF/accesstransformer.cfg
+--- a/src/main/resources/META-INF/accesstransformer.cfg
++++ b/src/main/resources/META-INF/accesstransformer.cfg
+@@ -0,0 +1,3 @@
++public net.minecraft.client.renderer.block.model.ItemModelGenerator$Span
++public net.minecraft.client.renderer.block.model.ItemModelGenerator$SpanFacing
++public net.minecraft.client.renderer.block.model.ItemModelGenerator$SpanFacing isHorizontal()Z
