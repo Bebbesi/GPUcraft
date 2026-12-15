@@ -1,0 +1,1679 @@
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/mixin/ServerLevelMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/mixin/ServerLevelMixin.java
+index dc975e6..b9fd840 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/mixin/ServerLevelMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/mixin/ServerLevelMixin.java
+@@ -33,8 +33,8 @@ public abstract class ServerLevelMixin extends Level implements ITempleStateCach
+     @Unique
+     private TempleStateCache templeStateCache;
+ 
+-    protected ServerLevelMixin(WritableLevelData $$0, ResourceKey<Level> $$1, RegistryAccess $$2, Holder<DimensionType> $$3, boolean $$4, boolean $$5, long $$6, int $$7) {
+-        super($$0, $$1, $$2, $$3, $$4, $$5, $$6, $$7);
++    protected ServerLevelMixin(WritableLevelData $$0, ResourceKey<Level> $$1, RegistryAccess $$2, Holder<DimensionType> $$3, boolean $$4, int $$5) {
++        super($$0, $$1, $$2, $$3, $$4, $$5);
+     }
+ 
+     @Inject(method = "<init>", at = @At("RETURN"))
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/mixin/ServerPlayerTickMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/mixin/ServerPlayerTickMixin.java
+index 5f0f89a..be7ee21 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/mixin/ServerPlayerTickMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/mixin/ServerPlayerTickMixin.java
+@@ -52,7 +52,7 @@ public abstract class ServerPlayerTickMixin extends Player {
+             StructureStart structureStart = this.level().structureManager().getStructureWithPieceAt(playerPos, TagModule.APPLIES_MINING_FATIGUE);
+ 
+             // Do not apply mining fatigue if player is not in temple
+-            boolean isInTemple = this.level().isLoaded(playerPos) && structureStart.isValid();
++            boolean isInTemple = this.level().isLoaded(playerPos) && structureStart != null;
+             if (!isInTemple) return;
+ 
+             // Do not apply mining fatigue if temple has been cleared
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/module/StructurePlacementTypeModule.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/module/StructurePlacementTypeModule.java
+index a858178..773ccb6 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/module/StructurePlacementTypeModule.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/module/StructurePlacementTypeModule.java
+@@ -1,12 +1,13 @@
+ package com.yungnickyoung.minecraft.betterdeserttemples.module;
+ 
++import com.mojang.serialization.MapCodec;
+ import com.yungnickyoung.minecraft.betterdeserttemples.BetterDesertTemplesCommon;
+ import com.yungnickyoung.minecraft.betterdeserttemples.world.placement.BetterDesertTemplePlacement;
+ import com.yungnickyoung.minecraft.yungsapi.api.autoregister.AutoRegister;
+-import net.minecraft.world.level.levelgen.structure.placement.StructurePlacementType;
++import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
+ 
+ @AutoRegister(BetterDesertTemplesCommon.MOD_ID)
+ public class StructurePlacementTypeModule {
+     @AutoRegister("desert_temple")
+-    public static final StructurePlacementType<BetterDesertTemplePlacement> BETTER_DESERT_TEMPLE_PLACEMENT = () -> BetterDesertTemplePlacement.CODEC;
++    public static final MapCodec<? extends StructurePlacement> BETTER_DESERT_TEMPLE_PLACEMENT = BetterDesertTemplePlacement.CODEC;
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/module/StructureProcessorModule.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/module/StructureProcessorModule.java
+index ab6dd88..50dbd1b 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/module/StructureProcessorModule.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/module/StructureProcessorModule.java
+@@ -4,85 +4,86 @@ import com.yungnickyoung.minecraft.betterdeserttemples.BetterDesertTemplesCommon
+ import com.yungnickyoung.minecraft.betterdeserttemples.services.Services;
+ import com.yungnickyoung.minecraft.betterdeserttemples.world.processor.*;
+ import com.yungnickyoung.minecraft.yungsapi.api.autoregister.AutoRegister;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
++import com.mojang.serialization.MapCodec;
++import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+ 
+ @AutoRegister(BetterDesertTemplesCommon.MOD_ID)
+ public class StructureProcessorModule {
+     @AutoRegister("polished_diorite_processor")
+-    public static StructureProcessorType<PolishedDioriteProcessor> POLISHED_DIORITE_PROCESSOR = () -> PolishedDioriteProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> POLISHED_DIORITE_PROCESSOR = PolishedDioriteProcessor.CODEC;
+ 
+     @AutoRegister("diorite_processor")
+-    public static StructureProcessorType<DioriteProcessor> DIORITE_PROCESSOR = () -> DioriteProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> DIORITE_PROCESSOR = DioriteProcessor.CODEC;
+ 
+     @AutoRegister("sponge_processor")
+-    public static StructureProcessorType<SpongeProcessor> SPONGE_PROCESSOR = () -> SpongeProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> SPONGE_PROCESSOR = SpongeProcessor.CODEC;
+ 
+     @AutoRegister("end_stone_brick_wall_processor")
+-    public static StructureProcessorType<EndStoneBrickWallProcessor> END_STONE_BRICK_WALL_PROCESSOR = () -> EndStoneBrickWallProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> END_STONE_BRICK_WALL_PROCESSOR = EndStoneBrickWallProcessor.CODEC;
+ 
+     @AutoRegister("white_stained_glass_processor")
+-    public static StructureProcessorType<WhiteStainedGlassProcessor> WHITE_STAINED_GLASS_PROCESSOR = () -> WhiteStainedGlassProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> WHITE_STAINED_GLASS_PROCESSOR = WhiteStainedGlassProcessor.CODEC;
+ 
+     @AutoRegister("lime_banner_processor")
+-    public static StructureProcessorType<LimeBannerProcessor> LIME_BANNER_PROCESSOR = () -> LimeBannerProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> LIME_BANNER_PROCESSOR = LimeBannerProcessor.CODEC;
+ 
+     @AutoRegister("red_banner_processor")
+-    public static StructureProcessorType<RedBannerProcessor> RED_BANNER_PROCESSOR = () -> RedBannerProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> RED_BANNER_PROCESSOR = RedBannerProcessor.CODEC;
+ 
+     @AutoRegister("purpur_pillar_processor")
+-    public static StructureProcessorType<PurpurPillarProcessor> PURPUR_PILLAR_PROCESSOR = () -> PurpurPillarProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> PURPUR_PILLAR_PROCESSOR = PurpurPillarProcessor.CODEC;
+ 
+     @AutoRegister("quartz_pillar_processor")
+-    public static StructureProcessorType<QuartzPillarProcessor> QUARTZ_PILLAR_PROCESSOR = () -> QuartzPillarProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> QUARTZ_PILLAR_PROCESSOR = QuartzPillarProcessor.CODEC;
+ 
+     @AutoRegister("acacia_wood_processor")
+-    public static StructureProcessorType<AcaciaWoodProcessor> ACACIA_WOOD_PROCESSOR = () -> AcaciaWoodProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> ACACIA_WOOD_PROCESSOR = AcaciaWoodProcessor.CODEC;
+ 
+     @AutoRegister("infested_cracked_stone_bricks_processor")
+-    public static StructureProcessorType<InfestedCrackedStoneBricksProcessor> INFESTED_CRACKED_STONE_BRICKS_PROCESSOR = () -> InfestedCrackedStoneBricksProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> INFESTED_CRACKED_STONE_BRICKS_PROCESSOR = InfestedCrackedStoneBricksProcessor.CODEC;
+ 
+     @AutoRegister("bone_block_processor")
+-    public static StructureProcessorType<BoneBlockProcessor> BONE_BLOCK_PROCESSOR = () -> BoneBlockProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> BONE_BLOCK_PROCESSOR = BoneBlockProcessor.CODEC;
+ 
+     @AutoRegister("yellow_wool_processor")
+-    public static StructureProcessorType<YellowWoolProcessor> YELLOW_WOOL_PROCESSOR = () -> YellowWoolProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> YELLOW_WOOL_PROCESSOR = YellowWoolProcessor.CODEC;
+ 
+     @AutoRegister("yellow_concrete_processor")
+-    public static StructureProcessorType<YellowConcreteProcessor> YELLOW_CONCRETE_PROCESSOR = () -> YellowConcreteProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> YELLOW_CONCRETE_PROCESSOR = YellowConcreteProcessor.CODEC;
+ 
+     @AutoRegister("blue_concrete_processor")
+-    public static StructureProcessorType<BlueConcreteProcessor> BLUE_CONCRETE_PROCESSOR = () -> BlueConcreteProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> BLUE_CONCRETE_PROCESSOR = BlueConcreteProcessor.CODEC;
+ 
+     @AutoRegister("gravel_processor")
+-    public static StructureProcessorType<GravelProcessor> GRAVEL_PROCESSOR = () -> GravelProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> GRAVEL_PROCESSOR = GravelProcessor.CODEC;
+ 
+     @AutoRegister("torch_processor")
+-    public static StructureProcessorType<TorchProcessor> TORCH_PROCESSOR = () -> TorchProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> TORCH_PROCESSOR = TorchProcessor.CODEC;
+ 
+     @AutoRegister("lit_campfire_processor")
+-    public static StructureProcessorType<LitCampfireProcessor> LIT_CAMPFIRE_PROCESSOR = () -> LitCampfireProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> LIT_CAMPFIRE_PROCESSOR = LitCampfireProcessor.CODEC;
+ 
+     @AutoRegister("yellow_stained_glass_processor")
+-    public static StructureProcessorType<YellowStainedGlassProcessor> YELLOW_STAINED_GLASS_PROCESSOR = () -> YellowStainedGlassProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> YELLOW_STAINED_GLASS_PROCESSOR = YellowStainedGlassProcessor.CODEC;
+ 
+     @AutoRegister("orange_stained_glass_processor")
+-    public static StructureProcessorType<OrangeStainedGlassProcessor> ORANGE_STAINED_GLASS_PROCESSOR = () -> OrangeStainedGlassProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> ORANGE_STAINED_GLASS_PROCESSOR = OrangeStainedGlassProcessor.CODEC;
+ 
+     @AutoRegister("red_stained_glass_processor")
+-    public static StructureProcessorType<RedStainedGlassProcessor> RED_STAINED_GLASS_PROCESSOR = () -> RedStainedGlassProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> RED_STAINED_GLASS_PROCESSOR = RedStainedGlassProcessor.CODEC;
+ 
+     @AutoRegister("red_wool_processor")
+-    public static StructureProcessorType<RedWoolProcessor> RED_WOOL_PROCESSOR = () -> RedWoolProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> RED_WOOL_PROCESSOR = RedWoolProcessor.CODEC;
+ 
+     @AutoRegister("pot_processor")
+-    public static StructureProcessorType<PotProcessor> POT_PROCESSOR = () -> PotProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> POT_PROCESSOR = PotProcessor.CODEC;
+ 
+     @AutoRegister("armor_stand_processor")
+-    public static StructureProcessorType<?> ARMOR_STAND_PROCESSOR = () -> Services.PROCESSORS.armorStandProcessorCodec();
++    public static MapCodec<? extends StructureProcessor> ARMOR_STAND_PROCESSOR = Services.PROCESSORS.armorStandProcessorCodec();
+ 
+     @AutoRegister("item_frame_processor")
+-    public static StructureProcessorType<?> ITEM_FRAME_PROCESSOR = () -> Services.PROCESSORS.itemFrameProcessorCodec();
++    public static MapCodec<? extends StructureProcessor> ITEM_FRAME_PROCESSOR = Services.PROCESSORS.itemFrameProcessorCodec();
+ 
+     @AutoRegister("pharaoh_processor")
+-    public static StructureProcessorType<?> PHARAOH_PROCESSOR = () -> Services.PROCESSORS.pharaohProcessorCodec();
++    public static MapCodec<? extends StructureProcessor> PHARAOH_PROCESSOR = Services.PROCESSORS.pharaohProcessorCodec();
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/util/PharaohUtil.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/util/PharaohUtil.java
+index 44be5ff..c69f6be 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/util/PharaohUtil.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/util/PharaohUtil.java
+@@ -90,7 +90,7 @@ public class PharaohUtil {
+     private static void tryClearTempleAtPosition(Entity pharaoh, ServerLevel serverLevel, BlockPos pos, DamageSource damageSource) {
+         StructureStart structureStart = serverLevel.structureManager().getStructureWithPieceAt(pos, TagModule.APPLIES_MINING_FATIGUE);
+ 
+-        if (structureStart.isValid()) {
++        if (structureStart != null) {
+             BlockPos structureStartPos = structureStart.getChunkPos().getWorldPosition();
+ 
+             // Clear temple state
+@@ -99,7 +99,7 @@ public class PharaohUtil {
+             // Collect list of all players in the temple
+             List<ServerPlayer> playersInTemple = serverLevel.players().stream()
+                     .filter(player -> serverLevel.isLoaded(player.blockPosition())
+-                            && serverLevel.structureManager().getStructureWithPieceAt(player.blockPosition(), TagModule.APPLIES_MINING_FATIGUE).isValid())
++                            && serverLevel.structureManager().getStructureWithPieceAt(player.blockPosition(), TagModule.APPLIES_MINING_FATIGUE) != null)
+                     .toList();
+ 
+             // Clear mining fatigue for all players in the temple
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/placement/BetterDesertTemplePlacement.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/placement/BetterDesertTemplePlacement.java
+index 89b9178..9233c58 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/placement/BetterDesertTemplePlacement.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/placement/BetterDesertTemplePlacement.java
+@@ -4,7 +4,6 @@ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import com.yungnickyoung.minecraft.betterdeserttemples.mixin.accessor.ChunkGeneratorStructureStateAccessor;
+-import com.yungnickyoung.minecraft.betterdeserttemples.module.StructurePlacementTypeModule;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Vec3i;
+ import net.minecraft.tags.BiomeTags;
+@@ -12,17 +11,18 @@ import net.minecraft.util.ExtraCodecs;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.biome.BiomeSource;
+ import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
++import net.minecraft.world.level.levelgen.LegacyRandomSource;
+ import net.minecraft.world.level.levelgen.RandomState;
+-import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
++import net.minecraft.world.level.levelgen.WorldgenRandom;
++import net.minecraft.world.level.levelgen.structure.placement.AbstractSpreadingStructurePlacement;
+ import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadType;
+-import net.minecraft.world.level.levelgen.structure.placement.StructurePlacementType;
+ 
+ import java.util.Optional;
+ 
+ /**
+  * Custom structure placement that avoids intersecting with oceans and rivers.
+  */
+-public class BetterDesertTemplePlacement extends RandomSpreadStructurePlacement {
++public class BetterDesertTemplePlacement extends AbstractSpreadingStructurePlacement {
+     public static final MapCodec<BetterDesertTemplePlacement> CODEC = RecordCodecBuilder.mapCodec((instance) -> instance.group(
+             Vec3i.offsetCodec(16).optionalFieldOf("locate_offset", Vec3i.ZERO).forGetter(BetterDesertTemplePlacement::locateOffset),
+             FrequencyReductionMethod.CODEC.optionalFieldOf("frequency_reduction_method", FrequencyReductionMethod.DEFAULT).forGetter(BetterDesertTemplePlacement::frequencyReductionMethod),
+@@ -34,6 +34,10 @@ public class BetterDesertTemplePlacement extends RandomSpreadStructurePlacement
+             RandomSpreadType.CODEC.optionalFieldOf("spread_type", RandomSpreadType.LINEAR).forGetter(BetterDesertTemplePlacement::spreadType)
+     ).apply(instance, instance.stable(BetterDesertTemplePlacement::new)));
+ 
++    private final int spacing;
++    private final int separation;
++    private final RandomSpreadType spreadType;
++
+     public BetterDesertTemplePlacement(Vec3i locateOffset,
+                                        FrequencyReductionMethod frequencyReductionMethod,
+                                        Float frequency,
+@@ -42,7 +46,25 @@ public class BetterDesertTemplePlacement extends RandomSpreadStructurePlacement
+                                        Integer spacing,
+                                        Integer separation,
+                                        RandomSpreadType randomSpreadType) {
+-        super(locateOffset, frequencyReductionMethod, frequency, salt, exclusionZone, spacing, separation, randomSpreadType);
++        super(locateOffset, frequencyReductionMethod, frequency, salt, exclusionZone);
++        this.spacing = spacing;
++        this.separation = separation;
++        this.spreadType = randomSpreadType;
++    }
++
++    public int spacing() { return this.spacing; }
++    public int separation() { return this.separation; }
++    public RandomSpreadType spreadType() { return this.spreadType; }
++
++    public ChunkPos getPotentialStructureChunk(long seed, int sourceX, int sourceZ) {
++        int spacedGridX = Math.floorDiv(sourceX, this.spacing);
++        int spacedGridZ = Math.floorDiv(sourceZ, this.spacing);
++        WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
++        random.setLargeFeatureWithSalt(seed, spacedGridX, spacedGridZ, this.salt());
++        int limit = this.spacing - this.separation;
++        int spreadX = this.spreadType.evaluate(random, limit);
++        int spreadZ = this.spreadType.evaluate(random, limit);
++        return new ChunkPos(spacedGridX * this.spacing + spreadX, spacedGridZ * this.spacing + spreadZ);
+     }
+ 
+     @Override
+@@ -53,12 +75,13 @@ public class BetterDesertTemplePlacement extends RandomSpreadStructurePlacement
+         ChunkPos chunkPos = this.getPotentialStructureChunk(seed, chunkX, chunkZ);
+         if (chunkPos.x() == chunkX && chunkPos.z() == chunkZ) {
+             BlockPos structurePos = chunkPos.getMiddleBlockPosition(120);
++            WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(seed ^ structurePos.asLong()));
+             boolean isOceanOrRiverNear = biomeSource.findBiomeHorizontal(
+                     structurePos.getX(), structurePos.getY(), structurePos.getZ(),
+                     48, 2,
+                     biomeHolder -> biomeHolder.is(BiomeTags.IS_RIVER) || biomeHolder.is(BiomeTags.IS_OCEAN),
+-                    randomState.oreRandom().at(structurePos), true,
+-                    randomState.sampler()
++                    random, true,
++                    randomState
+             ) != null;
+             return !isOceanOrRiverNear;
+         }
+@@ -66,7 +89,7 @@ public class BetterDesertTemplePlacement extends RandomSpreadStructurePlacement
+     }
+ 
+     @Override
+-    public StructurePlacementType<?> type() {
+-        return StructurePlacementTypeModule.BETTER_DESERT_TEMPLE_PLACEMENT;
++    public MapCodec<BetterDesertTemplePlacement> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/AcaciaWoodProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/AcaciaWoodProcessor.java
+index 4750c4a..d113b68 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/AcaciaWoodProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/AcaciaWoodProcessor.java
+@@ -19,7 +19,6 @@ import net.minecraft.world.level.block.state.properties.SlabType;
+ import net.minecraft.world.level.block.state.properties.StairsShape;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -29,7 +28,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class AcaciaWoodProcessor extends StructureProcessor {
++public class AcaciaWoodProcessor implements StructureProcessor {
+     public static final AcaciaWoodProcessor INSTANCE = new AcaciaWoodProcessor();
+     public static final MapCodec<AcaciaWoodProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -60,7 +59,7 @@ public class AcaciaWoodProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.ACACIA_WOOD) {
+@@ -76,7 +75,8 @@ public class AcaciaWoodProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.ACACIA_WOOD_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+\ No newline at end of file
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/BlueConcreteProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/BlueConcreteProcessor.java
+index 7ac946a..7a3e557 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/BlueConcreteProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/BlueConcreteProcessor.java
+@@ -8,7 +8,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -18,7 +17,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class BlueConcreteProcessor extends StructureProcessor {
++public class BlueConcreteProcessor implements StructureProcessor {
+     public static final BlueConcreteProcessor INSTANCE = new BlueConcreteProcessor();
+     public static final MapCodec<BlueConcreteProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -26,16 +25,17 @@ public class BlueConcreteProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+-        if (blockInfoGlobal.state().getBlock() == Blocks.BLUE_CONCRETE) {
+-            blockInfoGlobal = new StructureTemplate.StructureBlockInfo(blockInfoGlobal.pos(), Blocks.BLUE_TERRACOTTA.defaultBlockState(), blockInfoGlobal.nbt());
++        if (blockInfoGlobal.state().getBlock() == Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.BLUE)) {
++            blockInfoGlobal = new StructureTemplate.StructureBlockInfo(blockInfoGlobal.pos(), Blocks.DYED_TERRACOTTA.pick(net.minecraft.world.item.DyeColor.BLUE).defaultBlockState(), blockInfoGlobal.nbt());
+         }
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.BLUE_CONCRETE_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/BoneBlockProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/BoneBlockProcessor.java
+index 7de2900..97cffa7 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/BoneBlockProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/BoneBlockProcessor.java
+@@ -13,7 +13,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -23,7 +22,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class BoneBlockProcessor extends StructureProcessor {
++public class BoneBlockProcessor implements StructureProcessor {
+     public static final BoneBlockProcessor INSTANCE = new BoneBlockProcessor();
+     public static final MapCodec<BoneBlockProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -31,12 +30,12 @@ public class BoneBlockProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.BONE_BLOCK) {
+             MobSpawnerData spawnerData = MobSpawnerData.builder()
+-                    .setEntityType(EntityType.SKELETON)
++                    .setEntityType(net.minecraft.world.entity.EntityTypes.SKELETON)
+                     .requiredPlayerRange(32)
+                     .build();
+             spawnerData.nextSpawnData.getEntityToSpawn().put("HandItems", Util.make(new ListTag(), (handItemsTag) -> {
+@@ -47,7 +46,8 @@ public class BoneBlockProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.BONE_BLOCK_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/DioriteProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/DioriteProcessor.java
+index f1c4f05..d9bcd06 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/DioriteProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/DioriteProcessor.java
+@@ -13,7 +13,6 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -23,7 +22,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class DioriteProcessor extends StructureProcessor {
++public class DioriteProcessor implements StructureProcessor {
+     public static final DioriteProcessor INSTANCE = new DioriteProcessor();
+     public static final MapCodec<DioriteProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -36,7 +35,7 @@ public class DioriteProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.DIORITE) {
+@@ -52,7 +51,8 @@ public class DioriteProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.DIORITE_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+\ No newline at end of file
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/EndStoneBrickWallProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/EndStoneBrickWallProcessor.java
+index 3fa4365..76b9454 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/EndStoneBrickWallProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/EndStoneBrickWallProcessor.java
+@@ -10,7 +10,6 @@ import net.minecraft.world.level.block.WallBlock;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -20,7 +19,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class EndStoneBrickWallProcessor extends StructureProcessor {
++public class EndStoneBrickWallProcessor implements StructureProcessor {
+     public static final EndStoneBrickWallProcessor INSTANCE = new EndStoneBrickWallProcessor();
+     public static final MapCodec<EndStoneBrickWallProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -28,7 +27,7 @@ public class EndStoneBrickWallProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.END_STONE_BRICK_WALL) {
+@@ -44,7 +43,8 @@ public class EndStoneBrickWallProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.END_STONE_BRICK_WALL_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/GravelProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/GravelProcessor.java
+index 13b13e3..180d2b4 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/GravelProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/GravelProcessor.java
+@@ -11,7 +11,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -21,7 +20,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class GravelProcessor extends StructureProcessor {
++public class GravelProcessor implements StructureProcessor {
+     public static final GravelProcessor INSTANCE = new GravelProcessor();
+     public static final MapCodec<GravelProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -29,12 +28,12 @@ public class GravelProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.GRAVEL) {
+             MobSpawnerData spawnerData = MobSpawnerData.builder()
+-                    .setEntityType(EntityType.HUSK)
++                    .setEntityType(net.minecraft.world.entity.EntityTypes.HUSK)
+                     .maxNearbyEntities(8)
+                     .requiredPlayerRange(24)
+                     .build();
+@@ -44,7 +43,8 @@ public class GravelProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.GRAVEL_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/InfestedCrackedStoneBricksProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/InfestedCrackedStoneBricksProcessor.java
+index f882ff9..7415fec 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/InfestedCrackedStoneBricksProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/InfestedCrackedStoneBricksProcessor.java
+@@ -11,7 +11,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -21,7 +20,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class InfestedCrackedStoneBricksProcessor extends StructureProcessor {
++public class InfestedCrackedStoneBricksProcessor implements StructureProcessor {
+     public static final InfestedCrackedStoneBricksProcessor INSTANCE = new InfestedCrackedStoneBricksProcessor();
+     public static final MapCodec<InfestedCrackedStoneBricksProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -29,12 +28,12 @@ public class InfestedCrackedStoneBricksProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.INFESTED_CRACKED_STONE_BRICKS) {
+             MobSpawnerData spawnerData = MobSpawnerData.builder()
+-                    .setEntityType(EntityType.SILVERFISH)
++                    .setEntityType(net.minecraft.world.entity.EntityTypes.SILVERFISH)
+                     .requiredPlayerRange(24)
+                     .build();
+             CompoundTag nbt = spawnerData.save();
+@@ -43,7 +42,8 @@ public class InfestedCrackedStoneBricksProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.INFESTED_CRACKED_STONE_BRICKS_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/LimeBannerProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/LimeBannerProcessor.java
+index 0a7b1b7..b169a72 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/LimeBannerProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/LimeBannerProcessor.java
+@@ -18,7 +18,6 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -30,12 +29,12 @@ import java.util.Objects;
+  */
+ 
+ 
+-public class LimeBannerProcessor extends StructureProcessor {
++public class LimeBannerProcessor implements StructureProcessor {
+     public static final LimeBannerProcessor INSTANCE = new LimeBannerProcessor();
+     public static final MapCodec<LimeBannerProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+     public static final Banner ANKH_BANNER_0 = new Banner.Builder()
+-            .blockState(Blocks.YELLOW_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.YELLOW).defaultBlockState())
+             .pattern(BannerPatterns.STRIPE_BOTTOM, DyeColor.BLACK)
+             .pattern(BannerPatterns.STRAIGHT_CROSS, DyeColor.YELLOW)
+             .pattern(BannerPatterns.SKULL, DyeColor.YELLOW)
+@@ -45,7 +44,7 @@ public class LimeBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner ANKH_BANNER_1 = new Banner.Builder()
+-            .blockState(Blocks.YELLOW_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.YELLOW).defaultBlockState())
+             .pattern(BannerPatterns.STRIPE_BOTTOM, DyeColor.BLACK)
+             .pattern(BannerPatterns.STRAIGHT_CROSS, DyeColor.YELLOW)
+             .pattern(BannerPatterns.SKULL, DyeColor.BLACK)
+@@ -57,7 +56,7 @@ public class LimeBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner ANKH_BANNER_2 = new Banner.Builder()
+-            .blockState(Blocks.BLACK_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState())
+             .pattern(BannerPatterns.FLOWER, DyeColor.YELLOW)
+             .pattern(BannerPatterns.RHOMBUS_MIDDLE, DyeColor.BLACK)
+             .pattern(BannerPatterns.STRAIGHT_CROSS, DyeColor.YELLOW)
+@@ -68,7 +67,7 @@ public class LimeBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner ANKH_BANNER_3 = new Banner.Builder()
+-            .blockState(Blocks.BLACK_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState())
+             .pattern(BannerPatterns.FLOWER, DyeColor.YELLOW)
+             .pattern(BannerPatterns.STRAIGHT_CROSS, DyeColor.YELLOW)
+             .pattern(BannerPatterns.STRIPE_TOP, DyeColor.BLACK)
+@@ -78,7 +77,7 @@ public class LimeBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner ANKH_BANNER_4 = new Banner.Builder()
+-            .blockState(Blocks.BLACK_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState())
+             .pattern(BannerPatterns.STRIPE_TOP, DyeColor.BLACK)
+             .pattern(BannerPatterns.TRIANGLE_TOP, DyeColor.YELLOW)
+             .pattern(BannerPatterns.CURLY_BORDER, DyeColor.BLACK)
+@@ -88,7 +87,7 @@ public class LimeBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner CAT_BANNER = new Banner.Builder()
+-            .blockState(Blocks.YELLOW_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.YELLOW).defaultBlockState())
+             .pattern(BannerPatterns.BRICKS, DyeColor.BLACK)
+             .pattern(BannerPatterns.HALF_HORIZONTAL_MIRROR, DyeColor.YELLOW)
+             .pattern(BannerPatterns.DIAGONAL_RIGHT, DyeColor.YELLOW)
+@@ -102,7 +101,7 @@ public class LimeBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner EMBLEM_BANNER_0 = new Banner.Builder()
+-            .blockState(Blocks.YELLOW_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.YELLOW).defaultBlockState())
+             .pattern(BannerPatterns.CURLY_BORDER, DyeColor.BLACK)
+             .pattern(BannerPatterns.STRIPE_TOP, DyeColor.BLACK)
+             .pattern(BannerPatterns.CIRCLE_MIDDLE, DyeColor.BLACK)
+@@ -110,7 +109,7 @@ public class LimeBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner EMBLEM_BANNER_0_BLUE = new Banner.Builder()
+-            .blockState(Blocks.YELLOW_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.YELLOW).defaultBlockState())
+             .pattern(BannerPatterns.TRIANGLE_BOTTOM, DyeColor.BLUE)
+             .pattern(BannerPatterns.CURLY_BORDER, DyeColor.BLUE)
+             .pattern(BannerPatterns.STRIPE_TOP, DyeColor.BLUE)
+@@ -118,7 +117,7 @@ public class LimeBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner EMBLEM_BANNER_1 = new Banner.Builder()
+-            .blockState(Blocks.BLACK_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState())
+             .pattern(BannerPatterns.RHOMBUS_MIDDLE, DyeColor.YELLOW)
+             .pattern(BannerPatterns.FLOWER, DyeColor.BLACK)
+             .build();
+@@ -139,7 +138,7 @@ public class LimeBannerProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() instanceof AbstractBannerBlock) {
+@@ -147,7 +146,7 @@ public class LimeBannerProcessor extends StructureProcessor {
+ 
+             // Make sure we only operate on the placeholder banners
+             var globalNbt = Objects.requireNonNullElseGet(blockInfoGlobal.nbt(), CompoundTag::new);
+-            if (blockInfoGlobal.state().getBlock() == Blocks.LIME_WALL_BANNER &&
++            if (blockInfoGlobal.state().getBlock() == Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.LIME) &&
+                 globalNbt.getList("patterns").filter(l -> !l.isEmpty()).isEmpty()) {
+                 if (randomSource.nextFloat() > 0.1f) {
+                     return new StructureTemplate.StructureBlockInfo(blockInfoGlobal.pos(), Blocks.AIR.defaultBlockState(), null);
+@@ -174,7 +173,8 @@ public class LimeBannerProcessor extends StructureProcessor {
+         return nbt;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.LIME_BANNER_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/LitCampfireProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/LitCampfireProcessor.java
+index 87912de..fd5477d 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/LitCampfireProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/LitCampfireProcessor.java
+@@ -9,7 +9,6 @@ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.CampfireBlock;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -19,7 +18,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class LitCampfireProcessor extends StructureProcessor {
++public class LitCampfireProcessor implements StructureProcessor {
+     public static final LitCampfireProcessor INSTANCE = new LitCampfireProcessor();
+     public static final MapCodec<LitCampfireProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -27,7 +26,7 @@ public class LitCampfireProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.CAMPFIRE && blockInfoGlobal.state().getValue(CampfireBlock.LIT)) {
+@@ -38,7 +37,8 @@ public class LitCampfireProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.LIT_CAMPFIRE_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/OrangeStainedGlassProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/OrangeStainedGlassProcessor.java
+index 861ce1d..2204cd6 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/OrangeStainedGlassProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/OrangeStainedGlassProcessor.java
+@@ -14,13 +14,12 @@ import net.minecraft.world.level.block.state.properties.Half;
+ import net.minecraft.world.level.block.state.properties.StairsShape;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ /**
+  * Replaces orange stained-glass with sand and, rarely, suspicious sand.
+  */
+-public class OrangeStainedGlassProcessor extends StructureProcessor {
++public class OrangeStainedGlassProcessor implements StructureProcessor {
+     public static final OrangeStainedGlassProcessor INSTANCE = new OrangeStainedGlassProcessor();
+     public static final MapCodec<OrangeStainedGlassProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -28,10 +27,10 @@ public class OrangeStainedGlassProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+-        if (blockInfoGlobal.state().getBlock() == Blocks.ORANGE_STAINED_GLASS) {
++        if (blockInfoGlobal.state().getBlock() == Blocks.STAINED_GLASS.pick(net.minecraft.world.item.DyeColor.ORANGE)) {
+             RandomSource randomSource = structurePlacementData.getRandom(blockInfoGlobal.pos());
+             float f = randomSource.nextFloat();
+             if (f < 0.01f) {
+@@ -56,7 +55,8 @@ public class OrangeStainedGlassProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.ORANGE_STAINED_GLASS_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PolishedDioriteProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PolishedDioriteProcessor.java
+index ca23049..7949371 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PolishedDioriteProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PolishedDioriteProcessor.java
+@@ -10,7 +10,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -20,7 +19,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class PolishedDioriteProcessor extends StructureProcessor {
++public class PolishedDioriteProcessor implements StructureProcessor {
+     public static final PolishedDioriteProcessor INSTANCE = new PolishedDioriteProcessor();
+     public static final MapCodec<PolishedDioriteProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -31,7 +30,7 @@ public class PolishedDioriteProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.POLISHED_DIORITE) {
+@@ -41,7 +40,8 @@ public class PolishedDioriteProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.POLISHED_DIORITE_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PotProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PotProcessor.java
+index c5a5039..f55abef 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PotProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PotProcessor.java
+@@ -12,7 +12,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -22,7 +21,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class PotProcessor extends StructureProcessor {
++public class PotProcessor implements StructureProcessor {
+     public static final PotProcessor INSTANCE = new PotProcessor();
+     public static final MapCodec<PotProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -30,7 +29,7 @@ public class PotProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.DECORATED_POT) {
+@@ -47,8 +46,9 @@ public class PotProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.POT_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ 
+     private String getRandomSherd(RandomSource random) {
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PurpurPillarProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PurpurPillarProcessor.java
+index 878b668..ecda43e 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PurpurPillarProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PurpurPillarProcessor.java
+@@ -13,7 +13,6 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.properties.WallSide;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -23,7 +22,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class PurpurPillarProcessor extends StructureProcessor implements ISafeWorldModifier {
++public class PurpurPillarProcessor implements StructureProcessor, ISafeWorldModifier {
+     public static final PurpurPillarProcessor INSTANCE = new PurpurPillarProcessor();
+     public static final MapCodec<PurpurPillarProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -31,7 +30,7 @@ public class PurpurPillarProcessor extends StructureProcessor implements ISafeWo
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.PURPUR_PILLAR) {
+@@ -52,7 +51,8 @@ public class PurpurPillarProcessor extends StructureProcessor implements ISafeWo
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.PURPUR_PILLAR_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/QuartzPillarProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/QuartzPillarProcessor.java
+index 221413a..126441c 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/QuartzPillarProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/QuartzPillarProcessor.java
+@@ -11,7 +11,6 @@ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -21,7 +20,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class QuartzPillarProcessor extends StructureProcessor implements ISafeWorldModifier {
++public class QuartzPillarProcessor implements StructureProcessor, ISafeWorldModifier {
+     public static final QuartzPillarProcessor INSTANCE = new QuartzPillarProcessor();
+     public static final MapCodec<QuartzPillarProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -29,7 +28,7 @@ public class QuartzPillarProcessor extends StructureProcessor implements ISafeWo
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.QUARTZ_PILLAR) {
+@@ -44,7 +43,8 @@ public class QuartzPillarProcessor extends StructureProcessor implements ISafeWo
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.QUARTZ_PILLAR_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/RedBannerProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/RedBannerProcessor.java
+index 0df443b..493b89a 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/RedBannerProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/RedBannerProcessor.java
+@@ -18,7 +18,6 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -30,12 +29,12 @@ import java.util.Objects;
+  */
+ 
+ 
+-public class RedBannerProcessor extends StructureProcessor {
++public class RedBannerProcessor implements StructureProcessor {
+     public static final RedBannerProcessor INSTANCE = new RedBannerProcessor();
+     public static final MapCodec<RedBannerProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+     public static final Banner ANKH_BANNER_0 = new Banner.Builder()
+-            .blockState(Blocks.YELLOW_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.YELLOW).defaultBlockState())
+             .pattern(BannerPatterns.STRIPE_BOTTOM, DyeColor.BLACK)
+             .pattern(BannerPatterns.STRAIGHT_CROSS, DyeColor.YELLOW)
+             .pattern(BannerPatterns.SKULL, DyeColor.YELLOW)
+@@ -45,7 +44,7 @@ public class RedBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner ANKH_BANNER_1 = new Banner.Builder()
+-            .blockState(Blocks.YELLOW_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.YELLOW).defaultBlockState())
+             .pattern(BannerPatterns.STRIPE_BOTTOM, DyeColor.BLACK)
+             .pattern(BannerPatterns.STRAIGHT_CROSS, DyeColor.YELLOW)
+             .pattern(BannerPatterns.SKULL, DyeColor.BLACK)
+@@ -57,7 +56,7 @@ public class RedBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner ANKH_BANNER_2 = new Banner.Builder()
+-            .blockState(Blocks.BLACK_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState())
+             .pattern(BannerPatterns.FLOWER, DyeColor.YELLOW)
+             .pattern(BannerPatterns.RHOMBUS_MIDDLE, DyeColor.BLACK)
+             .pattern(BannerPatterns.STRAIGHT_CROSS, DyeColor.YELLOW)
+@@ -68,7 +67,7 @@ public class RedBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner ANKH_BANNER_3 = new Banner.Builder()
+-            .blockState(Blocks.BLACK_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState())
+             .pattern(BannerPatterns.FLOWER, DyeColor.YELLOW)
+             .pattern(BannerPatterns.STRAIGHT_CROSS, DyeColor.YELLOW)
+             .pattern(BannerPatterns.STRIPE_TOP, DyeColor.BLACK)
+@@ -78,7 +77,7 @@ public class RedBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner ANKH_BANNER_4 = new Banner.Builder()
+-            .blockState(Blocks.BLACK_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState())
+             .pattern(BannerPatterns.STRIPE_TOP, DyeColor.BLACK)
+             .pattern(BannerPatterns.TRIANGLE_TOP, DyeColor.YELLOW)
+             .pattern(BannerPatterns.CURLY_BORDER, DyeColor.BLACK)
+@@ -88,7 +87,7 @@ public class RedBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner CAT_BANNER = new Banner.Builder()
+-            .blockState(Blocks.YELLOW_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.YELLOW).defaultBlockState())
+             .pattern(BannerPatterns.BRICKS, DyeColor.BLACK)
+             .pattern(BannerPatterns.HALF_HORIZONTAL_MIRROR, DyeColor.YELLOW)
+             .pattern(BannerPatterns.DIAGONAL_RIGHT, DyeColor.YELLOW)
+@@ -102,7 +101,7 @@ public class RedBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner EMBLEM_BANNER_0 = new Banner.Builder()
+-            .blockState(Blocks.YELLOW_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.YELLOW).defaultBlockState())
+             .pattern(BannerPatterns.CURLY_BORDER, DyeColor.BLACK)
+             .pattern(BannerPatterns.STRIPE_TOP, DyeColor.BLACK)
+             .pattern(BannerPatterns.CIRCLE_MIDDLE, DyeColor.BLACK)
+@@ -110,7 +109,7 @@ public class RedBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner EMBLEM_BANNER_0_BLUE = new Banner.Builder()
+-            .blockState(Blocks.YELLOW_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.YELLOW).defaultBlockState())
+             .pattern(BannerPatterns.TRIANGLE_BOTTOM, DyeColor.BLUE)
+             .pattern(BannerPatterns.CURLY_BORDER, DyeColor.BLUE)
+             .pattern(BannerPatterns.STRIPE_TOP, DyeColor.BLUE)
+@@ -118,13 +117,13 @@ public class RedBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner EMBLEM_BANNER_1 = new Banner.Builder()
+-            .blockState(Blocks.BLACK_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState())
+             .pattern(BannerPatterns.RHOMBUS_MIDDLE, DyeColor.YELLOW)
+             .pattern(BannerPatterns.FLOWER, DyeColor.BLACK)
+             .build();
+ 
+     public static final Banner PYRAMID_BANNER = new Banner.Builder()
+-            .blockState(Blocks.YELLOW_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.YELLOW).defaultBlockState())
+             .pattern(BannerPatterns.BRICKS, DyeColor.WHITE)
+             .pattern(BannerPatterns.BRICKS, DyeColor.YELLOW)
+             .pattern(BannerPatterns.DIAGONAL_LEFT, DyeColor.LIGHT_BLUE)
+@@ -133,7 +132,7 @@ public class RedBannerProcessor extends StructureProcessor {
+             .build();
+ 
+     public static final Banner SPHINX_BANNER = new Banner.Builder()
+-            .blockState(Blocks.YELLOW_WALL_BANNER.defaultBlockState())
++            .blockState(Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.YELLOW).defaultBlockState())
+             .pattern(BannerPatterns.HALF_HORIZONTAL, DyeColor.YELLOW)
+             .pattern(BannerPatterns.SQUARE_TOP_LEFT, DyeColor.LIGHT_BLUE)
+             .pattern(BannerPatterns.CURLY_BORDER, DyeColor.LIGHT_BLUE)
+@@ -160,7 +159,7 @@ public class RedBannerProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() instanceof AbstractBannerBlock) {
+@@ -168,7 +167,7 @@ public class RedBannerProcessor extends StructureProcessor {
+ 
+             // Make sure we only operate on the placeholder banners
+             var globalNbt = Objects.requireNonNullElseGet(blockInfoGlobal.nbt(), CompoundTag::new);
+-            if (blockInfoGlobal.state().getBlock() == Blocks.RED_WALL_BANNER &&
++            if (blockInfoGlobal.state().getBlock() == Blocks.WALL_BANNER.pick(net.minecraft.world.item.DyeColor.RED) &&
+                 globalNbt.getList("patterns").filter(l -> !l.isEmpty()).isEmpty()) {
+                 Banner banner = getRandomBanner(randomSource);
+                 Direction facing = blockInfoGlobal.state().getValue(BlockStateProperties.HORIZONTAL_FACING);
+@@ -191,7 +190,8 @@ public class RedBannerProcessor extends StructureProcessor {
+         return nbt;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.RED_BANNER_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/RedStainedGlassProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/RedStainedGlassProcessor.java
+index 737031d..3d8da4a 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/RedStainedGlassProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/RedStainedGlassProcessor.java
+@@ -13,13 +13,12 @@ import net.minecraft.world.level.block.state.properties.Half;
+ import net.minecraft.world.level.block.state.properties.StairsShape;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ /**
+  * Replaces red stained-glass with sandstone, sandstone stairs.
+  */
+-public class RedStainedGlassProcessor extends StructureProcessor {
++public class RedStainedGlassProcessor implements StructureProcessor {
+     public static final RedStainedGlassProcessor INSTANCE = new RedStainedGlassProcessor();
+     public static final MapCodec<RedStainedGlassProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -27,10 +26,10 @@ public class RedStainedGlassProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+-        if (blockInfoGlobal.state().getBlock() == Blocks.RED_STAINED_GLASS) {
++        if (blockInfoGlobal.state().getBlock() == Blocks.STAINED_GLASS.pick(net.minecraft.world.item.DyeColor.RED)) {
+             RandomSource randomSource = structurePlacementData.getRandom(blockInfoGlobal.pos());
+             float f = randomSource.nextFloat();
+ 
+@@ -49,7 +48,8 @@ public class RedStainedGlassProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.RED_STAINED_GLASS_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/RedWoolProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/RedWoolProcessor.java
+index 4797412..33b7caa 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/RedWoolProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/RedWoolProcessor.java
+@@ -8,7 +8,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -18,7 +17,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class RedWoolProcessor extends StructureProcessor {
++public class RedWoolProcessor implements StructureProcessor {
+     public static final RedWoolProcessor INSTANCE = new RedWoolProcessor();
+     public static final MapCodec<RedWoolProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -26,16 +25,17 @@ public class RedWoolProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+-        if (blockInfoGlobal.state().getBlock() == Blocks.RED_WOOL) {
++        if (blockInfoGlobal.state().getBlock() == Blocks.WOOL.pick(net.minecraft.world.item.DyeColor.RED)) {
+             blockInfoGlobal = new StructureTemplate.StructureBlockInfo(blockInfoGlobal.pos(), Blocks.TNT.defaultBlockState(), blockInfoGlobal.nbt());
+         }
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.RED_WOOL_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+\ No newline at end of file
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/SpongeProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/SpongeProcessor.java
+index 4bfc3d8..a194abf 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/SpongeProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/SpongeProcessor.java
+@@ -12,7 +12,6 @@ import net.minecraft.world.level.block.CandleBlock;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -23,18 +22,18 @@ import java.util.List;
+  */
+ 
+ 
+-public class SpongeProcessor extends StructureProcessor {
++public class SpongeProcessor implements StructureProcessor {
+     public static final SpongeProcessor INSTANCE = new SpongeProcessor();
+     public static final MapCodec<SpongeProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+-    private static final List<Block> CANDLES = List.of(Blocks.CANDLE, Blocks.WHITE_CANDLE, Blocks.GRAY_CANDLE,
+-            Blocks.LIGHT_GRAY_CANDLE, Blocks.BROWN_CANDLE, Blocks.ORANGE_CANDLE);
++    private static final List<Block> CANDLES = List.of(Blocks.CANDLE, Blocks.DYED_CANDLE.pick(net.minecraft.world.item.DyeColor.WHITE), Blocks.DYED_CANDLE.pick(net.minecraft.world.item.DyeColor.GRAY),
++            Blocks.DYED_CANDLE.pick(net.minecraft.world.item.DyeColor.LIGHT_GRAY), Blocks.DYED_CANDLE.pick(net.minecraft.world.item.DyeColor.BROWN), Blocks.DYED_CANDLE.pick(net.minecraft.world.item.DyeColor.ORANGE));
+ 
+     @Override
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         Block block = blockInfoGlobal.state().getBlock();
+@@ -68,7 +67,8 @@ public class SpongeProcessor extends StructureProcessor {
+         return CANDLES.get(i);
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.SPONGE_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/TorchProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/TorchProcessor.java
+index 7ee0627..ffe74c0 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/TorchProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/TorchProcessor.java
+@@ -8,7 +8,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -18,7 +17,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class TorchProcessor extends StructureProcessor {
++public class TorchProcessor implements StructureProcessor {
+     public static final TorchProcessor INSTANCE = new TorchProcessor();
+     public static final MapCodec<TorchProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -26,7 +25,7 @@ public class TorchProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.TORCH || blockInfoGlobal.state().getBlock() == Blocks.WALL_TORCH) {
+@@ -37,7 +36,8 @@ public class TorchProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.TORCH_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/WhiteStainedGlassProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/WhiteStainedGlassProcessor.java
+index 1cf72fa..8f24352 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/WhiteStainedGlassProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/WhiteStainedGlassProcessor.java
+@@ -10,7 +10,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -20,7 +19,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class WhiteStainedGlassProcessor extends StructureProcessor {
++public class WhiteStainedGlassProcessor implements StructureProcessor {
+     public static final WhiteStainedGlassProcessor INSTANCE = new WhiteStainedGlassProcessor();
+     public static final MapCodec<WhiteStainedGlassProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -31,17 +30,18 @@ public class WhiteStainedGlassProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+-        if (blockInfoGlobal.state().getBlock() == Blocks.WHITE_STAINED_GLASS) {
++        if (blockInfoGlobal.state().getBlock() == Blocks.STAINED_GLASS.pick(net.minecraft.world.item.DyeColor.WHITE)) {
+             RandomSource randomSource = structurePlacementData.getRandom(blockInfoGlobal.pos());
+             blockInfoGlobal = new StructureTemplate.StructureBlockInfo(blockInfoGlobal.pos(), SELECTOR.get(randomSource), blockInfoGlobal.nbt());
+         }
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.WHITE_STAINED_GLASS_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/YellowConcreteProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/YellowConcreteProcessor.java
+index 5fb01a8..e65f453 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/YellowConcreteProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/YellowConcreteProcessor.java
+@@ -8,7 +8,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -18,7 +17,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class YellowConcreteProcessor extends StructureProcessor {
++public class YellowConcreteProcessor implements StructureProcessor {
+     public static final YellowConcreteProcessor INSTANCE = new YellowConcreteProcessor();
+     public static final MapCodec<YellowConcreteProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -26,16 +25,17 @@ public class YellowConcreteProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+-        if (blockInfoGlobal.state().getBlock() == Blocks.YELLOW_CONCRETE) {
+-            blockInfoGlobal = new StructureTemplate.StructureBlockInfo(blockInfoGlobal.pos(), Blocks.YELLOW_TERRACOTTA.defaultBlockState(), blockInfoGlobal.nbt());
++        if (blockInfoGlobal.state().getBlock() == Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.YELLOW)) {
++            blockInfoGlobal = new StructureTemplate.StructureBlockInfo(blockInfoGlobal.pos(), Blocks.DYED_TERRACOTTA.pick(net.minecraft.world.item.DyeColor.YELLOW).defaultBlockState(), blockInfoGlobal.nbt());
+         }
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.YELLOW_CONCRETE_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/YellowStainedGlassProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/YellowStainedGlassProcessor.java
+index c4f83c1..d878380 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/YellowStainedGlassProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/YellowStainedGlassProcessor.java
+@@ -12,7 +12,6 @@ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -22,7 +21,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class YellowStainedGlassProcessor extends StructureProcessor {
++public class YellowStainedGlassProcessor implements StructureProcessor {
+     public static final YellowStainedGlassProcessor INSTANCE = new YellowStainedGlassProcessor();
+     public static final MapCodec<YellowStainedGlassProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -30,10 +29,10 @@ public class YellowStainedGlassProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+-        if (blockInfoGlobal.state().getBlock() == Blocks.YELLOW_STAINED_GLASS) {
++        if (blockInfoGlobal.state().getBlock() == Blocks.STAINED_GLASS.pick(net.minecraft.world.item.DyeColor.YELLOW)) {
+             if (levelReader instanceof WorldGenRegion worldGenRegion && !worldGenRegion.getCenter().equals(ChunkPos.containing(blockInfoGlobal.pos()))) {
+                 return blockInfoGlobal;
+             }
+@@ -53,7 +52,8 @@ public class YellowStainedGlassProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.YELLOW_STAINED_GLASS_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/YellowWoolProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/YellowWoolProcessor.java
+index 43c48d8..70287db 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/YellowWoolProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/YellowWoolProcessor.java
+@@ -13,7 +13,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -23,7 +22,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ 
+-public class YellowWoolProcessor extends StructureProcessor {
++public class YellowWoolProcessor implements StructureProcessor {
+     public static final YellowWoolProcessor INSTANCE = new YellowWoolProcessor();
+     public static final MapCodec<YellowWoolProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -31,12 +30,12 @@ public class YellowWoolProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+-        if (blockInfoGlobal.state().getBlock() == Blocks.YELLOW_WOOL) {
++        if (blockInfoGlobal.state().getBlock() == Blocks.WOOL.pick(net.minecraft.world.item.DyeColor.YELLOW)) {
+             MobSpawnerData spawnerData = MobSpawnerData.builder()
+-                    .setEntityType(EntityType.HUSK)
++                    .setEntityType(net.minecraft.world.entity.EntityTypes.HUSK)
+                     .maxNearbyEntities(8)
+                     .requiredPlayerRange(24)
+                     .build();
+@@ -108,7 +107,8 @@ public class YellowWoolProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.YELLOW_WOOL_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/module/ConfigModuleNeoForge.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/module/ConfigModuleNeoForge.java
+index 320ae15..a7114cb 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/module/ConfigModuleNeoForge.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/module/ConfigModuleNeoForge.java
+@@ -25,7 +25,7 @@ public class ConfigModuleNeoForge {
+ 
+     public static void init(ModContainer container) {
+         initCustomFiles();
+-        container.registerConfig(ModConfig.Type.COMMON, BDTConfigNeoForge.SPEC, "betterdeserttemples-neoforge-26_1.toml");
++        container.registerConfig(ModConfig.Type.LOCAL, BDTConfigNeoForge.SPEC, "betterdeserttemples-neoforge-26_1.toml");
+         NeoForge.EVENT_BUS.addListener(ConfigModuleNeoForge::onWorldLoad);
+         BetterDesertTemplesNeoForge.loadingContextEventBus.addListener(ConfigModuleNeoForge::onConfigChange);
+     }
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/ArmorStandProcessor.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/ArmorStandProcessor.java
+index 965ee68..23bb2f2 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/ArmorStandProcessor.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/ArmorStandProcessor.java
+@@ -18,7 +18,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.ServerLevelAccessor;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ import org.jetbrains.annotations.Nullable;
+ import org.jspecify.annotations.NullMarked;
+@@ -28,7 +27,7 @@ import org.jspecify.annotations.NullMarked;
+  * they are already wearing.
+  */
+ @NullMarked
+-public class ArmorStandProcessor extends StructureProcessor {
++public class ArmorStandProcessor implements StructureProcessor {
+     public static final ArmorStandProcessor INSTANCE = new ArmorStandProcessor();
+     public static final MapCodec<StructureProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -103,13 +102,14 @@ public class ArmorStandProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         return blockInfoGlobal;
+     }
+ 
+-    @Override protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.ARMOR_STAND_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+\ No newline at end of file
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/ItemFrameProcessor.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/ItemFrameProcessor.java
+index 517c9f0..e5bd954 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/ItemFrameProcessor.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/ItemFrameProcessor.java
+@@ -12,7 +12,6 @@ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ import org.jspecify.annotations.Nullable;
+ 
+@@ -22,7 +21,7 @@ import org.jspecify.annotations.Nullable;
+  * The type of random item depends on the item already in the frame.
+  */
+ 
+-public class ItemFrameProcessor extends StructureProcessor {
++public class ItemFrameProcessor implements StructureProcessor {
+     public static final ItemFrameProcessor INSTANCE = new ItemFrameProcessor();
+     public static final MapCodec<StructureProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -81,13 +80,14 @@ public class ItemFrameProcessor extends StructureProcessor {
+     public StructureTemplate.@Nullable StructureBlockInfo processBlock(LevelReader levelReader,
+                                                                        BlockPos jigsawPiecePos,
+                                                                        BlockPos jigsawPieceBottomCenterPos,
+-                                                                       StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                                       BlockPos blockInfoLocal,
+                                                                        StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                                        StructurePlaceSettings structurePlacementData) {
+         return blockInfoGlobal;
+     }
+ 
+-    @Override protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.ITEM_FRAME_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+\ No newline at end of file
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PharaohProcessor.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PharaohProcessor.java
+index d4ea865..98eeedf 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PharaohProcessor.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterdeserttemples/world/processor/PharaohProcessor.java
+@@ -7,14 +7,13 @@ import net.minecraft.core.BlockPos;
+ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ import org.jetbrains.annotations.Nullable;
+ 
+ /**
+  * Attaches the spawn position of a pharaoh to its NBT data.
+  */
+-public class PharaohProcessor extends StructureProcessor {
++public class PharaohProcessor implements StructureProcessor {
+     public static final PharaohProcessor INSTANCE = new PharaohProcessor();
+     public static final MapCodec<StructureProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -36,13 +35,14 @@ public class PharaohProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorModule.PHARAOH_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+\ No newline at end of file
+diff --git a/build.gradle b/build.gradle
+index 4f020ce..eb00eb2 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,7 +2,7 @@ plugins {
+     // see https://fabricmc.net/develop/ for new versions
+     id 'net.fabricmc.fabric-loom' version '1.15.5' apply false
+     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+-    id 'net.neoforged.moddev' version '2.0.141' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
+     id 'net.darkhax.curseforgegradle' version "${cursegradle_version}" apply false // curseforge publishing
+     id "com.modrinth.minotaur" version "2.+" apply false // modrinth publishing
+ }
+@@ -21,9 +21,9 @@ subprojects {
+     }
+ }
+ 
+-task publishCurseForge(dependsOn: [':Fabric:publishCurseForgeFabric', ':NeoForge:publishCurseForgeNeoForge']) {
++task publishCurseForge(dependsOn: [':NeoForge:publishCurseForgeNeoForge']) {
+ }
+-task publishModrinth(dependsOn: [':Fabric:modrinth', ':NeoForge:modrinth']) {
++task publishModrinth(dependsOn: [':NeoForge:modrinth']) {
+ }
+ task publishCurseAndModrinth(dependsOn: ['publishCurseForge', 'publishModrinth']) {
+ }
+\ No newline at end of file
+diff --git a/gradle.properties b/gradle.properties
+index 11d9eae..0ee9b6c 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -11,16 +11,16 @@ mod_description=A complete redesign of Minecraft's desert temples!
+ mod_credits=Thanks so much to all my patrons!
+ license=LGPLv3
+ maven_group=com.yungnickyoung.minecraft.betterdeserttemples
+-mc_version=26.1.2
+-mc_version_range=[26.1,)
+-mc_version_range_fabric=>=26.1
++mc_version=26.4
++mc_version_range=[26.4,)
++mc_version_range_fabric=>=26.4
+ ## This is the version of minecraft that the 'common' project uses, you can find a list of all versions here
+ ## https://projects.neoforged.net/neoforged/neoform
+-mc_version_neo_form=26.1.2-1
++mc_version_neo_form=26.4-1
+ 
+ # CurseForge/Modrinth Publishing
+ cursegradle_version=1.1.24
+-compatible_versions=26.1.1,26.1.2
++compatible_versions=26.4
+ curseforge_project_id_fabric=631020
+ curseforge_project_id_neoforge=631016
+ modrinth_project_id=XNlO7sBv
+@@ -36,9 +36,9 @@ clothconfig_version_fabric=26.1.154
+ modmenu_version_fabric=18.0.0-beta.1
+ 
+ # NeoForge
+-neoforge_version=26.1.2.75
+-neoforge_version_range=[26.1.2.75,)
+-neoforge_loader_version_range=[4,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4.0.32-beta,)
++neoforge_loader_version_range=[13,)
+ 
+ # Credentials for publishing. Gets overwritten with global gradle.properties.
+ # Hands off, pal. This is for YUNG only.
+diff --git a/settings.gradle b/settings.gradle
+index 75e6c29..7216b1d 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -21,4 +21,4 @@ plugins {
+ }
+ 
+ rootProject.name = 'betterdeserttemples'
+-include("Common", "Fabric", "NeoForge")
++include("Common", "NeoForge")

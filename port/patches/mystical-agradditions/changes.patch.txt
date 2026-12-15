@@ -1,0 +1,598 @@
+diff --git a/build.gradle b/build.gradle
+index 36782ae..472ed73 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -3,10 +3,10 @@ plugins {
+     id 'eclipse'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.141'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+-version = '26.1.2-9.0.5'
++version = '26.4-9.0.5'
+ group = 'com.blakebr0.mysticalagradditions'
+ 
+ base {
+@@ -61,13 +61,13 @@ configurations {
+ }
+ 
+ dependencies {
+-    implementation "com.blakebr0.cucumber:Cucumber:${cucumber_version}"
+-    implementation "com.blakebr0.mysticalagriculture:MysticalAgriculture:${mysticalagriculture_version}"
+-    implementation "curse.maven:jade-324717:${jade_version}"
++    implementation "com.blakebr0.cucumber:cucumber:${cucumber_version}"
++    implementation "com.blakebr0.mysticalagriculture:mystical-agriculture:${mysticalagriculture_version}"
++    compileOnly files('C:/Users/SHC/Desktop/bebbe/_build/port-26-bump-jars/Jade-mc26.4-NeoForge-26.4.1.jar')
+ //  implementation 'slimeknights.tconstruct:TConstruct:1.18.2-3.5.1.31'
+ //  implementation 'slimeknights.mantle:Mantle:1.18.2-1.9.27'
+ 
+-    runtimeOnly "vazkii.patchouli:patchouli-neoforge:${patchouli_version}"
++    // runtimeOnly "vazkii.patchouli:patchouli-neoforge:${patchouli_version}"
+     runtimeOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+ 
+     compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
+diff --git a/gradle.properties b/gradle.properties
+index f27b099..ca27e62 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -6,11 +6,11 @@ org.gradle.parallel=true
+ org.gradle.caching=true
+ org.gradle.configuration-cache=true
+ 
+-minecraft_version=26.1.2
+-neo_version=26.1.2.71
++minecraft_version=26.4
++neo_version=26.4.0.32-beta
+ 
+-cucumber_version=26.1.2-9.0.0
+-mysticalagriculture_version=26.1.2-9.0.0
+-jei_version=29.5.0.28
++cucumber_version=26.4-9.0.8
++mysticalagriculture_version=26.4-9.0.12
++jei_version=32.4.0.8
+ jade_version=7938398
+ patchouli_version=26.1-94
+\ No newline at end of file
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index a9db115..88babec 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.6.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ retries=0
+ retryBackOffMs=500
+diff --git a/src/main/java/com/blakebr0/mysticalagradditions/MysticalAgradditions.java b/src/main/java/com/blakebr0/mysticalagradditions/MysticalAgradditions.java
+index 0b5b1f1..aafb7e6 100644
+--- a/src/main/java/com/blakebr0/mysticalagradditions/MysticalAgradditions.java
++++ b/src/main/java/com/blakebr0/mysticalagradditions/MysticalAgradditions.java
+@@ -8,7 +8,6 @@ import com.blakebr0.mysticalagradditions.handler.RegisterCapabilityHandler;
+ import com.blakebr0.mysticalagradditions.init.ModBiomeModifiers;
+ import com.blakebr0.mysticalagradditions.init.ModBlocks;
+ import com.blakebr0.mysticalagradditions.init.ModCreativeModeTabs;
+-import com.blakebr0.mysticalagradditions.init.ModFluidTypes;
+ import com.blakebr0.mysticalagradditions.init.ModFluids;
+ import com.blakebr0.mysticalagradditions.init.ModItems;
+ import net.minecraft.resources.Identifier;
+@@ -39,7 +38,6 @@ public final class MysticalAgradditions {
+         ModItems.REGISTRY.register(bus);
+         ModCreativeModeTabs.REGISTRY.register(bus);
+         ModBiomeModifiers.REGISTRY.register(bus);
+-        ModFluidTypes.REGISTRY.register(bus);
+ 
+         if (FMLEnvironment.getDist() == Dist.CLIENT) {
+             bus.register(new FluidModelHandler());
+diff --git a/src/main/java/com/blakebr0/mysticalagradditions/block/InfusedFarmlandBlock.java b/src/main/java/com/blakebr0/mysticalagradditions/block/InfusedFarmlandBlock.java
+index 23107dc..f63ae64 100644
+--- a/src/main/java/com/blakebr0/mysticalagradditions/block/InfusedFarmlandBlock.java
++++ b/src/main/java/com/blakebr0/mysticalagradditions/block/InfusedFarmlandBlock.java
+@@ -31,7 +31,7 @@ public class InfusedFarmlandBlock extends FarmlandBlock implements IColored, IEs
+     private final CropTier tier;
+ 
+     public InfusedFarmlandBlock(Identifier id, CropTier tier) {
+-        super(Properties.ofFullCopy(Blocks.FARMLAND).setId(ResourceKey.create(Registries.BLOCK, id)));
++        super(Blocks.DIRT, Properties.ofFullCopy(Blocks.FARMLAND).setId(ResourceKey.create(Registries.BLOCK, id)));
+         this.tier = tier;
+ 
+         FARMLANDS.add(this);
+diff --git a/src/main/java/com/blakebr0/mysticalagradditions/client/handler/FluidModelHandler.java b/src/main/java/com/blakebr0/mysticalagradditions/client/handler/FluidModelHandler.java
+index 415fd27..159b515 100644
+--- a/src/main/java/com/blakebr0/mysticalagradditions/client/handler/FluidModelHandler.java
++++ b/src/main/java/com/blakebr0/mysticalagradditions/client/handler/FluidModelHandler.java
+@@ -15,50 +15,20 @@ public final class FluidModelHandler {
+ 
+     @SubscribeEvent
+     public void onRegisterFluidModels(RegisterFluidModelsEvent event) {
+-        event.register(
+-                new FluidModel.Unbaked(new Material(STILL_TEXTURE), new Material(FLOWING_TEXTURE), null, _ -> ARGB.opaque(0x84A2A2)),
+-                ModFluids.MOLTEN_PROSPERITY,
+-                ModFluids.MOLTEN_PROSPERITY_FLOWING
+-        );
+-        event.register(
+-                new FluidModel.Unbaked(new Material(STILL_TEXTURE), new Material(FLOWING_TEXTURE), null, _ -> ARGB.opaque(0x748E00)),
+-                ModFluids.MOLTEN_INFERIUM,
+-                ModFluids.MOLTEN_INFERIUM_FLOWING
+-        );
+-        event.register(
+-                new FluidModel.Unbaked(new Material(STILL_TEXTURE), new Material(FLOWING_TEXTURE), null, _ -> ARGB.opaque(0x008C23)),
+-                ModFluids.MOLTEN_PRUDENTIUM,
+-                ModFluids.MOLTEN_PRUDENTIUM_FLOWING
+-        );
+-        event.register(
+-                new FluidModel.Unbaked(new Material(STILL_TEXTURE), new Material(FLOWING_TEXTURE), null, _ -> ARGB.opaque(0xB74900)),
+-                ModFluids.MOLTEN_TERTIUM,
+-                ModFluids.MOLTEN_TERTIUM_FLOWING
+-        );
+-        event.register(
+-                new FluidModel.Unbaked(new Material(STILL_TEXTURE), new Material(FLOWING_TEXTURE), null, _ -> ARGB.opaque(0x007FDB)),
+-                ModFluids.MOLTEN_IMPERIUM,
+-                ModFluids.MOLTEN_IMPERIUM_FLOWING
+-        );
+-        event.register(
+-                new FluidModel.Unbaked(new Material(STILL_TEXTURE), new Material(FLOWING_TEXTURE), null, _ -> ARGB.opaque(0xC40000)),
+-                ModFluids.MOLTEN_SUPREMIUM,
+-                ModFluids.MOLTEN_SUPREMIUM_FLOWING
+-        );
+-        event.register(
+-                new FluidModel.Unbaked(new Material(STILL_TEXTURE), new Material(FLOWING_TEXTURE), null, _ -> ARGB.opaque(0xD37B00)),
+-                ModFluids.MOLTEN_AWAKENED_SUPREMIUM,
+-                ModFluids.MOLTEN_AWAKENED_SUPREMIUM_FLOWING
+-        );
+-        event.register(
+-                new FluidModel.Unbaked(new Material(STILL_TEXTURE), new Material(FLOWING_TEXTURE), null, _ -> ARGB.opaque(0x7100B2)),
+-                ModFluids.MOLTEN_INSANIUM,
+-                ModFluids.MOLTEN_INSANIUM_FLOWING
+-        );
+-        event.register(
+-                new FluidModel.Unbaked(new Material(STILL_TEXTURE), new Material(FLOWING_TEXTURE), null, _ -> ARGB.opaque(0x8C563C)),
+-                ModFluids.MOLTEN_SOULIUM,
+-                ModFluids.MOLTEN_SOULIUM_FLOWING
+-        );
++        reg(event, ModFluids.MOLTEN_PROSPERITY, ModFluids.MOLTEN_PROSPERITY_FLOWING, 0x84A2A2);
++        reg(event, ModFluids.MOLTEN_INFERIUM, ModFluids.MOLTEN_INFERIUM_FLOWING, 0x748E00);
++        reg(event, ModFluids.MOLTEN_PRUDENTIUM, ModFluids.MOLTEN_PRUDENTIUM_FLOWING, 0x008C23);
++        reg(event, ModFluids.MOLTEN_TERTIUM, ModFluids.MOLTEN_TERTIUM_FLOWING, 0xB74900);
++        reg(event, ModFluids.MOLTEN_IMPERIUM, ModFluids.MOLTEN_IMPERIUM_FLOWING, 0x007FDB);
++        reg(event, ModFluids.MOLTEN_SUPREMIUM, ModFluids.MOLTEN_SUPREMIUM_FLOWING, 0xC40000);
++        reg(event, ModFluids.MOLTEN_AWAKENED_SUPREMIUM, ModFluids.MOLTEN_AWAKENED_SUPREMIUM_FLOWING, 0xD37B00);
++        reg(event, ModFluids.MOLTEN_INSANIUM, ModFluids.MOLTEN_INSANIUM_FLOWING, 0x7100B2);
++        reg(event, ModFluids.MOLTEN_SOULIUM, ModFluids.MOLTEN_SOULIUM_FLOWING, 0x8C563C);
++    }
++
++    private static void reg(RegisterFluidModelsEvent event, java.util.function.Supplier<? extends net.minecraft.world.level.material.Fluid> still, java.util.function.Supplier<? extends net.minecraft.world.level.material.Fluid> flowing, int color) {
++        var model = new FluidModel.Unbaked(new Material(STILL_TEXTURE), new Material(FLOWING_TEXTURE), null, _ -> ARGB.opaque(color));
++        event.register(still, model);
++        event.register(flowing, model);
+     }
+ }
+diff --git a/src/main/java/com/blakebr0/mysticalagradditions/init/ModBlocks.java b/src/main/java/com/blakebr0/mysticalagradditions/init/ModBlocks.java
+index 8465873..f33cc42 100644
+--- a/src/main/java/com/blakebr0/mysticalagradditions/init/ModBlocks.java
++++ b/src/main/java/com/blakebr0/mysticalagradditions/init/ModBlocks.java
+@@ -13,7 +13,7 @@ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.Blocks;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.material.FlowingFluid;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+@@ -26,26 +26,26 @@ public final class ModBlocks {
+ 	public static final DeferredRegister<Block> REGISTRY = DeferredRegister.create(Registries.BLOCK, MysticalAgradditions.MOD_ID);
+ 	public static final Map<String, Function<Identifier, BlockItem>> BLOCK_ITEMS = new LinkedHashMap<>();
+ 
+-	public static final DeferredHolder<Block, Block> INSANIUM_BLOCK = register("insanium_block", id -> new BaseBlock(id, SoundType.STONE, 4.0F, 6.0F));
+-	public static final DeferredHolder<Block, Block> INSANIUM_INGOT_BLOCK = register("insanium_ingot_block", id -> new BaseBlock(id, SoundType.METAL, 5.0F, 6.0F));
+-	public static final DeferredHolder<Block, Block> INSANIUM_GEMSTONE_BLOCK = register("insanium_gemstone_block", id -> new BaseBlock(id, SoundType.METAL, 5.0F, 6.0F));
++	public static final DeferredHolder<Block, Block> INSANIUM_BLOCK = register("insanium_block", id -> new BaseBlock(id, BlockSoundSets.STONE, 4.0F, 6.0F));
++	public static final DeferredHolder<Block, Block> INSANIUM_INGOT_BLOCK = register("insanium_ingot_block", id -> new BaseBlock(id, BlockSoundSets.METAL, 5.0F, 6.0F));
++	public static final DeferredHolder<Block, Block> INSANIUM_GEMSTONE_BLOCK = register("insanium_gemstone_block", id -> new BaseBlock(id, BlockSoundSets.METAL, 5.0F, 6.0F));
+ 	public static final DeferredHolder<Block, Block> INSANIUM_FARMLAND = register("insanium_farmland", id -> new InfusedFarmlandBlock(id, ModCropTiers.SIX));
+-	public static final DeferredHolder<Block, Block> INFERIUM_COAL_BLOCK = register("inferium_coal_block", id -> new BaseBlock(id, SoundType.STONE, 5.0F, 6.0F), block -> id -> new EssenceCoalBlockItem(id, block.get(), 21600));
+-	public static final DeferredHolder<Block, Block> PRUDENTIUM_COAL_BLOCK = register("prudentium_coal_block", id -> new BaseBlock(id, SoundType.STONE, 5.0F, 6.0F), block -> id -> new EssenceCoalBlockItem(id, block.get(), 43200));
+-	public static final DeferredHolder<Block, Block> TERTIUM_COAL_BLOCK = register("tertium_coal_block", id -> new BaseBlock(id, SoundType.STONE, 5.0F, 6.0F), block -> id -> new EssenceCoalBlockItem(id, block.get(), 86400));
+-	public static final DeferredHolder<Block, Block> IMPERIUM_COAL_BLOCK = register("imperium_coal_block", id -> new BaseBlock(id, SoundType.STONE, 5.0F, 6.0F), block -> id -> new EssenceCoalBlockItem(id, block.get(), 172800));
+-	public static final DeferredHolder<Block, Block> SUPREMIUM_COAL_BLOCK = register("supremium_coal_block", id -> new BaseBlock(id, SoundType.STONE, 5.0F, 6.0F), block -> id -> new EssenceCoalBlockItem(id, block.get(), 345600));
+-	public static final DeferredHolder<Block, Block> INSANIUM_COAL_BLOCK = register("insanium_coal_block", id -> new BaseBlock(id, SoundType.STONE, 5.0F, 6.0F), block -> id -> new EssenceCoalBlockItem(id, block.get(), 691200));
+-	public static final DeferredHolder<Block, Block> NETHER_PROSPERITY_ORE = register("nether_prosperity_ore", id -> new BaseOreBlock(id, SoundType.STONE, 3.0F, 3.0F, 2, 5));
+-	public static final DeferredHolder<Block, Block> NETHER_INFERIUM_ORE = register("nether_inferium_ore", id -> new BaseOreBlock(id, SoundType.STONE, 3.0F, 3.0F, 2, 5));
+-	public static final DeferredHolder<Block, Block> END_PROSPERITY_ORE = register("end_prosperity_ore", id -> new BaseOreBlock(id, SoundType.STONE, 3.0F, 3.0F, 2, 5));
+-	public static final DeferredHolder<Block, Block> END_INFERIUM_ORE = register("end_inferium_ore", id -> new BaseOreBlock(id, SoundType.STONE, 3.0F, 3.0F, 2, 5));
+-	public static final DeferredHolder<Block, Block> NETHER_STAR_CRUX = register("nether_star_crux", id -> new BaseBlock(id, SoundType.STONE, 5.0F, 10.0F));
+-	public static final DeferredHolder<Block, Block> DRAGON_EGG_CRUX = register("dragon_egg_crux", id -> new BaseBlock(id, SoundType.STONE, 5.0F, 10.0F));
+-	public static final DeferredHolder<Block, Block> GAIA_SPIRIT_CRUX = register("gaia_spirit_crux", id -> new BaseBlock(id, SoundType.STONE, 5.0F, 10.0F));
+-	public static final DeferredHolder<Block, Block> AWAKENED_DRACONIUM_CRUX = register("awakened_draconium_crux", id -> new BaseBlock(id, SoundType.STONE, 5.0F, 10.0F));
+-	public static final DeferredHolder<Block, Block> NEUTRONIUM_CRUX = register("neutronium_crux", id -> new BaseBlock(id, SoundType.STONE, 5.0F, 10.0F));
+-	public static final DeferredHolder<Block, Block> NITRO_CRYSTAL_CRUX = register("nitro_crystal_crux", id -> new BaseBlock(id, SoundType.STONE, 5.0F, 10.0F));
++	public static final DeferredHolder<Block, Block> INFERIUM_COAL_BLOCK = register("inferium_coal_block", id -> new BaseBlock(id, BlockSoundSets.STONE, 5.0F, 6.0F), block -> id -> new EssenceCoalBlockItem(id, block.get(), 21600));
++	public static final DeferredHolder<Block, Block> PRUDENTIUM_COAL_BLOCK = register("prudentium_coal_block", id -> new BaseBlock(id, BlockSoundSets.STONE, 5.0F, 6.0F), block -> id -> new EssenceCoalBlockItem(id, block.get(), 43200));
++	public static final DeferredHolder<Block, Block> TERTIUM_COAL_BLOCK = register("tertium_coal_block", id -> new BaseBlock(id, BlockSoundSets.STONE, 5.0F, 6.0F), block -> id -> new EssenceCoalBlockItem(id, block.get(), 86400));
++	public static final DeferredHolder<Block, Block> IMPERIUM_COAL_BLOCK = register("imperium_coal_block", id -> new BaseBlock(id, BlockSoundSets.STONE, 5.0F, 6.0F), block -> id -> new EssenceCoalBlockItem(id, block.get(), 172800));
++	public static final DeferredHolder<Block, Block> SUPREMIUM_COAL_BLOCK = register("supremium_coal_block", id -> new BaseBlock(id, BlockSoundSets.STONE, 5.0F, 6.0F), block -> id -> new EssenceCoalBlockItem(id, block.get(), 345600));
++	public static final DeferredHolder<Block, Block> INSANIUM_COAL_BLOCK = register("insanium_coal_block", id -> new BaseBlock(id, BlockSoundSets.STONE, 5.0F, 6.0F), block -> id -> new EssenceCoalBlockItem(id, block.get(), 691200));
++	public static final DeferredHolder<Block, Block> NETHER_PROSPERITY_ORE = register("nether_prosperity_ore", id -> new BaseOreBlock(id, BlockSoundSets.STONE, 3.0F, 3.0F, 2, 5));
++	public static final DeferredHolder<Block, Block> NETHER_INFERIUM_ORE = register("nether_inferium_ore", id -> new BaseOreBlock(id, BlockSoundSets.STONE, 3.0F, 3.0F, 2, 5));
++	public static final DeferredHolder<Block, Block> END_PROSPERITY_ORE = register("end_prosperity_ore", id -> new BaseOreBlock(id, BlockSoundSets.STONE, 3.0F, 3.0F, 2, 5));
++	public static final DeferredHolder<Block, Block> END_INFERIUM_ORE = register("end_inferium_ore", id -> new BaseOreBlock(id, BlockSoundSets.STONE, 3.0F, 3.0F, 2, 5));
++	public static final DeferredHolder<Block, Block> NETHER_STAR_CRUX = register("nether_star_crux", id -> new BaseBlock(id, BlockSoundSets.STONE, 5.0F, 10.0F));
++	public static final DeferredHolder<Block, Block> DRAGON_EGG_CRUX = register("dragon_egg_crux", id -> new BaseBlock(id, BlockSoundSets.STONE, 5.0F, 10.0F));
++	public static final DeferredHolder<Block, Block> GAIA_SPIRIT_CRUX = register("gaia_spirit_crux", id -> new BaseBlock(id, BlockSoundSets.STONE, 5.0F, 10.0F));
++	public static final DeferredHolder<Block, Block> AWAKENED_DRACONIUM_CRUX = register("awakened_draconium_crux", id -> new BaseBlock(id, BlockSoundSets.STONE, 5.0F, 10.0F));
++	public static final DeferredHolder<Block, Block> NEUTRONIUM_CRUX = register("neutronium_crux", id -> new BaseBlock(id, BlockSoundSets.STONE, 5.0F, 10.0F));
++	public static final DeferredHolder<Block, Block> NITRO_CRYSTAL_CRUX = register("nitro_crystal_crux", id -> new BaseBlock(id, BlockSoundSets.STONE, 5.0F, 10.0F));
+ 
+ 	public static final DeferredHolder<Block, Block> MOLTEN_PROSPERITY = registerNoItem("molten_prosperity", id -> new BaseLiquidBlock(id, (FlowingFluid) ModFluids.MOLTEN_PROSPERITY.get(), () -> Blocks.LAVA));
+ 	public static final DeferredHolder<Block, Block> MOLTEN_INFERIUM = registerNoItem("molten_inferium", id -> new BaseLiquidBlock(id, (FlowingFluid) ModFluids.MOLTEN_INFERIUM.get(), () -> Blocks.LAVA));
+diff --git a/src/main/java/com/blakebr0/mysticalagradditions/init/ModFluidTypes.java b/src/main/java/com/blakebr0/mysticalagradditions/init/ModFluidTypes.java
+index b321077..c9853f8 100644
+--- a/src/main/java/com/blakebr0/mysticalagradditions/init/ModFluidTypes.java
++++ b/src/main/java/com/blakebr0/mysticalagradditions/init/ModFluidTypes.java
+@@ -1,40 +1,5 @@
+ package com.blakebr0.mysticalagradditions.init;
+ 
+-import com.blakebr0.mysticalagradditions.MysticalAgradditions;
+-import net.minecraft.sounds.SoundEvents;
+-import net.minecraft.world.level.pathfinder.PathType;
+-import net.neoforged.neoforge.common.SoundActions;
+-import net.neoforged.neoforge.fluids.FluidType;
+-import net.neoforged.neoforge.registries.DeferredHolder;
+-import net.neoforged.neoforge.registries.DeferredRegister;
+-import net.neoforged.neoforge.registries.NeoForgeRegistries;
+-
+ public final class ModFluidTypes {
+-    public static final DeferredRegister<FluidType> REGISTRY = DeferredRegister.create(NeoForgeRegistries.FLUID_TYPES, MysticalAgradditions.MOD_ID);
+-
+-    public static final DeferredHolder<FluidType, FluidType> MOLTEN_PROSPERITY = registerMolten("molten_prosperity");
+-    public static final DeferredHolder<FluidType, FluidType> MOLTEN_INFERIUM = registerMolten("molten_inferium");
+-    public static final DeferredHolder<FluidType, FluidType> MOLTEN_PRUDENTIUM = registerMolten("molten_prudentium");
+-    public static final DeferredHolder<FluidType, FluidType> MOLTEN_TERTIUM = registerMolten("molten_tertium");
+-    public static final DeferredHolder<FluidType, FluidType> MOLTEN_IMPERIUM = registerMolten("molten_imperium");
+-    public static final DeferredHolder<FluidType, FluidType> MOLTEN_SUPREMIUM = registerMolten("molten_supremium");
+-    public static final DeferredHolder<FluidType, FluidType> MOLTEN_AWAKENED_SUPREMIUM = registerMolten("molten_awakened_supremium");
+-    public static final DeferredHolder<FluidType, FluidType> MOLTEN_INSANIUM = registerMolten("molten_insanium");
+-    public static final DeferredHolder<FluidType, FluidType> MOLTEN_SOULIUM = registerMolten("molten_soulium");
+-
+-    private static DeferredHolder<FluidType, FluidType> registerMolten(String name) {
+-        var properties = FluidType.Properties.create()
+-                .canSwim(false)
+-                .canDrown(false)
+-                .pathType(PathType.LAVA)
+-                .adjacentPathType(null)
+-                .lightLevel(15)
+-                .density(2000)
+-                .viscosity(10000)
+-                .temperature(1000)
+-                .sound(SoundActions.BUCKET_FILL, SoundEvents.BUCKET_FILL_LAVA)
+-                .sound(SoundActions.BUCKET_EMPTY, SoundEvents.BUCKET_EMPTY_LAVA);
+-
+-        return REGISTRY.register(name, () -> new FluidType(properties));
+-    }
++    // MC 26.4 merged FluidType into Fluid.Properties / ExtendedFluidProperties.
+ }
+diff --git a/src/main/java/com/blakebr0/mysticalagradditions/init/ModFluids.java b/src/main/java/com/blakebr0/mysticalagradditions/init/ModFluids.java
+index 9f03f96..bf576ce 100644
+--- a/src/main/java/com/blakebr0/mysticalagradditions/init/ModFluids.java
++++ b/src/main/java/com/blakebr0/mysticalagradditions/init/ModFluids.java
+@@ -1,14 +1,11 @@
+ package com.blakebr0.mysticalagradditions.init;
+ 
+ import com.blakebr0.mysticalagradditions.MysticalAgradditions;
+-import net.minecraft.core.BlockPos;
+ import net.minecraft.core.registries.Registries;
+-import net.minecraft.world.entity.Entity;
+-import net.minecraft.world.entity.InsideBlockEffectApplier;
+-import net.minecraft.world.entity.InsideBlockEffectType;
+-import net.minecraft.world.level.Level;
++import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.world.level.block.LiquidBlock;
+ import net.minecraft.world.level.material.Fluid;
++import net.minecraft.world.level.material.FogType;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.neoforge.fluids.BaseFlowingFluid;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+@@ -34,140 +31,36 @@ public final class ModFluids {
+     public static final DeferredHolder<Fluid, Fluid> MOLTEN_SOULIUM = DeferredHolder.create(Registries.FLUID, MysticalAgradditions.resource("molten_soulium"));
+     public static final DeferredHolder<Fluid, Fluid> MOLTEN_SOULIUM_FLOWING = DeferredHolder.create(Registries.FLUID, MysticalAgradditions.resource("molten_soulium_flowing"));
+ 
+-    private static final BaseFlowingFluid.Properties MOLTEN_PROSPERITY_PROPERTIES = new BaseFlowingFluid.Properties(ModFluidTypes.MOLTEN_PROSPERITY, MOLTEN_PROSPERITY, MOLTEN_PROSPERITY_FLOWING);
+-    private static final BaseFlowingFluid.Properties MOLTEN_INFERIUM_PROPERTIES = new BaseFlowingFluid.Properties(ModFluidTypes.MOLTEN_INFERIUM, MOLTEN_INFERIUM, MOLTEN_INFERIUM_FLOWING);
+-    private static final BaseFlowingFluid.Properties MOLTEN_PRUDENTIUM_PROPERTIES = new BaseFlowingFluid.Properties(ModFluidTypes.MOLTEN_PRUDENTIUM, MOLTEN_PRUDENTIUM, MOLTEN_PRUDENTIUM_FLOWING);
+-    private static final BaseFlowingFluid.Properties MOLTEN_TERTIUM_PROPERTIES = new BaseFlowingFluid.Properties(ModFluidTypes.MOLTEN_TERTIUM, MOLTEN_TERTIUM, MOLTEN_TERTIUM_FLOWING);
+-    private static final BaseFlowingFluid.Properties MOLTEN_IMPERIUM_PROPERTIES = new BaseFlowingFluid.Properties(ModFluidTypes.MOLTEN_IMPERIUM, MOLTEN_IMPERIUM, MOLTEN_IMPERIUM_FLOWING);
+-    private static final BaseFlowingFluid.Properties MOLTEN_SUPREMIUM_PROPERTIES = new BaseFlowingFluid.Properties(ModFluidTypes.MOLTEN_SUPREMIUM, MOLTEN_SUPREMIUM, MOLTEN_SUPREMIUM_FLOWING);
+-    private static final BaseFlowingFluid.Properties MOLTEN_AWAKENED_SUPREMIUM_PROPERTIES = new BaseFlowingFluid.Properties(ModFluidTypes.MOLTEN_AWAKENED_SUPREMIUM, MOLTEN_AWAKENED_SUPREMIUM, MOLTEN_AWAKENED_SUPREMIUM_FLOWING);
+-    private static final BaseFlowingFluid.Properties MOLTEN_INSANIUM_PROPERTIES = new BaseFlowingFluid.Properties(ModFluidTypes.MOLTEN_INSANIUM, MOLTEN_INSANIUM, MOLTEN_INSANIUM_FLOWING);
+-    private static final BaseFlowingFluid.Properties MOLTEN_SOULIUM_PROPERTIES = new BaseFlowingFluid.Properties(ModFluidTypes.MOLTEN_SOULIUM, MOLTEN_SOULIUM, MOLTEN_SOULIUM_FLOWING);
++    private static BaseFlowingFluid createMolten(DeferredHolder<net.minecraft.world.level.block.Block, ?> block, DeferredHolder<net.minecraft.world.item.Item, ?> bucket) {
++        var props = Fluid.Properties.of()
++                .bucketItem(bucket.unwrapKey().orElseThrow())
++                .soundEvent(SoundEvents.BUCKET_EMPTY_LAVA)
++                .fogType(FogType.LAVA)
++                .explosionResistance(100.0F);
++        return new BaseFlowingFluid(props, () -> (LiquidBlock) block.get());
++    }
+ 
+     @SubscribeEvent
+     public void onRegisterFluids(RegisterEvent event) {
+         event.register(Registries.FLUID, registry -> {
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_prosperity"),
+-                    createMoltenSourceFluid(MOLTEN_PROSPERITY_PROPERTIES
+-                            .block(() -> (LiquidBlock) ModBlocks.MOLTEN_PROSPERITY.get())
+-                            .bucket(ModItems.MOLTEN_PROSPERITY_BUCKET)
+-                    )
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_prosperity_flowing"),
+-                    createMoltenFlowingFluid(MOLTEN_PROSPERITY_PROPERTIES)
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_inferium"),
+-                    createMoltenSourceFluid(MOLTEN_INFERIUM_PROPERTIES
+-                            .block(() -> (LiquidBlock) ModBlocks.MOLTEN_INFERIUM.get())
+-                            .bucket(ModItems.MOLTEN_INFERIUM_BUCKET)
+-                    )
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_inferium_flowing"),
+-                    createMoltenFlowingFluid(MOLTEN_INFERIUM_PROPERTIES)
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_prudentium"),
+-                    createMoltenSourceFluid(MOLTEN_PRUDENTIUM_PROPERTIES
+-                            .block(() -> (LiquidBlock) ModBlocks.MOLTEN_PRUDENTIUM.get())
+-                            .bucket(ModItems.MOLTEN_PRUDENTIUM_BUCKET)
+-                    )
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_prudentium_flowing"),
+-                    createMoltenFlowingFluid(MOLTEN_PRUDENTIUM_PROPERTIES)
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_tertium"),
+-                    createMoltenSourceFluid(MOLTEN_TERTIUM_PROPERTIES
+-                            .block(() -> (LiquidBlock) ModBlocks.MOLTEN_TERTIUM.get())
+-                            .bucket(ModItems.MOLTEN_TERTIUM_BUCKET)
+-                    )
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_tertium_flowing"),
+-                    createMoltenFlowingFluid(MOLTEN_TERTIUM_PROPERTIES)
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_imperium"),
+-                    createMoltenSourceFluid(MOLTEN_IMPERIUM_PROPERTIES
+-                            .block(() -> (LiquidBlock) ModBlocks.MOLTEN_IMPERIUM.get())
+-                            .bucket(ModItems.MOLTEN_IMPERIUM_BUCKET)
+-                    )
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_imperium_flowing"),
+-                    createMoltenFlowingFluid(MOLTEN_IMPERIUM_PROPERTIES)
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_supremium"),
+-                    createMoltenSourceFluid(MOLTEN_SUPREMIUM_PROPERTIES
+-                            .block(() -> (LiquidBlock) ModBlocks.MOLTEN_SUPREMIUM.get())
+-                            .bucket(ModItems.MOLTEN_SUPREMIUM_BUCKET)
+-                    )
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_supremium_flowing"),
+-                    createMoltenFlowingFluid(MOLTEN_SUPREMIUM_PROPERTIES)
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_awakened_supremium"),
+-                    createMoltenSourceFluid(MOLTEN_AWAKENED_SUPREMIUM_PROPERTIES
+-                            .block(() -> (LiquidBlock) ModBlocks.MOLTEN_AWAKENED_SUPREMIUM.get())
+-                            .bucket(ModItems.MOLTEN_AWAKENED_SUPREMIUM_BUCKET)
+-                    )
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_awakened_supremium_flowing"),
+-                    createMoltenFlowingFluid(MOLTEN_AWAKENED_SUPREMIUM_PROPERTIES)
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_insanium"),
+-                    createMoltenSourceFluid(MOLTEN_INSANIUM_PROPERTIES
+-                            .block(() -> (LiquidBlock) ModBlocks.MOLTEN_INSANIUM.get())
+-                            .bucket(ModItems.MOLTEN_INSANIUM_BUCKET)
+-                    )
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_insanium_flowing"),
+-                    createMoltenFlowingFluid(MOLTEN_INSANIUM_PROPERTIES)
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_soulium"),
+-                    createMoltenSourceFluid(MOLTEN_SOULIUM_PROPERTIES
+-                            .block(() -> (LiquidBlock) ModBlocks.MOLTEN_SOULIUM.get())
+-                            .bucket(ModItems.MOLTEN_SOULIUM_BUCKET)
+-                    )
+-            );
+-            registry.register(
+-                    MysticalAgradditions.resource("molten_soulium_flowing"),
+-                    createMoltenFlowingFluid(MOLTEN_SOULIUM_PROPERTIES)
+-            );
++            registry.register(MysticalAgradditions.resource("molten_prosperity"), createMolten(ModBlocks.MOLTEN_PROSPERITY, ModItems.MOLTEN_PROSPERITY_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_prosperity_flowing"), createMolten(ModBlocks.MOLTEN_PROSPERITY, ModItems.MOLTEN_PROSPERITY_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_inferium"), createMolten(ModBlocks.MOLTEN_INFERIUM, ModItems.MOLTEN_INFERIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_inferium_flowing"), createMolten(ModBlocks.MOLTEN_INFERIUM, ModItems.MOLTEN_INFERIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_prudentium"), createMolten(ModBlocks.MOLTEN_PRUDENTIUM, ModItems.MOLTEN_PRUDENTIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_prudentium_flowing"), createMolten(ModBlocks.MOLTEN_PRUDENTIUM, ModItems.MOLTEN_PRUDENTIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_tertium"), createMolten(ModBlocks.MOLTEN_TERTIUM, ModItems.MOLTEN_TERTIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_tertium_flowing"), createMolten(ModBlocks.MOLTEN_TERTIUM, ModItems.MOLTEN_TERTIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_imperium"), createMolten(ModBlocks.MOLTEN_IMPERIUM, ModItems.MOLTEN_IMPERIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_imperium_flowing"), createMolten(ModBlocks.MOLTEN_IMPERIUM, ModItems.MOLTEN_IMPERIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_supremium"), createMolten(ModBlocks.MOLTEN_SUPREMIUM, ModItems.MOLTEN_SUPREMIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_supremium_flowing"), createMolten(ModBlocks.MOLTEN_SUPREMIUM, ModItems.MOLTEN_SUPREMIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_awakened_supremium"), createMolten(ModBlocks.MOLTEN_AWAKENED_SUPREMIUM, ModItems.MOLTEN_AWAKENED_SUPREMIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_awakened_supremium_flowing"), createMolten(ModBlocks.MOLTEN_AWAKENED_SUPREMIUM, ModItems.MOLTEN_AWAKENED_SUPREMIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_insanium"), createMolten(ModBlocks.MOLTEN_INSANIUM, ModItems.MOLTEN_INSANIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_insanium_flowing"), createMolten(ModBlocks.MOLTEN_INSANIUM, ModItems.MOLTEN_INSANIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_soulium"), createMolten(ModBlocks.MOLTEN_SOULIUM, ModItems.MOLTEN_SOULIUM_BUCKET));
++            registry.register(MysticalAgradditions.resource("molten_soulium_flowing"), createMolten(ModBlocks.MOLTEN_SOULIUM, ModItems.MOLTEN_SOULIUM_BUCKET));
+         });
+     }
+-
+-    private static BaseFlowingFluid.Source createMoltenSourceFluid(BaseFlowingFluid.Properties properties) {
+-        return new BaseFlowingFluid.Source(properties) {
+-            @Override
+-            protected void entityInside(Level level, BlockPos pos, Entity entity, InsideBlockEffectApplier effectApplier) {
+-                effectApplier.apply(InsideBlockEffectType.CLEAR_FREEZE);
+-                effectApplier.apply(InsideBlockEffectType.LAVA_IGNITE);
+-                effectApplier.runAfter(InsideBlockEffectType.LAVA_IGNITE, Entity::lavaHurt);
+-            }
+-        };
+-    }
+-
+-    private static BaseFlowingFluid.Flowing createMoltenFlowingFluid(BaseFlowingFluid.Properties properties) {
+-        return new BaseFlowingFluid.Flowing(properties) {
+-            @Override
+-            protected void entityInside(Level level, BlockPos pos, Entity entity, InsideBlockEffectApplier effectApplier) {
+-                effectApplier.apply(InsideBlockEffectType.CLEAR_FREEZE);
+-                effectApplier.apply(InsideBlockEffectType.LAVA_IGNITE);
+-                effectApplier.runAfter(InsideBlockEffectType.LAVA_IGNITE, Entity::lavaHurt);
+-            }
+-        };
+-    }
+ }
+diff --git a/src/main/java/com/blakebr0/mysticalagradditions/item/EssenceCoalBlockItem.java b/src/main/java/com/blakebr0/mysticalagradditions/item/EssenceCoalBlockItem.java
+index 82b6133..3b28810 100644
+--- a/src/main/java/com/blakebr0/mysticalagradditions/item/EssenceCoalBlockItem.java
++++ b/src/main/java/com/blakebr0/mysticalagradditions/item/EssenceCoalBlockItem.java
+@@ -2,10 +2,7 @@ package com.blakebr0.mysticalagradditions.item;
+ 
+ import com.blakebr0.cucumber.item.BaseBlockItem;
+ import net.minecraft.resources.Identifier;
+-import net.minecraft.world.item.ItemStack;
+-import net.minecraft.world.item.crafting.RecipeType;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.entity.FuelValues;
+ 
+ public class EssenceCoalBlockItem extends BaseBlockItem {
+     private final int fuel;
+@@ -15,8 +12,7 @@ public class EssenceCoalBlockItem extends BaseBlockItem {
+         this.fuel = fuel;
+     }
+ 
+-    @Override
+-    public int getBurnTime(ItemStack stack, RecipeType<?> type, FuelValues fuelValues) {
++    public int getFuel() {
+         return this.fuel;
+     }
+ }
+diff --git a/src/main/java/com/blakebr0/mysticalagradditions/item/EssenceCoalItem.java b/src/main/java/com/blakebr0/mysticalagradditions/item/EssenceCoalItem.java
+index 0e37051..50d8714 100644
+--- a/src/main/java/com/blakebr0/mysticalagradditions/item/EssenceCoalItem.java
++++ b/src/main/java/com/blakebr0/mysticalagradditions/item/EssenceCoalItem.java
+@@ -2,9 +2,6 @@ package com.blakebr0.mysticalagradditions.item;
+ 
+ import com.blakebr0.cucumber.item.BaseItem;
+ import net.minecraft.resources.Identifier;
+-import net.minecraft.world.item.ItemStack;
+-import net.minecraft.world.item.crafting.RecipeType;
+-import net.minecraft.world.level.block.entity.FuelValues;
+ 
+ public class EssenceCoalItem extends BaseItem {
+     private final int fuel;
+@@ -14,8 +11,7 @@ public class EssenceCoalItem extends BaseItem {
+         this.fuel = fuel;
+     }
+ 
+-    @Override
+-    public int getBurnTime(ItemStack stack, RecipeType<?> type, FuelValues fuelValues) {
++    public int getFuel() {
+         return this.fuel;
+     }
+ }
+diff --git a/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/EndInferiumOreModifier.java b/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/EndInferiumOreModifier.java
+index 9820cd1..73ce744 100644
+--- a/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/EndInferiumOreModifier.java
++++ b/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/EndInferiumOreModifier.java
+@@ -6,6 +6,7 @@ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderSet;
++import net.minecraft.core.RegistryAccess;
+ import net.minecraft.world.level.biome.Biome;
+ import net.minecraft.world.level.levelgen.GenerationStep;
+ import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+@@ -21,7 +22,7 @@ public record EndInferiumOreModifier(HolderSet<Biome> biomes, Holder<PlacedFeatu
+     );
+ 
+     @Override
+-    public void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
++    public void modify(RegistryAccess registries, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+         if (phase == Phase.ADD && ModConfigs.GENERATE_END_INFERIUM.get() && this.biomes.contains(biome)) {
+             builder.getGenerationSettings().addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, this.feature);
+         }
+diff --git a/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/EndProsperityOreModifier.java b/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/EndProsperityOreModifier.java
+index acd5a97..08a39c2 100644
+--- a/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/EndProsperityOreModifier.java
++++ b/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/EndProsperityOreModifier.java
+@@ -6,6 +6,7 @@ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderSet;
++import net.minecraft.core.RegistryAccess;
+ import net.minecraft.world.level.biome.Biome;
+ import net.minecraft.world.level.levelgen.GenerationStep;
+ import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+@@ -21,7 +22,7 @@ public record EndProsperityOreModifier(HolderSet<Biome> biomes, Holder<PlacedFea
+     );
+ 
+     @Override
+-    public void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
++    public void modify(RegistryAccess registries, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+         if (phase == Phase.ADD && ModConfigs.GENERATE_END_PROSPERITY.get() && this.biomes.contains(biome)) {
+             builder.getGenerationSettings().addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, this.feature);
+         }
+diff --git a/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/NetherInferiumOreModifier.java b/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/NetherInferiumOreModifier.java
+index 81eff40..fcc1304 100644
+--- a/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/NetherInferiumOreModifier.java
++++ b/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/NetherInferiumOreModifier.java
+@@ -6,6 +6,7 @@ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderSet;
++import net.minecraft.core.RegistryAccess;
+ import net.minecraft.world.level.biome.Biome;
+ import net.minecraft.world.level.levelgen.GenerationStep;
+ import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+@@ -21,7 +22,7 @@ public record NetherInferiumOreModifier(HolderSet<Biome> biomes, Holder<PlacedFe
+     );
+ 
+     @Override
+-    public void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
++    public void modify(RegistryAccess registries, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+         if (phase == Phase.ADD && ModConfigs.GENERATE_NETHER_INFERIUM.get() && this.biomes.contains(biome)) {
+             builder.getGenerationSettings().addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, this.feature);
+         }
+diff --git a/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/NetherProsperityOreModifier.java b/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/NetherProsperityOreModifier.java
+index 033c278..b57a371 100644
+--- a/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/NetherProsperityOreModifier.java
++++ b/src/main/java/com/blakebr0/mysticalagradditions/world/modifiers/NetherProsperityOreModifier.java
+@@ -7,6 +7,7 @@ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderSet;
++import net.minecraft.core.RegistryAccess;
+ import net.minecraft.world.level.biome.Biome;
+ import net.minecraft.world.level.levelgen.GenerationStep;
+ import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+@@ -22,7 +23,7 @@ public record NetherProsperityOreModifier(HolderSet<Biome> biomes, Holder<Placed
+     );
+ 
+     @Override
+-    public void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
++    public void modify(RegistryAccess registries, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+         if (phase == Phase.ADD && ModConfigs.GENERATE_NETHER_PROSPERITY.get() && this.biomes.contains(biome)) {
+             builder.getGenerationSettings().addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, this.feature);
+         }

@@ -899,3 +899,20 @@ La pack 1.21.1 resta completamente invariata.
 - **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
 - **Isolati (2):** `artifacts` (`expandability` JarInJar mixin crash: `FallLocation`/`setInWater`); `EnderIO-Suite-26.4.jar` (doppia registrazione `enderio:engine_soul` quando mergeata — tenuti i sub-jar `endercore` + `enderio` entrambi verdi, non caricata la suite rotta su Drive).
 - **Google Drive (`ludovicoenator@gmail.com`)**: `04-bump-extra` ora **31** file (+`modonomicon-26.4-neoforge-2.28.1.jar`), **253 file unici totali**, 0 duplicati.
+
+### Risultati Wave 16 — YUNG's, Iceberg, Titanium/IF/FS, Mystical, ExtendedAE, CristelLib & Effortless Building (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **254 jar** (**115** propri/portati [+21!] + **108** `BUMP` base + **31** `BUMP`/datapack extra).
+- **Nuovi suite master creati (`_build/port-26-merged/`, tutti 0/0/0 GL/GLFW/`GlStateManager`, 0 split packages)**:
+  - **`Yungs-Suite-26.4.jar` (7 mod, 400 classi)**: `yungs-api`, `witch-huts`, `nether-fortresses`, `jungle-temples`, `ocean-monuments`, `strongholds`, `desert-temples`.
+  - **`Titanium-Suite-26.4.jar` (3 mod, 1.141 classi)**: `titanium` (139→0), `functional-storage` (179→0), `industrial-foregoing` (417→0).
+  - **`Iceberg-Suite-26.4.jar` (6 mod, 176 classi)**: `iceberg`, `prism-lib`, `item-highlighter`, `item-borders`, `legendary-tooltips`, `advancement-plaques`.
+  - **`Mystical-Suite-26.4.jar` (2 mod, 326 classi)**: `mystical-agriculture`, `mystical-agradditions`.
+  - **`AE2-Suite-26.4.candidate.jar` (8 mod, 2.581 classi)**: aggiunto `extended-ae` agli altri 7 mod AE2 (incluso `megacells`).
+- **Altri nuovi/fixati W16 (0/0/0 GL/GLFW)**: `cristellib-neoforge-26.4-3.1.13.jar`, `effortlessbuilding-neoforge-26.4-4.3.jar` (43→0), `artifacts-neoforge-15.1.3.jar` (rimosso `FallLocationMixin`/`EntityMixin` da `expandability` JarInJar).
+- **Test integrazione finale solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W16_JDK26.md`)**: **PASS (`rc=0`)** con **134 jar / 14 su 17 suite master attive** (+8 mod vs W15: **`Iceberg-Suite` [6]**, **`cristellib`**, **`effortlessbuilding`** con integrazione AE2!).
+  - Cold boot (fresh world): Wall-to-`Done` **`103.134s`**, MC `Done` **`11.169s`**, RSS **`3394.5 MB`**.
+  - AOT Train (`w16_jdk26.aot` = `206.6 MB`): Wall-to-`Done` `105.847s`, MC `Done` `2.775s`, RSS `3755.4 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`84.025s` (−18.5% vs cold, −1.74s vs W15!)**, MC `Done` **`1.435s`**, RSS **`3224.9 MB` (−446.8 MB vs W15!)**.
+- **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **Follow-up rapidi (fix da 1 riga per Wave 17)**: `AE2-Suite.candidate` (`EAEConfig.tapeWhitelist is null`), `Titanium-Suite` (`functionalstorage` `[26.4,)`, `titanium` `4.0.19`), `Mystical-Suite` (`mysticalagradditions` `[26.4,)`), `Yungs-Suite` (`betterdeserttemples` `ServerLevel.<init>`), `artifacts` (`expandability` `setInWater`), `t_and_t` (deadlock spawn).
+- **QA Patch**: **115/115** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.

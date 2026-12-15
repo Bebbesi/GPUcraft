@@ -1,0 +1,590 @@
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/module/StructurePlacementTypeModule.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/module/StructurePlacementTypeModule.java
+index f23799a..40d5d74 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/module/StructurePlacementTypeModule.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/module/StructurePlacementTypeModule.java
+@@ -1,12 +1,13 @@
+ package com.yungnickyoung.minecraft.betterjungletemples.module;
+ 
++import com.mojang.serialization.MapCodec;
+ import com.yungnickyoung.minecraft.betterjungletemples.BetterJungleTemplesCommon;
+ import com.yungnickyoung.minecraft.betterjungletemples.world.placement.BetterJungleTemplePlacement;
+ import com.yungnickyoung.minecraft.yungsapi.api.autoregister.AutoRegister;
+-import net.minecraft.world.level.levelgen.structure.placement.StructurePlacementType;
++import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
+ 
+ @AutoRegister(BetterJungleTemplesCommon.MOD_ID)
+ public class StructurePlacementTypeModule {
+     @AutoRegister("jungle_temple")
+-    public static final StructurePlacementType<BetterJungleTemplePlacement> BETTER_JUNGLE_TEMPLE_PLACEMENT = () -> BetterJungleTemplePlacement.CODEC;
++    public static final MapCodec<? extends StructurePlacement> BETTER_JUNGLE_TEMPLE_PLACEMENT = BetterJungleTemplePlacement.CODEC;
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/module/StructureProcessorTypeModule.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/module/StructureProcessorTypeModule.java
+index c7a9d23..c68f59f 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/module/StructureProcessorTypeModule.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/module/StructureProcessorTypeModule.java
+@@ -10,31 +10,32 @@ import com.yungnickyoung.minecraft.betterjungletemples.world.processor.FireballD
+ import com.yungnickyoung.minecraft.betterjungletemples.world.processor.PillarProcessor;
+ import com.yungnickyoung.minecraft.betterjungletemples.world.processor.TorchProcessor;
+ import com.yungnickyoung.minecraft.yungsapi.api.autoregister.AutoRegister;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
++import com.mojang.serialization.MapCodec;
++import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+ 
+ @AutoRegister(BetterJungleTemplesCommon.MOD_ID)
+ public class StructureProcessorTypeModule {
+     @AutoRegister("pillar_processor")
+-    public static StructureProcessorType<PillarProcessor> PILLAR_PROCESSOR = () -> PillarProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> PILLAR_PROCESSOR = PillarProcessor.CODEC;
+ 
+     @AutoRegister("block_replace_processor")
+-    public static StructureProcessorType<BlockReplaceProcessor> BLOCK_REPLACE_PROCESSOR = () -> BlockReplaceProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> BLOCK_REPLACE_PROCESSOR = BlockReplaceProcessor.CODEC;
+ 
+     @AutoRegister("empty_dispenser_processor")
+-    public static StructureProcessorType<EmptyDispenserProcessor> EMPTY_DISPENSER_PROCESSOR = () -> EmptyDispenserProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> EMPTY_DISPENSER_PROCESSOR = EmptyDispenserProcessor.CODEC;
+ 
+     @AutoRegister("fireball_dispenser_processor")
+-    public static StructureProcessorType<FireballDispenserProcessor> FIREBALL_DISPENSER_PROCESSOR = () -> FireballDispenserProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> FIREBALL_DISPENSER_PROCESSOR = FireballDispenserProcessor.CODEC;
+ 
+     @AutoRegister("cave_vine_decoration_processor")
+-    public static StructureProcessorType<CaveVineDecorationProcessor> CAVE_VINE_DECORATION_PROCESSOR = () -> CaveVineDecorationProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> CAVE_VINE_DECORATION_PROCESSOR = CaveVineDecorationProcessor.CODEC;
+ 
+     @AutoRegister("torch_processor")
+-    public static StructureProcessorType<TorchProcessor> TORCH_PROCESSOR = () -> TorchProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> TORCH_PROCESSOR = TorchProcessor.CODEC;
+ 
+     @AutoRegister("blast_furnace_processor")
+-    public static StructureProcessorType<BlastFurnaceProcessor> BLAST_FURNACE_PROCESSOR = () -> BlastFurnaceProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> BLAST_FURNACE_PROCESSOR = BlastFurnaceProcessor.CODEC;
+ 
+     @AutoRegister("item_frame_processor")
+-    public static StructureProcessorType<?> ITEM_FRAME_PROCESSOR = () -> Services.PROCESSORS.itemFrameProcessorCodec();
++    public static MapCodec<? extends StructureProcessor> ITEM_FRAME_PROCESSOR = Services.PROCESSORS.itemFrameProcessorCodec();
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/placement/BetterJungleTemplePlacement.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/placement/BetterJungleTemplePlacement.java
+index afbd10f..eb07e27 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/placement/BetterJungleTemplePlacement.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/placement/BetterJungleTemplePlacement.java
+@@ -5,7 +5,6 @@ import com.mojang.serialization.DataResult;
+ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import com.yungnickyoung.minecraft.betterjungletemples.mixin.accessor.ChunkGeneratorStructureStateAccessor;
+-import com.yungnickyoung.minecraft.betterjungletemples.module.StructurePlacementTypeModule;
+ import com.yungnickyoung.minecraft.yungsapi.world.structure.exclusion.EnhancedExclusionZone;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Vec3i;
+@@ -14,25 +13,26 @@ import net.minecraft.util.ExtraCodecs;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.biome.BiomeSource;
+ import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
++import net.minecraft.world.level.levelgen.LegacyRandomSource;
+ import net.minecraft.world.level.levelgen.RandomState;
+-import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
++import net.minecraft.world.level.levelgen.WorldgenRandom;
++import net.minecraft.world.level.levelgen.structure.placement.AbstractSpreadingStructurePlacement;
+ import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadType;
+-import net.minecraft.world.level.levelgen.structure.placement.StructurePlacementType;
+ 
+ import java.util.Optional;
+ 
+-public class BetterJungleTemplePlacement extends RandomSpreadStructurePlacement {
++public class BetterJungleTemplePlacement extends AbstractSpreadingStructurePlacement {
+     public static final MapCodec<BetterJungleTemplePlacement> CODEC = RecordCodecBuilder.<BetterJungleTemplePlacement>mapCodec(builder -> builder
+                     .group(
+-                            Vec3i.offsetCodec(16).optionalFieldOf("locate_offset", Vec3i.ZERO).forGetter(placement -> placement.locateOffset()),
+-                            FrequencyReductionMethod.CODEC.optionalFieldOf("frequency_reduction_method", FrequencyReductionMethod.DEFAULT).forGetter(placement -> placement.frequencyReductionMethod()),
+-                            Codec.floatRange(0.0F, 1.0F).optionalFieldOf("frequency", 1.0F).forGetter(placement -> placement.frequency()),
+-                            ExtraCodecs.NON_NEGATIVE_INT.fieldOf("salt").forGetter(placement -> placement.salt()),
+-                            ExclusionZone.CODEC.optionalFieldOf("exclusion_zone").forGetter(placement -> placement.exclusionZone()),
++                            Vec3i.offsetCodec(16).optionalFieldOf("locate_offset", Vec3i.ZERO).forGetter(BetterJungleTemplePlacement::locateOffset),
++                            FrequencyReductionMethod.CODEC.optionalFieldOf("frequency_reduction_method", FrequencyReductionMethod.DEFAULT).forGetter(BetterJungleTemplePlacement::frequencyReductionMethod),
++                            Codec.floatRange(0.0F, 1.0F).optionalFieldOf("frequency", 1.0F).forGetter(BetterJungleTemplePlacement::frequency),
++                            ExtraCodecs.NON_NEGATIVE_INT.fieldOf("salt").forGetter(BetterJungleTemplePlacement::salt),
++                            ExclusionZone.CODEC.optionalFieldOf("exclusion_zone").forGetter(BetterJungleTemplePlacement::exclusionZone),
+                             EnhancedExclusionZone.CODEC.optionalFieldOf("enhanced_exclusion_zone").forGetter(placement -> placement.enhancedExclusionZone),
+-                            ExtraCodecs.NON_NEGATIVE_INT.fieldOf("spacing").forGetter(RandomSpreadStructurePlacement::spacing),
+-                            ExtraCodecs.NON_NEGATIVE_INT.fieldOf("separation").forGetter(RandomSpreadStructurePlacement::separation),
+-                            RandomSpreadType.CODEC.optionalFieldOf("spread_type", RandomSpreadType.LINEAR).forGetter(RandomSpreadStructurePlacement::spreadType))
++                            ExtraCodecs.NON_NEGATIVE_INT.fieldOf("spacing").forGetter(BetterJungleTemplePlacement::spacing),
++                            ExtraCodecs.NON_NEGATIVE_INT.fieldOf("separation").forGetter(BetterJungleTemplePlacement::separation),
++                            RandomSpreadType.CODEC.optionalFieldOf("spread_type", RandomSpreadType.LINEAR).forGetter(BetterJungleTemplePlacement::spreadType))
+                     .apply(builder, builder.stable(BetterJungleTemplePlacement::new)))
+             .validate(BetterJungleTemplePlacement::validateSpacing);
+ 
+@@ -43,6 +43,9 @@ public class BetterJungleTemplePlacement extends RandomSpreadStructurePlacement
+     }
+ 
+     private final Optional<EnhancedExclusionZone> enhancedExclusionZone;
++    private final int spacing;
++    private final int separation;
++    private final RandomSpreadType spreadType;
+ 
+     public BetterJungleTemplePlacement(Vec3i locateOffset,
+                                        FrequencyReductionMethod frequencyReductionMethod,
+@@ -53,13 +56,31 @@ public class BetterJungleTemplePlacement extends RandomSpreadStructurePlacement
+                                        Integer spacing,
+                                        Integer separation,
+                                        RandomSpreadType randomSpreadType) {
+-        super(locateOffset, frequencyReductionMethod, frequency, salt, exclusionZone, spacing, separation, randomSpreadType);
++        super(locateOffset, frequencyReductionMethod, frequency, salt, exclusionZone);
+         this.enhancedExclusionZone = enhancedExclusionZone;
++        this.spacing = spacing;
++        this.separation = separation;
++        this.spreadType = randomSpreadType;
++    }
++
++    public int spacing() { return this.spacing; }
++    public int separation() { return this.separation; }
++    public RandomSpreadType spreadType() { return this.spreadType; }
++
++    public ChunkPos getPotentialStructureChunk(long seed, int sourceX, int sourceZ) {
++        int spacedGridX = Math.floorDiv(sourceX, this.spacing);
++        int spacedGridZ = Math.floorDiv(sourceZ, this.spacing);
++        WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
++        random.setLargeFeatureWithSalt(seed, spacedGridX, spacedGridZ, this.salt());
++        int limit = this.spacing - this.separation;
++        int spreadX = this.spreadType.evaluate(random, limit);
++        int spreadZ = this.spreadType.evaluate(random, limit);
++        return new ChunkPos(spacedGridX * this.spacing + spreadX, spacedGridZ * this.spacing + spreadZ);
+     }
+ 
+     @Override
+-    public StructurePlacementType<?> type() {
+-        return StructurePlacementTypeModule.BETTER_JUNGLE_TEMPLE_PLACEMENT;
++    public MapCodec<BetterJungleTemplePlacement> codec() {
++        return CODEC;
+     }
+ 
+     @Override
+@@ -70,12 +91,13 @@ public class BetterJungleTemplePlacement extends RandomSpreadStructurePlacement
+         ChunkPos chunkPos = this.getPotentialStructureChunk(seed, chunkX, chunkZ);
+         if (chunkPos.x() == chunkX && chunkPos.z() == chunkZ) {
+             BlockPos structurePos = chunkPos.getMiddleBlockPosition(120);
++            WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(seed ^ structurePos.asLong()));
+             boolean isOceanOrRiverNear = biomeSource.findBiomeHorizontal(
+                     structurePos.getX(), structurePos.getY(), structurePos.getZ(),
+                     48, 2,
+                     biomeHolder -> biomeHolder.is(BiomeTags.IS_RIVER) || biomeHolder.is(BiomeTags.IS_OCEAN),
+-                    randomState.oreRandom().at(structurePos), true,
+-                    randomState.sampler()
++                    random, true,
++                    randomState
+             ) != null;
+             return !isOceanOrRiverNear;
+         }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/BlastFurnaceProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/BlastFurnaceProcessor.java
+index c226000..6a7446d 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/BlastFurnaceProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/BlastFurnaceProcessor.java
+@@ -13,14 +13,13 @@ import net.minecraft.world.level.block.DirectionalBlock;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+ 
+-public class BlastFurnaceProcessor extends StructureProcessor {
++public class BlastFurnaceProcessor implements StructureProcessor {
+     public static final BlastFurnaceProcessor INSTANCE = new BlastFurnaceProcessor();
+     public static final MapCodec<BlastFurnaceProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -32,7 +31,7 @@ public class BlastFurnaceProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().is(Blocks.BLAST_FURNACE)) {
+@@ -44,7 +43,8 @@ public class BlastFurnaceProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.BLAST_FURNACE_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/BlockReplaceProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/BlockReplaceProcessor.java
+index 473bb28..ea5775e 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/BlockReplaceProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/BlockReplaceProcessor.java
+@@ -22,7 +22,6 @@ import net.minecraft.world.level.block.state.properties.Half;
+ import net.minecraft.world.level.block.state.properties.SlabType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ import net.minecraft.world.level.material.FlowingFluid;
+ import net.minecraft.world.level.material.Fluids;
+@@ -31,7 +30,7 @@ import net.minecraft.world.level.material.Fluids;
+ 
+ 
+ 
+-public class BlockReplaceProcessor extends StructureProcessor {
++public class BlockReplaceProcessor implements StructureProcessor {
+     public static final MapCodec<BlockReplaceProcessor> CODEC = RecordCodecBuilder.mapCodec(instance -> instance
+             .group(
+                     BlockState.CODEC.fieldOf("target_block").forGetter(config -> config.targetBlock),
+@@ -67,7 +66,7 @@ public class BlockReplaceProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().is(this.targetBlock.getBlock())) {
+@@ -142,7 +141,8 @@ public class BlockReplaceProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.BLOCK_REPLACE_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/CaveVineDecorationProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/CaveVineDecorationProcessor.java
+index 5ec1b72..e0cc1ee 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/CaveVineDecorationProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/CaveVineDecorationProcessor.java
+@@ -15,14 +15,13 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.properties.SlabType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+ 
+-public class CaveVineDecorationProcessor extends StructureProcessor {
++public class CaveVineDecorationProcessor implements StructureProcessor {
+     public static final CaveVineDecorationProcessor INSTANCE = new CaveVineDecorationProcessor();
+     public static final MapCodec<CaveVineDecorationProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -36,10 +35,10 @@ public class CaveVineDecorationProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+-        if (blockInfoGlobal.state().is(Blocks.GREEN_STAINED_GLASS)) {
++        if (blockInfoGlobal.state().is(Blocks.STAINED_GLASS.pick(net.minecraft.world.item.DyeColor.GREEN))) {
+             RandomSource randomSource = structurePlacementData.getRandom(blockInfoGlobal.pos());
+             BlockState blockState = randomizer.get(randomSource);
+ 
+@@ -56,7 +55,8 @@ public class CaveVineDecorationProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.CAVE_VINE_DECORATION_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/EmptyDispenserProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/EmptyDispenserProcessor.java
+index d73eed8..2f915a6 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/EmptyDispenserProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/EmptyDispenserProcessor.java
+@@ -12,14 +12,13 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+ 
+-public class EmptyDispenserProcessor extends StructureProcessor {
++public class EmptyDispenserProcessor implements StructureProcessor {
+     public static final EmptyDispenserProcessor INSTANCE = new EmptyDispenserProcessor();
+     public static final MapCodec<EmptyDispenserProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -27,7 +26,7 @@ public class EmptyDispenserProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().is(Blocks.DISPENSER)) {
+@@ -59,7 +58,8 @@ public class EmptyDispenserProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.EMPTY_DISPENSER_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/FireballDispenserProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/FireballDispenserProcessor.java
+index 3a4cf7a..b30b8ea 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/FireballDispenserProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/FireballDispenserProcessor.java
+@@ -14,14 +14,13 @@ import net.minecraft.world.level.block.DispenserBlock;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+ 
+-public class FireballDispenserProcessor extends StructureProcessor {
++public class FireballDispenserProcessor implements StructureProcessor {
+     public static final FireballDispenserProcessor INSTANCE = new FireballDispenserProcessor();
+     public static final MapCodec<FireballDispenserProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -29,10 +28,10 @@ public class FireballDispenserProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+-        if (blockInfoGlobal.state().is(Blocks.ORANGE_CONCRETE)) {
++        if (blockInfoGlobal.state().is(Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.ORANGE))) {
+             BlockState blockState = Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.UP);
+             CompoundTag newNbt = new CompoundTag();
+             ListTag items = new ListTag();
+@@ -53,7 +52,8 @@ public class FireballDispenserProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.FIREBALL_DISPENSER_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/PillarProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/PillarProcessor.java
+index bba0b24..abdc866 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/PillarProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/PillarProcessor.java
+@@ -16,14 +16,13 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+ 
+-public class PillarProcessor extends StructureProcessor {
++public class PillarProcessor implements StructureProcessor {
+     public static final MapCodec<PillarProcessor> CODEC = RecordCodecBuilder.mapCodec(instance -> instance
+             .group(
+                     BlockState.CODEC.fieldOf("target_block").forGetter(config -> config.targetBlock),
+@@ -51,7 +50,7 @@ public class PillarProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().is(this.targetBlock.getBlock())) {
+@@ -80,7 +79,8 @@ public class PillarProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.PILLAR_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/TorchProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/TorchProcessor.java
+index a34ad83..bdd8a79 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/TorchProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/TorchProcessor.java
+@@ -9,14 +9,13 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+ 
+-public class TorchProcessor extends StructureProcessor {
++public class TorchProcessor implements StructureProcessor {
+     public static final TorchProcessor INSTANCE = new TorchProcessor();
+     public static final MapCodec<TorchProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -24,7 +23,7 @@ public class TorchProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().is(Blocks.WALL_TORCH) || blockInfoGlobal.state().is(Blocks.TORCH)) {
+@@ -36,7 +35,8 @@ public class TorchProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.TORCH_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/module/ConfigModuleNeoForge.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/module/ConfigModuleNeoForge.java
+index 8c52c5f..c201e53 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/module/ConfigModuleNeoForge.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/module/ConfigModuleNeoForge.java
+@@ -11,7 +11,7 @@ import net.neoforged.neoforge.event.level.LevelEvent;
+ 
+ public class ConfigModuleNeoForge {
+     public static void init(ModContainer container) {
+-        container.registerConfig(ModConfig.Type.COMMON, BJTConfigNeoForge.SPEC, "betterjungletemples-neoforge-26_1.toml");
++        container.registerConfig(ModConfig.Type.LOCAL, BJTConfigNeoForge.SPEC, "betterjungletemples-neoforge-26_1.toml");
+         NeoForge.EVENT_BUS.addListener(ConfigModuleNeoForge::onWorldLoad);
+         BetterJungleTemplesNeoForge.loadingContextEventBus.addListener(ConfigModuleNeoForge::onConfigChange);
+     }
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/ItemFrameProcessor.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/ItemFrameProcessor.java
+index 38a8383..96d55be 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/ItemFrameProcessor.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterjungletemples/world/processor/ItemFrameProcessor.java
+@@ -6,11 +6,10 @@ import net.minecraft.core.BlockPos;
+ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ import org.jetbrains.annotations.Nullable;
+ 
+-public class ItemFrameProcessor extends StructureProcessor {
++public class ItemFrameProcessor implements StructureProcessor {
+     public static final ItemFrameProcessor INSTANCE = new ItemFrameProcessor();
+     public static final MapCodec<StructureProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -33,13 +32,14 @@ public class ItemFrameProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         return blockInfoGlobal;
+     }
+ 
+-    @Override protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.ITEM_FRAME_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+\ No newline at end of file
+diff --git a/build.gradle b/build.gradle
+index 4f020ce..eb00eb2 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,7 +2,7 @@ plugins {
+     // see https://fabricmc.net/develop/ for new versions
+     id 'net.fabricmc.fabric-loom' version '1.15.5' apply false
+     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+-    id 'net.neoforged.moddev' version '2.0.141' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
+     id 'net.darkhax.curseforgegradle' version "${cursegradle_version}" apply false // curseforge publishing
+     id "com.modrinth.minotaur" version "2.+" apply false // modrinth publishing
+ }
+@@ -21,9 +21,9 @@ subprojects {
+     }
+ }
+ 
+-task publishCurseForge(dependsOn: [':Fabric:publishCurseForgeFabric', ':NeoForge:publishCurseForgeNeoForge']) {
++task publishCurseForge(dependsOn: [':NeoForge:publishCurseForgeNeoForge']) {
+ }
+-task publishModrinth(dependsOn: [':Fabric:modrinth', ':NeoForge:modrinth']) {
++task publishModrinth(dependsOn: [':NeoForge:modrinth']) {
+ }
+ task publishCurseAndModrinth(dependsOn: ['publishCurseForge', 'publishModrinth']) {
+ }
+\ No newline at end of file
+diff --git a/gradle.properties b/gradle.properties
+index 6b1b729..4655db1 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -11,16 +11,16 @@ mod_description=A complete redesign of Minecraft's Jungle Temples!
+ mod_credits=Thanks so much to all my patrons!
+ license=LGPLv3
+ maven_group=com.yungnickyoung.minecraft.betterjungletemples
+-mc_version=26.1.2
+-mc_version_range=[26.1,)
+-mc_version_range_fabric=>=26.1
++mc_version=26.4
++mc_version_range=[26.4,)
++mc_version_range_fabric=>=26.4
+ ## This is the version of minecraft that the 'common' project uses, you can find a list of all versions here
+ ## https://projects.neoforged.net/neoforged/neoform
+-mc_version_neo_form=26.1.2-1
++mc_version_neo_form=26.4-1
+ 
+ # CurseForge/Modrinth Publishing
+ cursegradle_version=1.1.24
+-compatible_versions=26.1.1,26.1.2
++compatible_versions=26.4
+ curseforge_project_id_fabric=897678
+ curseforge_project_id_neoforge=897669
+ modrinth_project_id=z9Ve58Ih
+@@ -36,9 +36,9 @@ clothconfig_version_fabric=26.1.154
+ modmenu_version_fabric=18.0.0-beta.1
+ 
+ # NeoForge
+-neoforge_version=26.1.2.75
+-neoforge_version_range=[26.1.2.75,)
+-neoforge_loader_version_range=[4,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4.0.32-beta,)
++neoforge_loader_version_range=[13,)
+ 
+ # Credentials for publishing. Gets overwritten with global gradle.properties.
+ # Hands off, pal. This is for YUNG only.
+diff --git a/settings.gradle b/settings.gradle
+index 849d0ff..9580b7e 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -21,4 +21,4 @@ plugins {
+ }
+ 
+ rootProject.name = 'betterjungletemples'
+-include("Common", "Fabric", "NeoForge")
++include("Common", "NeoForge")
