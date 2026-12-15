@@ -888,3 +888,14 @@ La pack 1.21.1 resta completamente invariata.
 - **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
 - **QA Patch**: **101/101** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
 - **Google Drive (`ludovicoenator@gmail.com`)**: `OalgoCraft-26.4-Jars` (`https://drive.google.com/drive/folders/1gi4HkYCKOFced6Ahj64qtVBNUGlArfaj`) sincronizzata (**252 file unici**: 94 `01-ported-jars`, 20 `02-merged-suites`, 108 `03-bump-official`, 30 `04-bump-extra`).
+
+### Risultati Wave 15 — Occultism, Modonomicon 2.28.1, Bronze & Biolith Verdi (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **233 jar** (**94** propri/portati + **108** `BUMP` base + **31** `BUMP`/datapack extra incl. `modonomicon-26.4-neoforge-2.28.1.jar`).
+- **Test integrazione finale solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W15_JDK26.md`)**: **PASS (`rc=0`)** con **131 jar / 167 `modId` unici / 13 su 13 suite master originali verdi** (**10.818 advancement** [+960 vs W14, +3.079 vs W8], **92** compression chain).
+  - **Nuovi verdi W15 (+4 mod):** **`modonomicon 2.28.1`**, **`occultism 1.272.1`**, **`bronze 2.3.0+26.4`**, **`biolith 3.8.0-beta.2+26.3.99cccd3`**.
+  - Cold boot (fresh world): Wall-to-`Done` **`88.170s`**, MC `Done` **`13.023s`**, Total `91.347s`, RSS **`3483.5 MB`**.
+  - AOT Train (`w15_jdk26.aot` = `205.5 MB`): Wall-to-`Done` `98.047s`, MC `Done` `3.834s`, RSS `3057.3 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`85.769s`**, MC `Done` **`1.755s`**, Total **`88.858s`**, RSS **`3671.7 MB`**.
+- **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **Isolati (2):** `artifacts` (`expandability` JarInJar mixin crash: `FallLocation`/`setInWater`); `EnderIO-Suite-26.4.jar` (doppia registrazione `enderio:engine_soul` quando mergeata — tenuti i sub-jar `endercore` + `enderio` entrambi verdi, non caricata la suite rotta su Drive).
+- **Google Drive (`ludovicoenator@gmail.com`)**: `04-bump-extra` ora **31** file (+`modonomicon-26.4-neoforge-2.28.1.jar`), **253 file unici totali**, 0 duplicati.

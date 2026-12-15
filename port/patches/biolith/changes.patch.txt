@@ -1,3 +1,7 @@
+warning: in the working copy of 'build.gradle', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'common/src/main/java/com/terraformersmc/biolith/impl/mixin/MixinMaterialSystem.java', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'gradle/wrapper/gradle-wrapper.properties', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'neoforge/build.gradle', LF will be replaced by CRLF the next time Git touches it
 diff --git a/build.gradle b/build.gradle
 index 37ace3a..50be07c 100644
 --- a/build.gradle
@@ -173,6 +177,123 @@ index a7c615d..5ae0a63 100644
  		}
  
  		return endReplacementScale;
+diff --git a/common/src/main/java/com/terraformersmc/biolith/impl/mixin/MixinMaterialSystem.java b/common/src/main/java/com/terraformersmc/biolith/impl/mixin/MixinMaterialSystem.java
+index 39c3519..add869d 100644
+--- a/common/src/main/java/com/terraformersmc/biolith/impl/mixin/MixinMaterialSystem.java
++++ b/common/src/main/java/com/terraformersmc/biolith/impl/mixin/MixinMaterialSystem.java
+@@ -6,61 +6,91 @@ import com.llamalad7.mixinextras.sugar.Local;
+ import com.terraformersmc.biolith.api.surface.BiolithSurfaceBuilder;
+ import com.terraformersmc.biolith.impl.surface.SurfaceBuilderCollector;
+ import net.minecraft.core.Holder;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.biome.Biome;
+-import net.minecraft.world.level.biome.BiomeManager;
+ import net.minecraft.world.level.chunk.BlockColumn;
++import net.minecraft.world.level.chunk.CarvingMask;
+ import net.minecraft.world.level.chunk.ChunkAccess;
+-import net.minecraft.world.level.levelgen.PositionalRandomFactory;
++import net.minecraft.world.level.levelgen.ChunkTerrainBuilder;
+ import net.minecraft.world.level.levelgen.material.MaterialRuleContext;
+-import net.minecraft.world.level.levelgen.material.MaterialSystem;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Shadow;
+ import org.spongepowered.asm.mixin.injection.At;
+ 
+-@Mixin(MaterialSystem.class)
+-public class MixinMaterialSystem {
++@Mixin(ChunkTerrainBuilder.class)
++public abstract class MixinMaterialSystem {
++	private static final Identifier BIOLITH$SURFACE_RANDOM = Identifier.withDefaultNamespace("surface");
++
+ 	@Shadow
+ 	@Final
+-	private PositionalRandomFactory noiseRandom;
++	private MaterialRuleContext ruleContext;
+ 
+ 	@Shadow
+-	@Final
+-	private int seaLevel;
++	protected abstract BlockColumn createBlockColumn(ChunkAccess chunk, int blockX, int blockZ, CarvingMask.Column carvingColumn);
+ 
+-	@WrapOperation(method = "buildSurface",
++	@WrapOperation(method = "fillChunk",
+ 			at = @At(value = "INVOKE",
+ 					target = "Lnet/minecraft/core/Holder;is(Lnet/minecraft/resources/ResourceKey;)Z",
+ 					ordinal = 0
+ 			)
+ 	)
+-	private boolean biolith$injectSurfaceBuilders(Holder<Biome> instance, ResourceKey<Biome> targetKey, Operation<Boolean> original, @Local(argsOnly = true) BiomeManager biomeAccess, @Local(argsOnly = true) ChunkAccess chunk, @Local BlockColumn blockColumn, @Local(name = "blockX") int blockX, @Local(name = "blockZ") int blockZ, @Local(name = "startingHeight") int startingHeight) {
+-		RandomSource random = noiseRandom.at(blockX, startingHeight, blockZ);
++	private boolean biolith$injectSurfaceBuilders(
++			Holder<Biome> instance,
++			ResourceKey<Biome> targetKey,
++			Operation<Boolean> original,
++			@Local(argsOnly = true) ChunkAccess chunk,
++			@Local(argsOnly = true) CarvingMask carvingMask,
++			@Local(name = "x") int x,
++			@Local(name = "z") int z,
++			@Local(name = "blockX") int blockX,
++			@Local(name = "blockZ") int blockZ,
++			@Local(name = "initialHeight") int initialHeight
++	) {
++		if (!SurfaceBuilderCollector.getBuilders().isEmpty()) {
++			CarvingMask.Column carvingColumn = carvingMask != null ? carvingMask.getColumn(x, z) : null;
++			BlockColumn blockColumn = this.createBlockColumn(chunk, blockX, blockZ, carvingColumn);
++			RandomSource random = this.ruleContext.getOrCreateRandomFactory(BIOLITH$SURFACE_RANDOM).at(blockX, initialHeight, blockZ);
++			int seaLevel = this.ruleContext.getSeaLevel();
+ 
+-		for (BiolithSurfaceBuilder builder : SurfaceBuilderCollector.getBuilders()) {
+-			if (builder.filterBiome(instance)) {
+-				builder.generate(biomeAccess, blockColumn, random, chunk, instance.value(), blockX, blockZ, startingHeight, seaLevel);
++			for (BiolithSurfaceBuilder builder : SurfaceBuilderCollector.getBuilders()) {
++				if (builder.filterBiome(instance)) {
++					builder.generate(null, blockColumn, random, chunk, instance.value(), blockX, blockZ, initialHeight, seaLevel);
++				}
+ 			}
+ 		}
+ 
+ 		return original.call(instance, targetKey);
+ 	}
+ 
+-	@WrapOperation(method = "buildSurface",
++	@WrapOperation(method = "fillChunk",
+ 			at = @At(value = "INVOKE",
+ 					target = "Lnet/minecraft/core/Holder;is(Lnet/minecraft/resources/ResourceKey;)Z",
+ 					ordinal = 1
+ 			)
+ 	)
+-	private boolean biolith$injectLateSurfaceBuilders(Holder<Biome> instance, ResourceKey<Biome> targetKey, Operation<Boolean> original, @Local(argsOnly = true) BiomeManager biomeAccess, @Local(argsOnly = true) ChunkAccess chunk, @Local BlockColumn blockColumn, @Local MaterialRuleContext materialRuleContext, @Local(name = "blockX") int blockX, @Local(name = "blockZ") int blockZ, @Local(name = "startingHeight") int startingHeight) {
+-		RandomSource random = noiseRandom.at(blockX, startingHeight, blockZ);
+-		int surfaceMinY = materialRuleContext.getMinSurfaceLevel();
++	private boolean biolith$injectLateSurfaceBuilders(
++			Holder<Biome> instance,
++			ResourceKey<Biome> targetKey,
++			Operation<Boolean> original,
++			@Local(argsOnly = true) ChunkAccess chunk,
++			@Local(name = "carvingColumn") CarvingMask.Column carvingColumn,
++			@Local(name = "blockX") int blockX,
++			@Local(name = "blockZ") int blockZ,
++			@Local(name = "initialHeight") int initialHeight
++	) {
++		if (!SurfaceBuilderCollector.getBuilders().isEmpty()) {
++			BlockColumn blockColumn = this.createBlockColumn(chunk, blockX, blockZ, carvingColumn);
++			RandomSource random = this.ruleContext.getOrCreateRandomFactory(BIOLITH$SURFACE_RANDOM).at(blockX, initialHeight, blockZ);
++			int seaLevel = this.ruleContext.getSeaLevel();
++			int surfaceMinY = this.ruleContext.getMinSurfaceLevel();
+ 
+-		for (BiolithSurfaceBuilder builder : SurfaceBuilderCollector.getBuilders()) {
+-			if (builder.filterBiome(instance)) {
+-				builder.generateLate(biomeAccess, blockColumn, random, chunk, instance.value(), blockX, blockZ, startingHeight, seaLevel, surfaceMinY);
++			for (BiolithSurfaceBuilder builder : SurfaceBuilderCollector.getBuilders()) {
++				if (builder.filterBiome(instance)) {
++					builder.generateLate(null, blockColumn, random, chunk, instance.value(), blockX, blockZ, initialHeight, seaLevel, surfaceMinY);
++				}
+ 			}
+ 		}
+ 
 diff --git a/common/src/main/java/com/terraformersmc/biolith/impl/mixin/MixinMinecraftServer.java b/common/src/main/java/com/terraformersmc/biolith/impl/mixin/MixinMinecraftServer.java
 index c541251..532cf78 100644
 --- a/common/src/main/java/com/terraformersmc/biolith/impl/mixin/MixinMinecraftServer.java
