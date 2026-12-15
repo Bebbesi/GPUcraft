@@ -183,8 +183,27 @@ public final class RenderingCompatibility {
         if (flywheelLoaded && "flywheel".equals(modId)) {
             return true;
         }
-        return false;
+        return blockEntityId != null && ALWAYS_RENDERED_BLOCK_ENTITIES.contains(blockEntityId);
     }
+
+    /**
+     * Block entities whose renderer is the machine's main visual and draws far outside its own
+     * block (Draconic Evolution's reactor sun, energy core, fusion crafting and chaos crystal).
+     * Culling, LOD suspension or a cached render state would hide or freeze them, so they are
+     * always extracted as vanilla would.
+     */
+    public static final java.util.Set<String> ALWAYS_RENDERED_BLOCK_ENTITIES = java.util.Set.of(
+        "draconicevolution:reactor_core",
+        "draconicevolution:reactor_stabilizer",
+        "draconicevolution:reactor_injector",
+        "draconicevolution:storage_core",
+        "draconicevolution:core_stabilizer",
+        "draconicevolution:energy_pylon",
+        "draconicevolution:crafting_core",
+        "draconicevolution:crafting_injector",
+        "draconicevolution:chaos_crystal",
+        "draconicevolution:celestial_manipulator"
+    );
 
     public Map<String, Boolean> getDetectedMods() {
         Map<String, Boolean> map = new LinkedHashMap<>();

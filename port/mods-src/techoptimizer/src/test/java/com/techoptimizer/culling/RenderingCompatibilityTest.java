@@ -53,4 +53,13 @@ class RenderingCompatibilityTest {
         assertEquals(RenderingCompatibility.RenderBackend.VULKAN_MOD, compat.getActiveBackend());
         assertTrue(compat.canUseOcclusionCulling());
     }
+
+    @Test
+    void draconicMultiblockVisualsAreNeverOptimized() {
+        RenderingCompatibility compat = new RenderingCompatibility(modId -> false);
+        assertTrue(compat.shouldBypassBlockEntityOptimization("draconicevolution", "draconicevolution:reactor_core"));
+        assertTrue(compat.shouldBypassBlockEntityOptimization("draconicevolution", "draconicevolution:storage_core"));
+        assertFalse(compat.shouldBypassBlockEntityOptimization("draconicevolution", "draconicevolution:generator"));
+        assertFalse(compat.shouldBypassBlockEntityOptimization("mekanism", "mekanism:enrichment_chamber"));
+    }
 }
