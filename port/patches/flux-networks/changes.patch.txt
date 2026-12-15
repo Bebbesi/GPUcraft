@@ -162,7 +162,7 @@ index fc41bb2..aca1a01 100644
  distributionPath=wrapper/dists
  zipStorePath=wrapper/dists
 diff --git a/src/main/java/sonar/fluxnetworks/FluxConfig.java b/src/main/java/sonar/fluxnetworks/FluxConfig.java
-index d61a76f..f460e31 100644
+index d61a76f..6df6bfb 100644
 --- a/src/main/java/sonar/fluxnetworks/FluxConfig.java
 +++ b/src/main/java/sonar/fluxnetworks/FluxConfig.java
 @@ -3,8 +3,8 @@ package sonar.fluxnetworks;
@@ -198,8 +198,8 @@ index d61a76f..f460e31 100644
 -        ModLoadingContext.get().getActiveContainer().registerConfig(ModConfig.Type.COMMON, COMMON_SPEC);
 -        ModLoadingContext.get().getActiveContainer().registerConfig(ModConfig.Type.SERVER, SERVER_SPEC);
 -        ModLoadingContext.get().getActiveContainer().getEventBus().addListener(FluxConfig::reload);
-+        container.registerConfig(ModConfig.Type.COMMON, COMMON_SPEC);
-+        container.registerConfig(ModConfig.Type.SERVER, SERVER_SPEC);
++        container.registerConfig(ModConfig.Type.LOCAL, COMMON_SPEC);
++        container.registerConfig(ModConfig.Type.SYNCED, SERVER_SPEC);
 +        container.getEventBus().addListener(FluxConfig::reload);
      }
  
@@ -669,7 +669,7 @@ index 6593336..fcefabe 100644
              MUIIntegration.drawOuterFrame(gr, x, y, width, height, color);
          } else {
 diff --git a/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiFluxCore.java b/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiFluxCore.java
-index 2466909..79f74ae 100644
+index 2466909..34004c9 100644
 --- a/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiFluxCore.java
 +++ b/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiFluxCore.java
 @@ -2,7 +2,7 @@ package sonar.fluxnetworks.client.gui.basic;
@@ -681,6 +681,19 @@ index 2466909..79f74ae 100644
  import net.minecraft.client.gui.components.toasts.SystemToast;
  import net.minecraft.network.chat.Component;
  import net.minecraft.world.entity.player.Player;
+@@ -50,10 +50,10 @@ public abstract class GuiFluxCore extends GuiPopupHost {
+             if (useModernDesign()) {
+                 MUIIntegration.showToastError(t);
+             } else {
+-                getMinecraft().getToasts().addToast(SystemToast.multiline(getMinecraft(),
++                SystemToast.add(getMinecraft().gui.toastManager(),
+                         SystemToast.SystemToastId.WORLD_ACCESS_FAILURE,
+                         Component.literal(FluxNetworks.NAME),
+-                        t.getComponent()));
++                        t.getComponent());
+             }
+         }
+         onResponseAction(key, code);
 @@ -89,7 +89,7 @@ public abstract class GuiFluxCore extends GuiPopupHost {
      }
  
@@ -764,28 +777,32 @@ index 2466909..79f74ae 100644
  
      public void setConnectedNetwork(FluxNetwork network, String password) {
 diff --git a/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiFocusable.java b/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiFocusable.java
-index 92697b1..158d8ea 100644
+index 92697b1..30ed09f 100644
 --- a/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiFocusable.java
 +++ b/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiFocusable.java
-@@ -3,15 +3,14 @@ package sonar.fluxnetworks.client.gui.basic;
+@@ -1,18 +1,13 @@
+ package sonar.fluxnetworks.client.gui.basic;
+ 
  import com.mojang.blaze3d.platform.InputConstants;
- import com.mojang.blaze3d.systems.RenderSystem;
- import com.mojang.blaze3d.vertex.*;
+-import com.mojang.blaze3d.systems.RenderSystem;
+-import com.mojang.blaze3d.vertex.*;
 -import net.minecraft.client.gui.GuiGraphics;
 +import net.minecraft.client.gui.GuiGraphicsExtractor;
  import net.minecraft.client.gui.components.events.GuiEventListener;
  import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
- import net.minecraft.client.renderer.GameRenderer;
+-import net.minecraft.client.renderer.GameRenderer;
++import net.minecraft.client.input.KeyEvent;
  import net.minecraft.network.chat.CommonComponents;
 -import net.minecraft.resources.ResourceLocation;
 +import net.minecraft.resources.Identifier;
  import net.minecraft.world.entity.player.Player;
- import org.joml.Matrix4f;
+-import org.joml.Matrix4f;
 -import org.lwjgl.glfw.GLFW;
- import sonar.fluxnetworks.FluxConfig;
+-import sonar.fluxnetworks.FluxConfig;
  import sonar.fluxnetworks.FluxNetworks;
  import sonar.fluxnetworks.client.gui.EnumNavigationTab;
-@@ -28,11 +27,11 @@ public abstract class GuiFocusable extends AbstractContainerScreen<FluxMenu> {
+ import sonar.fluxnetworks.client.gui.button.FluxEditBox;
+@@ -28,11 +23,11 @@ public abstract class GuiFocusable extends AbstractContainerScreen<FluxMenu> {
  
      public static final int TEXTURE_SIZE = 512;
  
@@ -800,9 +817,15 @@ index 92697b1..158d8ea 100644
              FluxNetworks.MODID, "textures/gui/gui_icon.png");
  
      public GuiFocusable(FluxMenu menu, @Nonnull Player player) {
-@@ -58,9 +57,9 @@ public abstract class GuiFocusable extends AbstractContainerScreen<FluxMenu> {
-     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-         InputConstants.Key key = InputConstants.getKey(keyCode, scanCode);
+@@ -55,12 +50,13 @@ public abstract class GuiFocusable extends AbstractContainerScreen<FluxMenu> {
+     }
+ 
+     @Override
+-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+-        InputConstants.Key key = InputConstants.getKey(keyCode, scanCode);
++    public boolean keyPressed(KeyEvent event) {
++        int keyCode = event.keycode();
++        InputConstants.Key key = InputConstants.getKey(event);
          if (getFocused() != null) {
 -            if (keyCode == GLFW.GLFW_KEY_ESCAPE ||
 -                    keyCode == GLFW.GLFW_KEY_ENTER ||
@@ -813,7 +836,7 @@ index 92697b1..158d8ea 100644
                  setFocused(null);
                  return true;
              }
-@@ -68,7 +67,7 @@ public abstract class GuiFocusable extends AbstractContainerScreen<FluxMenu> {
+@@ -68,7 +64,7 @@ public abstract class GuiFocusable extends AbstractContainerScreen<FluxMenu> {
                  // consume the event if there's a focus
                  return true;
              }
@@ -822,16 +845,28 @@ index 92697b1..158d8ea 100644
              if (this instanceof GuiPopupCore<?> core) {
                  core.mHost.closePopup();
                  return true;
-@@ -97,14 +96,14 @@ public abstract class GuiFocusable extends AbstractContainerScreen<FluxMenu> {
+@@ -82,7 +78,7 @@ public abstract class GuiFocusable extends AbstractContainerScreen<FluxMenu> {
+             }
+             return true;
+         }
+-        boolean result = super.keyPressed(keyCode, scanCode, modifiers);
++        boolean result = super.keyPressed(event);
+         // consume the event if there's a focus
+         return result || getFocused() != null;
+     }
+@@ -97,49 +93,22 @@ public abstract class GuiFocusable extends AbstractContainerScreen<FluxMenu> {
  //        }
      }
  
 -    protected void blitBackgroundOrFrame(@Nonnull GuiGraphics gr) {
+-        float cx = width / 2f;
+-        float cy = height / 2f + 5;
+-        blitF(gr.pose().last().pose(), cx - 86, cy - 86, 0, 172, 172,
+-                0, 0, 1, 1);
 +    protected void blitBackgroundOrFrame(@Nonnull GuiGraphicsExtractor gr) {
-         float cx = width / 2f;
-         float cy = height / 2f + 5;
-         blitF(gr.pose().last().pose(), cx - 86, cy - 86, 0, 172, 172,
-                 0, 0, 1, 1);
++        int cx = width / 2;
++        int cy = height / 2 + 5;
++        gr.blit(BACKGROUND, cx - 86, cx + 86, cy - 86, cy + 86, 0f, 1f, 0f, 1f);
      }
  
 -    public static void blitF(@Nonnull GuiGraphics gr, float x, float y, float width, float height,
@@ -839,10 +874,22 @@ index 92697b1..158d8ea 100644
                               float uOffset, float vOffset, float uWidth, float vHeight) {
          float minU = uOffset / TEXTURE_SIZE;
          float minV = vOffset / TEXTURE_SIZE;
-@@ -124,22 +123,7 @@ public abstract class GuiFocusable extends AbstractContainerScreen<FluxMenu> {
-         BufferUploader.drawWithShader(builder.buildOrThrow());
-     }
- 
+         float maxU = (uOffset + uWidth) / TEXTURE_SIZE;
+         float maxV = (vOffset + vHeight) / TEXTURE_SIZE;
+-        blitF(gr.pose().last().pose(), x, y, 0, width, height, minU, minV, maxU, maxV);
+-    }
+-
+-    public static void blitF(Matrix4f matrix, float x, float y, float z, float width, float height,
+-                             float minU, float minV, float maxU, float maxV) {
+-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+-        BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+-        builder.addVertex(matrix, x + width, y, z).setUv(maxU, minV);
+-        builder.addVertex(matrix, x, y, z).setUv(minU, minV);
+-        builder.addVertex(matrix, x, y + height, z).setUv(minU, maxV);
+-        builder.addVertex(matrix, x + width, y + height, z).setUv(maxU, maxV);
+-        BufferUploader.drawWithShader(builder.buildOrThrow());
+-    }
+-
 -    private static final boolean sHasExtendedGuiGraphics;
 -
 -    static {
@@ -856,49 +903,51 @@ index 92697b1..158d8ea 100644
 -            FluxNetworks.LOGGER.error(e);
 -        }
 -        sHasExtendedGuiGraphics = found;
--    }
--
++        gr.blit(ICON, (int) x, (int) (x + width), (int) y, (int) (y + height), minU, maxU, minV, maxV);
+     }
+ 
      public static boolean useModernDesign() {
 -        return sHasExtendedGuiGraphics && FluxConfig.enableModernDesign;
 +        return false;
      }
  }
 diff --git a/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiPopupCore.java b/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiPopupCore.java
-index 433ae38..3fd51fb 100644
+index 433ae38..7276d83 100644
 --- a/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiPopupCore.java
 +++ b/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiPopupCore.java
 @@ -1,11 +1,11 @@
  package sonar.fluxnetworks.client.gui.basic;
  
- import com.mojang.blaze3d.systems.RenderSystem;
+-import com.mojang.blaze3d.systems.RenderSystem;
 -import net.minecraft.client.gui.GuiGraphics;
++import com.mojang.blaze3d.platform.InputConstants;
 +import net.minecraft.client.gui.GuiGraphicsExtractor;
  import net.minecraft.client.gui.components.EditBox;
  import net.minecraft.client.gui.components.Renderable;
  import net.minecraft.client.gui.components.events.GuiEventListener;
 -import org.lwjgl.glfw.GLFW;
-+import com.mojang.blaze3d.platform.InputConstants;
++import net.minecraft.client.input.MouseButtonEvent;
  import sonar.fluxnetworks.client.mui.MUIIntegration;
  import sonar.fluxnetworks.common.util.FluxUtils;
  
-@@ -37,45 +37,37 @@ public abstract class GuiPopupCore<T extends GuiFluxCore> extends GuiFocusable {
+@@ -37,56 +37,51 @@ public abstract class GuiPopupCore<T extends GuiFluxCore> extends GuiFocusable {
      }
  
      @Override
 -    public final void render(@Nonnull GuiGraphics gr, int mouseX, int mouseY, float deltaTicks) {
-+    public final void render(@Nonnull GuiGraphicsExtractor gr, int mouseX, int mouseY, float deltaTicks) {
++    public final void extractRenderState(@Nonnull GuiGraphicsExtractor gr) {
          throw new UnsupportedOperationException();
      }
  
      @Override
 -    protected void renderLabels(@Nonnull GuiGraphics gr, int mouseX, int mouseY) {
-+    protected void renderLabels(@Nonnull GuiGraphicsExtractor gr, int mouseX, int mouseY) {
++    protected void extractLabels(@Nonnull GuiGraphicsExtractor gr) {
          throw new UnsupportedOperationException();
      }
  
      @Override
 -    protected final void renderBg(@Nonnull GuiGraphics gr, float deltaTicks, int mouseX, int mouseY) {
-+    protected final void renderBg(@Nonnull GuiGraphicsExtractor gr, float deltaTicks, int mouseX, int mouseY) {
++    public final void extractBackground(@Nonnull GuiGraphicsExtractor gr) {
          throw new UnsupportedOperationException();
      }
  
@@ -932,9 +981,28 @@ index 433ae38..3fd51fb 100644
          // dimmer
          int bgColor = (int) (mAlpha * 128) << 24;
          gr.fill(0, 0, width, height, bgColor);
-@@ -98,7 +90,7 @@ public abstract class GuiPopupCore<T extends GuiFluxCore> extends GuiFocusable {
+ 
+         for (Renderable widget : renderables) {
+-            widget.render(gr, mouseX, mouseY, deltaTicks);
++            widget.extractRenderState(gr);
+         }
+     }
+ 
+     @Override
+-    public boolean mouseClicked(double mouseX, double mouseY, int mouseButton) {
++    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
++        double mouseX = event.x();
++        double mouseY = event.y();
++        int mouseButton = event.button();
+         boolean result = false;
+         for (GuiButtonCore button : mButtons) {
+             if (button.mClickable && button.isMouseHovered(mouseX, mouseY)) {
+@@ -96,9 +91,9 @@ public abstract class GuiPopupCore<T extends GuiFluxCore> extends GuiFocusable {
+             }
+         }
          for (GuiEventListener child : this.children()) {
-             if (child.mouseClicked(mouseX, mouseY, mouseButton)) {
+-            if (child.mouseClicked(mouseX, mouseY, mouseButton)) {
++            if (child.mouseClicked(event, doubleClick)) {
                  setFocused(child);
 -                if (mouseButton == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
 +                if (mouseButton == InputConstants.MOUSE_BUTTON_LEFT) {
@@ -942,32 +1010,148 @@ index 433ae38..3fd51fb 100644
                  }
                  return true;
 diff --git a/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiPopupHost.java b/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiPopupHost.java
-index b56e658..e301592 100644
+index b56e658..aed2e7c 100644
 --- a/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiPopupHost.java
 +++ b/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiPopupHost.java
-@@ -1,10 +1,10 @@
+@@ -1,10 +1,13 @@
  package sonar.fluxnetworks.client.gui.basic;
  
 -import net.minecraft.client.gui.GuiGraphics;
 +import net.minecraft.client.gui.GuiGraphicsExtractor;
  import net.minecraft.client.gui.components.EditBox;
  import net.minecraft.client.gui.components.events.GuiEventListener;
++import net.minecraft.client.input.CharacterEvent;
++import net.minecraft.client.input.KeyEvent;
++import net.minecraft.client.input.MouseButtonEvent;
  import net.minecraft.world.entity.player.Player;
 -import org.lwjgl.glfw.GLFW;
 +import com.mojang.blaze3d.platform.InputConstants;
  import sonar.fluxnetworks.common.connection.FluxMenu;
  
  import javax.annotation.Nonnull;
-@@ -81,7 +81,7 @@ public abstract class GuiPopupHost extends GuiFocusable {
+@@ -26,7 +29,7 @@ public abstract class GuiPopupHost extends GuiFocusable {
+         }
+         closePopup();
+         mCurrentPopup = popup;
+-        mCurrentPopup.init(getMinecraft(), width, height);
++        mCurrentPopup.init(width, height);
+         onPopupOpen(mCurrentPopup);
+     }
+ 
+@@ -73,15 +76,18 @@ public abstract class GuiPopupHost extends GuiFocusable {
+     //// mouse click \\\\
+ 
+     @Override
+-    public final boolean mouseClicked(double mouseX, double mouseY, int mouseButton) {
++    public final boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
++        double mouseX = event.x();
++        double mouseY = event.y();
++        int mouseButton = event.button();
+         if (mCurrentPopup != null) {
+-            return mCurrentPopup.mouseClicked(mouseX, mouseY, mouseButton);
++            return mCurrentPopup.mouseClicked(event, doubleClick);
+         }
+         boolean result = onMouseClicked(mouseX, mouseY, mouseButton);
          for (GuiEventListener child : children()) {
-             if (child.mouseClicked(mouseX, mouseY, mouseButton)) {
+-            if (child.mouseClicked(mouseX, mouseY, mouseButton)) {
++            if (child.mouseClicked(event, doubleClick)) {
                  setFocused(child);
 -                if (mouseButton == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
 +                if (mouseButton == InputConstants.MOUSE_BUTTON_LEFT) {
                      setDragging(true);
                  }
                  return true;
-@@ -206,14 +206,14 @@ public abstract class GuiPopupHost extends GuiFocusable {
+@@ -109,12 +115,12 @@ public abstract class GuiPopupHost extends GuiFocusable {
+     //// mouse release \\\\
+ 
+     @Override
+-    public final boolean mouseReleased(double mouseX, double mouseY, int mouseButton) {
++    public final boolean mouseReleased(MouseButtonEvent event) {
+         if (mCurrentPopup != null) {
+-            return mCurrentPopup.mouseReleased(mouseX, mouseY, mouseButton);
++            return mCurrentPopup.mouseReleased(event);
+         }
+-        return onMouseReleased(mouseX, mouseY, mouseButton) ||
+-                super.mouseReleased(mouseX, mouseY, mouseButton);
++        return onMouseReleased(event.x(), event.y(), event.button()) ||
++                super.mouseReleased(event);
+     }
+ 
+     public boolean onMouseReleased(double mouseX, double mouseY, int mouseButton) {
+@@ -124,12 +130,12 @@ public abstract class GuiPopupHost extends GuiFocusable {
+     //// mouse dragged \\\\
+ 
+     @Override
+-    public final boolean mouseDragged(double mouseX, double mouseY, int mouseButton, double deltaX, double deltaY) {
++    public final boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+         if (mCurrentPopup != null) {
+-            return mCurrentPopup.mouseDragged(mouseX, mouseY, mouseButton, deltaX, deltaY);
++            return mCurrentPopup.mouseDragged(event, deltaX, deltaY);
+         }
+-        return onMouseDragged(mouseX, mouseY, mouseButton, deltaX, mouseY) ||
+-                super.mouseDragged(mouseX, mouseY, mouseButton, deltaX, mouseY);
++        return onMouseDragged(event.x(), event.y(), event.button(), deltaX, deltaY) ||
++                super.mouseDragged(event, deltaX, deltaY);
+     }
+ 
+     public boolean onMouseDragged(double mouseX, double mouseY, int mouseButton, double deltaX, double deltaY) {
+@@ -154,12 +160,12 @@ public abstract class GuiPopupHost extends GuiFocusable {
+     //// key pressed \\\\
+ 
+     @Override
+-    public final boolean keyPressed(int keyCode, int scanCode, int modifiers) {
++    public final boolean keyPressed(KeyEvent event) {
+         if (mCurrentPopup != null) {
+-            return mCurrentPopup.keyPressed(keyCode, scanCode, modifiers);
++            return mCurrentPopup.keyPressed(event);
+         }
+-        return onKeyPressed(keyCode, scanCode, modifiers) ||
+-                super.keyPressed(keyCode, scanCode, modifiers);
++        return onKeyPressed(event.keycode(), event.key(), event.modifiers()) ||
++                super.keyPressed(event);
+     }
+ 
+     public boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
+@@ -169,12 +175,12 @@ public abstract class GuiPopupHost extends GuiFocusable {
+     //// key released \\\\
+ 
+     @Override
+-    public final boolean keyReleased(int keyCode, int scanCode, int modifiers) {
++    public final boolean keyReleased(KeyEvent event) {
+         if (mCurrentPopup != null) {
+-            return mCurrentPopup.keyReleased(keyCode, scanCode, modifiers);
++            return mCurrentPopup.keyReleased(event);
+         }
+-        return onKeyReleased(keyCode, scanCode, modifiers) ||
+-                super.keyReleased(keyCode, scanCode, modifiers);
++        return onKeyReleased(event.keycode(), event.key(), event.modifiers()) ||
++                super.keyReleased(event);
+     }
+ 
+     public boolean onKeyReleased(int keyCode, int scanCode, int modifiers) {
+@@ -184,12 +190,12 @@ public abstract class GuiPopupHost extends GuiFocusable {
+     //// char typed \\\\
+ 
+     @Override
+-    public final boolean charTyped(char c, int modifiers) {
++    public final boolean charTyped(CharacterEvent event) {
+         if (mCurrentPopup != null) {
+-            return mCurrentPopup.charTyped(c, modifiers);
++            return mCurrentPopup.charTyped(event);
+         }
+-        return onCharTypes(c, modifiers) ||
+-                super.charTyped(c, modifiers);
++        return onCharTypes((char) event.codepoint(), 0) ||
++                super.charTyped(event);
+     }
+ 
+     public boolean onCharTypes(char c, int modifiers) {
+@@ -202,42 +208,42 @@ public abstract class GuiPopupHost extends GuiFocusable {
+     public void init() {
+         super.init();
+         if (mCurrentPopup != null) {
+-            mCurrentPopup.init(getMinecraft(), width, height);
++            mCurrentPopup.init(width, height);
          }
      }
  
@@ -981,11 +1165,15 @@ index b56e658..e301592 100644
  
      @Override
 -    public final void render(@Nonnull GuiGraphics gr, int mouseX, int mouseY, float partialTick) {
-+    public final void render(@Nonnull GuiGraphicsExtractor gr, int mouseX, int mouseY, float partialTick) {
-         super.render(gr, mouseX, mouseY, partialTick);
-         // The last parameter should be partialTick, but there was a bug in Vanilla that passed it
-         // as deltaTicks, NeoForge fixed it. But we do need deltaTicks instead of partialTick...
-@@ -221,21 +221,21 @@ public abstract class GuiPopupHost extends GuiFocusable {
+-        super.render(gr, mouseX, mouseY, partialTick);
+-        // The last parameter should be partialTick, but there was a bug in Vanilla that passed it
+-        // as deltaTicks, NeoForge fixed it. But we do need deltaTicks instead of partialTick...
+-        float deltaTicks = getMinecraft().getTimer().getRealtimeDeltaTicks();
++    public final void extractRenderState(@Nonnull GuiGraphicsExtractor gr) {
++        super.extractRenderState(gr);
++        int mouseX = gr.mouseX();
++        int mouseY = gr.mouseY();
++        float deltaTicks = getMinecraft().getDeltaTracker().getRealtimeDeltaTicks();
          drawForegroundLayer(gr, mouseX, mouseY, deltaTicks);
  
          if (mCurrentPopup != null) {
@@ -1004,15 +1192,19 @@ index b56e658..e301592 100644
  
      @Override
 -    protected final void renderLabels(@Nonnull GuiGraphics gr, int mouseX, int mouseY) {
-+    protected final void renderLabels(@Nonnull GuiGraphicsExtractor gr, int mouseX, int mouseY) {
++    protected final void extractLabels(@Nonnull GuiGraphicsExtractor gr) {
      }
  
      @Override
 -    protected final void renderBg(@Nonnull GuiGraphics gr, float partialTick, int mouseX, int mouseY) {
-+    protected final void renderBg(@Nonnull GuiGraphicsExtractor gr, float partialTick, int mouseX, int mouseY) {
-         float deltaTicks = getMinecraft().getTimer().getRealtimeDeltaTicks();
-         drawBackgroundLayer(gr, mouseX, mouseY, deltaTicks);
+-        float deltaTicks = getMinecraft().getTimer().getRealtimeDeltaTicks();
+-        drawBackgroundLayer(gr, mouseX, mouseY, deltaTicks);
++    public final void extractBackground(@Nonnull GuiGraphicsExtractor gr) {
++        float deltaTicks = getMinecraft().getDeltaTracker().getRealtimeDeltaTicks();
++        drawBackgroundLayer(gr, gr.mouseX(), gr.mouseY(), deltaTicks);
      }
+ 
+     @Override
 diff --git a/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiTabCore.java b/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiTabCore.java
 index 47ba435..918d6db 100644
 --- a/src/main/java/sonar/fluxnetworks/client/gui/basic/GuiTabCore.java
@@ -1251,7 +1443,7 @@ index cb10078..2be28b9 100644
  
      public void toggle() {
 diff --git a/src/main/java/sonar/fluxnetworks/client/gui/button/FluxEditBox.java b/src/main/java/sonar/fluxnetworks/client/gui/button/FluxEditBox.java
-index aad496b..248b880 100644
+index aad496b..8f9d550 100644
 --- a/src/main/java/sonar/fluxnetworks/client/gui/button/FluxEditBox.java
 +++ b/src/main/java/sonar/fluxnetworks/client/gui/button/FluxEditBox.java
 @@ -2,7 +2,7 @@ package sonar.fluxnetworks.client.gui.button;
@@ -1263,16 +1455,17 @@ index aad496b..248b880 100644
  import net.minecraft.client.gui.components.EditBox;
  import net.minecraft.network.chat.*;
  import net.minecraft.util.FormattedCharSequence;
-@@ -60,7 +60,7 @@ public class FluxEditBox extends EditBox {
+@@ -60,8 +60,7 @@ public class FluxEditBox extends EditBox {
      }
  
      @Override
 -    public void renderWidget(@Nonnull GuiGraphics gr, int mouseX, int mouseY, float deltaTicks) {
-+    public void renderWidget(@Nonnull GuiGraphicsExtractor gr, int mouseX, int mouseY, float deltaTicks) {
-         Minecraft.getInstance().gameRenderer.lightTexture().turnOnLightLayer();
+-        Minecraft.getInstance().gameRenderer.lightTexture().turnOnLightLayer();
++    public void extractWidgetRenderState(@Nonnull GuiGraphicsExtractor gr) {
          if (isVisible()) {
              if (GuiFocusable.useModernDesign()) {
-@@ -74,15 +74,15 @@ public class FluxEditBox extends EditBox {
+                 MUIIntegration.drawEditBoxBorder(gr, getX() - mHeaderWidth, getY(), width + mHeaderWidth, height, mOutlineColor);
+@@ -74,15 +73,15 @@ public class FluxEditBox extends EditBox {
              }
          }
  
@@ -1283,7 +1476,8 @@ index aad496b..248b880 100644
 +        gr.pose().translate(4, dy);
  
          setBordered(false);
-         super.renderWidget(gr, mouseX, mouseY, deltaTicks);
+-        super.renderWidget(gr, mouseX, mouseY, deltaTicks);
++        super.extractWidgetRenderState(gr);
  
 -        gr.drawString(mFont, mHeader, getX() - mHeaderWidth, getY(), mOutlineColor);
 -        gr.pose().popPose();
@@ -1292,6 +1486,15 @@ index aad496b..248b880 100644
      }
  
      @Override
+@@ -158,7 +157,7 @@ public class FluxEditBox extends EditBox {
+     }
+ 
+     public FluxEditBox setTextInvisible() {
+-        setFormatter(FluxEditBox::getInvisibleText);
++        addFormatter(FluxEditBox::getInvisibleText);
+         return this;
+     }
+ 
 diff --git a/src/main/java/sonar/fluxnetworks/client/gui/button/InventoryButton.java b/src/main/java/sonar/fluxnetworks/client/gui/button/InventoryButton.java
 index c72dcb9..e5f6901 100644
 --- a/src/main/java/sonar/fluxnetworks/client/gui/button/InventoryButton.java
@@ -1638,21 +1841,22 @@ index 432890d..9f18288 100644
                  mHost.closePopup();
              } else if (button == mApply) {
 diff --git a/src/main/java/sonar/fluxnetworks/client/gui/popup/PopupMemberEdit.java b/src/main/java/sonar/fluxnetworks/client/gui/popup/PopupMemberEdit.java
-index 811236d..74584b3 100644
+index 811236d..673bbb3 100644
 --- a/src/main/java/sonar/fluxnetworks/client/gui/popup/PopupMemberEdit.java
 +++ b/src/main/java/sonar/fluxnetworks/client/gui/popup/PopupMemberEdit.java
-@@ -1,8 +1,8 @@
+@@ -1,8 +1,9 @@
  package sonar.fluxnetworks.client.gui.popup;
  
  import net.minecraft.ChatFormatting;
 -import net.minecraft.client.gui.GuiGraphics;
 -import org.lwjgl.glfw.GLFW;
 +import net.minecraft.client.gui.GuiGraphicsExtractor;
++import net.minecraft.client.input.KeyEvent;
 +import com.mojang.blaze3d.platform.InputConstants;
  import sonar.fluxnetworks.api.FluxConstants;
  import sonar.fluxnetworks.api.FluxTranslate;
  import sonar.fluxnetworks.api.network.AccessLevel;
-@@ -69,29 +69,29 @@ public class PopupMemberEdit extends GuiPopupCore<GuiTabMembers> {
+@@ -69,29 +70,29 @@ public class PopupMemberEdit extends GuiPopupCore<GuiTabMembers> {
      }
  
      @Override
@@ -1691,7 +1895,7 @@ index 811236d..74584b3 100644
                      mTransferOwnership.x + mTransferOwnership.width / 2, mTransferOwnership.y + 14, 0xffffff);
          }
      }
-@@ -104,7 +104,7 @@ public class PopupMemberEdit extends GuiPopupCore<GuiTabMembers> {
+@@ -104,7 +105,7 @@ public class PopupMemberEdit extends GuiPopupCore<GuiTabMembers> {
      @Override
      public void onButtonClicked(GuiButtonCore button, int mouseX, int mouseY, int mouseButton) {
          super.onButtonClicked(button, mouseX, mouseY, mouseButton);
@@ -1700,15 +1904,26 @@ index 811236d..74584b3 100644
              byte type = 0;
              boolean send = true;
              if (button == mSetAsUser) {
-@@ -129,7 +129,7 @@ public class PopupMemberEdit extends GuiPopupCore<GuiTabMembers> {
+@@ -127,9 +128,9 @@ public class PopupMemberEdit extends GuiPopupCore<GuiTabMembers> {
+     }
+ 
      @Override
-     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
++    public boolean keyPressed(KeyEvent event) {
          if (mTransferOwnership != null) {
 -            if ((modifiers & GLFW.GLFW_MOD_SHIFT) != 0) {
-+            if ((modifiers & InputConstants.MOD_SHIFT) != 0) {
++            if ((event.modifiers() & InputConstants.MOD_SHIFT) != 0) {
                  mTransferOwnershipCount++;
                  if (mTransferOwnershipCount > 1) {
                      mTransferOwnership.setClickable(mHost.getAccessLevel().canDelete() &&
+@@ -140,6 +141,6 @@ public class PopupMemberEdit extends GuiPopupCore<GuiTabMembers> {
+                 mTransferOwnership.setClickable(false);
+             }
+         }
+-        return super.keyPressed(keyCode, scanCode, modifiers);
++        return super.keyPressed(event);
+     }
+ }
 diff --git a/src/main/java/sonar/fluxnetworks/client/gui/popup/PopupNetworkPassword.java b/src/main/java/sonar/fluxnetworks/client/gui/popup/PopupNetworkPassword.java
 index 73f82cb..c7f6416 100644
 --- a/src/main/java/sonar/fluxnetworks/client/gui/popup/PopupNetworkPassword.java
@@ -1943,7 +2158,7 @@ index 5b06f2c..f9e128d 100644
  
      @Override
 diff --git a/src/main/java/sonar/fluxnetworks/client/gui/tab/GuiTabEditAbstract.java b/src/main/java/sonar/fluxnetworks/client/gui/tab/GuiTabEditAbstract.java
-index ab4d50b..4a2baf8 100644
+index ab4d50b..df97385 100644
 --- a/src/main/java/sonar/fluxnetworks/client/gui/tab/GuiTabEditAbstract.java
 +++ b/src/main/java/sonar/fluxnetworks/client/gui/tab/GuiTabEditAbstract.java
 @@ -1,9 +1,9 @@
@@ -1958,7 +2173,15 @@ index ab4d50b..4a2baf8 100644
  import sonar.fluxnetworks.api.FluxTranslate;
  import sonar.fluxnetworks.api.network.SecurityLevel;
  import sonar.fluxnetworks.client.gui.EnumNavigationTab;
-@@ -57,17 +57,17 @@ public abstract class GuiTabEditAbstract extends GuiTabCore {
+@@ -48,7 +48,6 @@ public abstract class GuiTabEditAbstract extends GuiTabCore {
+                             leftPos + 16, topPos + 62, 144, 12)
+                     .setOutlineColor(0xFF808080)
+                     .setTextInvisible();
+-            mPassword.setFilter(string -> string != null && (string.isEmpty() || !FluxUtils.isBadPassword(string)));
+             mPassword.setMaxLength(FluxNetwork.MAX_PASSWORD_LENGTH);
+             mPassword.setResponder(string -> onEditSettingsChanged());
+             mPassword.setVisible(mSecurityLevel == SecurityLevel.ENCRYPTED);
+@@ -57,17 +56,17 @@ public abstract class GuiTabEditAbstract extends GuiTabCore {
      }
  
      @Override
@@ -1981,7 +2204,7 @@ index ab4d50b..4a2baf8 100644
  
              renderNetwork(gr, mNetworkName.getValue(), mColorButton.mColor, topPos + 126);
          }
-@@ -78,7 +78,7 @@ public abstract class GuiTabEditAbstract extends GuiTabCore {
+@@ -78,7 +77,7 @@ public abstract class GuiTabEditAbstract extends GuiTabCore {
          if (super.onMouseClicked(mouseX, mouseY, mouseButton)) {
              return true;
          }
@@ -1990,7 +2213,7 @@ index ab4d50b..4a2baf8 100644
              if (mouseX >= leftPos + 36 && mouseX < leftPos + 96 && mouseY >= topPos + 48 && mouseY < topPos + 56) {
                  mSecurityLevel = FluxUtils.cycle(mSecurityLevel, SecurityLevel.VALUES);
                  mPassword.setVisible(mSecurityLevel == SecurityLevel.ENCRYPTED);
-@@ -103,7 +103,7 @@ public abstract class GuiTabEditAbstract extends GuiTabCore {
+@@ -103,7 +102,7 @@ public abstract class GuiTabEditAbstract extends GuiTabCore {
              mColorButton = (ColorButton) button;
              mColorButton.setSelected(true);
              onEditSettingsChanged();
@@ -2498,27 +2721,32 @@ index e1e7a3f..67a288f 100644
          }
          if (button instanceof InventoryButton btn) {
 diff --git a/src/main/java/sonar/fluxnetworks/client/jei/CreatingFluxRecipeCategory.java b/src/main/java/sonar/fluxnetworks/client/jei/CreatingFluxRecipeCategory.java
-index c2146ac..650157d 100644
+index c2146ac..3f0bbe2 100644
 --- a/src/main/java/sonar/fluxnetworks/client/jei/CreatingFluxRecipeCategory.java
 +++ b/src/main/java/sonar/fluxnetworks/client/jei/CreatingFluxRecipeCategory.java
-@@ -11,14 +11,14 @@ import mezz.jei.api.recipe.*;
+@@ -11,19 +11,11 @@ import mezz.jei.api.recipe.*;
  import mezz.jei.api.recipe.category.IRecipeCategory;
  import net.minecraft.client.Minecraft;
  import net.minecraft.client.gui.Font;
 -import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.renderer.LightTexture;
+-import net.minecraft.client.renderer.MultiBufferSource;
+-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+-import net.minecraft.client.renderer.entity.ItemRenderer;
+-import net.minecraft.client.renderer.texture.OverlayTexture;
 +import net.minecraft.client.gui.GuiGraphicsExtractor;
- import net.minecraft.client.renderer.LightTexture;
- import net.minecraft.client.renderer.MultiBufferSource;
- import net.minecraft.client.renderer.block.BlockRenderDispatcher;
- import net.minecraft.client.renderer.entity.ItemRenderer;
- import net.minecraft.client.renderer.texture.OverlayTexture;
  import net.minecraft.network.chat.Component;
 -import net.minecraft.resources.ResourceLocation;
+-import net.minecraft.util.Mth;
 +import net.minecraft.resources.Identifier;
- import net.minecraft.util.Mth;
  import net.minecraft.world.item.*;
  import net.minecraft.world.level.block.Blocks;
-@@ -36,7 +36,7 @@ import java.util.*;
+-import net.neoforged.neoforge.client.model.data.ModelData;
+-import org.joml.Quaternionf;
+ import sonar.fluxnetworks.FluxNetworks;
+ import sonar.fluxnetworks.api.FluxTranslate;
+ import sonar.fluxnetworks.register.RegistryBlocks;
+@@ -36,7 +28,7 @@ import java.util.*;
  @ParametersAreNonnullByDefault
  public class CreatingFluxRecipeCategory implements IRecipeCategory<CreatingFluxRecipe> {
  
@@ -2527,15 +2755,68 @@ index c2146ac..650157d 100644
              "textures/gui/gui_creating_flux_recipe.png");
  
      public static final RecipeType<CreatingFluxRecipe> RECIPE_TYPE =
-@@ -121,7 +121,7 @@ public class CreatingFluxRecipeCategory implements IRecipeCategory<CreatingFluxR
+@@ -121,52 +113,23 @@ public class CreatingFluxRecipeCategory implements IRecipeCategory<CreatingFluxR
  
      @Override
      public void draw(@Nonnull CreatingFluxRecipe recipe, @Nonnull IRecipeSlotsView recipeSlotsView,
 -                     @Nonnull GuiGraphics guiGraphics, double mouseX, double mouseY) {
+-        MultiBufferSource.BufferSource bufferSource = Minecraft.getInstance().renderBuffers().bufferSource();
+-        ItemRenderer itemRenderer = Minecraft.getInstance().getItemRenderer();
+-        BlockRenderDispatcher dispatcher = Minecraft.getInstance().getBlockRenderer();
+-
 +                     @Nonnull GuiGraphicsExtractor guiGraphics, double mouseX, double mouseY) {
-         MultiBufferSource.BufferSource bufferSource = Minecraft.getInstance().renderBuffers().bufferSource();
-         ItemRenderer itemRenderer = Minecraft.getInstance().getItemRenderer();
-         BlockRenderDispatcher dispatcher = Minecraft.getInstance().getBlockRenderer();
+         // Replaces the old getBackground() method
+         background.draw(guiGraphics);
+ 
+-        Quaternionf quat = new Quaternionf();
+-        quat.rotationXYZ(30 * Mth.DEG_TO_RAD, 45 * Mth.DEG_TO_RAD, 0);
+-
+-        //// OBSIDIAN
+-        guiGraphics.pose().pushPose();
+         int value = timer.getValue();
+-        double offset = (value > 160 ? 160 - (value - 160) : value) / 10F;
+-        guiGraphics.pose().translate(52, 10 + offset, 128);
+-        guiGraphics.pose().scale(16, 16, 16);
+-        guiGraphics.pose().mulPose(quat);
+-        dispatcher.renderSingleBlock(recipe.crusher().defaultBlockState(), guiGraphics.pose(), bufferSource,
+-                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null);
+-        guiGraphics.pose().popPose();
+-
+-        //// BEDROCK
+-        guiGraphics.pose().pushPose();
+-        guiGraphics.pose().translate(52, 40, 128 - 32);
+-        guiGraphics.pose().scale(16, 16, 16);
+-        guiGraphics.pose().mulPose(quat);
+-        dispatcher.renderSingleBlock(recipe.base().defaultBlockState(), guiGraphics.pose(), bufferSource,
+-                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null);
+-        guiGraphics.pose().popPose();
+-
+-        //// ITEM
+-        guiGraphics.pose().pushPose();
+-        guiGraphics.pose().translate(63, 36, 128 - 16);
+-        guiGraphics.pose().scale(16, -16, 16);
++        float offset = (value > 160 ? 160 - (value - 160) : value) / 10F;
+         ItemStack toDisplay = value > 160 ? recipe.output() : recipe.input();
+-        guiGraphics.pose().mulPose(quat.rotationXYZ(toDisplay.getItem() instanceof BlockItem ? 30 * Mth.DEG_TO_RAD : 0,
+-                (-90 + 180 * ((float) value / timer.getMaxValue())) * Mth.DEG_TO_RAD, 0));
+-        itemRenderer.renderStatic(toDisplay, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT,
+-                OverlayTexture.NO_OVERLAY, guiGraphics.pose(), bufferSource, null, 0);
+-        guiGraphics.pose().popPose();
+ 
+-        bufferSource.endBatch();
++        // Crusher block (animated vertically)
++        guiGraphics.fakeItem(new ItemStack(recipe.crusher()), 56, Math.round(10 + offset));
++        // Input/output item in the middle
++        guiGraphics.fakeItem(toDisplay, 56, 28);
++        // Base block
++        guiGraphics.fakeItem(new ItemStack(recipe.base()), 56, 44);
+ 
+         Font fontRenderer = Minecraft.getInstance().font;
+         String help = FluxTranslate.JEI_LEFT_CLICK.format(recipe.crusher().getName().getString());
+-        guiGraphics.drawString(fontRenderer, help, 64 - fontRenderer.width(help) / 2, 68, 0xff404040, false);
++        guiGraphics.centeredText(fontRenderer, help, 64, 68, 0xff404040);
+     }
+ }
 diff --git a/src/main/java/sonar/fluxnetworks/client/jei/JEIIntegration.java b/src/main/java/sonar/fluxnetworks/client/jei/JEIIntegration.java
 index 8e4d574..e52d54c 100644
 --- a/src/main/java/sonar/fluxnetworks/client/jei/JEIIntegration.java
@@ -3079,6 +3360,23 @@ index ed7def9..7d79a83 100644
 +        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
      }
  }
+diff --git a/src/main/java/sonar/fluxnetworks/common/block/FluxControllerBlock.java b/src/main/java/sonar/fluxnetworks/common/block/FluxControllerBlock.java
+index 717aa40..40cc578 100644
+--- a/src/main/java/sonar/fluxnetworks/common/block/FluxControllerBlock.java
++++ b/src/main/java/sonar/fluxnetworks/common/block/FluxControllerBlock.java
+@@ -37,12 +37,6 @@ public class FluxControllerBlock extends FluxDeviceBlock {
+         return FluxShapes.FLUX_CONTROLLER_VOXEL;
+     }
+ 
+-    @Override
+-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+-        tooltip.add(FluxTranslate.FLUX_CONTROLLER_TOOLTIP.getComponent());
+-        super.appendHoverText(stack, context, tooltip, flag);
+-    }
+-
+     @Nullable
+     @Override
+     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
 diff --git a/src/main/java/sonar/fluxnetworks/common/block/FluxDeviceBlock.java b/src/main/java/sonar/fluxnetworks/common/block/FluxDeviceBlock.java
 index b229a62..9d24d48 100644
 --- a/src/main/java/sonar/fluxnetworks/common/block/FluxDeviceBlock.java
@@ -3135,6 +3433,58 @@ index b229a62..9d24d48 100644
              if (level.getBlockEntity(pos) instanceof FluxDeviceEntity  d && !d.canPlayerAccess(player)) {
                  player.sendStatusMessage(StyleUtils.error(FluxTranslate.REMOVAL_DENIED), true);
                  level.markAndNotifyBlock();
+diff --git a/src/main/java/sonar/fluxnetworks/common/block/FluxPlugBlock.java b/src/main/java/sonar/fluxnetworks/common/block/FluxPlugBlock.java
+index 4872d5c..34489cc 100644
+--- a/src/main/java/sonar/fluxnetworks/common/block/FluxPlugBlock.java
++++ b/src/main/java/sonar/fluxnetworks/common/block/FluxPlugBlock.java
+@@ -46,12 +46,6 @@ public class FluxPlugBlock extends FluxConnectorBlock {
+         return shape;
+     }
+ 
+-    @Override
+-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+-        tooltip.add(FluxTranslate.FLUX_PLUG_TOOLTIP.getComponent());
+-        super.appendHoverText(stack, context, tooltip, flag);
+-    }
+-
+     @Nullable
+     @Override
+     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+diff --git a/src/main/java/sonar/fluxnetworks/common/block/FluxPointBlock.java b/src/main/java/sonar/fluxnetworks/common/block/FluxPointBlock.java
+index 9b8a316..07e599f 100644
+--- a/src/main/java/sonar/fluxnetworks/common/block/FluxPointBlock.java
++++ b/src/main/java/sonar/fluxnetworks/common/block/FluxPointBlock.java
+@@ -46,12 +46,6 @@ public class FluxPointBlock extends FluxConnectorBlock {
+         return shape;
+     }
+ 
+-    @Override
+-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+-        tooltip.add(FluxTranslate.FLUX_POINT_TOOLTIP.getComponent());
+-        super.appendHoverText(stack, context, tooltip, flag);
+-    }
+-
+     @Nullable
+     @Override
+     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+diff --git a/src/main/java/sonar/fluxnetworks/common/block/FluxStorageBlock.java b/src/main/java/sonar/fluxnetworks/common/block/FluxStorageBlock.java
+index 1a9f28c..3cada49 100644
+--- a/src/main/java/sonar/fluxnetworks/common/block/FluxStorageBlock.java
++++ b/src/main/java/sonar/fluxnetworks/common/block/FluxStorageBlock.java
+@@ -28,13 +28,6 @@ public abstract class FluxStorageBlock extends FluxDeviceBlock {
+         super(props);
+     }
+ 
+-    @Override
+-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+-        super.appendHoverText(stack, context, tooltip, flag);
+-        tooltip.add(FluxTranslate.FLUX_STORAGE_TOOLTIP.getComponent());
+-        tooltip.add(FluxTranslate.FLUX_STORAGE_TOOLTIP_2.makeComponent(EnergyType.FE.getStorage(getEnergyCapacity())));
+-    }
+-
+     public abstract long getEnergyCapacity();
+ 
+     public static class Basic extends FluxStorageBlock {
 diff --git a/src/main/java/sonar/fluxnetworks/common/connection/FluxNetwork.java b/src/main/java/sonar/fluxnetworks/common/connection/FluxNetwork.java
 index eedb987..c18b46f 100644
 --- a/src/main/java/sonar/fluxnetworks/common/connection/FluxNetwork.java
@@ -3213,10 +3563,24 @@ index eedb987..c18b46f 100644
                  mConnectionMap.put(pos, PhantomFluxDevice.makeUpdated(pos, c));
              }
 diff --git a/src/main/java/sonar/fluxnetworks/common/connection/FluxNetworkData.java b/src/main/java/sonar/fluxnetworks/common/connection/FluxNetworkData.java
-index bade2f3..e171874 100644
+index bade2f3..cdc68f8 100644
 --- a/src/main/java/sonar/fluxnetworks/common/connection/FluxNetworkData.java
 +++ b/src/main/java/sonar/fluxnetworks/common/connection/FluxNetworkData.java
-@@ -52,7 +52,7 @@ public final class FluxNetworkData extends SavedData {
+@@ -1,11 +1,12 @@
+ package sonar.fluxnetworks.common.connection;
+ 
++import com.mojang.serialization.Codec;
+ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+-import net.minecraft.core.HolderLookup;
+ import net.minecraft.nbt.*;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.level.saveddata.SavedData;
++import net.minecraft.world.level.saveddata.SavedDataType;
+ import net.neoforged.neoforge.server.ServerLifecycleHooks;
+ import sonar.fluxnetworks.FluxConfig;
+ import sonar.fluxnetworks.FluxNetworks;
+@@ -52,16 +53,27 @@ public final class FluxNetworkData extends SavedData {
      public static String OLD_NETWORK_ACCESS = "access";*/
  
      private final Int2ObjectOpenHashMap<FluxNetwork> mNetworks = new Int2ObjectOpenHashMap<>();
@@ -3225,7 +3589,38 @@ index bade2f3..e171874 100644
  
      private int mUniqueID = 0;
  
-@@ -151,12 +151,12 @@ public final class FluxNetworkData extends SavedData {
++    private static final Codec<FluxNetworkData> CODEC = CompoundTag.CODEC.xmap(
++            FluxNetworkData::new,
++            d -> d.save(new CompoundTag())
++    );
++
++    private static final SavedDataType<FluxNetworkData> TYPE = new SavedDataType<>(
++            FluxNetworks.location(NETWORK_DATA),
++            FluxNetworkData::new,
++            CODEC
++    );
++
+     private FluxNetworkData() {
+         // randomly choose an origin
+         mUniqueID = new SecureRandom().nextInt(50000) * 10000;
+     }
+ 
+-    private FluxNetworkData(@Nonnull CompoundTag tag, HolderLookup.Provider registries) {
++    private FluxNetworkData(@Nonnull CompoundTag tag) {
+         read(tag);
+     }
+ 
+@@ -69,8 +81,7 @@ public final class FluxNetworkData extends SavedData {
+     public static FluxNetworkData getInstance() {
+         if (data == null) {
+             ServerLevel level = ServerLifecycleHooks.getCurrentServer().overworld();
+-            data = level.getDataStorage()
+-                    .computeIfAbsent(new Factory<>(FluxNetworkData::new, FluxNetworkData::new), NETWORK_DATA);
++            data = level.getDataStorage().computeIfAbsent(TYPE);
+             FluxNetworks.LOGGER.debug("FluxNetworkData has been successfully loaded");
+         }
+         return data;
+@@ -151,12 +162,12 @@ public final class FluxNetworkData extends SavedData {
      }
  
      private void read(@Nonnull CompoundTag compound) {
@@ -3241,7 +3636,7 @@ index bade2f3..e171874 100644
              if (network.getNetworkID() > 0) {
                  mNetworks.put(network.getNetworkID(), network);
              }
-@@ -165,7 +165,7 @@ public final class FluxNetworkData extends SavedData {
+@@ -165,7 +176,7 @@ public final class FluxNetworkData extends SavedData {
          /*CompoundNBT tag = nbt.getCompound(TICKETS);
          for (String key : tag.keySet()) {
              ListNBT l2 = tag.getList(key, Constants.NBT.TAG_LONG);
@@ -3250,7 +3645,17 @@ index bade2f3..e171874 100644
              for (INBT n : l2) {
                  try {
                      set.add(((LongNBT) n).getLong());
-@@ -191,7 +191,7 @@ public final class FluxNetworkData extends SavedData {
+@@ -178,8 +189,7 @@ public final class FluxNetworkData extends SavedData {
+     }
+ 
+     @Nonnull
+-    @Override
+-    public CompoundTag save(@Nonnull CompoundTag compound, HolderLookup.Provider registries) {
++    public CompoundTag save(@Nonnull CompoundTag compound) {
+         compound.putInt(UNIQUE_ID, mUniqueID);
+ 
+         ListTag list = new ListTag();
+@@ -191,7 +201,7 @@ public final class FluxNetworkData extends SavedData {
          compound.put(NETWORKS, list);
  
          /*CompoundNBT tag = new CompoundNBT();
@@ -3447,89 +3852,204 @@ index d36ba41..561d864 100644
          return sort;
      }
 diff --git a/src/main/java/sonar/fluxnetworks/common/crafting/ConfigWipeRecipe.java b/src/main/java/sonar/fluxnetworks/common/crafting/ConfigWipeRecipe.java
-index acc6953..1c321d7 100644
+index acc6953..32abf84 100644
 --- a/src/main/java/sonar/fluxnetworks/common/crafting/ConfigWipeRecipe.java
 +++ b/src/main/java/sonar/fluxnetworks/common/crafting/ConfigWipeRecipe.java
-@@ -1,7 +1,6 @@
+@@ -1,40 +1,49 @@
  package sonar.fluxnetworks.common.crafting;
  
  import com.mojang.serialization.MapCodec;
 -import net.minecraft.MethodsReturnNonnullByDefault;
- import net.minecraft.core.HolderLookup;
- import net.minecraft.core.NonNullList;
- import net.minecraft.core.RegistryAccess;
-@@ -19,7 +18,6 @@ import java.util.function.Function;
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.core.NonNullList;
+-import net.minecraft.core.RegistryAccess;
+ import net.minecraft.network.RegistryFriendlyByteBuf;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.crafting.*;
++import net.minecraft.world.item.crafting.display.RecipeDisplay;
++import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.Block;
+ import sonar.fluxnetworks.api.FluxDataComponents;
+ import sonar.fluxnetworks.common.block.FluxStorageBlock;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+-import java.util.function.Function;
++import java.util.List;
+ 
  /**
   * save Flux Storage energy when wiping NBT
   */
 -@MethodsReturnNonnullByDefault
  @ParametersAreNonnullByDefault
- public class ConfigWipeRecipe extends ShapelessRecipe {
-     public ConfigWipeRecipe(String group, CraftingBookCategory category, ItemStack result, NonNullList<Ingredient> ingredients) {
-@@ -49,21 +47,10 @@ public class ConfigWipeRecipe extends ShapelessRecipe {
-         return Serializer.INSTANCE;
+-public class ConfigWipeRecipe extends ShapelessRecipe {
+-    public ConfigWipeRecipe(String group, CraftingBookCategory category, ItemStack result, NonNullList<Ingredient> ingredients) {
+-        super(group, category, result, ingredients);
++public class ConfigWipeRecipe extends NormalCraftingRecipe {
++    private final ShapelessRecipe delegate;
++
++    public ConfigWipeRecipe(ShapelessRecipe delegate) {
++        super(new CommonInfo(delegate.showNotification()), new CraftingBookInfo(delegate.category(), delegate.group()));
++        this.delegate = delegate;
++    }
++
++    public ShapelessRecipe delegate() {
++        return delegate;
++    }
++
++    @Override
++    protected PlacementInfo createPlacementInfo() {
++        return delegate.placementInfo();
+     }
+ 
+-    public ConfigWipeRecipe(ShapelessRecipe recipe) {
+-        // String group, CraftingBookCategory category, ItemStack result, NonNullList<Ingredient> ingredients
+-        super(recipe.getGroup(), recipe.category(), recipe.getResultItem(RegistryAccess.EMPTY), recipe.getIngredients());
++    @Override
++    public boolean matches(CraftingInput input, Level level) {
++        return delegate.matches(input, level);
+     }
+ 
+     @Override
+-    public ItemStack assemble(CraftingInput input, HolderLookup.Provider registries) {
++    public ItemStack assemble(CraftingInput input) {
+         ItemStack originalStack = input.items().stream().filter(stack -> !stack.isEmpty() && stack.get(FluxDataComponents.FLUX_CONFIG) != null).findFirst().orElse(null);
+-        ItemStack output = super.assemble(input, registries);
++        ItemStack output = delegate.assemble(input);
+ 
+         if (originalStack != null) {
+             if (Block.byItem(output.getItem()) instanceof FluxStorageBlock) {
+@@ -45,25 +54,20 @@ public class ConfigWipeRecipe extends ShapelessRecipe {
+         return output;
+     }
+ 
+-    public RecipeSerializer<?> getSerializer() {
+-        return Serializer.INSTANCE;
++    @Override
++    public List<RecipeDisplay> display() {
++        return delegate.display();
      }
  
 -    public static class Serializer implements RecipeSerializer<ConfigWipeRecipe> {
 -        public static final Serializer INSTANCE = new Serializer();
 -
-+    public static final class Serializer {
-         public static final MapCodec<ConfigWipeRecipe> CODEC = RecipeSerializer.SHAPELESS_RECIPE.codec().xmap(ConfigWipeRecipe::new, Function.identity());
-         public static final StreamCodec<RegistryFriendlyByteBuf, ConfigWipeRecipe> STREAM_CODEC = RecipeSerializer.SHAPELESS_RECIPE.streamCodec().map(ConfigWipeRecipe::new, Function.identity());
+-        public static final MapCodec<ConfigWipeRecipe> CODEC = RecipeSerializer.SHAPELESS_RECIPE.codec().xmap(ConfigWipeRecipe::new, Function.identity());
+-        public static final StreamCodec<RegistryFriendlyByteBuf, ConfigWipeRecipe> STREAM_CODEC = RecipeSerializer.SHAPELESS_RECIPE.streamCodec().map(ConfigWipeRecipe::new, Function.identity());
 -
 -        @Override
 -        public MapCodec<ConfigWipeRecipe> codec() {
 -            return CODEC;
 -        }
--
++    @Override
++    public RecipeSerializer<ConfigWipeRecipe> getSerializer() {
++        return Serializer.INSTANCE;
++    }
+ 
 -        @Override
 -        public StreamCodec<RegistryFriendlyByteBuf, ConfigWipeRecipe> streamCodec() {
 -            return STREAM_CODEC;
 -        }
++    public static final class Serializer {
++        public static final MapCodec<ConfigWipeRecipe> CODEC = ShapelessRecipe.MAP_CODEC.xmap(ConfigWipeRecipe::new, ConfigWipeRecipe::delegate);
++        public static final StreamCodec<RegistryFriendlyByteBuf, ConfigWipeRecipe> STREAM_CODEC = ShapelessRecipe.STREAM_CODEC.map(ConfigWipeRecipe::new, ConfigWipeRecipe::delegate);
 +        public static final RecipeSerializer<ConfigWipeRecipe> INSTANCE = new RecipeSerializer<>(CODEC, STREAM_CODEC);
  
          private Serializer() {}
      }
 diff --git a/src/main/java/sonar/fluxnetworks/common/crafting/FluxStorageRecipe.java b/src/main/java/sonar/fluxnetworks/common/crafting/FluxStorageRecipe.java
-index ce6bad5..61fc308 100644
+index ce6bad5..4eaaed6 100644
 --- a/src/main/java/sonar/fluxnetworks/common/crafting/FluxStorageRecipe.java
 +++ b/src/main/java/sonar/fluxnetworks/common/crafting/FluxStorageRecipe.java
-@@ -1,7 +1,6 @@
+@@ -1,34 +1,44 @@
  package sonar.fluxnetworks.common.crafting;
  
  import com.mojang.serialization.MapCodec;
 -import net.minecraft.MethodsReturnNonnullByDefault;
- import net.minecraft.core.HolderLookup;
- import net.minecraft.core.RegistryAccess;
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.core.RegistryAccess;
  import net.minecraft.network.RegistryFriendlyByteBuf;
-@@ -14,7 +13,6 @@ import javax.annotation.ParametersAreNonnullByDefault;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.crafting.*;
++import net.minecraft.world.item.crafting.display.RecipeDisplay;
++import net.minecraft.world.level.Level;
+ import sonar.fluxnetworks.api.FluxDataComponents;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
  import java.util.List;
- import java.util.function.Function;
+-import java.util.function.Function;
  
 -@MethodsReturnNonnullByDefault
  @ParametersAreNonnullByDefault
- public class FluxStorageRecipe extends ShapedRecipe {
-     public FluxStorageRecipe(String group, CraftingBookCategory category, ShapedRecipePattern pattern, ItemStack result, boolean flag) {
-@@ -49,21 +47,10 @@ public class FluxStorageRecipe extends ShapedRecipe {
-         return Serializer.INSTANCE;
+-public class FluxStorageRecipe extends ShapedRecipe {
+-    public FluxStorageRecipe(String group, CraftingBookCategory category, ShapedRecipePattern pattern, ItemStack result, boolean flag) {
+-        super(group, category, pattern, result, flag);
++public class FluxStorageRecipe extends NormalCraftingRecipe {
++    private final ShapedRecipe delegate;
++
++    public FluxStorageRecipe(ShapedRecipe delegate) {
++        super(new CommonInfo(delegate.showNotification()), new CraftingBookInfo(delegate.category(), delegate.group()));
++        this.delegate = delegate;
++    }
++
++    public ShapedRecipe delegate() {
++        return delegate;
++    }
++
++    @Override
++    protected PlacementInfo createPlacementInfo() {
++        return delegate.placementInfo();
+     }
+ 
+-    public FluxStorageRecipe(ShapedRecipe recipe) {
+-        super(recipe.getGroup(), recipe.category(), recipe.pattern, recipe.getResultItem(RegistryAccess.EMPTY));
++    @Override
++    public boolean matches(CraftingInput input, Level level) {
++        return delegate.matches(input, level);
+     }
+ 
+     @Override
+     @SuppressWarnings("DataFlowIssue")
+-    public ItemStack assemble(CraftingInput input, HolderLookup.Provider registries) {
+-        ItemStack result = super.assemble(input, registries);
++    public ItemStack assemble(CraftingInput input) {
++        ItemStack result = delegate.assemble(input);
+         // Find all flux storage items in the input
+         List<ItemStack> storageItems = input.items().stream().filter(stack -> !stack.isEmpty() && stack.get(FluxDataComponents.STORED_ENERGY) != null).toList();
+         // If none found, bail
+@@ -45,25 +55,20 @@ public class FluxStorageRecipe extends ShapedRecipe {
+         return result;
+     }
+ 
+-    public RecipeSerializer<?> getSerializer() {
+-        return Serializer.INSTANCE;
++    @Override
++    public List<RecipeDisplay> display() {
++        return delegate.display();
      }
  
 -    public static class Serializer implements RecipeSerializer<FluxStorageRecipe> {
 -        public static final Serializer INSTANCE = new Serializer();
 -
-+    public static final class Serializer {
-         public static final MapCodec<FluxStorageRecipe> CODEC = RecipeSerializer.SHAPED_RECIPE.codec().xmap(FluxStorageRecipe::new, Function.identity());
-         public static final StreamCodec<RegistryFriendlyByteBuf, FluxStorageRecipe> STREAM_CODEC = RecipeSerializer.SHAPED_RECIPE.streamCodec().map(FluxStorageRecipe::new, Function.identity());
+-        public static final MapCodec<FluxStorageRecipe> CODEC = RecipeSerializer.SHAPED_RECIPE.codec().xmap(FluxStorageRecipe::new, Function.identity());
+-        public static final StreamCodec<RegistryFriendlyByteBuf, FluxStorageRecipe> STREAM_CODEC = RecipeSerializer.SHAPED_RECIPE.streamCodec().map(FluxStorageRecipe::new, Function.identity());
 -
 -        @Override
 -        public MapCodec<FluxStorageRecipe> codec() {
 -            return CODEC;
 -        }
--
++    @Override
++    public RecipeSerializer<FluxStorageRecipe> getSerializer() {
++        return Serializer.INSTANCE;
++    }
+ 
 -        @Override
 -        public StreamCodec<RegistryFriendlyByteBuf, FluxStorageRecipe> streamCodec() {
 -            return STREAM_CODEC;
 -        }
++    public static final class Serializer {
++        public static final MapCodec<FluxStorageRecipe> CODEC = ShapedRecipe.MAP_CODEC.xmap(FluxStorageRecipe::new, FluxStorageRecipe::delegate);
++        public static final StreamCodec<RegistryFriendlyByteBuf, FluxStorageRecipe> STREAM_CODEC = ShapedRecipe.STREAM_CODEC.map(FluxStorageRecipe::new, FluxStorageRecipe::delegate);
 +        public static final RecipeSerializer<FluxStorageRecipe> INSTANCE = new RecipeSerializer<>(CODEC, STREAM_CODEC);
  
          private Serializer() {}
@@ -4168,6 +4688,32 @@ index 8822e65..ddea6fc 100644
              stack.set(FluxDataComponents.FLUX_COLOR, Optional.empty());
          else {
              stack.set(FluxDataComponents.FLUX_COLOR, Optional.of(getNetwork().getNetworkColor()));
+diff --git a/src/main/java/sonar/fluxnetworks/common/integration/CuriosIntegration.java b/src/main/java/sonar/fluxnetworks/common/integration/CuriosIntegration.java
+index 036e1eb..daf7b33 100644
+--- a/src/main/java/sonar/fluxnetworks/common/integration/CuriosIntegration.java
++++ b/src/main/java/sonar/fluxnetworks/common/integration/CuriosIntegration.java
+@@ -2,11 +2,11 @@ package sonar.fluxnetworks.common.integration;
+ 
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.items.IItemHandler;
+ import sonar.fluxnetworks.FluxNetworks;
+ import top.theillusivec4.curios.api.CuriosApi;
+ import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
+ import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
++import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
+ 
+ import javax.annotation.Nonnull;
+ import java.util.Collections;
+@@ -36,7 +36,7 @@ public class CuriosIntegration {
+ 
+         private final Iterator<ICurioStacksHandler> mIterator;
+ 
+-        private IItemHandler mHandler;
++        private IDynamicStackHandler mHandler;
+         private int mIndex;
+ 
+         FlatIterator(ICuriosItemHandler curios) {
 diff --git a/src/main/java/sonar/fluxnetworks/common/integration/TOPIntegration.java b/src/main/java/sonar/fluxnetworks/common/integration/TOPIntegration.java
 index aa3c8ae..fac7c96 100644
 --- a/src/main/java/sonar/fluxnetworks/common/integration/TOPIntegration.java
@@ -4397,10 +4943,10 @@ index 084a495..2b131b2 100644
      }
  }
 diff --git a/src/main/java/sonar/fluxnetworks/common/item/FluxDeviceItem.java b/src/main/java/sonar/fluxnetworks/common/item/FluxDeviceItem.java
-index 31b09c3..fa6519c 100644
+index 31b09c3..a1343e9 100644
 --- a/src/main/java/sonar/fluxnetworks/common/item/FluxDeviceItem.java
 +++ b/src/main/java/sonar/fluxnetworks/common/item/FluxDeviceItem.java
-@@ -1,7 +1,6 @@
+@@ -1,26 +1,28 @@
  package sonar.fluxnetworks.common.item;
  
  import net.minecraft.ChatFormatting;
@@ -4408,14 +4954,128 @@ index 31b09c3..fa6519c 100644
  import net.minecraft.network.chat.Component;
  import net.minecraft.world.item.BlockItem;
  import net.minecraft.world.item.ItemStack;
-@@ -20,7 +19,6 @@ import javax.annotation.ParametersAreNonnullByDefault;
- import java.util.List;
+ import net.minecraft.world.item.TooltipFlag;
++import net.minecraft.world.item.component.TooltipDisplay;
+ import net.minecraft.world.level.block.Block;
+ import sonar.fluxnetworks.api.FluxDataComponents;
+ import sonar.fluxnetworks.api.FluxTranslate;
+ import sonar.fluxnetworks.api.energy.EnergyType;
+ import sonar.fluxnetworks.client.ClientCache;
++import sonar.fluxnetworks.common.block.FluxControllerBlock;
++import sonar.fluxnetworks.common.block.FluxPlugBlock;
++import sonar.fluxnetworks.common.block.FluxPointBlock;
+ import sonar.fluxnetworks.common.block.FluxStorageBlock;
+ import sonar.fluxnetworks.common.connection.FluxNetwork;
+ import sonar.fluxnetworks.common.data.FluxDeviceConfigComponent;
+ import sonar.fluxnetworks.register.RegistryTags;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+-import java.util.List;
  import java.util.Optional;
++import java.util.function.Consumer;
  
 -@MethodsReturnNonnullByDefault
  @ParametersAreNonnullByDefault
  public class FluxDeviceItem extends BlockItem {
  
+@@ -44,23 +46,35 @@ public class FluxDeviceItem extends BlockItem {
+     }
+ 
+     @Override
+-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
++    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
++        Block block = getBlock();
++        if (block instanceof FluxControllerBlock) {
++            tooltip.accept(FluxTranslate.FLUX_CONTROLLER_TOOLTIP.getComponent());
++        } else if (block instanceof FluxPlugBlock) {
++            tooltip.accept(FluxTranslate.FLUX_PLUG_TOOLTIP.getComponent());
++        } else if (block instanceof FluxPointBlock) {
++            tooltip.accept(FluxTranslate.FLUX_POINT_TOOLTIP.getComponent());
++        } else if (block instanceof FluxStorageBlock storageBlock) {
++            tooltip.accept(FluxTranslate.FLUX_STORAGE_TOOLTIP.getComponent());
++            tooltip.accept(FluxTranslate.FLUX_STORAGE_TOOLTIP_2.makeComponent(EnergyType.FE.getStorage(storageBlock.getEnergyCapacity())));
++        }
++
+         FluxDeviceConfigComponent component = stack.get(FluxDataComponents.FLUX_CONFIG);
+         Long storedEnergy = stack.get(FluxDataComponents.STORED_ENERGY);
+         if (component != null) {
+             final FluxNetwork network = ClientCache.getNetwork(component.networkId());
+             if (network.isValid()) {
+-                tooltip.add(Component.literal(ChatFormatting.BLUE + FluxTranslate.NETWORK_FULL_NAME.get() + ": " +
++                tooltip.accept(Component.literal(ChatFormatting.BLUE + FluxTranslate.NETWORK_FULL_NAME.get() + ": " +
+                         ChatFormatting.RESET + network.getNetworkName()));
+             }
+ 
+             if (component.limit().isPresent()) {
+-                tooltip.add(Component.literal(ChatFormatting.BLUE + FluxTranslate.TRANSFER_LIMIT.get() + ": " +
++                tooltip.accept(Component.literal(ChatFormatting.BLUE + FluxTranslate.TRANSFER_LIMIT.get() + ": " +
+                         ChatFormatting.RESET + EnergyType.FE.getStorage(component.getLimit())));
+             }
+ 
+             if (component.priority().isPresent()) {
+-                tooltip.add(Component.literal(ChatFormatting.BLUE + FluxTranslate.PRIORITY.get() + ": " +
++                tooltip.accept(Component.literal(ChatFormatting.BLUE + FluxTranslate.PRIORITY.get() + ": " +
+                         ChatFormatting.RESET + component.getPriority()));
+             }
+         }
+@@ -68,21 +82,20 @@ public class FluxDeviceItem extends BlockItem {
+         if (storedEnergy != null) {
+             // Non-storage devices display internal buffer instead of stored energy
+             if (!stack.is(RegistryTags.FLUX_STORAGE)) {
+-                tooltip.add(Component.literal(ChatFormatting.BLUE + FluxTranslate.INTERNAL_BUFFER.get() + ": " +
++                tooltip.accept(Component.literal(ChatFormatting.BLUE + FluxTranslate.INTERNAL_BUFFER.get() + ": " +
+                         ChatFormatting.RESET + EnergyType.FE.getStorage(storedEnergy)));
+             } else {
+                 long energy = storedEnergy;
+-                Block block = getBlock();
+                 double percentage;
+                 if (block instanceof FluxStorageBlock)
+                     percentage = Math.min((double) energy / ((FluxStorageBlock) block).getEnergyCapacity(), 1.0);
+                 else
+                     percentage = 0;
+-                tooltip.add(Component.literal(ChatFormatting.BLUE + FluxTranslate.ENERGY_STORED.get() + ": " +
++                tooltip.accept(Component.literal(ChatFormatting.BLUE + FluxTranslate.ENERGY_STORED.get() + ": " +
+                         ChatFormatting.RESET + EnergyType.FE.getStorage(energy) + String.format(" (%.1f%%)",
+                         percentage * 100)));
+             }
+         }
+-        super.appendHoverText(stack, context, tooltip, flag);
++        super.appendHoverText(stack, context, display, tooltip, flag);
+     }
+ }
+diff --git a/src/main/java/sonar/fluxnetworks/common/item/FluxDustItem.java b/src/main/java/sonar/fluxnetworks/common/item/FluxDustItem.java
+index 5492ce3..75af9d9 100644
+--- a/src/main/java/sonar/fluxnetworks/common/item/FluxDustItem.java
++++ b/src/main/java/sonar/fluxnetworks/common/item/FluxDustItem.java
+@@ -4,12 +4,13 @@ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.TooltipFlag;
++import net.minecraft.world.item.component.TooltipDisplay;
+ import sonar.fluxnetworks.FluxConfig;
+ import sonar.fluxnetworks.api.FluxTranslate;
+ 
+ import javax.annotation.Nonnull;
+ import javax.annotation.ParametersAreNonnullByDefault;
+-import java.util.List;
++import java.util.function.Consumer;
+ 
+ @ParametersAreNonnullByDefault
+ public class FluxDustItem extends Item {
+@@ -19,10 +20,10 @@ public class FluxDustItem extends Item {
+     }
+ 
+     @Override
+-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
++    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
+         if (FluxConfig.enableFluxRecipe) {
+-            tooltip.add(FluxTranslate.FLUX_DUST_TOOLTIP.getComponent());
++            tooltip.accept(FluxTranslate.FLUX_DUST_TOOLTIP.getComponent());
+         }
+-        super.appendHoverText(stack, context, tooltip, flag);
++        super.appendHoverText(stack, context, display, tooltip, flag);
+     }
+ }
 diff --git a/src/main/java/sonar/fluxnetworks/common/item/FluxStorageItem.java b/src/main/java/sonar/fluxnetworks/common/item/FluxStorageItem.java
 index e94ccb0..e7fd822 100644
 --- a/src/main/java/sonar/fluxnetworks/common/item/FluxStorageItem.java
@@ -4495,10 +5155,10 @@ index 096caee..db30638 100644
  
      public static class Provider implements IFluxProvider {
 diff --git a/src/main/java/sonar/fluxnetworks/common/item/ItemFluxConfigurator.java b/src/main/java/sonar/fluxnetworks/common/item/ItemFluxConfigurator.java
-index 8190f5a..0abc73e 100644
+index 8190f5a..2eea033 100644
 --- a/src/main/java/sonar/fluxnetworks/common/item/ItemFluxConfigurator.java
 +++ b/src/main/java/sonar/fluxnetworks/common/item/ItemFluxConfigurator.java
-@@ -1,11 +1,10 @@
+@@ -1,16 +1,15 @@
  package sonar.fluxnetworks.common.item;
  
  import net.minecraft.ChatFormatting;
@@ -4507,12 +5167,21 @@ index 8190f5a..0abc73e 100644
  import net.minecraft.world.InteractionHand;
  import net.minecraft.world.InteractionResult;
 -import net.minecraft.world.InteractionResultHolder;
-+import net.minecraft.world.InteractionResult;
  import net.minecraft.world.entity.player.Inventory;
  import net.minecraft.world.entity.player.Player;
  import net.minecraft.world.item.Item;
-@@ -29,7 +28,6 @@ import javax.annotation.ParametersAreNonnullByDefault;
- import java.util.List;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.TooltipFlag;
++import net.minecraft.world.item.component.TooltipDisplay;
+ import net.minecraft.world.item.context.UseOnContext;
+ import net.minecraft.world.level.Level;
+ import sonar.fluxnetworks.api.FluxDataComponents;
+@@ -26,10 +25,9 @@ import sonar.fluxnetworks.common.device.TileFluxDevice;
+ import javax.annotation.Nonnull;
+ import javax.annotation.Nullable;
+ import javax.annotation.ParametersAreNonnullByDefault;
+-import java.util.List;
++import java.util.function.Consumer;
  
  @ParametersAreNonnullByDefault
 -@MethodsReturnNonnullByDefault
@@ -4528,7 +5197,7 @@ index 8190f5a..0abc73e 100644
              return InteractionResult.SUCCESS;
          }
          Player player = context.getPlayer();
-@@ -47,32 +45,32 @@ public class ItemFluxConfigurator extends Item {
+@@ -47,52 +45,52 @@ public class ItemFluxConfigurator extends Item {
          }
          if (context.getLevel().getBlockEntity(context.getClickedPos()) instanceof TileFluxDevice device) {
              if (!device.canPlayerAccess(player)) {
@@ -4567,6 +5236,30 @@ index 8190f5a..0abc73e 100644
          return super.use(level, player, hand);
      }
  
+     @Override
+-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
++    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
+         FluxDeviceConfigComponent component = stack.get(FluxDataComponents.FLUX_CONFIG);
+         if (component != null) {
+             final FluxNetwork network = ClientCache.getNetwork(component.networkId());
+             if (network.isValid()) {
+-                tooltip.add(Component.literal(ChatFormatting.BLUE + FluxTranslate.NETWORK_FULL_NAME.get() + ": " +
++                tooltip.accept(Component.literal(ChatFormatting.BLUE + FluxTranslate.NETWORK_FULL_NAME.get() + ": " +
+                         ChatFormatting.RESET + network.getNetworkName()));
+             }
+ 
+             if (component.limit().isPresent()) {
+-                tooltip.add(Component.literal(ChatFormatting.BLUE + FluxTranslate.TRANSFER_LIMIT.get() + ": " +
++                tooltip.accept(Component.literal(ChatFormatting.BLUE + FluxTranslate.TRANSFER_LIMIT.get() + ": " +
+                         ChatFormatting.RESET + EnergyType.FE.getStorage(component.getLimit())));
+             }
+ 
+             if (component.priority().isPresent()) {
+-                tooltip.add(Component.literal(ChatFormatting.BLUE + FluxTranslate.PRIORITY.get() + ": " +
++                tooltip.accept(Component.literal(ChatFormatting.BLUE + FluxTranslate.PRIORITY.get() + ": " +
+                         ChatFormatting.RESET + component.getPriority()));
+             }
+         }
 diff --git a/src/main/java/sonar/fluxnetworks/common/level/FluxChunkLoading.java b/src/main/java/sonar/fluxnetworks/common/level/FluxChunkLoading.java
 index 126edec..ef22c37 100644
 --- a/src/main/java/sonar/fluxnetworks/common/level/FluxChunkLoading.java
@@ -4824,18 +5517,90 @@ index a823c6d..c82a651 100644
  
      public static float getRed(int color) {
 diff --git a/src/main/java/sonar/fluxnetworks/data/loot/FluxBlockLoot.java b/src/main/java/sonar/fluxnetworks/data/loot/FluxBlockLoot.java
-index 177d19c..4b6f1f4 100644
+index 177d19c..53e35e3 100644
 --- a/src/main/java/sonar/fluxnetworks/data/loot/FluxBlockLoot.java
 +++ b/src/main/java/sonar/fluxnetworks/data/loot/FluxBlockLoot.java
-@@ -15,7 +15,7 @@ import net.minecraft.world.level.storage.loot.LootPool;
+@@ -2,8 +2,9 @@ package sonar.fluxnetworks.data.loot;
+ 
+ import it.unimi.dsi.fastutil.objects.ObjectArraySet;
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.Holder;
+ import net.minecraft.data.loot.BlockLootSubProvider;
++import net.minecraft.data.loot.LootTableSubProvider;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.flag.FeatureFlags;
+@@ -15,7 +16,8 @@ import net.minecraft.world.level.storage.loot.LootPool;
  import net.minecraft.world.level.storage.loot.LootTable;
  import net.minecraft.world.level.storage.loot.entries.LootItem;
  import net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction;
 -import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
-+import net.minecraft.world.level.storage.loot.providers.number.floats.ConstantValue;
++import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ConstantValue;
  import sonar.fluxnetworks.api.FluxDataComponents;
  import sonar.fluxnetworks.common.block.FluxDeviceBlock;
  import sonar.fluxnetworks.common.device.TileFluxDevice;
+@@ -30,8 +32,8 @@ public class FluxBlockLoot extends BlockLootSubProvider {
+     // there are not many registry entries, so use an array
+     private final Set<Block> knownBlocks = new ObjectArraySet<>();
+ 
+-    public FluxBlockLoot(HolderLookup.Provider registries) {
+-        super(Collections.emptySet(), FeatureFlags.REGISTRY.allFlags(), registries);
++    public FluxBlockLoot(LootTableSubProvider.Context context) {
++        super(Collections.emptySet(), FeatureFlags.REGISTRY.allFlags(), context);
+     }
+ 
+     @Nonnull
+@@ -70,13 +72,13 @@ public class FluxBlockLoot extends BlockLootSubProvider {
+         if (!(block instanceof FluxDeviceBlock)) {
+             throw new IllegalArgumentException();
+         }
+-        CopyComponentsFunction.Builder copyComponent = CopyComponentsFunction.copyComponents(CopyComponentsFunction.Source.BLOCK_ENTITY);
++        CopyComponentsFunction.Builder copyComponent = CopyComponentsFunction.copyComponentsFromBlockEntity(LootContextParams.BLOCK_ENTITY);
+         copyComponent.include(FluxDataComponents.FLUX_CONFIG);
+         copyComponent.include(FluxDataComponents.STORED_ENERGY);
+         LootPool.Builder pool = LootPool.lootPool()
+-                .setRolls(ConstantValue.exactly(1))
++                .setRolls(Holder.direct(new ConstantValue(1)))
+                 .add(LootItem.lootTableItem(block)
+-                        .apply(copyComponent));
++                        .apply(Holder.direct(copyComponent.build())));
+         return LootTable.lootTable().withPool(applyExplosionCondition(block, pool));
+     }
+ }
+diff --git a/src/main/java/sonar/fluxnetworks/data/loot/FluxLootTableProvider.java b/src/main/java/sonar/fluxnetworks/data/loot/FluxLootTableProvider.java
+index d719c19..c75b1e6 100644
+--- a/src/main/java/sonar/fluxnetworks/data/loot/FluxLootTableProvider.java
++++ b/src/main/java/sonar/fluxnetworks/data/loot/FluxLootTableProvider.java
+@@ -1,25 +1,13 @@
+ package sonar.fluxnetworks.data.loot;
+ 
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.core.WritableRegistry;
+-import net.minecraft.data.PackOutput;
+ import net.minecraft.data.loot.LootTableProvider;
+-import net.minecraft.util.ProblemReporter;
+-import net.minecraft.world.level.storage.loot.LootTable;
+-import net.minecraft.world.level.storage.loot.ValidationContext;
+ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+ 
+ import java.util.*;
+-import java.util.concurrent.CompletableFuture;
+ 
+ public class FluxLootTableProvider extends LootTableProvider {
+ 
+-    public FluxLootTableProvider(PackOutput packOutput, CompletableFuture<HolderLookup.Provider> provider) {
+-        super(packOutput, Collections.emptySet(), List.of(new SubProviderEntry(FluxBlockLoot::new, LootContextParamSets.BLOCK)), provider);
+-    }
+-
+-    @Override
+-    protected void validate(WritableRegistry<LootTable> writableregistry, ValidationContext validationcontext, ProblemReporter.Collector problemreporter$collector) {
+-        // NO-OP
++    public FluxLootTableProvider() {
++        super(Collections.emptySet(), List.of(new SubProviderEntry(FluxBlockLoot::new, LootContextParamSets.BLOCK)));
+     }
+ }
 diff --git a/src/main/java/sonar/fluxnetworks/data/tags/FluxBlockTagsProvider.java b/src/main/java/sonar/fluxnetworks/data/tags/FluxBlockTagsProvider.java
 index db9f02b..85f1a03 100644
 --- a/src/main/java/sonar/fluxnetworks/data/tags/FluxBlockTagsProvider.java
@@ -4938,6 +5703,114 @@ index e984d3d..7c7cd93 100644
                  byte id = payload.readByte();
                  if (id < 0) {
                      e.readPacketBuffer(payload, id);
+diff --git a/src/main/java/sonar/fluxnetworks/register/ClientRegistration.java b/src/main/java/sonar/fluxnetworks/register/ClientRegistration.java
+index 874ccf2..562a3c4 100644
+--- a/src/main/java/sonar/fluxnetworks/register/ClientRegistration.java
++++ b/src/main/java/sonar/fluxnetworks/register/ClientRegistration.java
+@@ -1,5 +1,7 @@
+ package sonar.fluxnetworks.register;
+ 
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.core.registries.ClientRegistries;
+ import net.minecraft.client.gui.screens.MenuScreens;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+ import net.minecraft.client.player.LocalPlayer;
+@@ -8,11 +10,8 @@ import net.neoforged.api.distmarker.OnlyIn;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+-import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import sonar.fluxnetworks.FluxNetworks;
+-import sonar.fluxnetworks.client.FluxColorHandler;
+ import sonar.fluxnetworks.client.gui.GuiFluxAdminHome;
+ import sonar.fluxnetworks.client.gui.GuiFluxDeviceHome;
+ import sonar.fluxnetworks.client.render.FluxStorageEntityRenderer;
+@@ -23,26 +22,36 @@ import sonar.fluxnetworks.client.mui.MUIIntegration;
+ import javax.annotation.Nonnull;
+ 
+ @OnlyIn(Dist.CLIENT)
+-@EventBusSubscriber(value = Dist.CLIENT, modid = FluxNetworks.MODID, bus = EventBusSubscriber.Bus.MOD)
++@EventBusSubscriber(value = Dist.CLIENT, modid = FluxNetworks.MODID)
+ public class ClientRegistration {
+ 
+     @SubscribeEvent
+     public static void setup(FMLClientSetupEvent event) {
+         Channel.get().setS2CMessageHandler((index, payload, context) -> ClientMessages.msg(
+                 index, payload, () -> (LocalPlayer) context.player(),
+-                context.listener().getMainThreadEventLoop()
++                Minecraft.getInstance()
+         ));
+     }
+ 
+     @SubscribeEvent
+-    public static void registerMenuScreens(RegisterMenuScreensEvent event) {
+-        if (FluxNetworks.isModernUILoaded()) {
+-            event.register(RegistryMenuTypes.FLUX_MENU.get(),
+-                    MUIIntegration.upgradeScreenFactory(getScreenFactory()));
+-        } else {
+-            event.register(RegistryMenuTypes.FLUX_MENU.get(),
+-                    getScreenFactory());
+-        }
++    public static void registerClientRegistries(RegisterEvent event) {
++        event.register(ClientRegistries.MENU_SCREEN, helper -> {
++            if (FluxNetworks.isModernUILoaded()) {
++                helper.register(RegistryMenuTypes.FLUX_MENU.getId(),
++                        MUIIntegration.upgradeScreenFactory(getScreenFactory()));
++            } else {
++                helper.register(RegistryMenuTypes.FLUX_MENU.getId(),
++                        getScreenFactory());
++            }
++        });
++        event.register(ClientRegistries.BLOCK_ENTITY_RENDERER, helper -> {
++            helper.register(RegistryBlockEntityTypes.BASIC_FLUX_STORAGE.getId(),
++                    FluxStorageEntityRenderer.PROVIDER);
++            helper.register(RegistryBlockEntityTypes.HERCULEAN_FLUX_STORAGE.getId(),
++                    FluxStorageEntityRenderer.PROVIDER);
++            helper.register(RegistryBlockEntityTypes.GARGANTUAN_FLUX_STORAGE.getId(),
++                    FluxStorageEntityRenderer.PROVIDER);
++        });
+     }
+ 
+     @Nonnull
+@@ -57,35 +66,4 @@ public class ClientRegistration {
+             return new GuiFluxAdminHome(menu, inventory.player);
+         };
+     }
+-
+-    @SubscribeEvent
+-    public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
+-        event.registerBlockEntityRenderer(RegistryBlockEntityTypes.BASIC_FLUX_STORAGE.get(),
+-                FluxStorageEntityRenderer.PROVIDER);
+-        event.registerBlockEntityRenderer(RegistryBlockEntityTypes.HERCULEAN_FLUX_STORAGE.get(),
+-                FluxStorageEntityRenderer.PROVIDER);
+-        event.registerBlockEntityRenderer(RegistryBlockEntityTypes.GARGANTUAN_FLUX_STORAGE.get(),
+-                FluxStorageEntityRenderer.PROVIDER);
+-    }
+-
+-    @SubscribeEvent
+-    public static void registerItemColorHandlers(@Nonnull RegisterColorHandlersEvent.Item event) {
+-        event.register(FluxColorHandler.INSTANCE,
+-                RegistryBlocks.FLUX_CONTROLLER.get(),
+-                RegistryBlocks.FLUX_POINT.get(),
+-                RegistryBlocks.FLUX_PLUG.get());
+-        event.register(FluxColorHandler::colorMultiplierForConfigurator,
+-                RegistryItems.FLUX_CONFIGURATOR.get());
+-    }
+-
+-    @SubscribeEvent
+-    public static void registerBlockColorHandlers(@Nonnull RegisterColorHandlersEvent.Block event) {
+-        event.register(FluxColorHandler.INSTANCE,
+-                RegistryBlocks.FLUX_CONTROLLER.get(),
+-                RegistryBlocks.FLUX_POINT.get(),
+-                RegistryBlocks.FLUX_PLUG.get(),
+-                RegistryBlocks.BASIC_FLUX_STORAGE.get(),
+-                RegistryBlocks.HERCULEAN_FLUX_STORAGE.get(),
+-                RegistryBlocks.GARGANTUAN_FLUX_STORAGE.get());
+-    }
+ }
 diff --git a/src/main/java/sonar/fluxnetworks/register/EventHandler.java b/src/main/java/sonar/fluxnetworks/register/EventHandler.java
 index fa15449..5ac62d2 100644
 --- a/src/main/java/sonar/fluxnetworks/register/EventHandler.java
@@ -4986,7 +5859,7 @@ index 0798657..3c2720e 100644
              FluxNetworks.LOGGER.info("Received invalid packet", e);
          }
 diff --git a/src/main/java/sonar/fluxnetworks/register/Registration.java b/src/main/java/sonar/fluxnetworks/register/Registration.java
-index 29ed113..07e4a5e 100644
+index 29ed113..e2d79de 100644
 --- a/src/main/java/sonar/fluxnetworks/register/Registration.java
 +++ b/src/main/java/sonar/fluxnetworks/register/Registration.java
 @@ -16,7 +16,6 @@ import net.neoforged.neoforge.data.event.GatherDataEvent;
@@ -5029,7 +5902,7 @@ index 29ed113..07e4a5e 100644
      }
  
      @SubscribeEvent
-@@ -62,15 +59,10 @@ public class Registration {
+@@ -62,15 +59,9 @@ public class Registration {
      }
  
      @SubscribeEvent
@@ -5044,7 +5917,6 @@ index 29ed113..07e4a5e 100644
 -        }
 +    public static void gatherData(@Nonnull GatherDataEvent.Server event) {
 +        event.addProvider(output -> new FluxBlockTagsProvider(output, event.registries()));
-+        event.addProvider(output -> new FluxLootTableProvider(output, event.registries()));
 +        event.addProvider(output -> new FluxItemTagsProvider(output, event.registries()));
      }
  
@@ -5098,21 +5970,23 @@ index bbae16d..2c6e950 100644
      }
  
 diff --git a/src/main/java/sonar/fluxnetworks/register/RegistryBlocks.java b/src/main/java/sonar/fluxnetworks/register/RegistryBlocks.java
-index 6574eb2..80c8098 100644
+index 6574eb2..11bb02b 100644
 --- a/src/main/java/sonar/fluxnetworks/register/RegistryBlocks.java
 +++ b/src/main/java/sonar/fluxnetworks/register/RegistryBlocks.java
-@@ -1,8 +1,8 @@
+@@ -1,8 +1,10 @@
  package sonar.fluxnetworks.register;
  
 -import net.minecraft.resources.ResourceLocation;
++import net.minecraft.core.registries.Registries;
 +import net.minecraft.resources.Identifier;
++import net.minecraft.resources.ResourceKey;
  import net.minecraft.world.level.block.Block;
 -import net.minecraft.world.level.block.SoundType;
 +import net.minecraft.world.level.block.sounds.BlockSoundSets;
  import net.minecraft.world.level.block.state.BlockBehaviour;
  import net.minecraft.world.level.material.MapColor;
  import net.neoforged.neoforge.registries.DeferredBlock;
-@@ -14,13 +14,13 @@ import sonar.fluxnetworks.common.block.FluxPointBlock;
+@@ -14,13 +16,13 @@ import sonar.fluxnetworks.common.block.FluxPointBlock;
  import sonar.fluxnetworks.common.block.FluxStorageBlock;
  
  public class RegistryBlocks {
@@ -5133,7 +6007,7 @@ index 6574eb2..80c8098 100644
  
      public static final DeferredBlock<Block> FLUX_BLOCK = holder(FLUX_BLOCK_KEY);
      public static final DeferredBlock<FluxPlugBlock> FLUX_PLUG = holder(FLUX_PLUG_KEY);
-@@ -30,14 +30,14 @@ public class RegistryBlocks {
+@@ -30,23 +32,32 @@ public class RegistryBlocks {
      public static final DeferredBlock<FluxStorageBlock.Herculean> HERCULEAN_FLUX_STORAGE = holder(HERCULEAN_FLUX_STORAGE_KEY);
      public static final DeferredBlock<FluxStorageBlock.Gargantuan> GARGANTUAN_FLUX_STORAGE = holder(GARGANTUAN_FLUX_STORAGE_KEY);
  
@@ -5144,13 +6018,39 @@ index 6574eb2..80c8098 100644
  
      static void register(RegisterEvent.RegisterHelper<Block> helper) {
 -        BlockBehaviour.Properties normalProps = BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(SoundType.METAL)
-+        BlockBehaviour.Properties normalProps = BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(BlockSoundSets.METAL)
++        helper.register(FLUX_BLOCK_KEY, new Block(normalProps(FLUX_BLOCK_KEY)));
++        helper.register(FLUX_PLUG_KEY, new FluxPlugBlock(deviceProps(FLUX_PLUG_KEY)));
++        helper.register(FLUX_POINT_KEY, new FluxPointBlock(deviceProps(FLUX_POINT_KEY)));
++        helper.register(FLUX_CONTROLLER_KEY, new FluxControllerBlock(deviceProps(FLUX_CONTROLLER_KEY)));
++        helper.register(BASIC_FLUX_STORAGE_KEY, new FluxStorageBlock.Basic(deviceProps(BASIC_FLUX_STORAGE_KEY)));
++        helper.register(HERCULEAN_FLUX_STORAGE_KEY, new FluxStorageBlock.Herculean(deviceProps(HERCULEAN_FLUX_STORAGE_KEY)));
++        helper.register(GARGANTUAN_FLUX_STORAGE_KEY, new FluxStorageBlock.Gargantuan(deviceProps(GARGANTUAN_FLUX_STORAGE_KEY)));
++    }
++
++    private static BlockBehaviour.Properties normalProps(Identifier id) {
++        return BlockBehaviour.Properties.of()
++                .setId(ResourceKey.create(Registries.BLOCK, id))
++                .mapColor(MapColor.METAL).sound(BlockSoundSets.METAL)
                  .strength(1.0F, 1000F);
 -        BlockBehaviour.Properties deviceProps = BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(SoundType.METAL)
-+        BlockBehaviour.Properties deviceProps = BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(BlockSoundSets.METAL)
-                 .strength(1.0F, 1000F).noOcclusion();
+-                .strength(1.0F, 1000F).noOcclusion();
++    }
  
-         helper.register(FLUX_BLOCK_KEY, new Block(normalProps));
+-        helper.register(FLUX_BLOCK_KEY, new Block(normalProps));
+-        helper.register(FLUX_PLUG_KEY, new FluxPlugBlock(deviceProps));
+-        helper.register(FLUX_POINT_KEY, new FluxPointBlock(deviceProps));
+-        helper.register(FLUX_CONTROLLER_KEY, new FluxControllerBlock(deviceProps));
+-        helper.register(BASIC_FLUX_STORAGE_KEY, new FluxStorageBlock.Basic(deviceProps));
+-        helper.register(HERCULEAN_FLUX_STORAGE_KEY, new FluxStorageBlock.Herculean(deviceProps));
+-        helper.register(GARGANTUAN_FLUX_STORAGE_KEY, new FluxStorageBlock.Gargantuan(deviceProps));
++    private static BlockBehaviour.Properties deviceProps(Identifier id) {
++        return BlockBehaviour.Properties.of()
++                .setId(ResourceKey.create(Registries.BLOCK, id))
++                .mapColor(MapColor.METAL).sound(BlockSoundSets.METAL)
++                .strength(1.0F, 1000F).noOcclusion();
+     }
+ 
+     private RegistryBlocks() {}
 diff --git a/src/main/java/sonar/fluxnetworks/register/RegistryCreativeModeTabs.java b/src/main/java/sonar/fluxnetworks/register/RegistryCreativeModeTabs.java
 index 8169946..4ed8be2 100644
 --- a/src/main/java/sonar/fluxnetworks/register/RegistryCreativeModeTabs.java
@@ -5174,18 +6074,20 @@ index 8169946..4ed8be2 100644
      public static final DeferredHolder<CreativeModeTab, CreativeModeTab> CREATIVE_MODE_TAB = DeferredHolder.create(
              Registries.CREATIVE_MODE_TAB, CREATIVE_MODE_TAB_KEY
 diff --git a/src/main/java/sonar/fluxnetworks/register/RegistryItems.java b/src/main/java/sonar/fluxnetworks/register/RegistryItems.java
-index 306e858..01bb5ba 100644
+index 306e858..8a62132 100644
 --- a/src/main/java/sonar/fluxnetworks/register/RegistryItems.java
 +++ b/src/main/java/sonar/fluxnetworks/register/RegistryItems.java
-@@ -1,6 +1,6 @@
+@@ -1,6 +1,8 @@
  package sonar.fluxnetworks.register;
  
 -import net.minecraft.resources.ResourceLocation;
++import net.minecraft.core.registries.Registries;
 +import net.minecraft.resources.Identifier;
++import net.minecraft.resources.ResourceKey;
  import net.minecraft.world.item.BlockItem;
  import net.minecraft.world.item.Item;
  import net.neoforged.neoforge.registries.DeferredItem;
-@@ -9,10 +9,10 @@ import sonar.fluxnetworks.FluxNetworks;
+@@ -9,10 +11,10 @@ import sonar.fluxnetworks.FluxNetworks;
  import sonar.fluxnetworks.common.item.*;
  
  public class RegistryItems {
@@ -5200,7 +6102,7 @@ index 306e858..01bb5ba 100644
  
      public static final DeferredItem<BlockItem> FLUX_BLOCK = holder(RegistryBlocks.FLUX_BLOCK_KEY);
      public static final DeferredItem<FluxDeviceItem> FLUX_PLUG = holder(RegistryBlocks.FLUX_PLUG_KEY);
-@@ -26,7 +26,7 @@ public class RegistryItems {
+@@ -26,27 +28,32 @@ public class RegistryItems {
      public static final DeferredItem<ItemFluxConfigurator> FLUX_CONFIGURATOR = holder(FLUX_CONFIGURATOR_KEY);
      public static final DeferredItem<ItemAdminConfigurator> ADMIN_CONFIGURATOR = holder(ADMIN_CONFIGURATOR_KEY);
  
@@ -5209,6 +6111,47 @@ index 306e858..01bb5ba 100644
          return DeferredItem.createItem(location);
      }
  
+     static void register(RegisterEvent.RegisterHelper<Item> helper) {
+-        Item.Properties normalProps = new Item.Properties().fireResistant();
+-        Item.Properties toolProps = new Item.Properties().fireResistant().stacksTo(1);
+-
+-        helper.register(RegistryBlocks.FLUX_BLOCK_KEY, new BlockItem(RegistryBlocks.FLUX_BLOCK.get(), normalProps));
+-        helper.register(RegistryBlocks.FLUX_PLUG_KEY, new FluxDeviceItem(RegistryBlocks.FLUX_PLUG.get(), normalProps));
+-        helper.register(RegistryBlocks.FLUX_POINT_KEY, new FluxDeviceItem(RegistryBlocks.FLUX_POINT.get(), normalProps));
+-        helper.register(RegistryBlocks.FLUX_CONTROLLER_KEY, new FluxDeviceItem(RegistryBlocks.FLUX_CONTROLLER.get(), normalProps));
+-        helper.register(RegistryBlocks.BASIC_FLUX_STORAGE_KEY, new FluxStorageItem(RegistryBlocks.BASIC_FLUX_STORAGE.get(), normalProps));
+-        helper.register(RegistryBlocks.HERCULEAN_FLUX_STORAGE_KEY, new FluxStorageItem(RegistryBlocks.HERCULEAN_FLUX_STORAGE.get(), normalProps));
+-        helper.register(RegistryBlocks.GARGANTUAN_FLUX_STORAGE_KEY, new FluxStorageItem(RegistryBlocks.GARGANTUAN_FLUX_STORAGE.get(), normalProps));
+-
+-        helper.register(FLUX_DUST_KEY, new FluxDustItem(normalProps));
+-        helper.register(FLUX_CORE_KEY, new Item(normalProps));
+-
+-        helper.register(FLUX_CONFIGURATOR_KEY, new ItemFluxConfigurator(toolProps));
+-        helper.register(ADMIN_CONFIGURATOR_KEY, new ItemAdminConfigurator(toolProps));
++        helper.register(RegistryBlocks.FLUX_BLOCK_KEY, new BlockItem(RegistryBlocks.FLUX_BLOCK.get(), normalProps(RegistryBlocks.FLUX_BLOCK_KEY)));
++        helper.register(RegistryBlocks.FLUX_PLUG_KEY, new FluxDeviceItem(RegistryBlocks.FLUX_PLUG.get(), normalProps(RegistryBlocks.FLUX_PLUG_KEY)));
++        helper.register(RegistryBlocks.FLUX_POINT_KEY, new FluxDeviceItem(RegistryBlocks.FLUX_POINT.get(), normalProps(RegistryBlocks.FLUX_POINT_KEY)));
++        helper.register(RegistryBlocks.FLUX_CONTROLLER_KEY, new FluxDeviceItem(RegistryBlocks.FLUX_CONTROLLER.get(), normalProps(RegistryBlocks.FLUX_CONTROLLER_KEY)));
++        helper.register(RegistryBlocks.BASIC_FLUX_STORAGE_KEY, new FluxStorageItem(RegistryBlocks.BASIC_FLUX_STORAGE.get(), normalProps(RegistryBlocks.BASIC_FLUX_STORAGE_KEY)));
++        helper.register(RegistryBlocks.HERCULEAN_FLUX_STORAGE_KEY, new FluxStorageItem(RegistryBlocks.HERCULEAN_FLUX_STORAGE.get(), normalProps(RegistryBlocks.HERCULEAN_FLUX_STORAGE_KEY)));
++        helper.register(RegistryBlocks.GARGANTUAN_FLUX_STORAGE_KEY, new FluxStorageItem(RegistryBlocks.GARGANTUAN_FLUX_STORAGE.get(), normalProps(RegistryBlocks.GARGANTUAN_FLUX_STORAGE_KEY)));
++
++        helper.register(FLUX_DUST_KEY, new FluxDustItem(normalProps(FLUX_DUST_KEY)));
++        helper.register(FLUX_CORE_KEY, new Item(normalProps(FLUX_CORE_KEY)));
++
++        helper.register(FLUX_CONFIGURATOR_KEY, new ItemFluxConfigurator(toolProps(FLUX_CONFIGURATOR_KEY)));
++        helper.register(ADMIN_CONFIGURATOR_KEY, new ItemAdminConfigurator(toolProps(ADMIN_CONFIGURATOR_KEY)));
++    }
++
++    private static Item.Properties normalProps(Identifier id) {
++        return new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id)).fireResistant();
++    }
++
++    private static Item.Properties toolProps(Identifier id) {
++        return new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id)).fireResistant().stacksTo(1);
+     }
+ 
+     private RegistryItems() {}
 diff --git a/src/main/java/sonar/fluxnetworks/register/RegistryMenuTypes.java b/src/main/java/sonar/fluxnetworks/register/RegistryMenuTypes.java
 index c6ff0b0..91515c1 100644
 --- a/src/main/java/sonar/fluxnetworks/register/RegistryMenuTypes.java

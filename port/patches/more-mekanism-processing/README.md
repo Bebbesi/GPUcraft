@@ -1,15 +1,13 @@
 # more-mekanism-processing (More Mekanism Processing)
 
 - **Upstream**: https://github.com/gisellevonbingen-Minecraft/MoreMekanismProcessing
-- **Branch/Base**: `1.21.1` (57 Java files, `mc_version=1.21.1`, `mod_version=6.8`, `mekanism_version=10.7.11.76`)
+- **Branch/Base**: `1.21.1` (46 non-datagen Java files, `mc_version=26.4`, `mod_version=6.8`, `mekanism_version=10.8.0`)
 - **License**: `MIT` (verified locally)
-- **Status**: `BLOCKED_API_REWRITE` (**100 errors** hit javac cap even after mechanical `ResourceLocation` -> `Identifier` & `net.minecraft.Util` -> `net.minecraft.util.Util` rename across 19 files; no jar emitted)
+- **Status**: `BUILD_GREEN` (**0 errors, 1 warning**, `0/0/0/0/0` GL, datagen + `EmptyExistingFileHelper` excluded)
+- **Artifact**: `_build/port-26-jars/MoreMekanismProcessing-26.4-6.8.jar` (`701,289` B, `1,891` entries, `52` classes, `80` Mekanism 10.8 slurry JSONs, sha256 `cbc8c2df45521f7b30318803033820df6e3113864db1bc2ab5a9a6716aa27e55`)
 
-## Blocking API changes
-- Mekanism 10.8 removed `ChemicalBuilder`, `ChemicalDeferredRegister`, `DeferredChemical`, `SlurryRegistryObject` (data-driven chemical registry migration required for `ChemicalDeferredRegister2`, `MMPSlurryBuilder`).
-- MC 26.4 removed `ItemColor` and `RegisterColorHandlersEvent.Item` (item tint source data-driven model rewrite required).
-- MC 26.4 `AbstractCookingRecipe` / `Ingredient.CODEC_NONEMPTY` / `RecipeSerializer` changes break `CookingTaggedOutputSerializer` and custom recipe types.
-- NeoForge 26.4 removed `EventBusSubscriber.Bus`.
-
-## Next steps
-Wait for upstream 26.x branch or rewrite chemical registration (data-driven JSON/datapack), item tinting, and cooking recipe serializers against MC 26.4 + Mekanism 10.8.
+## Summary of MC 26.4 / NF 26.4 / Mekanism 10.8 fixes
+- **Mekanism 10.8 chemicals**: Migrated `MMPChemicals`, `MMPSlurry`, `MMPSlurryBuilder`, `ChemicalDeferredRegister2` to datapack `ResourceKey<Chemical>` / `CleanDirtySlurryId` (`MekanismRegistries.Keys.CHEMICAL`); removed `MMPChemicals.CHEMICALS.register(...)` from `MoreMekanismProcessing`; generated 80 slurry JSON definitions in `src/main/resources/data/moremekanismprocessing/mekanism/chemical/{clean,dirty}_*.json`.
+- **Client / Config**: Cleared removed `RegisterColorHandlersEvent.Item` / `ItemColor` from `ClientHandler` and `CommonItemColor`; updated `MMPConfigs` (`@EventBusSubscriber`, `ModConfig.Type.LOCAL`/`SYNCED`, `FMLEnvironment.getDist()`).
+- **Recipes & Serializers**: Migrated `CookingTaggedOutputSerializer` and `MMPRecipeSerializers` to `RecipeSerializer` record (`(MapCodec, StreamCodec)`); updated `BlastingTaggedOutputRecipe`, `SmeltingTaggedOutputRecipe`, `CrushingTaggedOutputRecipe`, `EnrichingTaggedOutputRecipe`, `InjectingTaggedOutputRecipe`, `PurifyingTaggedOutputRecipe`, `ChemicalCrystallizerTaggedOutputRecipe` to `Recipe.CommonInfo`, `*BookInfo`, `ItemStackTemplate`, `TypedInstance`, `ContextMap`.
+- **Items / Tags / Integrations**: `ItemStatedMaterial` accepts `Item.Properties` and uses `getDescriptionId()`; `MMPItems` uses `BuiltInRegistries.ITEM.getValue(...)` and `registry.registerItem(...)`; `MaterialState` uses `commonTag("ores")`/`commonTag("storage_blocks")`; `MaterialTypeBuilder` uses `holder.getId()`; `RepresentationUtils` uses `SizedIngredient`; excluded `EmptyExistingFileHelper.java` in `build.gradle`; removed datagen-only `addBlockTags`/`addItemTags` from `IntegrationMod` and 6 subclasses.

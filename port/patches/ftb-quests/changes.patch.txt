@@ -860,29 +860,39 @@ index 68ddb1f..9071b17 100644
  		}
  	}
 diff --git a/common/src/main/java/dev/ftb/mods/ftbquests/command/BlockRewardsCommand.java b/common/src/main/java/dev/ftb/mods/ftbquests/command/BlockRewardsCommand.java
-index 49a89cd..4eaf283 100644
+index 49a89cd..03e54c7 100644
 --- a/common/src/main/java/dev/ftb/mods/ftbquests/command/BlockRewardsCommand.java
 +++ b/common/src/main/java/dev/ftb/mods/ftbquests/command/BlockRewardsCommand.java
-@@ -1,7 +1,7 @@
+@@ -1,11 +1,11 @@
  package dev.ftb.mods.ftbquests.command;
  
  import com.mojang.brigadier.Command;
 -import com.mojang.brigadier.arguments.BoolArgumentType;
 +import net.minecraft.commands.arguments.BooleanArgument;
  import com.mojang.brigadier.builder.LiteralArgumentBuilder;
- import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
- import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
-@@ -21,11 +21,11 @@ public class BlockRewardsCommand {
+-import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
+-import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
++import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.EntityArgument;
+ import net.minecraft.network.chat.Component;
+@@ -19,13 +19,13 @@ import static net.minecraft.commands.Commands.argument;
+ public class BlockRewardsCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
          return Commands.literal("block_rewards")
-                 .requires(PermissionsHelper::hasEditorPermission)
+-                .requires(PermissionsHelper::hasEditorPermission)
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                  .executes(c -> toggleRewardBlocking(c.getSource(), c.getSource().getPlayerOrException(), null))
 -                .then(argument("enabled", BoolArgumentType.bool())
 -                        .executes(c -> toggleRewardBlocking(c.getSource(), c.getSource().getPlayerOrException(), BoolArgumentType.getBool(c, "enabled")))
 +                .then(argument("enabled", BooleanArgument.bool())
 +                        .executes(c -> toggleRewardBlocking(c.getSource(), c.getSource().getPlayerOrException(), BooleanArgument.getBool(c, "enabled")))
                          .then(argument("player", EntityArgument.player())
-                                 .requires(PermissionsHelper::hasEditorPermission)
+-                                .requires(PermissionsHelper::hasEditorPermission)
 -                                .executes(c -> toggleRewardBlocking(c.getSource(), EntityArgument.getPlayer(c, "player"), BoolArgumentType.getBool(c, "enabled")))
++                                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 +                                .executes(c -> toggleRewardBlocking(c.getSource(), EntityArgument.getPlayer(c, "player"), BooleanArgument.getBool(c, "enabled")))
                          )
                  );
@@ -943,10 +953,10 @@ index 616f69c..724caeb 100644
  
  	@Override
 diff --git a/common/src/main/java/dev/ftb/mods/ftbquests/command/ChangeProgressCommand.java b/common/src/main/java/dev/ftb/mods/ftbquests/command/ChangeProgressCommand.java
-index 6607f24..b27dcaa 100644
+index 6607f24..d9a984f 100644
 --- a/common/src/main/java/dev/ftb/mods/ftbquests/command/ChangeProgressCommand.java
 +++ b/common/src/main/java/dev/ftb/mods/ftbquests/command/ChangeProgressCommand.java
-@@ -1,7 +1,7 @@
+@@ -1,15 +1,15 @@
  package dev.ftb.mods.ftbquests.command;
  
  import com.mojang.brigadier.Command;
@@ -954,9 +964,22 @@ index 6607f24..b27dcaa 100644
 +import net.minecraft.commands.arguments.StringArgument;
  import com.mojang.brigadier.builder.LiteralArgumentBuilder;
  import com.mojang.brigadier.exceptions.CommandSyntaxException;
- import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
-@@ -27,10 +27,10 @@ public class ChangeProgressCommand {
-                 .requires(PermissionsHelper::hasEditorPermission)
+-import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
+ import dev.ftb.mods.ftbquests.net.ClearRepeatCooldownMessage;
+ import dev.ftb.mods.ftbquests.quest.Quest;
+ import dev.ftb.mods.ftbquests.quest.QuestObjectBase;
+ import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
+ import dev.ftb.mods.ftbquests.util.ProgressChange;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.EntityArgument;
+@@ -24,13 +24,13 @@ import static net.minecraft.commands.Commands.literal;
+ public class ChangeProgressCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
+         return Commands.literal("change_progress")
+-                .requires(PermissionsHelper::hasEditorPermission)
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                  .then(argument("players", EntityArgument.players())
                          .then(literal("reset")
 -                                .then(argument("quest_object", StringArgumentType.string())
@@ -981,22 +1004,77 @@ index 6607f24..b27dcaa 100644
                                          })
                                  )
                          )
+diff --git a/common/src/main/java/dev/ftb/mods/ftbquests/command/ClearItemDisplayCacheCommand.java b/common/src/main/java/dev/ftb/mods/ftbquests/command/ClearItemDisplayCacheCommand.java
+index 653aa4c..4c49c41 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbquests/command/ClearItemDisplayCacheCommand.java
++++ b/common/src/main/java/dev/ftb/mods/ftbquests/command/ClearItemDisplayCacheCommand.java
+@@ -2,8 +2,8 @@ package dev.ftb.mods.ftbquests.command;
+ 
+ import com.mojang.brigadier.Command;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+-import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
+ import dev.ftb.mods.ftbquests.net.ClearDisplayCacheMessage;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.network.chat.Component;
+@@ -11,7 +11,7 @@ import net.minecraft.network.chat.Component;
+ public class ClearItemDisplayCacheCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
+         return Commands.literal("clear_item_display_cache")
+-                .requires(PermissionsHelper::hasEditorPermission)
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                 .executes(c -> clearDisplayCache(c.getSource()));
+     }
+ 
+diff --git a/common/src/main/java/dev/ftb/mods/ftbquests/command/DeleteEmptyRewardTablesCommand.java b/common/src/main/java/dev/ftb/mods/ftbquests/command/DeleteEmptyRewardTablesCommand.java
+index d30bfe9..cda96ae 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbquests/command/DeleteEmptyRewardTablesCommand.java
++++ b/common/src/main/java/dev/ftb/mods/ftbquests/command/DeleteEmptyRewardTablesCommand.java
+@@ -2,8 +2,8 @@ package dev.ftb.mods.ftbquests.command;
+ 
+ import com.mojang.brigadier.Command;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+-import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
+ import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.network.chat.Component;
+@@ -11,7 +11,7 @@ import net.minecraft.network.chat.Component;
+ public class DeleteEmptyRewardTablesCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
+         return Commands.literal("delete_empty_reward_tables")
+-                .requires(PermissionsHelper::hasEditorPermission)
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                 .executes(context -> deleteEmptyRewardTables(context.getSource()));
+     }
+ 
 diff --git a/common/src/main/java/dev/ftb/mods/ftbquests/command/EditModeCommand.java b/common/src/main/java/dev/ftb/mods/ftbquests/command/EditModeCommand.java
-index d056347..7dc90f4 100644
+index d056347..9525f3b 100644
 --- a/common/src/main/java/dev/ftb/mods/ftbquests/command/EditModeCommand.java
 +++ b/common/src/main/java/dev/ftb/mods/ftbquests/command/EditModeCommand.java
-@@ -1,7 +1,7 @@
+@@ -1,11 +1,12 @@
  package dev.ftb.mods.ftbquests.command;
  
  import com.mojang.brigadier.Command;
 -import com.mojang.brigadier.arguments.BoolArgumentType;
 +import net.minecraft.commands.arguments.BooleanArgument;
  import com.mojang.brigadier.builder.LiteralArgumentBuilder;
- import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
+-import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
  import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
-@@ -21,10 +21,10 @@ public class EditModeCommand {
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
++import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.EntityArgument;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.server.level.ServerPlayer;
+@@ -19,12 +20,12 @@ import static net.minecraft.commands.Commands.literal;
+ public class EditModeCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
          return literal("editing_mode")
-                 .requires(PermissionsHelper::hasEditorPermission)
+-                .requires(PermissionsHelper::hasEditorPermission)
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                  .executes(c -> editingMode(c.getSource(), c.getSource().getPlayerOrException(), null))
 -                .then(argument("enabled", BoolArgumentType.bool())
 -                        .executes(c -> editingMode(c.getSource(), c.getSource().getPlayerOrException(), BoolArgumentType.getBool(c, "enabled")))
@@ -1009,10 +1087,10 @@ index d056347..7dc90f4 100644
                  );
      }
 diff --git a/common/src/main/java/dev/ftb/mods/ftbquests/command/ExportRewardTableCommand.java b/common/src/main/java/dev/ftb/mods/ftbquests/command/ExportRewardTableCommand.java
-index 18eba0b..4417d8d 100644
+index 18eba0b..88e352a 100644
 --- a/common/src/main/java/dev/ftb/mods/ftbquests/command/ExportRewardTableCommand.java
 +++ b/common/src/main/java/dev/ftb/mods/ftbquests/command/ExportRewardTableCommand.java
-@@ -1,7 +1,7 @@
+@@ -1,14 +1,14 @@
  package dev.ftb.mods.ftbquests.command;
  
  import com.mojang.brigadier.Command;
@@ -1021,11 +1099,21 @@ index 18eba0b..4417d8d 100644
  import com.mojang.brigadier.builder.LiteralArgumentBuilder;
  import com.mojang.brigadier.exceptions.CommandSyntaxException;
  import dev.ftb.mods.ftblibrary.platform.Platform;
-@@ -30,14 +30,14 @@ public class ExportRewardTableCommand {
+-import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
+ import dev.ftb.mods.ftbquests.quest.loot.RewardTable;
+ import dev.ftb.mods.ftbquests.quest.loot.WeightedReward;
+ import dev.ftb.mods.ftbquests.quest.reward.ItemReward;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+@@ -29,15 +29,15 @@ import static net.minecraft.commands.Commands.argument;
+ public class ExportRewardTableCommand {
      public static LiteralArgumentBuilder<CommandSourceStack> register() {
          return Commands.literal("export_reward_table_to_chest")
-                 .requires(PermissionsHelper::hasEditorPermission)
+-                .requires(PermissionsHelper::hasEditorPermission)
 -                .then(argument("reward_table", StringArgumentType.string())
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 +                .then(argument("reward_table", StringArgument.string())
                          .executes(ctx ->
 -                                exportRewards(ctx.getSource(), StringArgumentType.getString(ctx, "reward_table"), null)
@@ -1040,9 +1128,34 @@ index 18eba0b..4417d8d 100644
                          )
                  );
 diff --git a/common/src/main/java/dev/ftb/mods/ftbquests/command/GenerateChapterCommand.java b/common/src/main/java/dev/ftb/mods/ftbquests/command/GenerateChapterCommand.java
-index 4c0d3e1..6314781 100644
+index 4c0d3e1..b2e3287 100644
 --- a/common/src/main/java/dev/ftb/mods/ftbquests/command/GenerateChapterCommand.java
 +++ b/common/src/main/java/dev/ftb/mods/ftbquests/command/GenerateChapterCommand.java
+@@ -6,7 +6,6 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import dev.ftb.mods.ftblibrary.platform.Platform;
+ import dev.ftb.mods.ftblibrary.platform.network.Server2PlayNetworking;
+ import dev.ftb.mods.ftbquests.FTBQuests;
+-import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
+ import dev.ftb.mods.ftbquests.net.CreateObjectResponseMessage;
+ import dev.ftb.mods.ftbquests.net.SyncTranslationMessageToClient;
+ import dev.ftb.mods.ftbquests.quest.Chapter;
+@@ -14,6 +13,7 @@ import dev.ftb.mods.ftbquests.quest.Quest;
+ import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
+ import dev.ftb.mods.ftbquests.quest.task.ItemTask;
+ import dev.ftb.mods.ftbquests.quest.translation.TranslationKey;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+@@ -37,7 +37,7 @@ import static net.minecraft.commands.Commands.literal;
+ public class GenerateChapterCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
+         return Commands.literal("generate_chapter")
+-                .requires(PermissionsHelper::hasEditorPermission)
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                 .then(literal("from_entire_creative_list")
+                         .executes(context -> generateAllItemChapter(context.getSource()))
+                 )
 @@ -125,7 +125,7 @@ public class GenerateChapterCommand {
              quest.onCreated();
              quest.setX(col);
@@ -1053,10 +1166,10 @@ index 4c0d3e1..6314781 100644
              ItemTask task = new ItemTask(chapter.file.newID(), quest);
              task.onCreated();
 diff --git a/common/src/main/java/dev/ftb/mods/ftbquests/command/ImportRewardTableCommand.java b/common/src/main/java/dev/ftb/mods/ftbquests/command/ImportRewardTableCommand.java
-index bd28ed0..6c53a52 100644
+index bd28ed0..b9ec6ea 100644
 --- a/common/src/main/java/dev/ftb/mods/ftbquests/command/ImportRewardTableCommand.java
 +++ b/common/src/main/java/dev/ftb/mods/ftbquests/command/ImportRewardTableCommand.java
-@@ -1,7 +1,7 @@
+@@ -1,17 +1,17 @@
  package dev.ftb.mods.ftbquests.command;
  
  import com.mojang.brigadier.Command;
@@ -1065,11 +1178,24 @@ index bd28ed0..6c53a52 100644
  import com.mojang.brigadier.builder.LiteralArgumentBuilder;
  import com.mojang.brigadier.exceptions.CommandSyntaxException;
  import dev.ftb.mods.ftblibrary.platform.Platform;
-@@ -30,14 +30,14 @@ public class ImportRewardTableCommand {
+ import dev.ftb.mods.ftblibrary.platform.network.Server2PlayNetworking;
+-import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
+ import dev.ftb.mods.ftbquests.net.CreateObjectResponseMessage;
+ import dev.ftb.mods.ftbquests.net.SyncTranslationMessageToClient;
+ import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
+ import dev.ftb.mods.ftbquests.quest.loot.RewardTable;
+ import dev.ftb.mods.ftbquests.quest.translation.TranslationKey;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+@@ -29,15 +29,15 @@ import static net.minecraft.commands.Commands.argument;
+ public class ImportRewardTableCommand {
      public static LiteralArgumentBuilder<CommandSourceStack> register() {
          return Commands.literal("import_reward_table_from_chest")
-                 .requires(PermissionsHelper::hasEditorPermission)
+-                .requires(PermissionsHelper::hasEditorPermission)
 -                .then(argument("name", StringArgumentType.string())
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 +                .then(argument("name", StringArgument.string())
                          .executes(ctx -> {
 -                            String name = StringArgumentType.getString(ctx, "name");
@@ -1084,21 +1210,30 @@ index bd28ed0..6c53a52 100644
                                      return importRewards(ctx.getSource(), name, pos);
                                  })
 diff --git a/common/src/main/java/dev/ftb/mods/ftbquests/command/LockedCommand.java b/common/src/main/java/dev/ftb/mods/ftbquests/command/LockedCommand.java
-index c057c69..a075992 100644
+index c057c69..ec8cc71 100644
 --- a/common/src/main/java/dev/ftb/mods/ftbquests/command/LockedCommand.java
 +++ b/common/src/main/java/dev/ftb/mods/ftbquests/command/LockedCommand.java
-@@ -1,7 +1,7 @@
+@@ -1,11 +1,12 @@
  package dev.ftb.mods.ftbquests.command;
  
  import com.mojang.brigadier.Command;
 -import com.mojang.brigadier.arguments.BoolArgumentType;
 +import net.minecraft.commands.arguments.BooleanArgument;
  import com.mojang.brigadier.builder.LiteralArgumentBuilder;
- import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
+-import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
  import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
-@@ -21,10 +21,10 @@ public class LockedCommand {
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
++import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.EntityArgument;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.server.level.ServerPlayer;
+@@ -19,12 +20,12 @@ import static net.minecraft.commands.Commands.literal;
+ public class LockedCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
          return literal("locked")
-                 .requires(PermissionsHelper::hasEditorPermission)
+-                .requires(PermissionsHelper::hasEditorPermission)
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                  .executes(c -> locked(c.getSource(), c.getSource().getPlayerOrException(), null))
 -                .then(argument("enabled", BoolArgumentType.bool())
 -                        .executes(c -> locked(c.getSource(), c.getSource().getPlayerOrException(), BoolArgumentType.getBool(c, "enabled")))
@@ -1135,33 +1270,67 @@ index 5ce9b47..8079975 100644
      }
  
 diff --git a/common/src/main/java/dev/ftb/mods/ftbquests/command/PauseProgressionCommand.java b/common/src/main/java/dev/ftb/mods/ftbquests/command/PauseProgressionCommand.java
-index c5c7bb0..df90f55 100644
+index c5c7bb0..62d8b53 100644
 --- a/common/src/main/java/dev/ftb/mods/ftbquests/command/PauseProgressionCommand.java
 +++ b/common/src/main/java/dev/ftb/mods/ftbquests/command/PauseProgressionCommand.java
-@@ -1,7 +1,7 @@
+@@ -1,10 +1,10 @@
  package dev.ftb.mods.ftbquests.command;
  
  import com.mojang.brigadier.Command;
 -import com.mojang.brigadier.arguments.BoolArgumentType;
 +import net.minecraft.commands.arguments.BooleanArgument;
  import com.mojang.brigadier.builder.LiteralArgumentBuilder;
- import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
+-import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
  import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
-@@ -21,11 +21,11 @@ public class PauseProgressionCommand {
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.EntityArgument;
+@@ -19,13 +19,13 @@ import static net.minecraft.commands.Commands.argument;
+ public class PauseProgressionCommand {
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
          return Commands.literal("pause_progression")
-                 .requires(PermissionsHelper::hasEditorPermission)
+-                .requires(PermissionsHelper::hasEditorPermission)
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                  .executes(c -> toggleProgression(c.getSource(), c.getSource().getPlayerOrException(), null))
 -                .then(argument("enabled", BoolArgumentType.bool())
 -                        .executes(c -> toggleProgression(c.getSource(), c.getSource().getPlayerOrException(), BoolArgumentType.getBool(c, "enabled")))
 +                .then(argument("enabled", BooleanArgument.bool())
 +                        .executes(c -> toggleProgression(c.getSource(), c.getSource().getPlayerOrException(), BooleanArgument.getBool(c, "enabled")))
                          .then(argument("player", EntityArgument.player())
-                                 .requires(PermissionsHelper::hasEditorPermission)
+-                                .requires(PermissionsHelper::hasEditorPermission)
 -                                .executes(c -> toggleProgression(c.getSource(), EntityArgument.getPlayer(c, "player"), BoolArgumentType.getBool(c, "enabled")))
++                                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 +                                .executes(c -> toggleProgression(c.getSource(), EntityArgument.getPlayer(c, "player"), BooleanArgument.getBool(c, "enabled")))
                          )
                  );
      }
+diff --git a/common/src/main/java/dev/ftb/mods/ftbquests/command/ReloadCommand.java b/common/src/main/java/dev/ftb/mods/ftbquests/command/ReloadCommand.java
+index 0239d4c..ad9de10 100644
+--- a/common/src/main/java/dev/ftb/mods/ftbquests/command/ReloadCommand.java
++++ b/common/src/main/java/dev/ftb/mods/ftbquests/command/ReloadCommand.java
+@@ -3,11 +3,11 @@ package dev.ftb.mods.ftbquests.command;
+ import com.mojang.brigadier.Command;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import dev.ftb.mods.ftblibrary.platform.network.Server2PlayNetworking;
+-import dev.ftb.mods.ftbquests.integration.PermissionsHelper;
+ import dev.ftb.mods.ftbquests.net.SyncEditorPermissionMessage;
+ import dev.ftb.mods.ftbquests.net.SyncQuestsMessage;
+ import dev.ftb.mods.ftbquests.quest.ServerQuestFile;
+ import net.minecraft.ChatFormatting;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.network.chat.Component;
+@@ -25,7 +25,7 @@ public class ReloadCommand {
+ 
+     public static LiteralArgumentBuilder<CommandSourceStack> register() {
+         return Commands.literal("reload")
+-                .requires(PermissionsHelper::hasEditorPermission)
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                 .executes(context -> doReload(context.getSource(), true, true))
+                 .then(literal("quests")
+                         .executes(context -> doReload(context.getSource(), true, false))
 diff --git a/common/src/main/java/dev/ftb/mods/ftbquests/net/GetEmergencyItemsMessage.java b/common/src/main/java/dev/ftb/mods/ftbquests/net/GetEmergencyItemsMessage.java
 index 10ea685..c3fc2a5 100644
 --- a/common/src/main/java/dev/ftb/mods/ftbquests/net/GetEmergencyItemsMessage.java

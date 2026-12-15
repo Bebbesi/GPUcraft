@@ -142,10 +142,10 @@ index 213009a..bdf584f 100644
  
      public static double capacity(int upgrades) {
 diff --git a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinDigiMiner.java b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinDigiMiner.java
-index e96ad94..19d6685 100644
+index e96ad94..23eb265 100644
 --- a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinDigiMiner.java
 +++ b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinDigiMiner.java
-@@ -1,7 +1,13 @@
+@@ -1,12 +1,17 @@
  package dev.wp.mekanism_unleashed.mixin;
  
 -import mekanism.api.Upgrade;
@@ -160,7 +160,12 @@ index e96ad94..19d6685 100644
  import org.spongepowered.asm.mixin.Mixin;
  import org.spongepowered.asm.mixin.Shadow;
  import org.spongepowered.asm.mixin.injection.At;
-@@ -16,10 +22,10 @@ public abstract class MixinDigiMiner {
+ import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.Slice;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ 
+ @Mixin(value = TileEntityDigitalMiner.class, remap = false)
+@@ -16,23 +21,28 @@ public abstract class MixinDigiMiner {
      private int delay;
  
      @Shadow
@@ -172,17 +177,20 @@ index e96ad94..19d6685 100644
 +    public abstract void recalculateUpgrades(HolderGetter<Upgrade> lookup, Holder<Upgrade> upgrade, int count);
  
      @Shadow
-     public abstract int getDelay();
-@@ -27,11 +33,17 @@ public abstract class MixinDigiMiner {
+-    public abstract int getDelay();
++    public abstract int getTicksRequired();
+ 
      @Inject(method = "onUpdateServer",
-             at = @At(value = "INVOKE", target = "Lmekanism/common/capabilities/energy/MinerEnergyContainer;extract(JLmekanism/api/Action;Lmekanism/api/AutomationType;)J", shift = At.Shift.AFTER),
-             slice = @Slice(from = @At(value = "INVOKE", target = "Lmekanism/common/tile/machine/TileEntityDigitalMiner;setActive(Z)V")))
+-            at = @At(value = "INVOKE", target = "Lmekanism/common/capabilities/energy/MinerEnergyContainer;extract(JLmekanism/api/Action;Lmekanism/api/AutomationType;)J", shift = At.Shift.AFTER),
+-            slice = @Slice(from = @At(value = "INVOKE", target = "Lmekanism/common/tile/machine/TileEntityDigitalMiner;setActive(Z)V")))
 -    public void injected(CallbackInfoReturnable<Boolean> cir) {
++            at = @At(value = "INVOKE", target = "Lmekanism/common/capabilities/energy/MinerEnergyContainer;extract(ILnet/neoforged/neoforge/transfer/transaction/TransactionContext;Lmekanism/api/AutomationType;)I", shift = At.Shift.AFTER))
 +    public void injected(ServerLevel level, CallbackInfoReturnable<Boolean> cir) {
          if (delay < 0) {
 -            for (var i = delay - 1; i < 0; i++)
 -                tryMineBlock();
 -            recalculateUpgrades(Upgrade.SPEED);
+-            ((DelayAccessor) this).setDelay(getDelay());
 +            try (Transaction tx = Transaction.openRoot()) {
 +                for (var i = delay - 1; i < 0; i++)
 +                    tryMineBlock(level, tx);
@@ -192,9 +200,10 @@ index e96ad94..19d6685 100644
 +            HolderGetter<Upgrade> lookup = self.getUpgradeLookup(level.registryAccess());
 +            lookup.get(UpgradeIds.SPEED).ifPresent(speed ->
 +                    recalculateUpgrades(lookup, speed, self.getComponent().getUpgrades(speed)));
-             ((DelayAccessor) this).setDelay(getDelay());
++            ((DelayAccessor) this).setDelay(getTicksRequired());
          }
      }
+ }
 diff --git a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinFluidicPlenisher.java b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinFluidicPlenisher.java
 index 3779f7b..eba6fec 100644
 --- a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinFluidicPlenisher.java

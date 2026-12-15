@@ -1,0 +1,653 @@
+diff --git a/build.gradle b/build.gradle
+index b182758..4e99010 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -4,7 +4,7 @@ plugins {
+     id("maven-publish")
+     id("net.kyori.blossom") version "2.2.0" // https://github.com/KyoriPowered/blossom
+     id("dev.ithundxr.silk") version "1.0.1" // https://github.com/ithundxr/silk
+-    id("net.neoforged.moddev") version "2.0.141" // https://projects.neoforged.net/neoforged/ModDevGradle
++    id("net.neoforged.moddev") version "2.0.150" // https://projects.neoforged.net/neoforged/ModDevGradle
+     id("me.modmuss50.mod-publish-plugin") version "1.1.0" // https://github.com/modmuss50/mod-publish-plugin
+ }
+ 
+@@ -16,7 +16,7 @@ group = "com.simibubi.create"
+ version = mod_version + (dev && buildNumber != null ? "-${buildNumber}" : "")
+ 
+ java {
+-    toolchain.languageVersion = JavaLanguageVersion.of(21)
++    toolchain.languageVersion = JavaLanguageVersion.of(25)
+     withSourcesJar()
+ }
+ 
+@@ -95,6 +95,7 @@ neoForge {
+ }
+ 
+ repositories {
++    mavenLocal()
+     maven { url = "https://maven.createmod.net" } // Ponder, Flywheel
+     maven { url = "https://maven.ithundxr.dev/snapshots" } // Registrate
+     maven { url = "https://maven.blamejared.com" } // JEI, Vazkii's Mods
+@@ -129,57 +130,22 @@ configurations {
+ }
+ 
+ dependencies {
+-    // Required dependencies
++    // Required dependencies (wired to local 26.4 builds in mavenLocal)
+     jarJar(api("com.tterrag.registrate:Registrate:$registrate_version"))
+ 
+-    compileOnlyApi("dev.engine-room.flywheel:flywheel-neoforge-api-$minecraft_version:$flywheel_version")
+-    jarJar(runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-$minecraft_version:$flywheel_version") {
+-        version {
+-            strictly "[${flywheel_version},2.0)"
+-            prefer flywheel_version
+-        }
+-    })
+-
+-    jarJar(api("net.createmod.ponder:ponder-neoforge:$ponder_version+mc$minecraft_version") {
+-        version {
+-            strictly "[$ponder_version+mc$minecraft_version,)"
+-            prefer "$ponder_version+mc$minecraft_version"
+-        }
+-    })
+-
+-    // Local dependencies - not published to consumers
+-    localRuntimeOnly("dev.engine-room.vanillin:vanillin-neoforge-$minecraft_version:$vanillin_version")
+-
+-    localImplementation("mezz.jei:jei-$minecraft_version-neoforge:$jei_version")
+-
+-    compileOnly("top.theillusivec4.curios:curios-neoforge:$curios_version+$minecraft_version:api")
+-    localRuntimeOnly("top.theillusivec4.curios:curios-neoforge:$curios_version+$minecraft_version")
+-
+-    compileOnly("maven.modrinth:sodium:mc$minecraft_version-$sodium_version-neoforge")
++    compileOnlyApi("dev.engine-room.flywheel:flywheel-neoforge:$flywheel_version:api")
++    jarJar(runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge:$flywheel_version"))
+ 
+-    if (cc_tweaked_enable.toBoolean()) {
+-        compileOnly("cc.tweaked:cc-tweaked-$minecraft_version-core-api:$cc_tweaked_version")
+-        compileOnly("cc.tweaked:cc-tweaked-$minecraft_version-forge-api:$cc_tweaked_version")
+-        localRuntimeOnly("cc.tweaked:cc-tweaked-$minecraft_version-forge:$cc_tweaked_version")
+-    }
+-
+-    compileOnly("maven.modrinth:farmers-delight:${farmers_delight_version}")
+-    if (farmers_delight_enable.toBoolean()) {
+-        localImplementation("maven.modrinth:farmers-delight:${farmers_delight_version}")
+-    }
+-
+-    localRuntimeOnly("dev.architectury:architectury-neoforge:13d.0.8")
+-    localImplementation("dev.ftb.mods:ftb-chunks-neoforge:2101.1.1")
+-    localImplementation("dev.ftb.mods:ftb-teams-neoforge:2101.1.0")
+-    localImplementation("dev.ftb.mods:ftb-library-neoforge:2101.1.3")
+-
+-    localImplementation("maven.modrinth:journeymap:1.21.1-6.0.0-beta.54+neoforge")
+-    localImplementation("info.journeymap:journeymap-api-neoforge:2.0.0-1.21.1-20260205.200232-15") {
+-        exclude(group: "curse.maven") // Pulls in a old version of journey map which is for forge
+-    }
++    // TODO Wave 30: wire net.createmod.ponder:ponder-neoforge once published to mavenLocal()
++    // jarJar(api("net.createmod.ponder:ponder-neoforge:$ponder_version+mc$minecraft_version"))
+ 
+-    compileOnly("xaero.lib:xaerolib-neoforge-1.21:1.0.42")
+-    compileOnly("curse.maven:xaeros-world-map-317780:7401095")
++    // Local/optional dependencies disabled for Wave 29 core 26.4 port
++    // localRuntimeOnly("dev.engine-room.vanillin:vanillin-neoforge-$minecraft_version:$vanillin_version")
++    // localImplementation("mezz.jei:jei-$minecraft_version-neoforge:$jei_version")
++    // compileOnly("top.theillusivec4.curios:curios-neoforge:$curios_version+$minecraft_version:api")
++    // localRuntimeOnly("top.theillusivec4.curios:curios-neoforge:$curios_version+$minecraft_version")
++    // compileOnly("maven.modrinth:sodium:mc$minecraft_version-$sodium_version-neoforge")
++    // cc_tweaked / farmers_delight / ftb / journeymap / xaero disabled until 26.4 artifacts exist
+ }
+ 
+ sourceSets.main {
+diff --git a/gradle.properties b/gradle.properties
+index 51a8d12..118127e 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,11 +1,11 @@
+-org.gradle.jvmargs = -Xmx3G
++org.gradle.jvmargs = -Xmx1536m
+ org.gradle.daemon = false
+ org.gradle.parallel = true
+ org.gradle.caching = true
+ 
+ # Mod Info
+ mod_version = 6.0.11
+-minecraft_version = 1.21.1
++minecraft_version = 26.4
+ 
+ mod_id = create
+ mod_name = Create
+@@ -15,7 +15,7 @@ mod_license = Read attached LICENSE.md
+ 
+ # NeoForge
+ # https://neoforged.net/
+-neo_version = 21.1.219
++neo_version = 26.4.0.32-beta
+ 
+ # Mappings
+ # https://parchmentmc.org/docs/getting-started
+@@ -23,10 +23,10 @@ neo_version = 21.1.219
+ # parchment_minecraft_version being set to "same" will use minecraft_version
+ # parchment_version set to "none" will disable parchment mappings
+ parchment_minecraft_version = same
+-parchment_version = 2024.11.17
++parchment_version = none
+ 
+ # Registrate
+-registrate_version = MC1.21-1.3.0+67
++registrate_version = MC26.4-1.6.0+nknown
+ 
+ # Ponder
+ # https://maven.createmod.net/net/createmod/ponder/
+@@ -34,7 +34,7 @@ ponder_version = 1.0.92
+ 
+ # Flywheel & Vanillin
+ # https://maven.createmod.net/dev/engine-room/flywheel/
+-flywheel_version = 1.0.7
++flywheel_version = 1.0.7-mc26.4
+ flywheel_version_range = [1.0.0,2.0)
+ # https://maven.createmod.net/dev/engine-room/vanillin/
+ vanillin_version = 1.1.4
+@@ -53,10 +53,10 @@ sodium_version = 0.6.9
+ 
+ # CC: Tweaked
+ # https://modrinth.com/mod/cc-tweaked/versions
+-cc_tweaked_enable = true
++cc_tweaked_enable = false
+ cc_tweaked_version = 1.116.1
+ 
+ # Farmer's Delight
+ # https://modrinth.com/mod/farmers-delight
+-farmers_delight_enable = true
++farmers_delight_enable = false
+ farmers_delight_version = 1.21.1-1.2.9
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index d4081da..c61a118 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.4.1-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/java/com/simibubi/create/AllKeys.java b/src/main/java/com/simibubi/create/AllKeys.java
+index 67528ab..2755d7d 100644
+--- a/src/main/java/com/simibubi/create/AllKeys.java
++++ b/src/main/java/com/simibubi/create/AllKeys.java
+@@ -2,8 +2,6 @@ package com.simibubi.create;
+ 
+ import java.util.function.BiConsumer;
+ 
+-import org.lwjgl.glfw.GLFW;
+-
+ import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import net.createmod.catnip.client.ConflictSafeKeyMapping;
+@@ -18,14 +16,14 @@ import net.neoforged.neoforge.client.settings.KeyModifier;
+ 
+ @EventBusSubscriber(Dist.CLIENT)
+ public enum AllKeys {
+-	TOOL_MENU("toolmenu", GLFW.GLFW_KEY_LEFT_ALT, "Focus Schematic Overlay"),
+-	ACTIVATE_TOOL(GLFW.GLFW_KEY_LEFT_CONTROL),
+-	TOOLBELT("toolbelt", GLFW.GLFW_KEY_LEFT_ALT, "Access Nearby Toolboxes"),
+-	ROTATE_MENU("rotate_menu", GLFW.GLFW_KEY_UNKNOWN, "Open Block Rotation Menu"),
+-
+-	SHIFT_MODIFIER("shift_modifier", GLFW.GLFW_KEY_LEFT_SHIFT, "Shift Modifier", true),
+-	CTRL_MODIFIER("ctrl_modifier", GLFW.GLFW_KEY_LEFT_CONTROL, "Ctrl Modifier", true),
+-	ALT_MODIFIER("alt_modifier", GLFW.GLFW_KEY_LEFT_ALT, "Alt Modifier", true),
++	TOOL_MENU("toolmenu", InputConstants.KEY_LALT, "Focus Schematic Overlay"),
++	ACTIVATE_TOOL(InputConstants.KEY_LCONTROL),
++	TOOLBELT("toolbelt", InputConstants.KEY_LALT, "Access Nearby Toolboxes"),
++	ROTATE_MENU("rotate_menu", InputConstants.UNKNOWN.getValue(), "Open Block Rotation Menu"),
++
++	SHIFT_MODIFIER("shift_modifier", InputConstants.KEY_LSHIFT, "Shift Modifier", true),
++	CTRL_MODIFIER("ctrl_modifier", InputConstants.KEY_LCONTROL, "Ctrl Modifier", true),
++	ALT_MODIFIER("alt_modifier", InputConstants.KEY_LALT, "Alt Modifier", true),
+ 	;
+ 
+ 	private KeyMapping keybind;
+@@ -112,9 +110,13 @@ public enum AllKeys {
+ 	}
+ 
+ 	public static boolean isMouseButtonDown(int button) {
+-		return GLFW.glfwGetMouseButton(Minecraft.getInstance()
+-			.getWindow()
+-			.getWindow(), button) == 1;
++		Minecraft mc = Minecraft.getInstance();
++		return switch (button) {
++			case InputConstants.MOUSE_BUTTON_LEFT -> mc.mouseHandler.isLeftPressed();
++			case InputConstants.MOUSE_BUTTON_RIGHT -> mc.mouseHandler.isRightPressed();
++			case InputConstants.MOUSE_BUTTON_MIDDLE -> mc.mouseHandler.isMiddlePressed();
++			default -> false;
++		};
+ 	}
+ 
+ 	public static boolean ctrlDown() {
+diff --git a/src/main/java/com/simibubi/create/CreateClient.java b/src/main/java/com/simibubi/create/CreateClient.java
+index b9f432c..c5d36b5 100644
+--- a/src/main/java/com/simibubi/create/CreateClient.java
++++ b/src/main/java/com/simibubi/create/CreateClient.java
+@@ -1,6 +1,5 @@
+ package com.simibubi.create;
+ 
+-import com.mojang.blaze3d.platform.GlStateManager;
+ import com.mojang.blaze3d.systems.RenderSystem;
+ import com.simibubi.create.compat.Mods;
+ import com.simibubi.create.compat.ftb.FTBIntegration;
+@@ -119,8 +118,7 @@ public class CreateClient {
+ 			CreateMainMenuScreen.PANORAMA.render(graphics, screen.width, screen.height, 1, partialTicks);
+ 
+ 			//RenderSystem.setShaderTexture(0, CreateMainMenuScreen.PANORAMA_OVERLAY_TEXTURES);
+-			RenderSystem.enableBlend();
+-			RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
++			// Blending handled by RenderPipelines in MC 26.4
+ 			graphics.blit(CreateMainMenuScreen.PANORAMA_OVERLAY_TEXTURES, 0, 0, screen.width, screen.height, 0.0F, 0.0F, 16, 128, 16, 128);
+ 
+ 			graphics.fill(0, 0, screen.width, screen.height, 0x90_282c34);
+diff --git a/src/main/java/com/simibubi/create/content/contraptions/actors/trainControls/ControlsHandler.java b/src/main/java/com/simibubi/create/content/contraptions/actors/trainControls/ControlsHandler.java
+index a3418e3..788f523 100644
+--- a/src/main/java/com/simibubi/create/content/contraptions/actors/trainControls/ControlsHandler.java
++++ b/src/main/java/com/simibubi/create/content/contraptions/actors/trainControls/ControlsHandler.java
+@@ -6,7 +6,7 @@ import java.util.HashSet;
+ import java.util.List;
+ 
+ import org.jetbrains.annotations.Nullable;
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import com.mojang.blaze3d.platform.InputConstants;
+ import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
+@@ -71,7 +71,7 @@ public class ControlsHandler {
+ 
+ 		if (entity.isRemoved() || InputConstants.isKeyDown(Minecraft.getInstance()
+ 			.getWindow()
+-			.getWindow(), GLFW.GLFW_KEY_ESCAPE)) {
++			.getWindow(), InputConstants.KEY_ESCAPE)) {
+ 			BlockPos pos = controlsPos;
+ 			stopControlling();
+ 			CatnipServices.NETWORK.sendToServer(new ControlsInputPacket(currentlyPressed, false, entity.getId(), pos, true));
+diff --git a/src/main/java/com/simibubi/create/content/contraptions/elevator/ElevatorContactScreen.java b/src/main/java/com/simibubi/create/content/contraptions/elevator/ElevatorContactScreen.java
+index 5403354..5ce69b2 100644
+--- a/src/main/java/com/simibubi/create/content/contraptions/elevator/ElevatorContactScreen.java
++++ b/src/main/java/com/simibubi/create/content/contraptions/elevator/ElevatorContactScreen.java
+@@ -1,6 +1,6 @@
+ package com.simibubi.create.content.contraptions.elevator;
+ 
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import com.google.common.collect.ImmutableList;
+ import com.simibubi.create.AllBlocks;
+@@ -165,7 +165,7 @@ public class ElevatorContactScreen extends AbstractSimiScreen {
+ 	public boolean keyPressed(int keyCode, int p_keyPressed_2_, int p_keyPressed_3_) {
+ 		if (super.keyPressed(keyCode, p_keyPressed_2_, p_keyPressed_3_))
+ 			return true;
+-		if (keyCode == GLFW.GLFW_KEY_ENTER) {
++		if (keyCode == InputConstants.KEY_RETURN) {
+ 			confirm();
+ 			return true;
+ 		}
+diff --git a/src/main/java/com/simibubi/create/content/equipment/clipboard/ClipboardScreen.java b/src/main/java/com/simibubi/create/content/equipment/clipboard/ClipboardScreen.java
+index baf84c7..6bd9ca1 100644
+--- a/src/main/java/com/simibubi/create/content/equipment/clipboard/ClipboardScreen.java
++++ b/src/main/java/com/simibubi/create/content/equipment/clipboard/ClipboardScreen.java
+@@ -10,7 +10,6 @@ import org.apache.commons.lang3.mutable.MutableInt;
+ import org.jetbrains.annotations.Nullable;
+ 
+ import com.google.common.collect.Lists;
+-import com.mojang.blaze3d.platform.GlStateManager;
+ import com.mojang.blaze3d.systems.RenderSystem;
+ import com.mojang.blaze3d.vertex.BufferBuilder;
+ import com.mojang.blaze3d.vertex.BufferUploader;
+@@ -549,8 +548,7 @@ public class ClipboardScreen extends AbstractSimiScreen {
+ 		RenderSystem.setShader(GameRenderer::getPositionShader);
+ 		RenderSystem.setShaderColor(0.0F, 0.0F, 255.0F, 255.0F);
+ //		RenderSystem.disableTexture();
+-		RenderSystem.enableColorLogicOp();
+-		RenderSystem.logicOp(GlStateManager.LogicOp.OR_REVERSE);
++		// Blend state handled by RenderPipelines in MC 26.4
+ 
+ 		for (Rect2i rect2i : pSelected) {
+ 			int i = rect2i.getX();
+diff --git a/src/main/java/com/simibubi/create/content/logistics/AddressEditBox.java b/src/main/java/com/simibubi/create/content/logistics/AddressEditBox.java
+index ccab8f7..a983972 100644
+--- a/src/main/java/com/simibubi/create/content/logistics/AddressEditBox.java
++++ b/src/main/java/com/simibubi/create/content/logistics/AddressEditBox.java
+@@ -3,7 +3,7 @@ package com.simibubi.create.content.logistics;
+ import java.util.List;
+ import java.util.function.Consumer;
+ 
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.simibubi.create.AllBlocks;
+@@ -51,7 +51,7 @@ public class AddressEditBox extends EditBox {
+ 	public boolean keyPressed(int pKeyCode, int pScanCode, int pModifiers) {
+ 		if (destinationSuggestions.keyPressed(pKeyCode, pScanCode, pModifiers))
+ 			return true;
+-		if (isFocused() && pKeyCode == GLFW.GLFW_KEY_ENTER) {
++		if (isFocused() && pKeyCode == InputConstants.KEY_RETURN) {
+ 			setFocused(false);
+ 			moveCursorToEnd(false);
+ 			mouseClicked(0, 0, 0);
+@@ -69,7 +69,7 @@ public class AddressEditBox extends EditBox {
+ 
+ 	@Override
+ 	public boolean mouseClicked(double pMouseX, double pMouseY, int pButton) {
+-		if (pButton == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
++		if (pButton == InputConstants.MOUSE_BUTTON_RIGHT) {
+ 			if (isMouseOver(pMouseX, pMouseY)) {
+ 				setValue("");
+ 				return true;
+diff --git a/src/main/java/com/simibubi/create/content/logistics/filter/PackageFilterScreen.java b/src/main/java/com/simibubi/create/content/logistics/filter/PackageFilterScreen.java
+index 52c1aad..8676684 100644
+--- a/src/main/java/com/simibubi/create/content/logistics/filter/PackageFilterScreen.java
++++ b/src/main/java/com/simibubi/create/content/logistics/filter/PackageFilterScreen.java
+@@ -1,6 +1,6 @@
+ package com.simibubi.create.content.logistics.filter;
+ 
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.simibubi.create.content.logistics.AddressEditBox;
+@@ -85,7 +85,7 @@ public class PackageFilterScreen extends AbstractFilterScreen<PackageFilterMenu>
+ 
+ 	@Override
+ 	public boolean keyPressed(int pKeyCode, int pScanCode, int pModifiers) {
+-		if (pKeyCode == GLFW.GLFW_KEY_ENTER)
++		if (pKeyCode == InputConstants.KEY_RETURN)
+ 			setFocused(null);
+ 		return super.keyPressed(pKeyCode, pScanCode, pModifiers);
+ 	}
+diff --git a/src/main/java/com/simibubi/create/content/logistics/stockTicker/StockKeeperCategoryScreen.java b/src/main/java/com/simibubi/create/content/logistics/stockTicker/StockKeeperCategoryScreen.java
+index 0a4edc7..ac7ffe9 100644
+--- a/src/main/java/com/simibubi/create/content/logistics/stockTicker/StockKeeperCategoryScreen.java
++++ b/src/main/java/com/simibubi/create/content/logistics/stockTicker/StockKeeperCategoryScreen.java
+@@ -6,7 +6,7 @@ import java.util.List;
+ import java.util.Optional;
+ 
+ import org.jetbrains.annotations.Nullable;
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import com.google.common.collect.ImmutableList;
+ import com.mojang.blaze3d.platform.InputConstants;
+@@ -385,7 +385,7 @@ public class StockKeeperCategoryScreen extends AbstractSimiContainerScreen<Stock
+ 			return super.keyPressed(pKeyCode, pScanCode, pModifiers);
+ 
+ 		InputConstants.Key mouseKey = InputConstants.getKey(pKeyCode, pScanCode);
+-		boolean hitEscape = pKeyCode == GLFW.GLFW_KEY_ESCAPE;
++		boolean hitEscape = pKeyCode == InputConstants.KEY_ESCAPE;
+ 		boolean hitEnter = getFocused() instanceof EditBox && (pKeyCode == 257 || pKeyCode == 335);
+ 		boolean hitE = getFocused() == null && minecraft.options.keyInventory.isActiveAndMatches(mouseKey);
+ 		if (hitE || hitEnter || hitEscape) {
+diff --git a/src/main/java/com/simibubi/create/content/logistics/stockTicker/StockKeeperRequestScreen.java b/src/main/java/com/simibubi/create/content/logistics/stockTicker/StockKeeperRequestScreen.java
+index f4e3966..303e489 100644
+--- a/src/main/java/com/simibubi/create/content/logistics/stockTicker/StockKeeperRequestScreen.java
++++ b/src/main/java/com/simibubi/create/content/logistics/stockTicker/StockKeeperRequestScreen.java
+@@ -12,7 +12,7 @@ import java.util.Set;
+ import java.util.function.Function;
+ 
+ import org.jetbrains.annotations.Nullable;
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import com.mojang.blaze3d.platform.Lighting;
+ import com.mojang.blaze3d.platform.Window;
+@@ -1095,8 +1095,8 @@ public class StockKeeperRequestScreen extends AbstractSimiContainerScreen<StockK
+ 
+ 	@Override
+ 	public boolean mouseClicked(double pMouseX, double pMouseY, int pButton) {
+-		boolean lmb = pButton == GLFW.GLFW_MOUSE_BUTTON_LEFT;
+-		boolean rmb = pButton == GLFW.GLFW_MOUSE_BUTTON_RIGHT;
++		boolean lmb = pButton == InputConstants.MOUSE_BUTTON_LEFT;
++		boolean rmb = pButton == InputConstants.MOUSE_BUTTON_RIGHT;
+ 
+ 		// Search
+ 		if (rmb && searchBox.isMouseOver(pMouseX, pMouseY)) {
+@@ -1125,9 +1125,7 @@ public class StockKeeperRequestScreen extends AbstractSimiContainerScreen<StockK
+ 		if (getMaxScroll() > 0 && lmb && pMouseX > barX && pMouseX <= barX + 8 && pMouseY > getGuiTop() + 15
+ 			&& pMouseY < getGuiTop() + windowHeight - 82) {
+ 			scrollHandleActive = true;
+-			if (minecraft.isWindowActive())
+-				GLFW.glfwSetInputMode(minecraft.getWindow()
+-					.getWindow(), 208897, GLFW.GLFW_CURSOR_HIDDEN);
++			// TODO 26.4: cursor hiding removed with GLFW
+ 			return true;
+ 		}
+ 
+@@ -1242,11 +1240,9 @@ public class StockKeeperRequestScreen extends AbstractSimiContainerScreen<StockK
+ 
+ 	@Override
+ 	public boolean mouseReleased(double pMouseX, double pMouseY, int pButton) {
+-		if (pButton == GLFW.GLFW_MOUSE_BUTTON_LEFT && scrollHandleActive) {
++		if (pButton == InputConstants.MOUSE_BUTTON_LEFT && scrollHandleActive) {
+ 			scrollHandleActive = false;
+-			if (minecraft.isWindowActive())
+-				GLFW.glfwSetInputMode(minecraft.getWindow()
+-					.getWindow(), 208897, GLFW.GLFW_CURSOR_NORMAL);
++			// TODO 26.4: cursor restore removed with GLFW
+ 		}
+ 		return super.mouseReleased(pMouseX, pMouseY, pButton);
+ 	}
+@@ -1339,7 +1335,7 @@ public class StockKeeperRequestScreen extends AbstractSimiContainerScreen<StockK
+ 
+ 	@Override
+ 	public boolean mouseDragged(double pMouseX, double pMouseY, int pButton, double pDragX, double pDragY) {
+-		if (pButton != GLFW.GLFW_MOUSE_BUTTON_LEFT || !scrollHandleActive)
++		if (pButton != InputConstants.MOUSE_BUTTON_LEFT || !scrollHandleActive)
+ 			return super.mouseDragged(pMouseX, pMouseY, pButton, pDragX, pDragY);
+ 
+ 		Window window = minecraft.getWindow();
+@@ -1363,7 +1359,7 @@ public class StockKeeperRequestScreen extends AbstractSimiContainerScreen<StockK
+ 		if (minecraft.isWindowActive()) {
+ 			double forceX = (barX + 2) / scaleX;
+ 			double forceY = Mth.clamp(pMouseY, minY, maxY) / scaleY;
+-			GLFW.glfwSetCursorPos(window.getWindow(), forceX, forceY);
++			// TODO 26.4: cursor repositioning removed with GLFW
+ 		}
+ 
+ 		return true;
+@@ -1395,12 +1391,12 @@ public class StockKeeperRequestScreen extends AbstractSimiContainerScreen<StockK
+ 			return true;
+ 		}
+ 
+-		if (pKeyCode == GLFW.GLFW_KEY_ENTER && searchBox.isFocused()) {
++		if (pKeyCode == InputConstants.KEY_RETURN && searchBox.isFocused()) {
+ 			searchBox.setFocused(false);
+ 			return true;
+ 		}
+ 
+-		if (pKeyCode == GLFW.GLFW_KEY_ENTER && hasShiftDown()) {
++		if (pKeyCode == InputConstants.KEY_RETURN && hasShiftDown()) {
+ 			sendIt();
+ 			return true;
+ 		}
+diff --git a/src/main/java/com/simibubi/create/content/redstone/link/controller/LinkedControllerClientHandler.java b/src/main/java/com/simibubi/create/content/redstone/link/controller/LinkedControllerClientHandler.java
+index 8224762..a7ef2fa 100644
+--- a/src/main/java/com/simibubi/create/content/redstone/link/controller/LinkedControllerClientHandler.java
++++ b/src/main/java/com/simibubi/create/content/redstone/link/controller/LinkedControllerClientHandler.java
+@@ -7,7 +7,7 @@ import java.util.List;
+ 
+ import net.createmod.catnip.platform.CatnipServices;
+ 
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import com.mojang.blaze3d.platform.InputConstants;
+ import com.mojang.blaze3d.vertex.PoseStack;
+@@ -144,7 +144,7 @@ public class LinkedControllerClientHandler {
+ 		}
+ 
+ 		if (InputConstants.isKeyDown(mc.getWindow()
+-			.getWindow(), GLFW.GLFW_KEY_ESCAPE)) {
++			.getWindow(), InputConstants.KEY_ESCAPE)) {
+ 			MODE = Mode.IDLE;
+ 			onReset();
+ 			return;
+diff --git a/src/main/java/com/simibubi/create/content/schematics/client/SchematicPromptScreen.java b/src/main/java/com/simibubi/create/content/schematics/client/SchematicPromptScreen.java
+index a15ae33..6cbd085 100644
+--- a/src/main/java/com/simibubi/create/content/schematics/client/SchematicPromptScreen.java
++++ b/src/main/java/com/simibubi/create/content/schematics/client/SchematicPromptScreen.java
+@@ -1,6 +1,6 @@
+ package com.simibubi.create.content.schematics.client;
+ 
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import com.simibubi.create.AllItems;
+ import com.simibubi.create.CreateClient;
+@@ -94,7 +94,7 @@ public class SchematicPromptScreen extends AbstractSimiScreen {
+ 
+ 	@Override
+ 	public boolean keyPressed(int keyCode, int p_keyPressed_2_, int p_keyPressed_3_) {
+-		if (keyCode == GLFW.GLFW_KEY_ENTER) {
++		if (keyCode == InputConstants.KEY_RETURN) {
+ 			confirm(false);
+ 			return true;
+ 		}
+diff --git a/src/main/java/com/simibubi/create/content/trains/CubeParticle.java b/src/main/java/com/simibubi/create/content/trains/CubeParticle.java
+index 9f55131..eb8e3c9 100644
+--- a/src/main/java/com/simibubi/create/content/trains/CubeParticle.java
++++ b/src/main/java/com/simibubi/create/content/trains/CubeParticle.java
+@@ -2,7 +2,6 @@ package com.simibubi.create.content.trains;
+ 
+ import org.jetbrains.annotations.NotNull;
+ 
+-import com.mojang.blaze3d.platform.GlStateManager;
+ import com.mojang.blaze3d.systems.RenderSystem;
+ import com.mojang.blaze3d.vertex.BufferBuilder;
+ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+@@ -49,20 +48,8 @@ public class CubeParticle extends Particle {
+ 		public @NotNull BufferBuilder begin(Tesselator tesselator, TextureManager textureManager) {
+ 			PonderSpecialTextures.BLANK.bind();
+ 
+-			// transparent, additive blending
+-			RenderSystem.depthMask(false);
+-			RenderSystem.enableBlend();
+-			RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE);
+-
+-			// opaque
+-//			RenderSystem.depthMask(true);
+-//			RenderSystem.disableBlend();
+-//			RenderSystem.enableLighting();
+-
++			// transparent, additive blending (handled by RenderPipelines in MC 26.4)
+ 			BufferBuilder builder = tesselator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+-
+-			RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+-
+ 			return builder;
+ 		}
+ 	};
+diff --git a/src/main/java/com/simibubi/create/content/trains/GlobalRailwayManager.java b/src/main/java/com/simibubi/create/content/trains/GlobalRailwayManager.java
+index b59cc27..e535315 100644
+--- a/src/main/java/com/simibubi/create/content/trains/GlobalRailwayManager.java
++++ b/src/main/java/com/simibubi/create/content/trains/GlobalRailwayManager.java
+@@ -214,10 +214,10 @@ public class GlobalRailwayManager {
+ 		if (GlobalTrainDisplayData.updateTick)
+ 			GlobalTrainDisplayData.refresh();
+ 
+-//		if (AllKeys.isKeyDown(GLFW.GLFW_KEY_H) && AllKeys.altDown())
++//		if (AllKeys.isKeyDown(InputConstants.KEY_H) && AllKeys.altDown())
+ //			for (TrackGraph trackGraph : trackNetworks.values())
+ //				TrackGraphVisualizer.debugViewSignalData(trackGraph);
+-//		if (AllKeys.isKeyDown(GLFW.GLFW_KEY_J) && AllKeys.altDown())
++//		if (AllKeys.isKeyDown(InputConstants.KEY_J) && AllKeys.altDown())
+ //			for (TrackGraph trackGraph : trackNetworks.values())
+ //				TrackGraphVisualizer.debugViewNodes(trackGraph);
+ 	}
+diff --git a/src/main/java/com/simibubi/create/content/trains/graph/TrackGraphVisualizer.java b/src/main/java/com/simibubi/create/content/trains/graph/TrackGraphVisualizer.java
+index 214c83b..77f5a7b 100644
+--- a/src/main/java/com/simibubi/create/content/trains/graph/TrackGraphVisualizer.java
++++ b/src/main/java/com/simibubi/create/content/trains/graph/TrackGraphVisualizer.java
+@@ -5,7 +5,7 @@ import java.util.Map;
+ import java.util.Map.Entry;
+ import java.util.UUID;
+ 
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import com.simibubi.create.AllKeys;
+ import com.simibubi.create.Create;
+@@ -259,7 +259,7 @@ public class TrackGraphVisualizer {
+ 						.lineWidth(1 / 4f);
+ 					continue;
+ 				}
+-				if (other.hashCode() > hashCode && !AllKeys.isKeyDown(GLFW.GLFW_KEY_LEFT_CONTROL))
++				if (other.hashCode() > hashCode && !AllKeys.isKeyDown(InputConstants.KEY_LCONTROL))
+ 					continue;
+ 
+ 				yOffset = new Vec3(0, (other.hashCode() > hashCode ? 6 : 4) / 16f, 0);
+diff --git a/src/main/java/com/simibubi/create/foundation/blockEntity/behaviour/ValueSettingsScreen.java b/src/main/java/com/simibubi/create/foundation/blockEntity/behaviour/ValueSettingsScreen.java
+index 99939c8..9babea6 100644
+--- a/src/main/java/com/simibubi/create/foundation/blockEntity/behaviour/ValueSettingsScreen.java
++++ b/src/main/java/com/simibubi/create/foundation/blockEntity/behaviour/ValueSettingsScreen.java
+@@ -3,7 +3,6 @@ package com.simibubi.create.foundation.blockEntity.behaviour;
+ import java.util.function.Consumer;
+ 
+ import org.jetbrains.annotations.NotNull;
+-import org.lwjgl.glfw.GLFW;
+ 
+ import com.mojang.blaze3d.platform.Window;
+ import com.mojang.blaze3d.systems.RenderSystem;
+@@ -79,10 +78,7 @@ public class ValueSettingsScreen extends AbstractSimiScreen {
+ 	}
+ 
+ 	private void setCursor(Vec2 coordinateOfValue) {
+-		double guiScale = minecraft.getWindow()
+-			.getGuiScale();
+-		GLFW.glfwSetCursorPos(minecraft.getWindow()
+-			.getWindow(), coordinateOfValue.x * guiScale, coordinateOfValue.y * guiScale);
++		// TODO 26.4: cursor repositioning removed with GLFW; wire via InputConstants/SDL if needed
+ 	}
+ 
+ 	public ValueSettings getClosestCoordinate(int mouseX, int mouseY) {
+diff --git a/src/main/java/com/simibubi/create/foundation/gui/menu/AbstractSimiContainerScreen.java b/src/main/java/com/simibubi/create/foundation/gui/menu/AbstractSimiContainerScreen.java
+index 908cf12..12371df 100644
+--- a/src/main/java/com/simibubi/create/foundation/gui/menu/AbstractSimiContainerScreen.java
++++ b/src/main/java/com/simibubi/create/foundation/gui/menu/AbstractSimiContainerScreen.java
+@@ -6,7 +6,7 @@ import java.util.List;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import com.simibubi.create.foundation.gui.AllGuiTextures;
+ 
+@@ -147,7 +147,7 @@ public abstract class AbstractSimiContainerScreen<T extends AbstractContainerMen
+ 
+ 	@Override
+ 	public boolean keyPressed(int pKeyCode, int pScanCode, int pModifiers) {
+-		if (getFocused() instanceof EditBox && pKeyCode != GLFW.GLFW_KEY_ESCAPE)
++		if (getFocused() instanceof EditBox && pKeyCode != InputConstants.KEY_ESCAPE)
+ 			return getFocused().keyPressed(pKeyCode, pScanCode, pModifiers);
+ 		return super.keyPressed(pKeyCode, pScanCode, pModifiers);
+ 	}
+diff --git a/src/main/java/com/simibubi/create/infrastructure/gui/CreateMainMenuScreen.java b/src/main/java/com/simibubi/create/infrastructure/gui/CreateMainMenuScreen.java
+index 5050fd8..a842144 100644
+--- a/src/main/java/com/simibubi/create/infrastructure/gui/CreateMainMenuScreen.java
++++ b/src/main/java/com/simibubi/create/infrastructure/gui/CreateMainMenuScreen.java
+@@ -1,6 +1,5 @@
+ package com.simibubi.create.infrastructure.gui;
+ 
+-import com.mojang.blaze3d.platform.GlStateManager;
+ import com.mojang.blaze3d.systems.RenderSystem;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.simibubi.create.AllBlocks;
+@@ -94,9 +93,7 @@ public class CreateMainMenuScreen extends AbstractSimiScreen {
+ 				vanillaPanorama.render(graphics, this.width, this.height, 1, elapsedPartials);
+ 			PANORAMA.render(graphics, this.width, this.height, 1, elapsedPartials);
+ 
+-			RenderSystem.enableBlend();
+-			RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA,
+-				GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
++			// Blending handled by RenderPipelines in MC 26.4
+ 			graphics.blit(PANORAMA_OVERLAY_TEXTURES, 0, 0, this.width, this.height, 0.0F, 0.0F, 16, 128, 16, 128);
+ 		}
+ 

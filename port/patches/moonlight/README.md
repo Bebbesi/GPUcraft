@@ -5,7 +5,31 @@
 - **Dependency resolved:** `net.mehvahdjukaar:codecui-{common,neoforge}:26.4-1.4.12` (published to `mavenLocal()`).
 - **GL scan (`common` + `neoforge`, `548` `.java`):** `0/0/0/0/0` (`opengl`/`opengles`/`glfw`/`GlStateManager`/`blaze3d/opengl`).
 - **Artifacts:** `:common:createMinecraftArtifacts` **UP-TO-DATE (GREEN)**, `:common:transformAccessWidener` **UP-TO-DATE (GREEN)**.
-- **Status:** **In progress — `:common:compileJava` reduced `746 → 574 → 496 → 380 → 267 → 244` errors (`-502`, `-67.3%` total; `-252`, `-50.8%` in Wave 28) (0 jars built yet).**
+- **Status:** **`:common` GREEN (`BUILD SUCCESSFUL`!) — `:common:compileJava` reduced `746 → 574 → 496 → 380 → 267 → 244 → 77 → 38 → 4 → 0` errors (`-746`, `-100%`!). `:common:jar` + `:common:publishToMavenLocal` `BUILD SUCCESSFUL` (`moonlight-26.1.2-4.4.3-common.jar`, `1,759,938` B copied to `_build/port-26-jars/`).**
+
+## Wave 29 Completed Fixes (`162` modified files total)
+
+1. **Texture / RenderPearl rewrite (`52 → 0` errors):**
+   - `RenderableDynamicTexture.java`: migrated from `AbstractTexture`/`TickableTexture` to `TextureHandle`/`AutoCloseable`, `TextureTarget(..., GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT)`, `ExternalTextureProvider`, `Vector4f` clear color, `GpuFormat.blockSize()`, 4-arg `copyTextureToBuffer`, `buffer.map(true, false)`, `NativeImage.writeToGpuTexture`.
+   - `MipmappedDynamicTexture.java`: rewritten on `TextureHandle`/`AutoCloseable` with `GpuFormat.RGBA8_UNORM` and `NativeImage.writeToGpuTexture`.
+   - `DynamicTextureRenderer.java`: migrated to `mc.gameRenderer.lighting()`, `featureRenderDispatcher()`, `SubmitNodeStorage` + `PreparedFrame` + `RenderPass` (`RenderPassLayouts.COLOR_DEPTH`).
+   - `ModIconCache.java` & `RemoteImagesCache.java`: migrated to `ExternalTextureProvider(TextureResources.from2dImage(...))`.
+   - `MapInstanceMixin.java`: no-op placeholder (`DynamicTexture` removed in MC 26.4).
+2. **GUI / Client / Rendering (`45+ → 0` errors):**
+   - `AnimatedGuiItem.java` & `QuickPictureInPicture.java` & `ClientHelper.PictureInPictureEvent`: migrated to MC 26.4 `PictureInPictureRenderer` (no-arg ctor, `renderToTexture(..., SubmitNodeCollector)`, `GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA`).
+   - `RenderUtil.java`, `FallingBlockRendererGeneric.java`, `GuiHelper.java`, `MoonlightClient.java`, `LOD.java`, `PostShadersHelper.java`, `DynamicRenderedBlockTile.java`, `MoonlightConfigScreen.java`, `GearButton.java`, `IconButton.java`, `BooleanToggleWidget.java`, `ChatBubbleWidget.java`, `SyntaxEditBox.java`, `MediaButton.java`, `ConfigGuiColors.java`, `TextUtil.java`, `VertexUtil.java`, `MapDecorationClientManager.java`, `DiscoverModsScreen.java`, `ModsTilesScreen.java`, `ConfigAvailability.java`, `ItemCarouselWidget.java`, `BakedQuadEmitter.java`, `QuadEmitter.java`, `SoftFluidColors.java`.
+3. **Fake levels / Worldgen / Loot / Criteria:**
+   - `FakeLevel.java` (6-arg `Level` ctor, `getUncachedBiome`, removed `PotionBrewing`/`FuelValues`, `ClockManager`), `FakeServerLevel.java` (8-arg `ServerLevel` ctor, 10-arg `ServerChunkCache` ctor, `setAllowCommands`).
+   - `HeightRangeFilter.java` (`implements PlacementFilter`, `verticalAnchorContext()`, `context.level()`), `SpawnBoxPoolElement.java`, `SpawnBoxBlockEntity.java` / `ItemDisplayTile.java` / `MimicBlockTile.java` (`HolderGetter.Provider`).
+   - `OptionalPropertyCondition.java` (`LootItemCondition.ContextUser`), `ResourceLootItemCondition.java` & `PatternMatchLootItemCondition.java` (`constantValue` + `validate`), `GrindItemTrigger.java` (`Optional<Holder<LootItemCondition>>`).
+4. **Wood / Map / Fluid / Block / Pack / Commands / Mixins:**
+   - `WoodType.java` (`TypedEntityData.getType`, `EntityTypes.OAK_BOAT`/`BAMBOO_RAFT`, vanilla `WoodType` switch, removed `AxeItem.STRIPPABLES`, `BlockSoundSets.WOOD` fallback).
+   - `RPUtils.java` (`HolderGetter.Provider`, `Recipe.CODEC` with `Holder`), `PalettedPermutationsHelper.java` (self-contained ARGB palette mapping), `MapHelper.java`, `MLJsonMapDecorationType.java`, `SoftFluid.java`, `SoftFluidTank.java`, `FoodProvider.java`, `ModLiquidBlock.java`, `ModStairBlock.java`, `WaterBlock.java`, `ILightable.java`, `BlockTypeRegistry.java`, `BlockSetInternal.java`, `LenientHolderSetCodec.java`, `CodecUtils.java`, `Utils.java`, `InvPlacer.java`.
+   - `StaticPackResourcesSupplier.java`, `DynamicResourcesProvider.java`, `MergedDynamicClientResourcesProvider.java`, `CachePathPackResources.java`, `CacheZipPackResources.java`, `FilteredResManager.java`, `ResourceSink.java` (`LootTable.DIRECT_CODEC`, `ints.ConstantValue`).
+   - `RegistryCommand.java`, `ConfigCommand.java`, `ChangeDimensionCommand.java`, `MapMarkerCommand.java`, `BlockStateStatsCommand.java`, `IUsedToRollTheDice.java`.
+   - `ChunkMapMixin.java` (no-op placeholder), `LoomMenuMixin.java` (`Items.BANNER.white()`), `MinecraftMixin.java` (`SwingAnimation.DEFAULT`), `ServerLevelMixin.java` (6-arg `Level` ctor), `ShearItemMixin.java`, `DispenserBlockAccessor.java`.
+- **Patch:** `port/patches/moonlight/changes.patch.txt` (`335,002` B, `162` files, UTF-8 no-BOM, LF, `CR=0`, `NUL=0`).
+- **Next step:** `:neoforge:createMinecraftArtifacts` (update NeoForge access transformer entries for MC 26.4) + `:neoforge:compileJava` + `:neoforge:jar`.
 
 ## Wave 28 Completed Fixes (`110` modified files total)
 

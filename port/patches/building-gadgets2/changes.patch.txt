@@ -1,0 +1,300 @@
+diff --git a/build.gradle b/build.gradle
+index 6204e1c..47072de 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,10 +1,6 @@
+ plugins {
+     id 'java-library'
+-    id 'eclipse'
+-    id 'idea'
+-    id 'maven-publish'
+-    id 'net.neoforged.gradle.userdev' version '7.0.165'
+-    id "me.modmuss50.mod-publish-plugin" version "2.2.1"
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ version = computeModVersion()
+@@ -14,52 +10,14 @@ base {
+     archivesName = mod_id
+ }
+ 
+-java {
+-    toolchain {
+-        languageVersion.set(JavaLanguageVersion.of(21))
+-        vendor.set(JvmVendorSpec.JETBRAINS)
+-    }
+-}
+-
+-minecraft {
+-    accessTransformers {
+-        file('src/main/resources/META-INF/accesstransformer.cfg')
+-    }
+-}
+-
+-runs {
+-    configureEach { net.neoforged.gradle.dsl.common.runs.run.Run run ->
+-        systemProperty 'forge.logging.markers', 'REGISTRIES'
+-        systemProperty 'forge.logging.console.level', 'debug'
+-
+-        modSource project.sourceSets.main
+-//        if (run.project.javaToolchains.launcherFor(java.toolchain).map { it.metadata.vendor }.getOrElse("").contains("JetBrains")) {
+-//            run.jvmArgument("-XX:+AllowEnhancedClassRedefinition")
+-//        }
+-    }
+-
+-    client {
+-        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+-        arguments.addAll '--username', 'Direwolf20'
+-    }
+-
+-    client2 {
+-        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+-        runType('client')
+-        arguments.addAll '--username', 'Direwolf21'
+-    }
+-
+-    server {
+-        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+-        programArgument '--nogui'
+-    }
+-
+-    gameTestServer {
+-        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+-    }
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+-    data {
+-        arguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
++neoForge {
++    version = neo_version
++    mods {
++        "${mod_id}" {
++            sourceSet sourceSets.main
++        }
+     }
+ }
+ 
+@@ -68,56 +26,8 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
+ 
+ repositories {
+     mavenLocal()
+-
+-    maven { //Patchouli && JEI
+-        url 'https://maven.blamejared.com'
+-        content {
+-            includeGroup "vazkii.patchouli"
+-            includeGroup "mezz.jei"
+-        }
+-    }
+-
+-    maven { // mek
+-        url = 'https://modmaven.dev/'
+-        content {
+-            includeGroup "mekanism"
+-            includeGroup "appeng"
+-        }
+-    }
+-
+-    maven {
+-        url = uri("https://maven.theillusivec4.top/")
+-        content {
+-            includeGroup "top.theillusivec4.curios"
+-        }
+-    }
+-
+-    maven { url = "https://www.cursemaven.com" }
+ }
+ 
+-dependencies {
+-    implementation "net.neoforged:neoforge:${neo_version}"
+-
+-    //AE2
+-    compileOnly "appeng:appliedenergistics2:${ae2_version}:api"
+-    runtimeOnly "appeng:appliedenergistics2:${ae2_version}"
+-
+-    //Curios
+-    compileOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}:api"
+-    runtimeOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}"
+-
+-    // Example mod dependency with JEI
+-    // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
+-    compileOnly "mezz.jei:jei-${jei_mc_version}-common-api:${jei_version}"
+-    compileOnly "mezz.jei:jei-${jei_mc_version}-neoforge-api:${jei_version}"
+-    runtimeOnly "mezz.jei:jei-${jei_mc_version}-neoforge:${jei_version}"
+-
+-    //Patchouli
+-    compileOnly "vazkii.patchouli:Patchouli:${patchouli_version}:api"
+-    runtimeOnly "vazkii.patchouli:Patchouli:${patchouli_version}"
+-}
+-
+-
+ tasks.withType(ProcessResources).configureEach {
+     var replaceProperties = [
+             minecraft_version   : minecraft_version, minecraft_version_range: minecraft_version_range,
+@@ -133,98 +43,18 @@ tasks.withType(ProcessResources).configureEach {
+     }
+ }
+ 
+-publishing {
+-    publications {
+-        register('mavenJava', MavenPublication) {
+-            from components.java
+-        }
+-    }
+-    repositories {
+-        maven {
+-            url "file://${project.projectDir}/repo"
+-        }
+-    }
+-}
+-
+ tasks.withType(JavaCompile).configureEach {
+-    options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+-}
+-
+-publishMods {
+-    def token = providers.environmentVariable("CURSE_TOKEN");
+-    dryRun = !token.isPresent()
+-    changelog = createChangelog()
+-    version = project.version
+-    type = STABLE
+-
+-    curseforge {
+-        projectId = "298187"
+-        accessToken = token.getOrElse("")
+-        file = project.provider { tasks.jar }.flatMap { it.archiveFile }
+-        displayName = "Building Gadgets 2 ${project.version}"
+-        modLoaders.add("neoforge")
+-        minecraftVersions.add("${minecraft_version}")
+-        javaVersions.add(JavaVersion.VERSION_21)
+-        client = true
+-        server = true
+-    }
+-}
+-
+-def createChangelog() {
+-    def issueNumberPattern = ~/(?i)(?<!\S)#[0-9]+(?!\S)/
+-    def githubMentionPattern = ~/(?i)(?<!\S)@([a-zA-Z0-9-_]+)(?!\S)/
+-
+-    def github = "https://github.com"
+-    def repo = "$github/direwolf20-mc/buildinggadgets2"
+-
+-    def changelogFile = file('CHANGELOG.md')
+-    if (!changelogFile.exists()) {
+-        throw new GradleException("CHANGELOG.md file not found!")
+-    }
+-
+-    def changelogContent = changelogFile.text
+-    def output = ""
+-
+-    def reading = false
+-    def lines = changelogContent.readLines()
+-    for (line in lines) {
+-        if (line.startsWith("## ") && line.contains(project.version)) {
+-            println("Found changelog for version ${project.version}")
+-            reading = true
+-            continue
+-        } else if (line.startsWith("## ") && reading) {
+-            break
+-        } else if (!reading) {
+-            continue
+-        }
+-
+-        // Inject issues and mentions links
+-        line = line.replaceAll(issueNumberPattern) { fullMatch ->
+-            def issueNumber = fullMatch.substring(1)
+-            "[#${issueNumber}](${repo}/issues/${issueNumber})"
+-        }
+-
+-        line = line.replaceAll(githubMentionPattern) { fullMatch, username ->
+-            "[@${username}](${github}/${username})"
+-        }
+-
+-        output += line + "\n"
+-    }
+-
+-    def finalOutput = output.trim();
+-    return finalOutput.isEmpty() ? "No changelog available." : finalOutput
++    options.encoding = 'UTF-8'
++    options.release = 25
++    options.compilerArgs += ['-Xmaxerrs', '1000']
+ }
+ 
+ def computeModVersion() {
+     def modVersions = project.mod_version
+     def mcVersion = project.minecraft_version
+     def parts = mcVersion.split("\\.")
+-
+-    // If it's a pre 26 version, we only take [1] + [2] (if present, otherwise 0)
+     if (parts[0] == "1") {
+         return "${parts[1]}.${parts.length > 2 ? parts[2] : 0}.${modVersions}"
+     }
+-
+-    // For 26+ versions, we take [0] + [1] + [2] (if present, otherwise 0)
+     return "${parts[0]}.${parts[1]}.${parts.length > 2 ? parts[2] : 0}.${modVersions}"
+ }
+diff --git a/gradle.properties b/gradle.properties
+index dc45e66..85ef5af 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,19 +1,14 @@
+-org.gradle.jvmargs=-Xmx3G
++org.gradle.jvmargs=-Xmx1536m
+ org.gradle.daemon=false
+ 
+-# you can also find the latest versions at: https://parchmentmc.org/docs/getting-started
+-neogradle.subsystems.parchment.minecraftVersion=1.20.3
+-neogradle.subsystems.parchment.mappingsVersion=2023.12.31
++minecraft_version=26.4
++minecraft_version_range=[26.4,27)
+ 
+-minecraft_version=1.21.1
+-minecraft_version_range=[1.21,1.22)
+-
+-neo_version=21.1.72
+-neo_version_range=[21.0,)
+-loader_version_range=[2,)
++neo_version=26.4.0.32-beta
++neo_version_range=[26.4,)
++loader_version_range=[4,)
+ 
+ #Mod Info
+-# Dire, the prefix is pre-computed for you, just update this number before release.
+ mod_version=1
+ 
+ mod_id=buildinggadgets2
+@@ -22,10 +17,3 @@ mod_license=MIT
+ mod_authors=direwolf20
+ mod_group_id=com.direwolf20.buildinggadgets2
+ mod_description=We can build it better, stronger, faster.
+-
+-#Dependencies
+-jei_mc_version=1.21.1
+-jei_version=19.21.0.247
+-curios_version=9.5.1+1.21.1
+-ae2_version=19.0.20-beta
+-patchouli_version=1.21-87-NEOFORGE-SNAPSHOT
+diff --git a/settings.gradle b/settings.gradle
+index 8fb8e7f..3eb941d 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -1,12 +1,12 @@
+ pluginManagement {
+     repositories {
++        mavenCentral()
+         gradlePluginPortal()
+-        maven { url = 'https://maven.minecraftforge.net/' }
+-        maven { url = 'https://maven.parchmentmc.org' } // Add this line
+-        maven { url = 'https://maven.neoforged.net/releases' }
++        maven {
++            name = 'NeoForged'
++            url = uri('https://maven.neoforged.net/releases')
++        }
+     }
+ }
+ 
+-plugins {
+-    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.5.0'
+-}
+\ No newline at end of file
++rootProject.name = 'buildinggadgets2'

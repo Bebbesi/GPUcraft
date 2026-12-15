@@ -1068,3 +1068,23 @@ La pack 1.21.1 resta completamente invariata.
   - **Warm AOT Run (`r2`):** Wall-to-`Done` **`58.981s`** (**−11.1% vs cold**), MC `Done` **`0.604s`** (**−85.4%!**), Total `61.664s`, RSS **`3109.9 MB`**.
 - **Follow-up rapidi W29 (6 micro-fix):** `ftb-quests` (`EditModeCommand$$Lambda` `PermissionProviderCheck`), `SFM` (`Dist.CLIENT` su `SFMMenuScreens.register`), `FluxNetworks` (`.setId(...)`), `tectonic` (`pack is null` :48), `Immersive-Vehicles` (`"item"`→`"id"` + `"minecraft:chain"`), `mekanism_unleashed` (`MixinDigiMiner` `@Shadow getDelay()I`).
 - **QA Patch**: **141/141** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows (`BAD=0`, `CRLF=0`).
+
+### Risultati Wave 29 — **`ftb-quests`, 8-mod `Mekanism-Suite` & `Immersive-Vehicles` LIVE (`168` jar / `237 modId` unici / `12.229` adv)** + **`The_Undergarden`, `Oritech`, `Ponder`/`Catnip`, `Moonlight :common`, `MoreMekanismProcessing` compilati + `Create` scaffolded!** (2026-12-15)
+- **Nuovi LIVE GREEN (`rc=0` su `drake666`, `port/INTEGRATION_TEST_W29_JDK26.md`):**
+  - **`ftb-quests-neoforge-2604.0.10.jar`** (`13` `.requires(...)` → `Commands.hasPermission`).
+  - **`Mekanism-Suite-26.4.jar` (8/8 mod!, +`mekanism_unleashed`, +`mekagenjei`)** (`MixinDigiMiner` fixato su Mekanism 10.8!).
+  - **`Immersive-Vehicles-26.4-24.0.0.jar` (`mts`, `749` classi, RenderPearl, solo LAN privata)** (tutti i 47 `data/mts/**/*.json` fixati!).
+- **+6 nuovi jar MC 26.4 compilati (tutti `0/0/0/0/0` GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`):**
+  - **`The_Undergarden-26.4-0.9.9.jar`** (`45.59 MB`, `496` classi, **`1.531 → 0` errori!**)
+  - **`oritech-2.0.0-exp18.jar`** (`11.67 MB`, `751` classi, **`503 → 0` errori!**)
+  - **`ponder-neoforge-1.0.99999+mc26.4.jar`** (`178` classi, `mavenLocal()` — **3ª e ultima lib core di Create!**)
+  - **`catnip-neoforge-1.0.99999+mc26.4.jar`** (`373` classi, `mavenLocal()`)
+  - **`moonlight-26.1.2-4.4.3-common.jar`** (`:common` **`746 → 0` errori!**, `1.76 MB`, `mavenLocal()`)
+  - **`MoreMekanismProcessing-26.4-6.8.jar`** (`80` slurry JSON Mekanism 10.8!)
+- **`create` core (`2.016` file) scaffolded su MDG `2.0.150` / NF `26.4.0.32-beta` / JDK 25** (`createMinecraftArtifacts` GREEN, cablato su `Registrate` + `Flywheel` in `mavenLocal()`, `0` riferimenti GL/GLFW/`GlStateManager` attivi!).
+- **Progressi parziali salvati:** `platform` (`1.000+ → 446` errori, tutti i 25 `@ExpectPlatform` rimossi), `trimmed` (`266 → 148`), `building-gadgets2` (MDG 2.0.150 scaffolded), `mekanism-weapons` / `mekanism-lasers` / `compact-mekanism-machines-plus` (`createMinecraftArtifacts` GREEN, `0` GL).
+- **Benchmark JDK 26 + AOT esclusivo su `drake666` (`168` jar / `237 modId` unici [+4!] + 2 lib / `18/18` suite / `12.229` advancement [+22!] / `135` compression chain):**
+  - Cold (fresh world, `level-seed=2026`): Wall-to-`Done` **`66.297s`**, MC `Done` **`4.912s`**, RSS `3396.2 MB`.
+  - AOT Train (`w29_jdk26.aot` = `239.6 MB`): Wall-to-`Done` `65.128s`, MC `Done` `1.066s`, RSS `3356.3 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`61.328s`** (**−7.5% vs cold**), MC `Done` **`0.836s`** (**−83.0%!**), Total `64.009s`, RSS `3574.7 MB`.
+- **QA Patch**: **144/144** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows (`BAD=0`, `CRLF=0`).
