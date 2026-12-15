@@ -1027,3 +1027,22 @@ La pack 1.21.1 resta completamente invariata.
   - **Warm AOT Run:** Wall-to-`Done` **`55.833s`** (**−5.2% vs cold, −10.7% vs train**), MC `Done` **`0.655s`** (**−81.2%!**), Total `58.417s`, RSS `3719.2 MB`.
 - **Follow-up rapidi W27 (7 micro-fix da 1 riga ciascuno):** `kubejs` (`KubeJSCommands` `PermissionProviderCheck`), `Yungs-Suite` (`EndIslandCommand.class` `BoolArgumentType`), `AE2NetworkAnalyzer` (guard client-dist su `AEAnalyser.guiRegister`), `refinedstorage` (`"recipe"`→`"recipes"` + tag `#refinedstorage:controller`), `tectonic` (`WorldCarverMixin`), `ftb-quests` (`>= 2604.0` version match), `bettercombat` (`player_animation_library` vs `playeranimator`).
 - **QA Patch**: **134/134** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows (`BAD=0`, `CRLF=0`).
+
+### Risultati Wave 27 — **`kubejs`, `rhino`, `refined-storage` & `AE2-Suite` (9 mod) LIVE (`165/168` jar, `221 modId`, `12.197` advancement)** + **`Registrate`, `SFM`, `Immersive-Vehicles`, `mekanism-unleashed`, `mekagenjei` compilati!** (2026-12-15)
+- **Nuovi LIVE GREEN (`rc=0` su `drake666`, `port/INTEGRATION_TEST_W27_JDK26.md`):**
+  - **`kubejs-neoforge-26.4-8.0.6.jar` + `rhino`** (fix `KubeJSCommands` + 3 file comando su `PermissionProviderCheck` / `SuggestionProviders.serverOnly` / `StringArgument`).
+  - **`refinedstorage-neoforge-3.2.1-26.4.jar`** (`1.538` classi, 84 advancement `"recipe"`→`"recipes"` + tag `#refinedstorage:controller`).
+  - **`AE2-Suite-26.4.jar` (9 mod incl. `ae2netanalyser`!)** (`AEAnalyserClient` isolato su `Dist.CLIENT`; 1 fix JSON `analyser.json` verificato su `drake666`).
+- **Altri 5 nuovi jar MC 26.4 compilati (tutti `0/0/0/0/0` GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`):**
+  - **`Registrate-MC26.4-1.6.0+nknown.jar`** (`50 → 0` errori, pubblicato su `mavenLocal()` — **fondamenta #1 di Create!**)
+  - **`Super Factory Manager (SFM)-MC26.4-4.34.0-slim.jar`** (`1.246` classi, `342 → 0` errori!)
+  - **`Immersive-Vehicles-26.4-24.0.0.jar`** (`749` classi, `155 → 0` errori, native RenderPearl, solo LAN privata — zero leak in `port/patches/`)
+  - **`mekanism_unleashed-0.3.4.jar`** (`12 → 0` errori), **`mekagenjei-1.2.jar`** (`70 → 0` errori)
+  - **`ftb-quests-neoforge-2604.0.10.jar`** (version bump `2604.0.10`, `mavenLocal()`, sostituisce `26.4.0.10`)
+- **Progressi parziali salvati come patch pulite:** `flux-networks` (**466 → 128 errori, −72.5%, 17 GLFW → 0!**), `moonlight` (**`RegSupplier` vs `sealed interface Holder` risolto, 746 → 496 errori!**), `the-undergarden` (`1.531 → 1.356`), `farmers-delight` (`16 → 33` file).
+- **Benchmark JDK 26 + AOT esclusivo su `drake666` (`165` jar / `221 modId` / `17/18` suite / `12.197` advancement [+112!] / `135` compression chain):**
+  - Cold (fresh world, `level-seed=2026`): Wall-to-`Done` **`64.623s`**, MC `Done` **`3.733s`**, RSS `3246.6 MB`.
+  - AOT Train (`w27_jdk26.aot` = `235.1 MB`): Wall-to-`Done` `64.106s`, MC `Done` `1.130s`, RSS `3121.2 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`56.780s`** (**−12.1% vs cold**), MC `Done` **`0.622s`** (**−83.3%!**), Total `59.517s`, RSS **`3285.6 MB`**.
+- **Follow-up rapidi W28:** `Yungs-Suite` (`yungsapi` `NoiseChunkAccessor` `cellHeight`), `ftb-quests` (4 `BoolArgumentType`), `tectonic` (`TectonicNeoforge:55` `NoSuchElementException`), `ae2netanalyser` (persist `analyser.json` `"recipes"`), `better-combat` (richiede ZigyTheBird `player_animation_library`, non KosmX `playeranimator`).
+- **QA Patch**: **138/138** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows (`BAD=0`, `CRLF=0`).

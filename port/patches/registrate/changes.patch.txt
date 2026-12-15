@@ -102,7 +102,7 @@ index bdb3df1..29be773 100644
 +release_minecraft_version=26.4
 +neo_version=26.4.0.32-beta
 diff --git a/src/main/java/com/tterrag/registrate/AbstractRegistrate.java b/src/main/java/com/tterrag/registrate/AbstractRegistrate.java
-index 34e2f5c..7f242a0 100644
+index 34e2f5c..4e55e70 100644
 --- a/src/main/java/com/tterrag/registrate/AbstractRegistrate.java
 +++ b/src/main/java/com/tterrag/registrate/AbstractRegistrate.java
 @@ -46,7 +46,6 @@ import net.neoforged.neoforge.data.event.GatherDataEvent;
@@ -113,6 +113,24 @@ index 34e2f5c..7f242a0 100644
  import net.neoforged.neoforge.registries.*;
  import org.apache.commons.lang3.tuple.Pair;
  import org.apache.logging.log4j.Level;
+@@ -284,7 +283,7 @@ public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
+      *            The event
+      */
+     protected void onData(GatherDataEvent event) {
+-        event.getGenerator().addProvider(true, provider = new RegistrateDataProvider(this, modid, event));
++        event.addProvider(output -> provider = new RegistrateDataProvider(this, modid, event));
+     }
+ 
+     /**
+@@ -916,7 +915,7 @@ public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
+      */
+     public <R> ResourceKey<Registry<R>> makeDatapackRegistry(String name, Codec<R> codec, @Nullable Codec<R> networkCodec) {
+         final ResourceKey<Registry<R>> registryId = ResourceKey.createRegistryKey(Identifier.fromNamespaceAndPath(getModid(), name));
+-        OneTimeEventReceiver.addModListener(this, DataPackRegistryEvent.NewRegistry.class, event -> event.dataPackRegistry(registryId, codec, networkCodec));
++        OneTimeEventReceiver.addModListener(this, NewDatapackRegistryEvent.class, event -> event.worldRegistry(registryId, codec, networkCodec));
+         return registryId;
+     }
+ 
 @@ -1031,135 +1030,49 @@ public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
  
      // Fluids
@@ -292,8 +310,125 @@ index 34e2f5c..7f242a0 100644
      // Menu
  
      public <T extends AbstractContainerMenu, SC extends Screen & MenuAccess<T>> MenuBuilder<T, SC, S> menu(MenuFactory<T> factory, NonNullSupplier<ScreenFactory<T, SC>> screenFactory) {
+diff --git a/src/main/java/com/tterrag/registrate/builders/BlockEntityBuilder.java b/src/main/java/com/tterrag/registrate/builders/BlockEntityBuilder.java
+index bbb6b4b..4fe3d50 100644
+--- a/src/main/java/com/tterrag/registrate/builders/BlockEntityBuilder.java
++++ b/src/main/java/com/tterrag/registrate/builders/BlockEntityBuilder.java
+@@ -16,9 +16,9 @@ import com.tterrag.registrate.util.entry.RegistryEntry;
+ import com.tterrag.registrate.util.nullness.NonNullFunction;
+ import com.tterrag.registrate.util.nullness.NonNullSupplier;
+ 
++import net.minecraft.client.core.registries.ClientRegistries;
+ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+-import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.world.level.block.Block;
+@@ -26,9 +26,9 @@ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.neoforged.api.distmarker.Dist;
+-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+ import net.neoforged.neoforge.registries.DeferredHolder;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ /**
+  * A builder for block entities, allows for customization of the valid blocks.
+@@ -123,11 +123,15 @@ public class BlockEntityBuilder<T extends BlockEntity, P> extends AbstractBuilde
+         return this;
+     }
+     
++    @SuppressWarnings({"unchecked", "rawtypes"})
+     protected void registerRenderer() {
+-        OneTimeEventReceiver.addModListener(getOwner(), FMLClientSetupEvent.class, $ -> {
+-            var renderer = this.renderer;
+-            if (renderer != null) {
+-                BlockEntityRenderers.register(getEntry(), renderer.get()::apply);
++        OneTimeEventReceiver.addModListener(getOwner(), RegisterEvent.class, evt -> {
++            if (evt.getRegistryKey().equals(ClientRegistries.BLOCK_ENTITY_RENDERER)) {
++                var renderer = this.renderer;
++                if (renderer != null) {
++                    var provider = renderer.get();
++                    evt.register(ClientRegistries.BLOCK_ENTITY_RENDERER, get().getId(), () -> (BlockEntityRendererProvider) provider::apply);
++                }
+             }
+         });
+     }
+diff --git a/src/main/java/com/tterrag/registrate/builders/EntityBuilder.java b/src/main/java/com/tterrag/registrate/builders/EntityBuilder.java
+index 98f0042..042e8d5 100644
+--- a/src/main/java/com/tterrag/registrate/builders/EntityBuilder.java
++++ b/src/main/java/com/tterrag/registrate/builders/EntityBuilder.java
+@@ -14,10 +14,13 @@ import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
+ import com.tterrag.registrate.util.nullness.NonNullConsumer;
+ import com.tterrag.registrate.util.nullness.NonNullFunction;
+ import com.tterrag.registrate.util.nullness.NonNullSupplier;
++import net.minecraft.client.core.registries.ClientRegistries;
+ import net.minecraft.client.data.models.model.ModelTemplates;
+ import net.minecraft.client.renderer.entity.EntityRenderer;
+ import net.minecraft.client.renderer.entity.EntityRendererProvider;
++import net.minecraft.core.component.DataComponents;
+ import net.minecraft.core.registries.Registries;
++import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.entity.*;
+@@ -25,14 +28,15 @@ import net.minecraft.world.entity.SpawnPlacements.SpawnPredicate;
+ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+ import net.minecraft.world.item.CreativeModeTabs;
+ import net.minecraft.world.item.SpawnEggItem;
++import net.minecraft.world.item.component.TypedEntityData;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.levelgen.Heightmap;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.fml.loading.FMLEnvironment;
+-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+ import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+ import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
+ import net.neoforged.neoforge.registries.DeferredHolder;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import org.jspecify.annotations.Nullable;
+ import java.util.function.Supplier;
+@@ -121,15 +125,18 @@ public class EntityBuilder<T extends Entity, P> extends AbstractBuilder<EntityTy
+         return this;
+     }
+ 
++    @SuppressWarnings({"unchecked", "rawtypes"})
+     protected void registerRenderer() {
+-        OneTimeEventReceiver.addModListener(getOwner(), EntityRenderersEvent.RegisterRenderers.class, evt -> {
+-            var renderer = this.renderer;
+-            if (renderer != null) {
+-                try {
+-                    var provider = renderer.get();
+-                    evt.registerEntityRenderer(getEntry(), provider::apply);
+-                } catch (Exception e) {
+-                    throw new IllegalStateException("Failed to register renderer for Entity " + get().getId(), e);
++        OneTimeEventReceiver.addModListener(getOwner(), RegisterEvent.class, evt -> {
++            if (evt.getRegistryKey().equals(ClientRegistries.ENTITY_RENDERER)) {
++                var renderer = this.renderer;
++                if (renderer != null) {
++                    try {
++                        var provider = renderer.get();
++                        evt.register(ClientRegistries.ENTITY_RENDERER, get().getId(), () -> (EntityRendererProvider) provider::apply);
++                    } catch (Exception e) {
++                        throw new IllegalStateException("Failed to register renderer for Entity " + get().getId(), e);
++                    }
+                 }
+             }
+         });
+@@ -199,7 +206,7 @@ public class EntityBuilder<T extends Entity, P> extends AbstractBuilder<EntityTy
+         var sup = asSupplier();
+         return getOwner().item(this, getName() + "_spawn_egg", SpawnEggItem::new)
+                 .tab(CreativeModeTabs.SPAWN_EGGS)
+-                .properties(p -> p.spawnEgg(sup.get()))
++                .properties(p -> p.component(DataComponents.ENTITY_DATA, TypedEntityData.of(sup.get(), new CompoundTag())))
+                 .model(() -> (ctx, prov) -> prov.generateFlatItem(ctx.get(), ModelTemplates.FLAT_ITEM));
+     }
+ 
 diff --git a/src/main/java/com/tterrag/registrate/builders/FluidBuilder.java b/src/main/java/com/tterrag/registrate/builders/FluidBuilder.java
-index fb68d75..9d2708a 100644
+index fb68d75..6d562b1 100644
 --- a/src/main/java/com/tterrag/registrate/builders/FluidBuilder.java
 +++ b/src/main/java/com/tterrag/registrate/builders/FluidBuilder.java
 @@ -31,13 +31,11 @@ import net.minecraft.world.level.material.Fluid;
@@ -346,13 +481,15 @@ index fb68d75..9d2708a 100644
          if (this.clientExtension == null) {
              RegistrateDistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> this::registerClientExtension);
          }
-@@ -96,299 +84,74 @@ public class FluidBuilder<T extends BaseFlowingFluid, P> extends AbstractBuilder
+@@ -95,300 +83,75 @@ public class FluidBuilder<T extends BaseFlowingFluid, P> extends AbstractBuilder
+         OneTimeEventReceiver.addModListener(getOwner(), RegisterFluidModelsEvent.class, e -> {
              NonNullSupplier<Supplier<FluidModel.Unbaked>> model = this.model;
              if (model != null) {
-                 e.register(model.get().get(), getEntry());
+-                e.register(model.get().get(), getEntry());
 -                if (this.source != null) {
 -                    e.register(model.get().get(), getSource());
 -                }
++                e.register(getEntry(), model.get().get());
              }
          });
      }
@@ -970,6 +1107,241 @@ index 6adede2..5ceb47b 100644
  		datapackEntryProvider.add(registry, provider);
  	}
  
+diff --git a/src/main/java/com/tterrag/registrate/providers/ProviderType.java b/src/main/java/com/tterrag/registrate/providers/ProviderType.java
+index a1d87b6..f63509b 100644
+--- a/src/main/java/com/tterrag/registrate/providers/ProviderType.java
++++ b/src/main/java/com/tterrag/registrate/providers/ProviderType.java
+@@ -6,7 +6,9 @@ import com.tterrag.registrate.providers.loot.RegistrateLootTableProvider;
+ import com.tterrag.registrate.util.nullness.NonNullSupplier;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.core.Registry;
++import net.minecraft.data.PackOutput;
+ import net.minecraft.core.registries.Registries;
++import net.minecraft.core.Registry;
+ import net.minecraft.data.PackOutput;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.entity.EntityType;
+@@ -127,7 +129,7 @@ public interface ProviderType<T extends RegistrateProvider> extends GeneratorTyp
+     }
+ 
+     static <T extends RegistrateProvider> T create(ProviderType<T> type, AbstractRegistrate<?> parent, GatherDataEvent event, Map<ProviderType<?>, RegistrateProvider> existing, CompletableFuture<HolderLookup.Provider> provider) {
+-        return type.create(new Context<>(type, parent, event, existing, event.getGenerator().getPackOutput(), provider));
++        return type.create(new Context<>(type, parent, event, existing, new PackOutput(event.getGenerator().getOutputFolder()).withModId(parent.getModid()), provider));
+     }
+ 
+ }
+diff --git a/src/main/java/com/tterrag/registrate/providers/RegistrateAdvancementProvider.java b/src/main/java/com/tterrag/registrate/providers/RegistrateAdvancementProvider.java
+index 3001ca6..adf4db9 100644
+--- a/src/main/java/com/tterrag/registrate/providers/RegistrateAdvancementProvider.java
++++ b/src/main/java/com/tterrag/registrate/providers/RegistrateAdvancementProvider.java
+@@ -16,6 +16,7 @@ import net.minecraft.network.chat.MutableComponent;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.resources.Identifier;
+ import net.neoforged.fml.LogicalSide;
++import net.neoforged.neoforge.common.conditions.ConditionalOps;
+ import net.neoforged.neoforge.common.conditions.ICondition;
+ import net.neoforged.neoforge.common.conditions.WithConditions;
+ 
+@@ -97,7 +98,7 @@ public class RegistrateAdvancementProvider implements RegistrateProvider, Consum
+             } else if (conditions.isEmpty()) {
+                 advancementsToSave.add(DataProvider.saveStable(cache, lookup, Advancement.CODEC, holder.value(), path));
+             } else {
+-                advancementsToSave.add(DataProvider.saveStable(cache, lookup, Advancement.CONDITIONAL_CODEC,
++                advancementsToSave.add(DataProvider.saveStable(cache, lookup, ConditionalOps.createConditionalCodecWithConditions(Advancement.CODEC),
+                         Optional.of(new WithConditions<>(conditions, holder.value())), path));
+             }
+         });
+diff --git a/src/main/java/com/tterrag/registrate/providers/RegistrateDataProvider.java b/src/main/java/com/tterrag/registrate/providers/RegistrateDataProvider.java
+index dec401a..0f99d60 100644
+--- a/src/main/java/com/tterrag/registrate/providers/RegistrateDataProvider.java
++++ b/src/main/java/com/tterrag/registrate/providers/RegistrateDataProvider.java
+@@ -43,7 +43,7 @@ public class RegistrateDataProvider implements DataProvider {
+ 
+     public RegistrateDataProvider(AbstractRegistrate<?> parent, String modid, GatherDataEvent event) {
+         this.mod = modid;
+-        this.registriesLookup = event.getLookupProvider();
++        this.registriesLookup = event.registries();
+ 
+         log.debug(DebugMarkers.DATA, "Gathering providers");
+         Map<ProviderType<?>, RegistrateProvider> known = new HashMap<>();
+diff --git a/src/main/java/com/tterrag/registrate/providers/RegistrateDatapackProvider.java b/src/main/java/com/tterrag/registrate/providers/RegistrateDatapackProvider.java
+index 470bb6d..1274e1a 100644
+--- a/src/main/java/com/tterrag/registrate/providers/RegistrateDatapackProvider.java
++++ b/src/main/java/com/tterrag/registrate/providers/RegistrateDatapackProvider.java
+@@ -3,9 +3,9 @@ package com.tterrag.registrate.providers;
+ import com.tterrag.registrate.AbstractRegistrate;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.data.PackOutput;
+-import net.minecraft.data.registries.RegistryPatchGenerator;
+-import net.neoforged.fml.LogicalSide;
+ import net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider;
++import net.neoforged.neoforge.registries.DataPackRegistriesHooks;
++import net.minecraft.data.registries.RegistryPatchGenerator;
+ 
+ import java.util.Set;
+ import java.util.concurrent.CompletableFuture;
+@@ -13,7 +13,7 @@ import java.util.concurrent.CompletableFuture;
+ public class RegistrateDatapackProvider extends DatapackBuiltinEntriesProvider implements RegistrateLookupFillerProvider {
+ 
+ 	public RegistrateDatapackProvider(AbstractRegistrate<?> parent, PackOutput output, CompletableFuture<HolderLookup.Provider> provider) {
+-		super(output, RegistryPatchGenerator.createLookup(provider, parent.getDataGenInitializer().getDatapackRegistryProviders()), Set.of(parent.getModid()));
++		super(output, parent.getModid() + " Datapack Entries", DataPackRegistriesHooks.getWorldRegistriesWithDimensions().toList(), RegistryPatchGenerator.createWorldLookup(provider, parent.getDataGenInitializer().getDatapackRegistryProviders()), Set.of(parent.getModid()));
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/com/tterrag/registrate/providers/RegistrateGenericProvider.java b/src/main/java/com/tterrag/registrate/providers/RegistrateGenericProvider.java
+index 4312095..136750f 100644
+--- a/src/main/java/com/tterrag/registrate/providers/RegistrateGenericProvider.java
++++ b/src/main/java/com/tterrag/registrate/providers/RegistrateGenericProvider.java
+@@ -28,8 +28,8 @@ public final class RegistrateGenericProvider implements RegistrateProvider
+         this.registrate = registrate;
+         this.providerType = providerType;
+ 
+-        output = event.getGenerator().getPackOutput();
+-        registries = event.getLookupProvider();
++        output = new PackOutput(event.getGenerator().getOutputFolder()).withModId(registrate.getModid());
++        registries = event.registries();
+     }
+ 
+     public RegistrateGenericProvider add(Generator generator)
+diff --git a/src/main/java/com/tterrag/registrate/providers/RegistrateLangProvider.java b/src/main/java/com/tterrag/registrate/providers/RegistrateLangProvider.java
+index 746f3ce..fcfa091 100644
+--- a/src/main/java/com/tterrag/registrate/providers/RegistrateLangProvider.java
++++ b/src/main/java/com/tterrag/registrate/providers/RegistrateLangProvider.java
+@@ -30,7 +30,7 @@ public class RegistrateLangProvider extends LanguageProvider implements Registra
+     private static class AccessibleLanguageProvider extends LanguageProvider {
+ 
+         public AccessibleLanguageProvider(PackOutput packOutput, String modid, String locale) {
+-            super(packOutput, modid, locale);
++            super(packOutput, locale);
+         }
+ 
+         @Override
+@@ -47,7 +47,7 @@ public class RegistrateLangProvider extends LanguageProvider implements Registra
+     private final AccessibleLanguageProvider upsideDown;
+ 
+     public RegistrateLangProvider(AbstractRegistrate<?> owner, PackOutput packOutput) {
+-        super(packOutput, owner.getModid(), "en_us");
++        super(packOutput, "en_us");
+         this.owner = owner;
+         this.upsideDown = new AccessibleLanguageProvider(packOutput, owner.getModid(), "en_ud");
+     }
+diff --git a/src/main/java/com/tterrag/registrate/providers/RegistrateTagsProvider.java b/src/main/java/com/tterrag/registrate/providers/RegistrateTagsProvider.java
+index 613a9c8..96f61fc 100644
+--- a/src/main/java/com/tterrag/registrate/providers/RegistrateTagsProvider.java
++++ b/src/main/java/com/tterrag/registrate/providers/RegistrateTagsProvider.java
+@@ -29,7 +29,7 @@ public interface RegistrateTagsProvider<T> extends RegistrateLookupFillerProvide
+         private final String name;
+ 
+         public Impl(AbstractRegistrate<?> owner, ProviderType<? extends Impl<T>> type, String name, PackOutput packOutput, ResourceKey<? extends Registry<T>> registryIn, CompletableFuture<HolderLookup.Provider> registriesLookup) {
+-            super(packOutput, registryIn, registriesLookup, owner.getModid());
++            super(packOutput, registryIn, registriesLookup);
+ 
+             this.owner = owner;
+             this.type = type;
+diff --git a/src/main/java/com/tterrag/registrate/providers/generators/RegistrateModelProvider.java b/src/main/java/com/tterrag/registrate/providers/generators/RegistrateModelProvider.java
+index e4f23f7..9794850 100644
+--- a/src/main/java/com/tterrag/registrate/providers/generators/RegistrateModelProvider.java
++++ b/src/main/java/com/tterrag/registrate/providers/generators/RegistrateModelProvider.java
+@@ -13,7 +13,7 @@ public class RegistrateModelProvider extends ModelProvider implements Registrate
+ 	private final AbstractRegistrate<?> parent;
+ 
+ 	public RegistrateModelProvider(AbstractRegistrate<?> parent, PackOutput p_388260_) {
+-		super(p_388260_, parent.getModid());
++		super(p_388260_);
+ 		this.parent = parent;
+ 	}
+ 
+diff --git a/src/main/java/com/tterrag/registrate/providers/generators/RegistrateRecipeProvider.java b/src/main/java/com/tterrag/registrate/providers/generators/RegistrateRecipeProvider.java
+index d516fdf..be63b18 100644
+--- a/src/main/java/com/tterrag/registrate/providers/generators/RegistrateRecipeProvider.java
++++ b/src/main/java/com/tterrag/registrate/providers/generators/RegistrateRecipeProvider.java
+@@ -4,17 +4,21 @@ import com.tterrag.registrate.providers.ProviderType;
+ import com.tterrag.registrate.util.DataIngredient;
+ import com.tterrag.registrate.util.nullness.NonNullSupplier;
+ import lombok.experimental.Delegate;
++import net.minecraft.advancements.Advancement;
+ import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.advancements.predicates.MinMaxBounds;
+ import net.minecraft.advancements.triggers.Criterion;
+ import net.minecraft.advancements.triggers.EnterBlockTrigger;
+ import net.minecraft.advancements.triggers.InventoryChangeTrigger;
+ import net.minecraft.core.Holder;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.HolderLookup;
++import net.minecraft.core.Registry;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.data.BlockFamily;
+ import net.minecraft.data.recipes.*;
++import net.minecraft.data.worldgen.BootstrapContext;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.tags.TagKey;
+@@ -33,7 +37,9 @@ import org.jspecify.annotations.Nullable;
+ import javax.annotation.CheckReturnValue;
+ import javax.annotation.Generated;
+ import java.util.List;
++import java.util.Optional;
+ import java.util.function.Supplier;
++import java.util.stream.Stream;
+ 
+ public class RegistrateRecipeProvider extends RecipeProvider implements RecipeOutput {
+ 
+@@ -42,13 +48,41 @@ public class RegistrateRecipeProvider extends RecipeProvider implements RecipeOu
+     @Delegate
+     private final RecipeOutput outputDelegated;
+ 
++    private final HolderLookup.Provider registries;
+     private final HolderLookup<Item> itemLookup;
+     private final HolderLookup<Block> blockLookup;
+     private final HolderLookup<EntityType<?>> entityLookup;
+ 
++    private static <T> BootstrapContext<T> wrapBootstrap(HolderLookup.Provider registries) {
++        return new BootstrapContext<>() {
++            @Override
++            public Holder.Reference<T> register(ResourceKey<T> key, T value) {
++                throw new UnsupportedOperationException("BootstrapContext wrapper has no registry output");
++            }
++
++            @Override
++            public <S> HolderGetter<S> lookup(ResourceKey<? extends Registry<? extends S>> key) {
++                return registries.lookupOrThrow(key);
++            }
++
++            @Override
++            @SuppressWarnings("unchecked")
++            public <S> Optional<HolderLookup<S>> holderLookup(ResourceKey<? extends Registry<? extends S>> registry) {
++                return registries.lookup(registry).map(l -> (HolderLookup<S>) l);
++            }
++
++            @Deprecated
++            @Override
++            public <S> Stream<Holder.Reference<S>> listContextElements(ResourceKey<? extends Registry<? extends S>> key) {
++                return registries.lookupOrThrow(key).listElements();
++            }
++        };
++    }
++
+     public RegistrateRecipeProvider(RegistrateRecipeRunner runner, HolderLookup.Provider registries, RecipeOutput output) {
+-        super(registries, output);
++        super(wrapBootstrap(registries), wrapBootstrap(registries));
+         this.runner = runner;
++        this.registries = registries;
+         this.outputDelegated = output;
+         itemLookup = registries.lookupOrThrow(Registries.ITEM);
+         blockLookup = registries.lookupOrThrow(Registries.BLOCK);
+@@ -306,9 +340,8 @@ public class RegistrateRecipeProvider extends RecipeProvider implements RecipeOu
+     public void netheriteSmithing(Item base, RecipeCategory category, Item result) { super.netheriteSmithing(base, category, result); }
+ 
+     /** Generated override to expose protected method: {@link RecipeProvider#trimSmithing} */
+-    @Override
+     @Generated(value = "com.tterrag.registrate.test.meta.UpdateRecipeProvider", date = "Sat, 20 Jun 2026 04:21:41 GMT")
+-    public void trimSmithing(Item trimTemplate, ResourceKey<TrimPattern> patternId, ResourceKey<Recipe<?>> id) { super.trimSmithing(trimTemplate, patternId, id); }
++    public void trimSmithing(Item trimTemplate, ResourceKey<TrimPattern> patternId, ResourceKey<Recipe<?>> id) { super.trimSmithing(BuiltInRegistries.ITEM.getResourceKey(trimTemplate).orElseThrow(), patternId, id); }
+ 
+     /** Generated override to expose protected method: {@link RecipeProvider#twoByTwoPacker} */
+     @Override
 diff --git a/src/main/java/com/tterrag/registrate/providers/generators/RegistrateRecipeRunner.java b/src/main/java/com/tterrag/registrate/providers/generators/RegistrateRecipeRunner.java
 index 69e8631..c827aa0 100644
 --- a/src/main/java/com/tterrag/registrate/providers/generators/RegistrateRecipeRunner.java
@@ -1009,10 +1381,18 @@ index 69e8631..c827aa0 100644
  
  	@Override
 diff --git a/src/main/java/com/tterrag/registrate/providers/loot/RegistrateBlockLootTables.java b/src/main/java/com/tterrag/registrate/providers/loot/RegistrateBlockLootTables.java
-index b3edfa4..de9dba3 100644
+index b3edfa4..0b7f647 100644
 --- a/src/main/java/com/tterrag/registrate/providers/loot/RegistrateBlockLootTables.java
 +++ b/src/main/java/com/tterrag/registrate/providers/loot/RegistrateBlockLootTables.java
-@@ -14,7 +14,6 @@ import net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer;
+@@ -1,6 +1,7 @@
+ package com.tterrag.registrate.providers.loot;
+ 
+ import com.tterrag.registrate.AbstractRegistrate;
++import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.data.loot.BlockLootSubProvider;
+@@ -14,7 +15,6 @@ import net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer;
  import net.minecraft.world.level.storage.loot.functions.FunctionUserBuilder;
  import net.minecraft.world.level.storage.loot.predicates.ConditionUserBuilder;
  import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
@@ -1020,7 +1400,32 @@ index b3edfa4..de9dba3 100644
  
  import javax.annotation.Generated;
  import java.util.Set;
-@@ -102,16 +101,6 @@ public class RegistrateBlockLootTables extends BlockLootSubProvider implements R
+@@ -26,12 +26,14 @@ public class RegistrateBlockLootTables extends BlockLootSubProvider implements R
+     private final AbstractRegistrate<?> parent;
+     private final Consumer<RegistrateBlockLootTables> callback;
+ 
++    private final HolderLookup.Provider registries;
+     private final HolderLookup<Item> itemLookup;
+     private final HolderLookup<Block> blockLookup;
+     private final HolderLookup<EntityType<?>> entityLookup;
+ 
+     public RegistrateBlockLootTables(HolderLookup.Provider provider, AbstractRegistrate<?> parent, Consumer<RegistrateBlockLootTables> callback) {
+-        super(Set.of(), FeatureFlags.REGISTRY.allFlags(), provider);
++        super(Set.of(), FeatureFlags.REGISTRY.allFlags(), RegistrateLootTableProvider.wrapContext(provider));
++        this.registries = provider;
+         this.parent = parent;
+         this.callback = callback;
+         itemLookup = registries.lookupOrThrow(Registries.ITEM);
+@@ -80,7 +82,7 @@ public class RegistrateBlockLootTables extends BlockLootSubProvider implements R
+ 
+     /** Generated override to expose protected method: {@link BlockLootSubProvider#createSelfDropDispatchTable} */
+     @Generated(value = "com.tterrag.registrate.test.meta.UpdateBlockLootTables", date = "Sat, 20 Jun 2026 04:20:08 GMT")
+-    public static LootTable.Builder createSelfDropDispatchTable(Block original, LootItemCondition.Builder condition, LootPoolEntryContainer.Builder<?> entry) { return BlockLootSubProvider.createSelfDropDispatchTable(original, condition, entry); }
++    public static LootTable.Builder createSelfDropDispatchTable(Block original, LootItemCondition.Builder condition, LootPoolEntryContainer.Builder<?> entry) { return BlockLootSubProvider.createSelfDropDispatchTable(original, Holder.direct(condition.build()), entry); }
+ 
+     /** Generated override to expose protected method: {@link BlockLootSubProvider#createSilkTouchDispatchTable} */
+     @Override
+@@ -102,16 +104,6 @@ public class RegistrateBlockLootTables extends BlockLootSubProvider implements R
      @Generated(value = "com.tterrag.registrate.test.meta.UpdateBlockLootTables", date = "Sat, 20 Jun 2026 04:20:08 GMT")
      public LootTable.Builder createSingleItemTableWithSilkTouch(Block original, ItemLike drop) { return super.createSingleItemTableWithSilkTouch(original, drop); }
  
@@ -1037,6 +1442,189 @@ index b3edfa4..de9dba3 100644
      /** Generated override to expose protected method: {@link BlockLootSubProvider#createSilkTouchOnlyTable} */
      @Override
      @Generated(value = "com.tterrag.registrate.test.meta.UpdateBlockLootTables", date = "Sat, 20 Jun 2026 04:20:08 GMT")
+@@ -203,9 +195,8 @@ public class RegistrateBlockLootTables extends BlockLootSubProvider implements R
+     public LootTable.Builder createShearsOrSilkTouchOnlyDrop(ItemLike drop) { return super.createShearsOrSilkTouchOnlyDrop(drop); }
+ 
+     /** Generated override to expose protected method: {@link BlockLootSubProvider#createMultifaceBlockDrops} */
+-    @Override
+     @Generated(value = "com.tterrag.registrate.test.meta.UpdateBlockLootTables", date = "Sat, 20 Jun 2026 04:20:08 GMT")
+-    public LootTable.Builder createMultifaceBlockDrops(Block block, LootItemCondition.Builder condition) { return super.createMultifaceBlockDrops(block, condition); }
++    public LootTable.Builder createMultifaceBlockDrops(Block block, LootItemCondition.Builder condition) { return super.createMultifaceBlockDrops(block, Holder.direct(condition.build())); }
+ 
+     /** Generated override to expose protected method: {@link BlockLootSubProvider#createMultifaceBlockDrops} */
+     @Override
+diff --git a/src/main/java/com/tterrag/registrate/providers/loot/RegistrateEntityLootTables.java b/src/main/java/com/tterrag/registrate/providers/loot/RegistrateEntityLootTables.java
+index 578ffef..b42a43d 100644
+--- a/src/main/java/com/tterrag/registrate/providers/loot/RegistrateEntityLootTables.java
++++ b/src/main/java/com/tterrag/registrate/providers/loot/RegistrateEntityLootTables.java
+@@ -1,6 +1,7 @@
+ package com.tterrag.registrate.providers.loot;
+ 
+ import com.tterrag.registrate.AbstractRegistrate;
++import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.core.registries.Registries;
+@@ -23,12 +24,14 @@ public class RegistrateEntityLootTables extends EntityLootSubProvider implements
+     private final AbstractRegistrate<?> parent;
+     private final Consumer<RegistrateEntityLootTables> callback;
+ 
++    private final HolderLookup.Provider registries;
+     private final HolderLookup<Item> itemLookup;
+     private final HolderLookup<Block> blockLookup;
+     private final HolderLookup<EntityType<?>> entityLookup;
+ 
+     public RegistrateEntityLootTables(HolderLookup.Provider p_346214_, AbstractRegistrate<?> parent, Consumer<RegistrateEntityLootTables> callback) {
+-        super(FeatureFlags.REGISTRY.allFlags(), p_346214_);
++        super(FeatureFlags.REGISTRY.allFlags(), RegistrateLootTableProvider.wrapContext(p_346214_));
++        this.registries = p_346214_;
+         this.parent = parent;
+         this.callback = callback;
+         itemLookup = registries.lookupOrThrow(Registries.ITEM);
+@@ -42,8 +45,9 @@ public class RegistrateEntityLootTables extends EntityLootSubProvider implements
+     }
+ 
+     @Override
+-    protected Stream<EntityType<?>> getKnownEntityTypes() {
+-        return parent.getAll(Registries.ENTITY_TYPE).stream().map(Supplier::get);
++    @SuppressWarnings("unchecked")
++    protected Stream<Holder.Reference<EntityType<?>>> getKnownEntityTypes() {
++        return parent.getAll(Registries.ENTITY_TYPE).stream().map(e -> (Holder.Reference<EntityType<?>>) e);
+     }
+ 
+     public HolderLookup.Provider getRegistries() {
+@@ -66,9 +70,8 @@ public class RegistrateEntityLootTables extends EntityLootSubProvider implements
+     // GENERATED START - DO NOT EDIT BELOW THIS LINE
+ 
+     /** Generated override to expose protected method: {@link EntityLootSubProvider#killedByFrog} */
+-    @Override
+     @Generated(value = "com.tterrag.registrate.test.meta.UpdateEntityLootTables", date = "Sat, 20 Jun 2026 04:20:42 GMT")
+-    public LootItemCondition.Builder killedByFrog(HolderGetter<EntityType<?>> entityTypes) { return super.killedByFrog(entityTypes); }
++    public LootItemCondition.Builder killedByFrog(HolderGetter<EntityType<?>> entityTypes) { return super.killedByFrog(); }
+ 
+     /** Generated override to expose protected method: {@link EntityLootSubProvider#add} */
+     @Override
+diff --git a/src/main/java/com/tterrag/registrate/providers/loot/RegistrateLootTableProvider.java b/src/main/java/com/tterrag/registrate/providers/loot/RegistrateLootTableProvider.java
+index 95ad774..86d2ee1 100644
+--- a/src/main/java/com/tterrag/registrate/providers/loot/RegistrateLootTableProvider.java
++++ b/src/main/java/com/tterrag/registrate/providers/loot/RegistrateLootTableProvider.java
+@@ -9,12 +9,14 @@ import com.tterrag.registrate.providers.ProviderType;
+ import com.tterrag.registrate.providers.RegistrateProvider;
+ import com.tterrag.registrate.util.nullness.NonNullConsumer;
+ import net.minecraft.core.Holder;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.HolderLookup;
++import net.minecraft.core.Registry;
+ import net.minecraft.core.WritableRegistry;
++import net.minecraft.data.CachedOutput;
+ import net.minecraft.data.PackOutput;
+ import net.minecraft.data.loot.LootTableProvider;
+ import net.minecraft.data.loot.LootTableSubProvider;
+-import net.minecraft.data.loot.packs.VanillaLootTableProvider;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.ProblemReporter;
+@@ -22,7 +24,6 @@ import net.minecraft.util.context.ContextKeySet;
+ import net.minecraft.world.level.storage.loot.LootTable;
+ import net.minecraft.world.level.storage.loot.ValidationContextSource;
+ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+-import net.neoforged.fml.LogicalSide;
+ import net.neoforged.fml.util.ObfuscationReflectionHelper;
+ import org.apache.commons.lang3.function.TriFunction;
+ 
+@@ -30,6 +31,7 @@ import java.util.*;
+ import java.util.concurrent.CompletableFuture;
+ import java.util.function.BiConsumer;
+ import java.util.function.Consumer;
++import java.util.stream.Stream;
+ 
+ public class RegistrateLootTableProvider extends LootTableProvider implements RegistrateProvider {
+ 
+@@ -70,11 +72,47 @@ public class RegistrateLootTableProvider extends LootTableProvider implements Re
+     private final CompletableFuture<HolderLookup.Provider> provider;
+ 
+     public RegistrateLootTableProvider(AbstractRegistrate<?> parent, PackOutput packOutput, CompletableFuture<HolderLookup.Provider> provider) {
+-        super(packOutput, Set.of(), VanillaLootTableProvider.create(packOutput, provider).getTables(), provider);
++        super(Set.of(), List.of());
+         this.parent = parent;
+         this.provider = provider;
+     }
+ 
++    @Override
++    public CompletableFuture<?> run(CachedOutput cache) {
++        return CompletableFuture.completedFuture(null);
++    }
++
++    @Override
++    public String getName() {
++        return "Loot Tables";
++    }
++
++    public static LootTableSubProvider.Context wrapContext(HolderLookup.Provider provider) {
++        return new LootTableSubProvider.Context() {
++            @Override
++            public Holder.Reference<LootTable> accept(ResourceKey<LootTable> key, LootTable.Builder value) {
++                throw new UnsupportedOperationException("LootTableSubProvider.Context wrapper has no registry output");
++            }
++
++            @Override
++            public <S> HolderGetter<S> lookup(ResourceKey<? extends Registry<? extends S>> key) {
++                return provider.lookupOrThrow(key);
++            }
++
++            @Override
++            @SuppressWarnings("unchecked")
++            public <S> Optional<HolderLookup<S>> holderLookup(ResourceKey<? extends Registry<? extends S>> registry) {
++                return provider.lookup(registry).map(l -> (HolderLookup<S>) l);
++            }
++
++            @Deprecated
++            @Override
++            public <S> Stream<Holder.Reference<S>> listContextElements(ResourceKey<? extends Registry<? extends S>> key) {
++                return provider.lookupOrThrow(key).listElements();
++            }
++        };
++    }
++
+     public HolderLookup.Provider getProvider() {
+         return provider.getNow(null);
+     }
+@@ -83,7 +121,6 @@ public class RegistrateLootTableProvider extends LootTableProvider implements Re
+         return getProvider().lookupOrThrow(key.registryKey()).getOrThrow(key);
+     }
+ 
+-    @Override
+     protected void validate(WritableRegistry<LootTable> tables, ValidationContextSource validationContext, ProblemReporter.Collector problems) {
+         currentLootCreators.forEach(c -> c.validate(tables, validationContext));
+     }
+@@ -97,7 +134,7 @@ public class RegistrateLootTableProvider extends LootTableProvider implements Re
+         this.lootActions.put(set, action);
+     }
+ 
+-    private LootTableSubProvider getLootCreator(HolderLookup. Provider provider, AbstractRegistrate<?> parent, LootType<?> type) {
++    private LootTableSubProvider getLootCreator(HolderLookup.Provider provider, AbstractRegistrate<?> parent, LootType<?> type) {
+         RegistrateLootTables creator = type.getLootCreator(provider, parent, cons -> specialLootActions.get(type).forEach(c -> c.accept(cons)));
+         currentLootCreators.add(creator);
+         return creator;
+@@ -105,16 +142,15 @@ public class RegistrateLootTableProvider extends LootTableProvider implements Re
+ 
+     private static final BiMap<Identifier, ContextKeySet> SET_REGISTRY = Objects.requireNonNull(ObfuscationReflectionHelper.getPrivateValue(LootContextParamSets.class, null, "REGISTRY"));
+ 
+-    @Override
+     public List<LootTableProvider.SubProviderEntry> getTables() {
+         parent.genData(ProviderType.LOOT, this);
+         currentLootCreators.clear();
+         ImmutableList.Builder<LootTableProvider.SubProviderEntry> builder = ImmutableList.builder();
+         for (LootType<?> type : LOOT_TYPES.values()) {
+-            builder.add(new SubProviderEntry(provider -> getLootCreator(provider, parent, type), type.getLootSet()));
++            builder.add(new SubProviderEntry(ctx -> getLootCreator(getProvider(), parent, type), type.getLootSet()));
+         }
+         for (ContextKeySet set : SET_REGISTRY.values()) {
+-            builder.add(new SubProviderEntry((provider) -> callback -> lootActions.get(set).forEach(a -> a.accept(callback)), set));
++            builder.add(new SubProviderEntry(ctx -> () -> lootActions.get(set).forEach(a -> a.accept((k, v) -> ctx.accept(k, v))), set));
+         }
+         return builder.build();
+     }
 diff --git a/src/main/java/com/tterrag/registrate/util/entry/FluidEntry.java b/src/main/java/com/tterrag/registrate/util/entry/FluidEntry.java
 index c98e1ef..689e670 100644
 --- a/src/main/java/com/tterrag/registrate/util/entry/FluidEntry.java
@@ -1079,3 +1667,28 @@ index c98e1ef..689e670 100644
 +        return Optional.ofNullable(get().getBucket()).map(BuiltInRegistries.ITEM::getValue).filter(item -> item != Items.AIR).map(item -> (I) item);
      }
  }
+diff --git a/src/main/java/com/tterrag/registrate/util/entry/MenuEntry.java b/src/main/java/com/tterrag/registrate/util/entry/MenuEntry.java
+index ba4d5d7..f2de19c 100644
+--- a/src/main/java/com/tterrag/registrate/util/entry/MenuEntry.java
++++ b/src/main/java/com/tterrag/registrate/util/entry/MenuEntry.java
+@@ -41,6 +41,6 @@ public class MenuEntry<T extends AbstractContainerMenu> extends RegistryEntry<Me
+     }
+ 
+     public void open(ServerPlayer player, Component displayName, MenuConstructor provider, Consumer<RegistryFriendlyByteBuf> extraData) {
+-        player.openMenu(new SimpleMenuProvider(provider, displayName), extraData);
++        player.openMenu(new SimpleMenuProvider(provider, displayName));
+     }
+ }
+diff --git a/src/main/java/com/tterrag/registrate/util/entry/RegistryEntry.java b/src/main/java/com/tterrag/registrate/util/entry/RegistryEntry.java
+index e551ad1..36c972b 100644
+--- a/src/main/java/com/tterrag/registrate/util/entry/RegistryEntry.java
++++ b/src/main/java/com/tterrag/registrate/util/entry/RegistryEntry.java
+@@ -22,7 +22,7 @@ public class RegistryEntry<R, S extends R> extends DeferredHolder<R, S> implemen
+ 
+     @SuppressWarnings("unused")
+     public RegistryEntry(AbstractRegistrate<?> owner, DeferredHolder<R, S> key) {
+-        super(key.getKey());
++        super(key.getRegistryKey(), key.key());
+ 
+         if (owner == null)
+             throw new NullPointerException("Owner must not be null");

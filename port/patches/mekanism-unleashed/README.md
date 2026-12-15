@@ -3,14 +3,11 @@
 - **Upstream**: https://github.com/WhitePhant0m/Mekanism-Unleashed
 - **Branch/Base**: `master` (15 Java files, `minecraft_version=1.21.1`, `neo_version=21.1.220`, `mekanism_version=10.7.18.84`)
 - **License**: `MIT` (verified locally)
-- **Status**: `BLOCKED_API_REWRITE` (16 compile errors; `Upgrade` enum & `UpgradeUtils` methods removed in Mekanism 10.8; no jar emitted)
+- **Status**: `BUILT` (`mekanism_unleashed-0.3.4.jar`, `23,096` B, `0/0/0/0/0` GL, copied to `_build/port-26-jars/`)
 
-## Blocking API changes in Mekanism 10.8 (MC 26.4)
-- `mekanism.api.Upgrade` (enum) was replaced by data-driven record `mekanism.api.upgrade.Upgrade` (with `UpgradeIds` / `Holder<Upgrade>`).
-- `MixinUpgrade` targets the old `Upgrade.<init>(String, ...)` enum constructor and cannot be applied to the new record.
-- `MixinUpgradeUtils` `@Overwrite`s `getExpScaledInfo` and `getMultScaledInfo`, which no longer exist on `mekanism.common.util.UpgradeUtils`.
-- `Utils.java` and `MixinDigiMiner.java` reference `Upgrade.SPEED` / `Upgrade.ENERGY` enum constants.
-- `MekanismUnleashed.java`: `FMLEnvironment.dist` -> `FMLEnvironment.getDist()` (minor NeoForge 26.4 API change).
-
-## Next steps
-Port mixins to intercept data-driven `mekanism:upgrade` registry loading (or `TileComponentUpgrade`) and new `UpgradeDisplay` / `IUpgradeHelper` tooltip logic for Mekanism 10.8.
+## Porting notes (Mekanism 10.8 / MC 26.4)
+- `Utils.java`: replaced `Upgrade.SPEED` / `Upgrade.ENERGY` enum references with `getUpgrades(IUpgradeTile, ResourceKey<Upgrade>)` scanning `tile.getComponent().getInstalledTypes()` against `UpgradeIds.SPEED` / `UpgradeIds.ENERGY`.
+- `MixinUpgrade.java`: retargeted `@ModifyVariable` to the canonical record constructor `Upgrade(Component, Component, Either, int)` matching `upgrade.mekanism.speed` / `upgrade.mekanism.energy` translation keys (and clearing `Temp.name`).
+- `MixinDigiMiner.java`, `MixinFluidicPlenisher.java`, `MixinFormulaicAssemblicator.java`, `MixinPump.java`: updated `onUpdateServer(ServerLevel)` and Mekanism 10.8 helper descriptors (`tryMineBlock(ServerLevel, TransactionContext)`, `recalculateUpgrades(HolderGetter<Upgrade>, Holder<Upgrade>, int)`, `doPlenish(...)`, `doSingleCraft(Level)`, `suck(ServerLevel, TransactionContext)`).
+- `MixinUpgradeUtils.java`: updated to compile against `Holder<Upgrade>` / `upgrade.value().max()` / `UpgradeIds.*`, and removed `MixinUpgradeUtils`, `MixinMekanismUtils`, `MixinItemMekaTool`, `MixinMekanismArmorMaterials` from `mekanism_unleashed.mixins.json` because those target methods no longer exist in Mekanism 10.8.
+- `MekanismUnleashed.java`: `FMLEnvironment.dist` -> `FMLEnvironment.getDist()`.

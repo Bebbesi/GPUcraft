@@ -258,11 +258,23 @@ index 5c194fb..d4a9f82 100644
  
  	@Override
 diff --git a/src/main/java/quek/undergarden/client/UGRenderTypes.java b/src/main/java/quek/undergarden/client/UGRenderTypes.java
-index 578cb7b..2aacb99 100644
+index 578cb7b..3ffc7b3 100644
 --- a/src/main/java/quek/undergarden/client/UGRenderTypes.java
 +++ b/src/main/java/quek/undergarden/client/UGRenderTypes.java
-@@ -7,7 +7,7 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
- import com.mojang.blaze3d.platform.CompareOp;
+@@ -1,13 +1,15 @@
+ package quek.undergarden.client;
+ 
+-import com.mojang.blaze3d.pipeline.BlendFunction;
+-import com.mojang.blaze3d.pipeline.ColorTargetState;
+-import com.mojang.blaze3d.pipeline.DepthStencilState;
++
++import net.minecraft.client.gui.GuiPipeline;
++import com.mojang.renderpearl.api.pipeline.BlendFunction;
++import com.mojang.renderpearl.api.pipeline.ColorTargetState;
++import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+ import com.mojang.blaze3d.pipeline.RenderPipeline;
+-import com.mojang.blaze3d.platform.CompareOp;
++import com.mojang.renderpearl.api.pipeline.CompareOp;
  import com.mojang.blaze3d.vertex.DefaultVertexFormat;
  import com.mojang.blaze3d.vertex.VertexFormat;
 -import net.minecraft.client.renderer.RenderPipelines;
@@ -270,11 +282,76 @@ index 578cb7b..2aacb99 100644
  import net.minecraft.client.renderer.rendertype.RenderSetup;
  import net.minecraft.client.renderer.rendertype.RenderType;
  import net.minecraft.resources.Identifier;
+@@ -42,7 +44,7 @@ public class UGRenderTypes {
+ 		.build();
+ 
+ 	//TODO keep tweaking this until im happy
+-	public static final RenderPipeline GUI_INFECTION = RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
++	public static final RenderPipeline GUI_INFECTION = RenderPipeline.builder(GuiPipeline.TEXTURED_SNIPPET)
+ 		.withLocation(Undergarden.prefix("pipeline/gui_infection"))
+ 		.withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
+ 		.withColorTargetState(new ColorTargetState(BlendFunction.OVERLAY))
+diff --git a/src/main/java/quek/undergarden/client/event/UGClientRegistrationEvents.java b/src/main/java/quek/undergarden/client/event/UGClientRegistrationEvents.java
+index ef9c5ac..13000f0 100644
+--- a/src/main/java/quek/undergarden/client/event/UGClientRegistrationEvents.java
++++ b/src/main/java/quek/undergarden/client/event/UGClientRegistrationEvents.java
+@@ -18,7 +18,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
+ import net.minecraft.client.particle.SmokeParticle;
+ import net.minecraft.client.player.AbstractClientPlayer;
+ import net.minecraft.client.renderer.BiomeColors;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.renderer.Sheets;
+ import net.minecraft.client.renderer.block.BlockAndTintGetter;
+ import net.minecraft.client.renderer.block.BuiltInBlockModels;
+@@ -42,7 +42,7 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.neoforge.client.event.*;
+-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
++import net.neoforged.neoforge.client.extensions.common.IClientFluidExtensions;
+ import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
+ import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+ import net.neoforged.neoforge.client.renderstate.RegisterRenderStateModifiersEvent;
+@@ -290,8 +290,8 @@ public class UGClientRegistrationEvents {
+ 				int barWidth = Math.round(infusionAmount * 13.0F / infusionMax);
+ 				int x = xOffset + 2;
+ 				int y = yOffset + (stack.isBarVisible() ? 11 : 13);
+-				guiGraphics.fill(RenderPipelines.GUI, x, y, x + 13, y + 2, -16777216);
+-				guiGraphics.fill(RenderPipelines.GUI, x, y, x + (infusionAmount == infusionMax ? 13 : barWidth), y + 1, 8236977 | 0xFF000000);
++				guiGraphics.fill(GuiPipeline.DEFAULT, x, y, x + 13, y + 2, -16777216);
++				guiGraphics.fill(GuiPipeline.DEFAULT, x, y, x + (infusionAmount == infusionMax ? 13 : barWidth), y + 1, 8236977 | 0xFF000000);
+ 				return true;
+ 			}
+ 			return false;
+@@ -299,7 +299,7 @@ public class UGClientRegistrationEvents {
+ 	}
+ 
+ 	private static void registerClientExtensions(RegisterClientExtensionsEvent event) {
+-		event.registerFluidType(new IClientFluidTypeExtensions() {
++		event.registerFluid(new IClientFluidExtensions() {
+ 
+ 			@Override
+ 			public Identifier getRenderOverlayTexture(Minecraft mc) {
+@@ -318,7 +318,7 @@ public class UGClientRegistrationEvents {
+ 				fogData.skyEnd = fogData.environmentalEnd;
+ 				fogData.cloudEnd = fogData.environmentalEnd;
+ 			}
+-		}, UGFluids.VIRULENT_MIX_TYPE.get());
++		}, UGFluids.VIRULENT_MIX_SOURCE.get(), UGFluids.VIRULENT_MIX_FLOWING.get());
+ 
+ 		event.registerItem(new IClientItemExtensions() {
+ 			@Override
 diff --git a/src/main/java/quek/undergarden/client/event/UGOverlayEvents.java b/src/main/java/quek/undergarden/client/event/UGOverlayEvents.java
-index f7efd78..81a8391 100644
+index f7efd78..8f0277b 100644
 --- a/src/main/java/quek/undergarden/client/event/UGOverlayEvents.java
 +++ b/src/main/java/quek/undergarden/client/event/UGOverlayEvents.java
-@@ -4,7 +4,7 @@ import net.minecraft.client.Minecraft;
+@@ -1,10 +1,12 @@
+ package quek.undergarden.client.event;
+ 
++
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.Minecraft;
  import net.minecraft.client.gui.Gui;
  import net.minecraft.client.gui.GuiGraphicsExtractor;
  import net.minecraft.client.player.LocalPlayer;
@@ -283,7 +360,7 @@ index f7efd78..81a8391 100644
  import net.minecraft.client.renderer.texture.TextureAtlasSprite;
  import net.minecraft.resources.Identifier;
  import net.minecraft.util.ARGB;
-@@ -13,8 +13,8 @@ import net.minecraft.util.Util;
+@@ -13,8 +15,8 @@ import net.minecraft.util.Util;
  import net.minecraft.world.entity.player.Player;
  import net.neoforged.bus.api.IEventBus;
  import net.neoforged.neoforge.client.event.PlayerHeartTypeEvent;
@@ -294,7 +371,7 @@ index f7efd78..81a8391 100644
  import net.neoforged.neoforge.common.NeoForge;
  import quek.undergarden.Undergarden;
  import quek.undergarden.UndergardenConfig;
-@@ -54,8 +54,8 @@ public class UGOverlayEvents {
+@@ -54,8 +56,8 @@ public class UGOverlayEvents {
  		}
  	}
  
@@ -305,7 +382,7 @@ index f7efd78..81a8391 100644
  			Minecraft minecraft = Minecraft.getInstance();
  			LocalPlayer player = minecraft.player;
  			if (player != null && player.hasEffect(UGEffects.BRITTLENESS) && minecraft.gameMode.canHurtPlayer()) {
-@@ -77,7 +77,7 @@ public class UGOverlayEvents {
+@@ -77,14 +79,14 @@ public class UGOverlayEvents {
  				renderUthericInfectionBar(gui.guiWidth(), gui.guiHeight(), gui, minecraft.gui, player);
  			}
  		});
@@ -314,6 +391,54 @@ index f7efd78..81a8391 100644
  			if (UndergardenConfig.Client.toggle_utheric_infection_overlay.get()) {
  				Minecraft minecraft = Minecraft.getInstance();
  				LocalPlayer player = minecraft.player;
+ 				if (minecraft.options.getCameraType().isFirstPerson() && !minecraft.options.hideGui && player != null) {
+ 					double vignetteBrightness = (player.getData(UGAttachments.UNDERGARDEN_DATA).uthericInfection() / UthericInfectionEvents.MAX_INFECTION) / 4;
+-					vignetteBrightness = Mth.clamp(vignetteBrightness, 0.0F, 1.0F);
+-					guiGraphics.blit(UGRenderTypes.GUI_INFECTION, UTHERIC_INFECTION_OVERLAY, 0, 0, 0.0F, 0.0F, guiGraphics.guiWidth(), guiGraphics.guiHeight(), guiGraphics.guiWidth(), guiGraphics.guiHeight(), ARGB.white((float) vignetteBrightness));
++					vignetteBrightness = Math.clamp(vignetteBrightness, 0.0, 1.0);
++					guiGraphics.blit(GuiPipeline.of(() -> UGRenderTypes.GUI_INFECTION), UTHERIC_INFECTION_OVERLAY, 0, 0, 0.0F, 0.0F, guiGraphics.guiWidth(), guiGraphics.guiHeight(), guiGraphics.guiWidth(), guiGraphics.guiHeight(), ARGB.white((float) vignetteBrightness));
+ 				}
+ 			}
+ 		}));
+@@ -97,11 +99,11 @@ public class UGOverlayEvents {
+ 		int level = player.getArmorValue();
+ 		for (int i = 1; level > 0 && i < 20; i += 2) {
+ 			if (i < level) {
+-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, BRITTLENESS_ARMOR_FULL, x, y, 9, 9);
++				graphics.blitSprite(GuiPipeline.TEXTURED, BRITTLENESS_ARMOR_FULL, x, y, 9, 9);
+ 			} else if (i == level) {
+-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, BRITTLENESS_ARMOR_HALF, x, y, 9, 9);
++				graphics.blitSprite(GuiPipeline.TEXTURED, BRITTLENESS_ARMOR_HALF, x, y, 9, 9);
+ 			} else {
+-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, BRITTLENESS_ARMOR_EMPTY, x, y, 9, 9);
++				graphics.blitSprite(GuiPipeline.TEXTURED, BRITTLENESS_ARMOR_EMPTY, x, y, 9, 9);
+ 			}
+ 			x += 8;
+ 		}
+@@ -118,7 +120,7 @@ public class UGOverlayEvents {
+ 
+ 			int color = ARGB.white(alpha);
+ 			TextureAtlasSprite slot = minecraft.getModelManager().getBlockStateModelSet().getParticleMaterial(UGBlocks.UNDERGARDEN_PORTAL.get().defaultBlockState()).sprite();
+-			graphics.blitSprite(RenderPipelines.GUI_TEXTURED, slot, 0, 0, graphics.guiWidth(), graphics.guiHeight(), color);
++			graphics.blitSprite(GuiPipeline.TEXTURED, slot, 0, 0, graphics.guiWidth(), graphics.guiHeight(), color);
+ 		}
+ 	}
+ 
+@@ -139,11 +141,11 @@ public class UGOverlayEvents {
+ 				y += gui.random.nextInt(2);
+ 			}
+ 			if (idx < infectionLevel) {
+-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, infectionLevel >= 20 ? UTHERIC_INFECTION_FULL_LETHAL : UTHERIC_INFECTION_FULL, x, y, 9, 9);
++				graphics.blitSprite(GuiPipeline.TEXTURED, infectionLevel >= 20 ? UTHERIC_INFECTION_FULL_LETHAL : UTHERIC_INFECTION_FULL, x, y, 9, 9);
+ 			} else if (idx == infectionLevel) {
+-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, UTHERIC_INFECTION_HALF, x, y, 9, 9);
++				graphics.blitSprite(GuiPipeline.TEXTURED, UTHERIC_INFECTION_HALF, x, y, 9, 9);
+ 			} else {
+-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, UTHERIC_INFECTION_EMPTY, x, y, 9, 9);
++				graphics.blitSprite(GuiPipeline.TEXTURED, UTHERIC_INFECTION_EMPTY, x, y, 9, 9);
+ 			}
+ 		}
+ 	}
 diff --git a/src/main/java/quek/undergarden/client/gui/screen/UndergardenReceivingLevelScreen.java b/src/main/java/quek/undergarden/client/gui/screen/UndergardenReceivingLevelScreen.java
 index c923c3c..f295f4c 100644
 --- a/src/main/java/quek/undergarden/client/gui/screen/UndergardenReceivingLevelScreen.java
@@ -328,10 +453,14 @@ index c923c3c..f295f4c 100644
  import org.jspecify.annotations.Nullable;
  import quek.undergarden.registry.UGBlocks;
 diff --git a/src/main/java/quek/undergarden/client/gui/screen/inventory/InfuserScreen.java b/src/main/java/quek/undergarden/client/gui/screen/inventory/InfuserScreen.java
-index 341d2f3..1229963 100644
+index 341d2f3..2152404 100644
 --- a/src/main/java/quek/undergarden/client/gui/screen/inventory/InfuserScreen.java
 +++ b/src/main/java/quek/undergarden/client/gui/screen/inventory/InfuserScreen.java
-@@ -3,7 +3,7 @@ package quek.undergarden.client.gui.screen.inventory;
+@@ -1,9 +1,11 @@
+ package quek.undergarden.client.gui.screen.inventory;
+ 
++
++import net.minecraft.client.gui.GuiPipeline;
  import net.minecraft.client.gui.GuiGraphicsExtractor;
  import net.minecraft.client.gui.navigation.ScreenPosition;
  import net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen;
@@ -340,6 +469,52 @@ index 341d2f3..1229963 100644
  import net.minecraft.network.chat.Component;
  import net.minecraft.resources.Identifier;
  import net.minecraft.util.Mth;
+@@ -36,34 +38,34 @@ public class InfuserScreen extends AbstractRecipeBookScreen<InfuserMenu> {
+ 	}
+ 
+ 	@Override
+-	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+-		super.extractBackground(graphics, mouseX, mouseY, a);
++	public void extractBackground(GuiGraphicsExtractor graphics) {
++		super.extractBackground(graphics);
+ 		int leftPos = this.leftPos;
+ 		int topPos = this.topPos;
+ 
+-		graphics.blit(RenderPipelines.GUI_TEXTURED, INFUSER_TEXTURE, leftPos, topPos, 0, 0, this.imageWidth, this.imageHeight, 256, 256);
++		graphics.blit(GuiPipeline.TEXTURED, INFUSER_TEXTURE, leftPos, topPos, 0, 0, this.imageWidth, this.imageHeight, 256, 256);
+ 
+ 		int verticalProgress = Mth.ceil(this.menu.getInfusingProgress() * 46.0F);
+ 		int horizontalProgress = Mth.ceil((this.menu.getInfusingProgress() - 0.5F) * 38.0F) * 2;
+ 
+ 		if (this.menu.isUtheriumFuelFull()) {
+-			graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_BLOCKED, 16, 16, 0, 0, leftPos + 134, topPos + 53, 16, 16);
++			graphics.blitSprite(GuiPipeline.TEXTURED, SLOT_BLOCKED, 16, 16, 0, 0, leftPos + 134, topPos + 53, 16, 16);
+ 
+ 			if (this.menu.getInfusingProgressInt() <= this.menu.getInfusingTotalTimeInt() / 2) {
+-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, PROGRESS_BAR_VERTICAL, 3, 23, 0, 23 - verticalProgress, leftPos + 32, topPos + 23 + 23 - verticalProgress, 3, verticalProgress);
++				graphics.blitSprite(GuiPipeline.TEXTURED, PROGRESS_BAR_VERTICAL, 3, 23, 0, 23 - verticalProgress, leftPos + 32, topPos + 23 + 23 - verticalProgress, 3, verticalProgress);
+ 			} else {
+-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, PROGRESS_BAR_VERTICAL, 3, 23, 0, 0, leftPos + 32, topPos + 23, 3, 23);
+-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, PROGRESS_BAR_RIGHT, 38, 15, 0,  0, leftPos + 35, topPos + 17, horizontalProgress, 15);
++				graphics.blitSprite(GuiPipeline.TEXTURED, PROGRESS_BAR_VERTICAL, 3, 23, 0, 0, leftPos + 32, topPos + 23, 3, 23);
++				graphics.blitSprite(GuiPipeline.TEXTURED, PROGRESS_BAR_RIGHT, 38, 15, 0,  0, leftPos + 35, topPos + 17, horizontalProgress, 15);
+ 			}
+ 		}
+ 		if (this.menu.isRogdoriumFuelFull()) {
+-			graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_BLOCKED, 16, 16, 0, 0, leftPos + 26, topPos + 53, 16, 16);
++			graphics.blitSprite(GuiPipeline.TEXTURED, SLOT_BLOCKED, 16, 16, 0, 0, leftPos + 26, topPos + 53, 16, 16);
+ 
+ 			if (this.menu.getInfusingProgressInt() <= this.menu.getInfusingTotalTimeInt() / 2) {
+-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, PROGRESS_BAR_VERTICAL, 3, 23, 0, 23 - verticalProgress, leftPos + 141, topPos + 23 + 23 - verticalProgress, 3, verticalProgress);
++				graphics.blitSprite(GuiPipeline.TEXTURED, PROGRESS_BAR_VERTICAL, 3, 23, 0, 23 - verticalProgress, leftPos + 141, topPos + 23 + 23 - verticalProgress, 3, verticalProgress);
+ 			} else {
+-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, PROGRESS_BAR_VERTICAL, 3, 23, 0, 0, leftPos + 141, topPos + 23, 3, 23);
+-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, PROGRESS_BAR_LEFT, 38, 15, 38 - horizontalProgress,  0, leftPos + 103 + 38 - horizontalProgress, topPos + 17, horizontalProgress, 15);
++				graphics.blitSprite(GuiPipeline.TEXTURED, PROGRESS_BAR_VERTICAL, 3, 23, 0, 0, leftPos + 141, topPos + 23, 3, 23);
++				graphics.blitSprite(GuiPipeline.TEXTURED, PROGRESS_BAR_LEFT, 38, 15, 38 - horizontalProgress,  0, leftPos + 103 + 38 - horizontalProgress, topPos + 17, horizontalProgress, 15);
+ 			}
+ 		}
+ 	}
 diff --git a/src/main/java/quek/undergarden/compat/IrisCompat.java b/src/main/java/quek/undergarden/compat/IrisCompat.java
 index a814b49..5a5efb2 100644
 --- a/src/main/java/quek/undergarden/compat/IrisCompat.java
@@ -384,6 +559,27 @@ index a814b49..5a5efb2 100644
 +		return false;
  	}
  }
+diff --git a/src/main/java/quek/undergarden/compat/jei/category/InfusingJEIRecipeCategory.java b/src/main/java/quek/undergarden/compat/jei/category/InfusingJEIRecipeCategory.java
+index eefe40f..d4f9901 100644
+--- a/src/main/java/quek/undergarden/compat/jei/category/InfusingJEIRecipeCategory.java
++++ b/src/main/java/quek/undergarden/compat/jei/category/InfusingJEIRecipeCategory.java
+@@ -1,5 +1,7 @@
+ package quek.undergarden.compat.jei.category;
+ 
++
++import net.minecraft.client.gui.GuiPipeline;
+ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
+ import mezz.jei.api.gui.drawable.IDrawable;
+ import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
+@@ -96,7 +98,7 @@ public class InfusingJEIRecipeCategory implements IRecipeCategory<InfusingRecipe
+ 
+ 	@Override
+ 	public void draw(InfusingRecipe recipe, IRecipeSlotsView recipeSlotsView, GuiGraphicsExtractor guiGraphics, double mouseX, double mouseY) {
+-		guiGraphics.blit(RenderPipelines.GUI_TEXTURED, INFUSER_TEXTURE, 0, 0, 25, 16, this.getWidth(), this.getHeight(), 256, 256);
++		guiGraphics.blit(GuiPipeline.TEXTURED, INFUSER_TEXTURE, 0, 0, 25, 16, this.getWidth(), this.getHeight(), 256, 256);
+ 
+ 		this.drawExperience(recipe, guiGraphics);
+ 		this.drawCookTime(recipe, guiGraphics);
 diff --git a/src/main/java/quek/undergarden/component/predicate/InfectionConsumeEffectPredicate.java b/src/main/java/quek/undergarden/component/predicate/InfectionConsumeEffectPredicate.java
 index 871d649..f43406a 100644
 --- a/src/main/java/quek/undergarden/component/predicate/InfectionConsumeEffectPredicate.java
@@ -827,10 +1023,10 @@ index 1ff196c..c65e8b1 100644
  import net.minecraft.network.RegistryFriendlyByteBuf;
  import net.minecraft.network.codec.ByteBufCodecs;
 diff --git a/src/main/java/quek/undergarden/event/UndergardenCommonEvents.java b/src/main/java/quek/undergarden/event/UndergardenCommonEvents.java
-index e05a296..ecd74d3 100644
+index e05a296..078d07a 100644
 --- a/src/main/java/quek/undergarden/event/UndergardenCommonEvents.java
 +++ b/src/main/java/quek/undergarden/event/UndergardenCommonEvents.java
-@@ -9,7 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
+@@ -9,10 +9,9 @@ import net.minecraft.server.level.ServerPlayer;
  import net.minecraft.tags.DamageTypeTags;
  import net.minecraft.world.damagesource.DamageSource;
  import net.minecraft.world.entity.*;
@@ -838,9 +1034,15 @@ index e05a296..ecd74d3 100644
 +import net.minecraft.world.entity.monster.Enderman;
  import net.minecraft.world.entity.player.Player;
  import net.minecraft.world.item.Items;
- import net.minecraft.world.item.alchemy.PotionBrewing;
-@@ -34,7 +34,8 @@ import net.neoforged.neoforge.event.RegisterTooltipAppendersEvent;
- import net.neoforged.neoforge.event.brewing.RegisterBrewingRecipesEvent;
+-import net.minecraft.world.item.alchemy.PotionBrewing;
+ import net.minecraft.world.item.alchemy.Potions;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.FireBlock;
+@@ -31,10 +30,10 @@ import net.neoforged.neoforge.event.BlockEntityTypeAddBlocksEvent;
+ import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+ import net.neoforged.neoforge.event.RegisterCommandsEvent;
+ import net.neoforged.neoforge.event.RegisterTooltipAppendersEvent;
+-import net.neoforged.neoforge.event.brewing.RegisterBrewingRecipesEvent;
  import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
  import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
 -import net.neoforged.neoforge.event.entity.living.EnderManAngerEvent;
@@ -849,7 +1051,7 @@ index e05a296..ecd74d3 100644
  import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
  import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
  import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
-@@ -42,7 +43,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+@@ -42,10 +41,10 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
  import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
  import net.neoforged.neoforge.event.tick.PlayerTickEvent;
  import net.neoforged.neoforge.fluids.FluidInteractionRegistry;
@@ -857,8 +1059,33 @@ index e05a296..ecd74d3 100644
 +import net.neoforged.neoforge.fluids.FluidInstance;
  import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
  import net.neoforged.neoforge.network.registration.PayloadRegistrar;
- import net.neoforged.neoforge.registries.DataPackRegistryEvent;
-@@ -116,7 +117,7 @@ public class UndergardenCommonEvents {
+-import net.neoforged.neoforge.registries.DataPackRegistryEvent;
++import net.neoforged.neoforge.registries.NewDatapackRegistryEvent;
+ import net.neoforged.neoforge.registries.NewRegistryEvent;
+ import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
+@@ -87,7 +86,6 @@ public class UndergardenCommonEvents {
+ 		NeoForge.EVENT_BUS.addListener(UndergardenCommonEvents::applyFeatherweight);
+ 		NeoForge.EVENT_BUS.addListener(UndergardenCommonEvents::cancelPlayerFallDamageOnDweller);
+ 		NeoForge.EVENT_BUS.addListener(UndergardenCommonEvents::lookedAtEndermanWithGloomgourd);
+-		NeoForge.EVENT_BUS.addListener(UndergardenCommonEvents::registerPotionRecipes);
+ 		NeoForge.EVENT_BUS.addListener(UndergardenCommonEvents::angerDenizensWhenCampfireIsBroken);
+ 		NeoForge.EVENT_BUS.addListener(UndergardenCommonEvents::ignoreEffects);
+ 		NeoForge.EVENT_BUS.addListener(UndergardenCommonEvents::modifyForgottenRequiredBlocks);
+@@ -103,9 +101,9 @@ public class UndergardenCommonEvents {
+ 			}
+ 		});
+ 		bus.addListener(NewRegistryEvent.class, event -> event.register(UGRegistries.HIT_EFFECT_TYPE));
+-		bus.addListener(DataPackRegistryEvent.NewRegistry.class, event -> {
+-			event.dataPackRegistry(UGRegistries.Keys.STONEBORN_TRADE, StonebornTrade.CODEC, StonebornTrade.CODEC);
+-			event.dataPackRegistry(UGRegistries.Keys.STONEBORN_TRADE_SET, StonebornTradeSet.CODEC, StonebornTradeSet.CODEC);
++		bus.addListener(NewDatapackRegistryEvent.class, event -> {
++			event.worldRegistry(UGRegistries.Keys.STONEBORN_TRADE, StonebornTrade.CODEC, StonebornTrade.CODEC);
++			event.worldRegistry(UGRegistries.Keys.STONEBORN_TRADE_SET, StonebornTradeSet.CODEC, StonebornTradeSet.CODEC);
+ 		});
+ 	}
+ 
+@@ -116,7 +114,7 @@ public class UndergardenCommonEvents {
  	}
  
  	private static void registerCapabilities(RegisterCapabilitiesEvent event) {
@@ -867,7 +1094,7 @@ index e05a296..ecd74d3 100644
  	}
  
  	private static void registerBETypes(BlockEntityTypeAddBlocksEvent event) {
-@@ -134,12 +135,12 @@ public class UndergardenCommonEvents {
+@@ -134,12 +132,12 @@ public class UndergardenCommonEvents {
  	}
  
  	private static void setup(FMLCommonSetupEvent event) {
@@ -884,7 +1111,32 @@ index e05a296..ecd74d3 100644
  			fluidState -> fluidState.isSource() ? Blocks.OBSIDIAN.defaultBlockState() : UGBlocks.SHIVERSTONE.get().defaultBlockState()
  		));
  		event.enqueueWork(() -> {
-@@ -319,12 +320,12 @@ public class UndergardenCommonEvents {
+@@ -259,24 +257,6 @@ public class UndergardenCommonEvents {
+ 	}
+ 
+ 
+-	private static void registerPotionRecipes(RegisterBrewingRecipesEvent event) {
+-		PotionBrewing.Builder builder = event.getBuilder();
+-
+-		builder.addMix(Potions.AWKWARD, UGItems.BLOOD_GLOBULE.get(), UGPotions.BRITTLENESS);
+-		builder.addMix(UGPotions.BRITTLENESS, Items.REDSTONE, UGPotions.LONG_BRITTLENESS);
+-		builder.addMix(UGPotions.BRITTLENESS, Items.GLOWSTONE_DUST, UGPotions.STRONG_BRITTLENESS);
+-
+-		builder.addMix(Potions.AWKWARD, UGBlocks.VEIL_MUSHROOM.get().asItem(), UGPotions.FEATHERWEIGHT);
+-		builder.addMix(UGPotions.FEATHERWEIGHT, Items.REDSTONE, UGPotions.LONG_FEATHERWEIGHT);
+-		builder.addMix(UGPotions.FEATHERWEIGHT, Items.GLOWSTONE_DUST, UGPotions.STRONG_FEATHERWEIGHT);
+-
+-		builder.addMix(Potions.AWKWARD, UGBlocks.GLOOMGOURD.get().asItem(), UGPotions.VIRULENT_RESISTANCE);
+-		builder.addMix(UGPotions.VIRULENT_RESISTANCE, Items.REDSTONE, UGPotions.LONG_VIRULENT_RESISTANCE);
+-
+-		builder.addMix(Potions.AWKWARD, UGItems.DROOPFRUIT.get(), UGPotions.GLOWING);
+-		builder.addMix(UGPotions.GLOWING, Items.REDSTONE, UGPotions.LONG_GLOWING);
+-	}
+-
+ 	private static void tickPortalLogic(PlayerTickEvent.Pre event) {
+ 		if (event.getEntity().level().isClientSide()) {
+ 			UndergardenPortalVisuals.handlePortalVisuals(event.getEntity());
+@@ -319,12 +299,12 @@ public class UndergardenCommonEvents {
  		}
  	}
  
@@ -900,6 +1152,397 @@ index e05a296..ecd74d3 100644
  			}
  		}
  	}
+diff --git a/src/main/java/quek/undergarden/item/bucket/UGBucketItem.java b/src/main/java/quek/undergarden/item/bucket/UGBucketItem.java
+index 9cdfce0..9e3364e 100644
+--- a/src/main/java/quek/undergarden/item/bucket/UGBucketItem.java
++++ b/src/main/java/quek/undergarden/item/bucket/UGBucketItem.java
+@@ -1,6 +1,6 @@
+ package quek.undergarden.item.bucket;
+ 
+-import net.minecraft.advancements.CriteriaTriggers;
++import net.minecraft.advancements.triggers.CriteriaTriggers;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.component.DataComponents;
+@@ -15,7 +15,7 @@ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.EntitySpawnReason;
+ import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.entity.LivingEntity;
+-import net.minecraft.world.entity.animal.Bucketable;
++import net.minecraft.world.entity.Bucketable;
+ import net.minecraft.world.entity.animal.cow.Cow;
+ import net.minecraft.world.entity.animal.fish.Salmon;
+ import net.minecraft.world.entity.animal.goat.Goat;
+@@ -30,20 +30,18 @@ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.BucketPickup;
+ import net.minecraft.world.level.block.DispenserBlock;
+ import net.minecraft.world.level.block.LiquidBlock;
+-import net.minecraft.world.level.block.entity.FuelValues;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.gameevent.GameEvent;
+ import net.minecraft.world.level.material.Fluid;
+ import net.minecraft.world.level.material.Fluids;
+ import net.minecraft.world.phys.BlockHitResult;
+ import net.minecraft.world.phys.HitResult;
++import net.minecraft.world.phys.Vec3;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.common.NeoForgeMod;
++import net.neoforged.neoforge.fluids.FluidInstance;
+ import net.neoforged.neoforge.fluids.FluidStack;
+-import net.neoforged.neoforge.fluids.FluidType;
+ import net.neoforged.neoforge.fluids.SimpleFluidContent;
+-import net.neoforged.neoforge.registries.datamaps.builtin.FurnaceFuel;
+-import net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps;
+ import net.neoforged.neoforge.transfer.ResourceHandler;
+ import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import net.neoforged.neoforge.transfer.fluid.FluidResource;
+@@ -59,7 +57,6 @@ public class UGBucketItem extends Item {
+ 
+ 	public UGBucketItem(Properties properties) {
+ 		super(properties);
+-		DispenserBlock.registerBehavior(this, new BucketDispenseBehavior());
+ 	}
+ 
+ 	@Override
+@@ -71,7 +68,7 @@ public class UGBucketItem extends Item {
+ 		var handler = itemAccess.oneByOne().getCapability(Capabilities.Fluid.ITEM);
+ 		if (handler != null && !handler.getResource(0).isEmpty()) {
+ 			try (var tx = Transaction.openRoot()) {
+-				handler.extract(handler.getResource(0), FluidType.BUCKET_VOLUME, tx);
++				handler.extract(handler.getResource(0), FluidInstance.BUCKET_VOLUME, tx);
+ 				tx.commit();
+ 				return ItemStackTemplate.fromNonEmptyStack(copy);
+ 			}
+@@ -87,24 +84,13 @@ public class UGBucketItem extends Item {
+ 		if (!stack.getOrDefault(DataComponents.BUCKET_ENTITY_DATA, CustomData.EMPTY).isEmpty()) {
+ 			return Component.translatable(this.getDescriptionId() + ".entity", Component.translatable(getBucketedEntity(stack).map(EntityType::getDescriptionId).orElse("?")));
+ 		} else if (!stack.getOrDefault(UGDataComponents.STORED_FLUID, SimpleFluidContent.EMPTY).isEmpty()) {
+-			return Component.translatable(this.getDescriptionId() + ".block", Component.translatable(stack.get(UGDataComponents.STORED_FLUID).getFluidType().getDescriptionId()));
++			return Component.translatable(this.getDescriptionId() + ".block", Component.translatable(stack.get(UGDataComponents.STORED_FLUID).getFluid().getDescriptionId()));
+ 		} else if (!stack.getOrDefault(UGDataComponents.STORED_BLOCK, Blocks.AIR.defaultBlockState()).isAir()) {
+ 			return Component.translatable(this.getDescriptionId() + ".block", Component.translatable(stack.get(UGDataComponents.STORED_BLOCK).getBlock().getDescriptionId()));
+ 		}
+ 		return super.getName(stack);
+ 	}
+ 
+-	@Override
+-	public int getBurnTime(ItemStack stack, @Nullable RecipeType<?> recipeType, FuelValues fuelValues) {
+-		var fluid = stack.getOrDefault(UGDataComponents.STORED_FLUID, SimpleFluidContent.EMPTY).copy();
+-		if (fluid.isEmpty() && fluid.getAmount() >= FluidType.BUCKET_VOLUME) {
+-			FurnaceFuel fuel = fluid.getFluid().getBucket().builtInRegistryHolder().getData(NeoForgeDataMaps.FURNACE_FUELS);
+-			return fuel == null ? 0 : fuel.burnTime();
+-		}
+-
+-		return super.getBurnTime(stack, recipeType, fuelValues);
+-	}
+-
+ 	@Override
+ 	public InteractionResult use(Level level, Player player, InteractionHand hand) {
+ 		ItemStack stack = player.getItemInHand(hand);
+@@ -133,7 +119,7 @@ public class UGBucketItem extends Item {
+ 							level.gameEvent(player, GameEvent.FLUID_PICKUP, hitBlockPos);
+ 							ItemStack workBucket = stack.copyWithCount(1);
+ 							if (resultStack.getItem() instanceof BucketItem bucket && bucket.content != Fluids.EMPTY) {
+-								workBucket.set(UGDataComponents.STORED_FLUID, SimpleFluidContent.copyOf(new FluidStack(bucket.content, FluidType.BUCKET_VOLUME)));
++								workBucket.set(UGDataComponents.STORED_FLUID, SimpleFluidContent.copyOf(new FluidStack(bucket.content, FluidInstance.BUCKET_VOLUME)));
+ 							} else {
+ 								workBucket.set(UGDataComponents.STORED_BLOCK, hitBlockState);
+ 							}
+@@ -193,7 +179,7 @@ public class UGBucketItem extends Item {
+ 			var resourceHandler = createHandler(player, player.getUsedItemHand());
+ 			if (resourceHandler != null) {
+ 				try (var tx = Transaction.openRoot()) {
+-					resourceHandler.extract(resourceHandler.getResource(0), FluidType.BUCKET_VOLUME, tx);
++					resourceHandler.extract(resourceHandler.getResource(0), FluidInstance.BUCKET_VOLUME, tx);
+ 					tx.commit();
+ 					stack.remove(DataComponents.CONSUMABLE);
+ 					return stack;
+@@ -241,13 +227,13 @@ public class UGBucketItem extends Item {
+ 		var handler = createHandler(player, hand);
+ 		try (var tx = Transaction.openRoot()) {
+ 			if (entity instanceof Cow cow && !cow.isBaby()) {
+-				if (handler != null && handler.insert(FluidResource.of(NeoForgeMod.MILK.get()), FluidType.BUCKET_VOLUME, tx) > 0) {
++				if (handler != null && handler.insert(FluidResource.of(NeoForgeMod.MILK.get()), FluidInstance.BUCKET_VOLUME, tx) > 0) {
+ 					tx.commit();
+ 					player.playSound(SoundEvents.COW_MILK);
+ 					return InteractionResult.SUCCESS;
+ 				}
+ 			} else if (entity instanceof Goat goat && !goat.isBaby()) {
+-				if (handler != null && handler.insert(FluidResource.of(NeoForgeMod.MILK.get()), FluidType.BUCKET_VOLUME, tx) > 0) {
++				if (handler != null && handler.insert(FluidResource.of(NeoForgeMod.MILK.get()), FluidInstance.BUCKET_VOLUME, tx) > 0) {
+ 					tx.commit();
+ 					player.playSound(goat.isScreamingGoat() ? SoundEvents.GOAT_SCREAMING_MILK : SoundEvents.GOAT_MILK);
+ 					return InteractionResult.SUCCESS;
+@@ -287,7 +273,7 @@ public class UGBucketItem extends Item {
+ 	}
+ 
+ 	private InteractionResult tryPlaceFluid(ItemStack stack, Level level, Player player, InteractionHand hand, TransactionContext context) {
+-		if (stack.getOrDefault(UGDataComponents.STORED_FLUID, SimpleFluidContent.EMPTY).getAmount() < FluidType.BUCKET_VOLUME)
++		if (stack.getOrDefault(UGDataComponents.STORED_FLUID, SimpleFluidContent.EMPTY).getAmount() < FluidInstance.BUCKET_VOLUME)
+ 			return InteractionResult.PASS;
+ 
+ 		var trace = getPlayerPOVHitResult(level, player, ClipContext.Fluid.NONE);
+@@ -308,7 +294,7 @@ public class UGBucketItem extends Item {
+ 					player.awardStat(Stats.ITEM_USED.get(this));
+ 
+ 					if (player.hasInfiniteMaterials()) {
+-						FluidUtil.triggerSoundAndGameEvent(FluidResource.of(result), level, pos.getCenter(), player, false);
++						FluidUtil.triggerSoundAndGameEvent(FluidResource.of(result), level, Vec3.atCenterOf(pos), player, false);
+ 					}
+ 
+ 					return InteractionResult.SUCCESS;
+diff --git a/src/main/java/quek/undergarden/registry/UGBlocks.java b/src/main/java/quek/undergarden/registry/UGBlocks.java
+index b7f7e00..7b84ad8 100644
+--- a/src/main/java/quek/undergarden/registry/UGBlocks.java
++++ b/src/main/java/quek/undergarden/registry/UGBlocks.java
+@@ -1,5 +1,7 @@
+ package quek.undergarden.registry;
+ 
++
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.core.component.DataComponents;
+ import net.minecraft.core.particles.ColorParticleOption;
+ import net.minecraft.core.particles.ParticleTypes;
+@@ -35,13 +37,13 @@ public class UGBlocks {
+ 
+ 	public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(Undergarden.MODID);
+ 
+-	public static final DeferredBlock<Block> UNDERGARDEN_PORTAL = register("undergarden_portal", UndergardenPortalBlock::new, () -> BlockBehaviour.Properties.of().pushReaction(PushReaction.BLOCK).strength(-1.0F).noCollision().lightLevel((state) -> 10).sound(SoundType.GLASS).noLootTable());
++	public static final DeferredBlock<Block> UNDERGARDEN_PORTAL = register("undergarden_portal", UndergardenPortalBlock::new, () -> BlockBehaviour.Properties.of().pushReaction(PushReaction.BLOCK).strength(-1.0F).noCollision().lightLevel((state) -> 10).sound(BlockSoundSets.GLASS).noLootTable());
+ 
+ 	public static final DeferredBlock<Block> SHARD_TORCH = register("shard_torch", ShardTorchBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.TORCH).lightLevel((state) -> 6));
+-	public static final DeferredBlock<Block> SHARD_WALL_TORCH = register("shard_wall_torch", ShardWallTorchBlock::new, () -> wallVariant(SHARD_TORCH.get(), true).noCollision().instabreak().sound(SoundType.WOOD).pushReaction(PushReaction.DESTROY).lightLevel((state) -> 6));
++	public static final DeferredBlock<Block> SHARD_WALL_TORCH = register("shard_wall_torch", ShardWallTorchBlock::new, () -> wallVariant(SHARD_TORCH.get(), true).noCollision().instabreak().sound(BlockSoundSets.WOOD).pushReaction(PushReaction.DESTROY).lightLevel((state) -> 6));
+ 
+ 	//depthrock
+-	public static final DeferredBlock<Block> DEPTHROCK = registerWithItem("depthrock", Block::new, () -> BlockBehaviour.Properties.of().instrument(NoteBlockInstrument.BASEDRUM).mapColor(MapColor.TERRACOTTA_LIGHT_GREEN).strength(1.5F, 6.0F).sound(SoundType.BASALT).requiresCorrectToolForDrops());
++	public static final DeferredBlock<Block> DEPTHROCK = registerWithItem("depthrock", Block::new, () -> BlockBehaviour.Properties.of().instrument(NoteBlockInstrument.BASEDRUM).mapColor(MapColor.TERRACOTTA_LIGHT_GREEN).strength(1.5F, 6.0F).sound(BlockSoundSets.BASALT).requiresCorrectToolForDrops());
+ 	public static final DeferredBlock<Block> POLISHED_DEPTHROCK = registerWithItem("polished_depthrock", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(DEPTHROCK.get()));
+ 	public static final DeferredBlock<Block> DEPTHROCK_BRICKS = registerWithItem("depthrock_bricks", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(DEPTHROCK.get()));
+ 	public static final DeferredBlock<Block> CRACKED_DEPTHROCK_BRICKS = registerWithItem("cracked_depthrock_bricks", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(DEPTHROCK.get()));
+@@ -62,13 +64,13 @@ public class UGBlocks {
+ 	public static final DeferredBlock<WallBlock> POLISHED_DEPTHROCK_WALL = registerWithItem("polished_depthrock_wall", WallBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(POLISHED_DEPTHROCK.get()));
+ 	public static final DeferredBlock<WallBlock> DEPTHROCK_BRICK_WALL = registerWithItem("depthrock_brick_wall", WallBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(DEPTHROCK_BRICKS.get()));
+ 
+-	public static final DeferredBlock<ButtonBlock> DEPTHROCK_BUTTON = registerWithItem("depthrock_button", properties -> new ButtonBlock(BlockSetType.STONE, 20, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BUTTON).sound(SoundType.BASALT));
+-	public static final DeferredBlock<PressurePlateBlock> DEPTHROCK_PRESSURE_PLATE = registerWithItem("depthrock_pressure_plate", properties -> new PressurePlateBlock(BlockSetType.STONE, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_PRESSURE_PLATE).sound(SoundType.BASALT));
++	public static final DeferredBlock<ButtonBlock> DEPTHROCK_BUTTON = registerWithItem("depthrock_button", properties -> new ButtonBlock(BlockSetType.STONE, 20, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BUTTON).sound(BlockSoundSets.BASALT));
++	public static final DeferredBlock<PressurePlateBlock> DEPTHROCK_PRESSURE_PLATE = registerWithItem("depthrock_pressure_plate", properties -> new PressurePlateBlock(BlockSetType.STONE, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_PRESSURE_PLATE).sound(BlockSoundSets.BASALT));
+ 
+-	public static final DeferredBlock<Block> DEPTHROCK_POT = registerWithItem("depthrock_pot", DepthrockPotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.DECORATED_POT).mapColor(MapColor.TERRACOTTA_LIGHT_GREEN).sound(SoundType.DECORATED_POT_CRACKED));
++	public static final DeferredBlock<Block> DEPTHROCK_POT = registerWithItem("depthrock_pot", DepthrockPotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.DECORATED_POT).mapColor(MapColor.TERRACOTTA_LIGHT_GREEN).sound(BlockSoundSets.DECORATED_POT_CRACKED));
+ 
+ 	//shiverstone
+-	public static final DeferredBlock<Block> SHIVERSTONE = registerWithItem("shiverstone", Block::new, () -> BlockBehaviour.Properties.of().instrument(NoteBlockInstrument.BASEDRUM).mapColor(MapColor.GLOW_LICHEN).strength(3.5F, 12F).sound(SoundType.NETHER_BRICKS).requiresCorrectToolForDrops().friction(0.98F));
++	public static final DeferredBlock<Block> SHIVERSTONE = registerWithItem("shiverstone", Block::new, () -> BlockBehaviour.Properties.of().instrument(NoteBlockInstrument.BASEDRUM).mapColor(MapColor.GLOW_LICHEN).strength(3.5F, 12F).sound(BlockSoundSets.NETHER_BRICKS).requiresCorrectToolForDrops().friction(0.98F));
+ 	public static final DeferredBlock<Block> SHIVERSTONE_BRICKS = registerWithItem("shiverstone_bricks", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(SHIVERSTONE.get()));
+ 	public static final DeferredBlock<Block> CRACKED_SHIVERSTONE_BRICKS = registerWithItem("cracked_shiverstone_bricks", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(SHIVERSTONE.get()));
+ 	public static final DeferredBlock<Block> CHISELED_SHIVERSTONE_BRICKS = registerWithItem("chiseled_shiverstone_bricks", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(SHIVERSTONE.get()));
+@@ -82,11 +84,11 @@ public class UGBlocks {
+ 	public static final DeferredBlock<WallBlock> SHIVERSTONE_WALL = registerWithItem("shiverstone_wall", WallBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(SHIVERSTONE.get()));
+ 	public static final DeferredBlock<WallBlock> SHIVERSTONE_BRICK_WALL = registerWithItem("shiverstone_brick_wall", WallBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(SHIVERSTONE_BRICKS.get()));
+ 
+-	public static final DeferredBlock<ButtonBlock> SHIVERSTONE_BUTTON = registerWithItem("shiverstone_button", properties -> new ButtonBlock(BlockSetType.STONE, 20, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BUTTON).sound(SoundType.NETHER_BRICKS));
+-	public static final DeferredBlock<PressurePlateBlock> SHIVERSTONE_PRESSURE_PLATE = registerWithItem("shiverstone_pressure_plate", properties -> new PressurePlateBlock(BlockSetType.STONE, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_PRESSURE_PLATE).sound(SoundType.NETHER_BRICKS));
++	public static final DeferredBlock<ButtonBlock> SHIVERSTONE_BUTTON = registerWithItem("shiverstone_button", properties -> new ButtonBlock(BlockSetType.STONE, 20, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BUTTON).sound(BlockSoundSets.NETHER_BRICKS));
++	public static final DeferredBlock<PressurePlateBlock> SHIVERSTONE_PRESSURE_PLATE = registerWithItem("shiverstone_pressure_plate", properties -> new PressurePlateBlock(BlockSetType.STONE, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_PRESSURE_PLATE).sound(BlockSoundSets.NETHER_BRICKS));
+ 
+ 	//sediment
+-	public static final DeferredBlock<Block> SEDIMENT = registerWithItem("sediment", Block::new, () -> BlockBehaviour.Properties.of().instrument(NoteBlockInstrument.SNARE).mapColor(MapColor.DEEPSLATE).strength(0.5F).sound(SoundType.SAND));
++	public static final DeferredBlock<Block> SEDIMENT = registerWithItem("sediment", Block::new, () -> BlockBehaviour.Properties.of().instrument(NoteBlockInstrument.SNARE).mapColor(MapColor.DEEPSLATE).strength(0.5F).sound(BlockSoundSets.SAND));
+ 	public static final DeferredBlock<Block> SEDIMENT_GLASS = registerWithItem("sediment_glass", TransparentBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.GLASS));
+ 	public static final DeferredBlock<Block> SEDIMENT_GLASS_PANE = registerWithItem("sediment_glass_pane", IronBarsBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.GLASS_PANE));
+ 
+@@ -114,7 +116,7 @@ public class UGBlocks {
+ 	public static final DeferredBlock<WallBlock> SMOOTH_SEDIMENT_STONE_WALL = registerWithItem("smooth_sediment_stone_wall", WallBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(SMOOTH_SEDIMENT_STONE.get()));
+ 
+ 	//dreadrock
+-	public static final DeferredBlock<Block> DREADROCK = registerWithItem("dreadrock", Block::new, () -> BlockBehaviour.Properties.of().instrument(NoteBlockInstrument.BASEDRUM).mapColor(MapColor.TERRACOTTA_GREEN).strength(3.0F, 12.0F).sound(UGSoundTypes.DREADROCK).requiresCorrectToolForDrops());
++	public static final DeferredBlock<Block> DREADROCK = registerWithItem("dreadrock", Block::new, () -> BlockBehaviour.Properties.of().instrument(NoteBlockInstrument.BASEDRUM).mapColor(MapColor.TERRACOTTA_GREEN).strength(3.0F, 12.0F).sound(BlockSoundSets.BASALT).requiresCorrectToolForDrops());
+ 	public static final DeferredBlock<Block> DREADROCK_BRICKS = registerWithItem("dreadrock_bricks", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(DREADROCK.get()));
+ 
+ 	public static final DeferredBlock<StairBlock> DREADROCK_STAIRS = registerWithItem("dreadrock_stairs", properties -> new StairBlock(DREADROCK.get().defaultBlockState(), properties), () -> BlockBehaviour.Properties.ofFullCopy(DREADROCK.get()));
+@@ -126,11 +128,11 @@ public class UGBlocks {
+ 	public static final DeferredBlock<WallBlock> DREADROCK_WALL = registerWithItem("dreadrock_wall", WallBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(DREADROCK.get()));
+ 	public static final DeferredBlock<WallBlock> DREADROCK_BRICK_WALL = registerWithItem("dreadrock_brick_wall", WallBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(DREADROCK_BRICKS.get()));
+ 
+-	public static final DeferredBlock<ButtonBlock> DREADROCK_BUTTON = registerWithItem("dreadrock_button", properties -> new ButtonBlock(BlockSetType.STONE, 20, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BUTTON).sound(UGSoundTypes.DREADROCK));
+-	public static final DeferredBlock<PressurePlateBlock> DREADROCK_PRESSURE_PLATE = registerWithItem("dreadrock_pressure_plate", properties -> new PressurePlateBlock(BlockSetType.STONE, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_PRESSURE_PLATE).sound(UGSoundTypes.DREADROCK));
++	public static final DeferredBlock<ButtonBlock> DREADROCK_BUTTON = registerWithItem("dreadrock_button", properties -> new ButtonBlock(BlockSetType.STONE, 20, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BUTTON).sound(BlockSoundSets.BASALT));
++	public static final DeferredBlock<PressurePlateBlock> DREADROCK_PRESSURE_PLATE = registerWithItem("dreadrock_pressure_plate", properties -> new PressurePlateBlock(BlockSetType.STONE, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_PRESSURE_PLATE).sound(BlockSoundSets.BASALT));
+ 
+ 	//tremblecrust
+-	public static final DeferredBlock<Block> TREMBLECRUST = registerWithItem("tremblecrust", Block::new, () -> BlockBehaviour.Properties.of().instrument(NoteBlockInstrument.BASEDRUM).mapColor(MapColor.DEEPSLATE).strength(6F, 24F).sound(SoundType.STONE).requiresCorrectToolForDrops());
++	public static final DeferredBlock<Block> TREMBLECRUST = registerWithItem("tremblecrust", Block::new, () -> BlockBehaviour.Properties.of().instrument(NoteBlockInstrument.BASEDRUM).mapColor(MapColor.DEEPSLATE).strength(6F, 24F).sound(BlockSoundSets.STONE).requiresCorrectToolForDrops());
+ 	public static final DeferredBlock<Block> LOOSE_TREMBLECRUST = registerWithItem("loose_tremblecrust", LooseTremblecrustBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(TREMBLECRUST.get()).strength(3F, 24F).noLootTable());
+ 	public static final DeferredBlock<Block> TREMBLECRUST_BRICKS = registerWithItem("tremblecrust_bricks", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(TREMBLECRUST.get()).requiresCorrectToolForDrops());
+ 	public static final DeferredBlock<Block> CRACKED_TREMBLECRUST_BRICKS = registerWithItem("cracked_tremblecrust_bricks", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(TREMBLECRUST_BRICKS.get()));
+@@ -170,22 +172,22 @@ public class UGBlocks {
+ 	//storage blocks
+ 	public static final DeferredBlock<Block> RAW_CLOGGRUM_BLOCK = registerWithItem("raw_cloggrum_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.DEEPSLATE).requiresCorrectToolForDrops().strength(5.0F, 6.0F));
+ 	public static final DeferredBlock<Block> RAW_FROSTSTEEL_BLOCK = registerWithItem("raw_froststeel_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.WARPED_STEM).requiresCorrectToolForDrops().strength(5.0F, 6.0F));
+-	public static final DeferredBlock<Block> CLOGGRUM_BLOCK = registerWithItem("cloggrum_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.DEEPSLATE).requiresCorrectToolForDrops().strength(5.0F, 6.0F).sound(SoundType.METAL));
+-	public static final DeferredBlock<Block> FROSTSTEEL_BLOCK = registerWithItem("froststeel_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.WARPED_STEM).requiresCorrectToolForDrops().strength(5.0F, 6.0F).sound(SoundType.METAL));
+-	public static final DeferredBlock<Block> UTHERIUM_BLOCK = registerWithItem("utherium_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_RED).requiresCorrectToolForDrops().strength(5.0F, 6.0F).sound(SoundType.METAL), () -> new Item.Properties().rarity(UGItems.UTHERIUM_RARITY));
+-	public static final DeferredBlock<Block> REGALIUM_BLOCK = registerWithItem("regalium_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).requiresCorrectToolForDrops().strength(5.0F, 6.0F).sound(SoundType.METAL), () -> new Item.Properties().rarity(Rarity.UNCOMMON));
+-	public static final DeferredBlock<Block> ROGDORIUM_BLOCK = registerWithItem("rogdorium_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_CYAN).requiresCorrectToolForDrops().strength(5.0F, 6.0F).sound(SoundType.METAL), () -> new Item.Properties().rarity(UGItems.ROGDORIUM_RARITY));
+-	public static final DeferredBlock<Block> FORGOTTEN_BLOCK = registerWithItem("forgotten_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.GRASS).requiresCorrectToolForDrops().strength(50.0F, 1200.0F).sound(SoundType.NETHERITE_BLOCK), () -> new Item.Properties().rarity(UGItems.FORGOTTEN_RARITY));
++	public static final DeferredBlock<Block> CLOGGRUM_BLOCK = registerWithItem("cloggrum_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.DEEPSLATE).requiresCorrectToolForDrops().strength(5.0F, 6.0F).sound(BlockSoundSets.METAL));
++	public static final DeferredBlock<Block> FROSTSTEEL_BLOCK = registerWithItem("froststeel_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.WARPED_STEM).requiresCorrectToolForDrops().strength(5.0F, 6.0F).sound(BlockSoundSets.METAL));
++	public static final DeferredBlock<Block> UTHERIUM_BLOCK = registerWithItem("utherium_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_RED).requiresCorrectToolForDrops().strength(5.0F, 6.0F).sound(BlockSoundSets.METAL), () -> new Item.Properties().rarity(UGItems.UTHERIUM_RARITY));
++	public static final DeferredBlock<Block> REGALIUM_BLOCK = registerWithItem("regalium_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).requiresCorrectToolForDrops().strength(5.0F, 6.0F).sound(BlockSoundSets.METAL), () -> new Item.Properties().rarity(Rarity.UNCOMMON));
++	public static final DeferredBlock<Block> ROGDORIUM_BLOCK = registerWithItem("rogdorium_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_CYAN).requiresCorrectToolForDrops().strength(5.0F, 6.0F).sound(BlockSoundSets.METAL), () -> new Item.Properties().rarity(UGItems.ROGDORIUM_RARITY));
++	public static final DeferredBlock<Block> FORGOTTEN_BLOCK = registerWithItem("forgotten_block", Block::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.GRASS).requiresCorrectToolForDrops().strength(50.0F, 1200.0F).sound(BlockSoundSets.NETHERITE_BLOCK), () -> new Item.Properties().rarity(UGItems.FORGOTTEN_RARITY));
+ 
+ 	//normal blocks
+-	public static final DeferredBlock<Block> DEEPTURF_BLOCK = registerWithItem("deepturf_block", SpreadingDeepturfBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_GREEN).randomTicks().strength(0.6F).sound(SoundType.GRASS));
+-	public static final DeferredBlock<Block> ASHEN_DEEPTURF_BLOCK = registerWithItem("ashen_deepturf_block", BasicDeepturfBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_BLACK).randomTicks().strength(0.6F).sound(SoundType.GRASS));
+-	public static final DeferredBlock<Block> FROZEN_DEEPTURF_BLOCK = registerWithItem("frozen_deepturf_block", BasicDeepturfBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).randomTicks().strength(0.6F).sound(SoundType.GRASS));
++	public static final DeferredBlock<Block> DEEPTURF_BLOCK = registerWithItem("deepturf_block", SpreadingDeepturfBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_GREEN).randomTicks().strength(0.6F).sound(BlockSoundSets.GRASS));
++	public static final DeferredBlock<Block> ASHEN_DEEPTURF_BLOCK = registerWithItem("ashen_deepturf_block", BasicDeepturfBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_BLACK).randomTicks().strength(0.6F).sound(BlockSoundSets.GRASS));
++	public static final DeferredBlock<Block> FROZEN_DEEPTURF_BLOCK = registerWithItem("frozen_deepturf_block", BasicDeepturfBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).randomTicks().strength(0.6F).sound(BlockSoundSets.GRASS));
+ 	public static final DeferredBlock<Block> DEEPSOIL = registerWithItem("deepsoil", properties -> new DeepsoilBlock(UGBlocks.DEEPSOIL_FARMLAND, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.DIRT));
+ 	public static final DeferredBlock<Block> COARSE_DEEPSOIL = registerWithItem("coarse_deepsoil", properties -> new DeepsoilBlock(DEEPSOIL, properties), () -> BlockBehaviour.Properties.ofFullCopy(DEEPSOIL.get()));
+ 	public static final DeferredBlock<Block> DEEPSOIL_FARMLAND = registerWithItem("deepsoil_farmland", DeepsoilFarmlandBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.FARMLAND));
+-	public static final DeferredBlock<Block> GOO = registerWithItem("goo", GooLayerBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_YELLOW).replaceable().pushReaction(PushReaction.DESTROY).randomTicks().strength(0.1F).requiresCorrectToolForDrops().sound(SoundType.SNOW).isViewBlocking((_, _, _) -> false).sound(SoundType.SLIME_BLOCK).noOcclusion().noCollision());
+-	public static final DeferredBlock<Block> GOO_BLOCK = registerWithItem("goo_block", GooBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_YELLOW).friction(0.8F).sound(SoundType.SLIME_BLOCK).noOcclusion());
++	public static final DeferredBlock<Block> GOO = registerWithItem("goo", GooLayerBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_YELLOW).replaceable().pushReaction(PushReaction.DESTROY).randomTicks().strength(0.1F).requiresCorrectToolForDrops().sound(BlockSoundSets.SNOW).isViewBlocking((_, _, _) -> false).sound(BlockSoundSets.SLIME_BLOCK).noOcclusion().noCollision());
++	public static final DeferredBlock<Block> GOO_BLOCK = registerWithItem("goo_block", GooBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_YELLOW).friction(0.8F).sound(BlockSoundSets.SLIME_BLOCK).noOcclusion());
+ 	public static final DeferredBlock<Block> SMOG_VENT = registerWithItem("smog_vent", SmogVentBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(DEPTHROCK.get()).lightLevel((state) -> 10).isValidSpawn(((state, level, pos, entity) -> false)));
+ 	public static final DeferredBlock<Block> CLOGGRUM_BARS = registerWithItem("cloggrum_bars", IronBarsBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BARS));
+ 	public static final DeferredBlock<Block> CLOGGRUM_TILES = registerWithItem("cloggrum_tiles", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(CLOGGRUM_BLOCK.get()));
+@@ -213,14 +215,14 @@ public class UGBlocks {
+ 	public static final DeferredBlock<Block> SHIMMERWEED = registerWithItem("shimmerweed", ShimmerweedBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.SHORT_GRASS).lightLevel((state) -> 12));
+ 	public static final DeferredBlock<Block> TALL_SHIMMERWEED = registerWithItem("tall_shimmerweed", TallShimmerweedBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.TALL_GRASS).lightLevel((state) -> 14));
+ 	public static final DeferredBlock<Block> DITCHBULB_PLANT = register("ditchbulb_plant", DitchbulbBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.SHORT_GRASS).randomTicks().lightLevel((state) -> state.getValue(DitchbulbBlock.AGE) == 1 ? 6 : 0));
+-	public static final DeferredBlock<Block> GLOOMGOURD = registerWithItem("gloomgourd", GloomgourdBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_PURPLE).pushReaction(PushReaction.DESTROY).strength(1.0F).sound(SoundType.WOOD));
+-	public static final DeferredBlock<Block> CARVED_GLOOMGOURD = registerWithItem("carved_gloomgourd", CarvedGloomgourdBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_PURPLE).pushReaction(PushReaction.DESTROY).strength(1.0F).sound(SoundType.WOOD), () -> Waypoint.addHideAttribute(new Item.Properties().component(DataComponents.EQUIPPABLE, Equippable.builder(EquipmentSlot.HEAD).setSwappable(false).setCameraOverlay(Undergarden.prefix("misc/gloomgourd_overlay")).build())));
+-	public static final DeferredBlock<Block> GLOOM_O_LANTERN = registerWithItem("gloom_o_lantern", CarvedGloomgourdBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_PURPLE).pushReaction(PushReaction.DESTROY).strength(1.0F).sound(SoundType.WOOD).lightLevel((state) -> 15));
++	public static final DeferredBlock<Block> GLOOMGOURD = registerWithItem("gloomgourd", GloomgourdBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_PURPLE).pushReaction(PushReaction.DESTROY).strength(1.0F).sound(BlockSoundSets.WOOD));
++	public static final DeferredBlock<Block> CARVED_GLOOMGOURD = registerWithItem("carved_gloomgourd", CarvedGloomgourdBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_PURPLE).pushReaction(PushReaction.DESTROY).strength(1.0F).sound(BlockSoundSets.WOOD), () -> Waypoint.addHideAttribute(new Item.Properties().component(DataComponents.EQUIPPABLE, Equippable.builder(EquipmentSlot.HEAD).setSwappable(false).setCameraOverlay(Undergarden.prefix("misc/gloomgourd_overlay")).build())));
++	public static final DeferredBlock<Block> GLOOM_O_LANTERN = registerWithItem("gloom_o_lantern", CarvedGloomgourdBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_PURPLE).pushReaction(PushReaction.DESTROY).strength(1.0F).sound(BlockSoundSets.WOOD).lightLevel((state) -> 15));
+ 	public static final DeferredBlock<Block> SHARD_O_LANTERN = registerWithItem("shard_o_lantern", CarvedGloomgourdShardBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(GLOOM_O_LANTERN.get()).lightLevel((state) -> 6), () -> new Item.Properties().rarity(UGItems.UTHERIUM_RARITY));
+-	public static final DeferredBlock<Block> BOOMGOURD = registerWithItem("boomgourd", BoomgourdBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().mapColor(MapColor.COLOR_PURPLE).strength(1.0F).sound(SoundType.WOOD));
++	public static final DeferredBlock<Block> BOOMGOURD = registerWithItem("boomgourd", BoomgourdBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().mapColor(MapColor.COLOR_PURPLE).strength(1.0F).sound(BlockSoundSets.WOOD));
+ 	public static final DeferredBlock<StemBlock> GLOOMGOURD_STEM = register("gloomgourd_stem", properties -> new StemBlock(GLOOMGOURD.getKey(), UGBlocks.GLOOMGOURD_STEM_ATTACHED.getKey(), UGItems.GLOOMGOURD_SEEDS.getKey(), BlockTags.SUPPORTS_STEM_CROPS, BlockTags.SUPPORTS_STEM_FRUIT, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.MELON_STEM));
+ 	public static final DeferredBlock<AttachedStemBlock> GLOOMGOURD_STEM_ATTACHED = register("gloomgourd_stem_attached", properties -> new AttachedStemBlock(UGBlocks.GLOOMGOURD_STEM.getKey(), UGBlocks.GLOOMGOURD.getKey(), UGItems.GLOOMGOURD_SEEDS.getKey(), BlockTags.SUPPORTS_STEM_CROPS, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.ATTACHED_MELON_STEM));
+-	public static final DeferredBlock<Block> DEPTHROCK_PEBBLES = register("depthrock_pebbles", DepthrockPebblesBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.PLANT).instabreak().pushReaction(PushReaction.DESTROY).sound(SoundType.BASALT).noOcclusion().noCollision());
++	public static final DeferredBlock<Block> DEPTHROCK_PEBBLES = register("depthrock_pebbles", DepthrockPebblesBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.PLANT).instabreak().pushReaction(PushReaction.DESTROY).sound(BlockSoundSets.BASALT).noOcclusion().noCollision());
+ 	public static final DeferredBlock<GlitterkelpBlock> GLITTERKELP = register("glitterkelp", GlitterkelpBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.KELP).lightLevel((state) -> 10));
+ 	public static final DeferredBlock<GlitterkelpPlantBlock> GLITTERKELP_PLANT = register("glitterkelp_plant", GlitterkelpPlantBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.KELP_PLANT).lightLevel((state) -> 10));
+ 	public static final DeferredBlock<DroopvineBlock> DROOPVINE = register("droopvine", DroopvineBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.CAVE_VINES).strength(0.1F).lightLevel(Droopvine.light()));
+@@ -229,37 +231,37 @@ public class UGBlocks {
+ 	public static final DeferredBlock<Block> TWISTYBUSH = registerWithItem("twistybush", TwistybushBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.DEAD_BUSH));
+ 
+ 	//mushroom
+-	public static final DeferredBlock<Block> INDIGO_MUSHROOM = registerWithItem("indigo_mushroom", properties -> new UGMushroomBlock(UGConfiguredFeatures.HUGE_INDIGO_MUSHROOM, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLUE).noCollision().randomTicks().instabreak().sound(SoundType.GRASS).postProcess((state, level, pos) -> pos));
+-	public static final DeferredBlock<Block> INDIGO_MUSHROOM_CAP = registerWithItem("indigo_mushroom_cap", HugeMushroomBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLUE).strength(0.2F).sound(SoundType.WOOD));
+-	public static final DeferredBlock<Block> INDIGO_MUSHROOM_STEM = registerWithItem("indigo_mushroom_stem", HugeMushroomBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLUE).strength(0.2F).sound(SoundType.WOOD));
++	public static final DeferredBlock<Block> INDIGO_MUSHROOM = registerWithItem("indigo_mushroom", properties -> new UGMushroomBlock(UGConfiguredFeatures.HUGE_INDIGO_MUSHROOM, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLUE).noCollision().randomTicks().instabreak().sound(BlockSoundSets.GRASS).postProcess((state, level, pos) -> pos));
++	public static final DeferredBlock<Block> INDIGO_MUSHROOM_CAP = registerWithItem("indigo_mushroom_cap", HugeMushroomBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLUE).strength(0.2F).sound(BlockSoundSets.WOOD));
++	public static final DeferredBlock<Block> INDIGO_MUSHROOM_STEM = registerWithItem("indigo_mushroom_stem", HugeMushroomBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLUE).strength(0.2F).sound(BlockSoundSets.WOOD));
+ 
+-	public static final DeferredBlock<Block> VEIL_MUSHROOM = registerWithItem("veil_mushroom", properties -> new UGMushroomBlock(UGConfiguredFeatures.HUGE_VEIL_MUSHROOM, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_PURPLE).noCollision().randomTicks().instabreak().sound(SoundType.GRASS).postProcess((state, level, pos) -> pos));
+-	public static final DeferredBlock<Block> VEIL_MUSHROOM_CAP = registerWithItem("veil_mushroom_cap", HugeMushroomBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_PURPLE).strength(0.2F).sound(SoundType.WOOD));
++	public static final DeferredBlock<Block> VEIL_MUSHROOM = registerWithItem("veil_mushroom", properties -> new UGMushroomBlock(UGConfiguredFeatures.HUGE_VEIL_MUSHROOM, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_PURPLE).noCollision().randomTicks().instabreak().sound(BlockSoundSets.GRASS).postProcess((state, level, pos) -> pos));
++	public static final DeferredBlock<Block> VEIL_MUSHROOM_CAP = registerWithItem("veil_mushroom_cap", HugeMushroomBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_PURPLE).strength(0.2F).sound(BlockSoundSets.WOOD));
+ 	public static final DeferredBlock<Block> VEIL_MUSHROOM_STEM = registerWithItem("veil_mushroom_stem", HugeMushroomBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.MUSHROOM_STEM));
+ 	public static final DeferredBlock<Block> MUSHROOM_VEIL = registerWithItem("mushroom_veil", MushroomVeilBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.VINE));
+ 
+-	public static final DeferredBlock<Block> INK_MUSHROOM = registerWithItem("ink_mushroom", properties -> new UGMushroomBlock(UGConfiguredFeatures.HUGE_INK_MUSHROOM, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_PURPLE).noCollision().randomTicks().instabreak().sound(SoundType.GRASS).postProcess((state, level, pos) -> pos));
+-	public static final DeferredBlock<Block> INK_MUSHROOM_CAP = registerWithItem("ink_mushroom_cap", InkCapBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_BLACK).strength(0.2F).sound(SoundType.WOOD));
+-	public static final DeferredBlock<Block> SEEPING_INK = registerWithItem("seeping_ink", SeepingInkBlock::new, () -> BlockBehaviour.Properties.of().sound(SoundType.WET_GRASS).instabreak().noOcclusion().noCollision());
++	public static final DeferredBlock<Block> INK_MUSHROOM = registerWithItem("ink_mushroom", properties -> new UGMushroomBlock(UGConfiguredFeatures.HUGE_INK_MUSHROOM, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_PURPLE).noCollision().randomTicks().instabreak().sound(BlockSoundSets.GRASS).postProcess((state, level, pos) -> pos));
++	public static final DeferredBlock<Block> INK_MUSHROOM_CAP = registerWithItem("ink_mushroom_cap", InkCapBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_BLACK).strength(0.2F).sound(BlockSoundSets.WOOD));
++	public static final DeferredBlock<Block> SEEPING_INK = registerWithItem("seeping_ink", SeepingInkBlock::new, () -> BlockBehaviour.Properties.of().sound(BlockSoundSets.WET_GRASS).instabreak().noOcclusion().noCollision());
+ 	public static final DeferredBlock<Block> INK_MUSHROOM_STEM = registerWithItem("ink_mushroom_stem", HugeMushroomBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.MUSHROOM_STEM));
+ 
+-	public static final DeferredBlock<Block> BLOOD_MUSHROOM = registerWithItem("blood_mushroom", properties -> new UGMushroomBlock(UGConfiguredFeatures.HUGE_BLOOD_MUSHROOM, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).noCollision().randomTicks().instabreak().sound(SoundType.GRASS).postProcess((state, level, pos) -> pos));
+-	public static final DeferredBlock<Block> BLOOD_MUSHROOM_CAP = registerWithItem("blood_mushroom_cap", HugeMushroomBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).strength(0.2F).sound(SoundType.WOOD));
++	public static final DeferredBlock<Block> BLOOD_MUSHROOM = registerWithItem("blood_mushroom", properties -> new UGMushroomBlock(UGConfiguredFeatures.HUGE_BLOOD_MUSHROOM, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).noCollision().randomTicks().instabreak().sound(BlockSoundSets.GRASS).postProcess((state, level, pos) -> pos));
++	public static final DeferredBlock<Block> BLOOD_MUSHROOM_CAP = registerWithItem("blood_mushroom_cap", HugeMushroomBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).strength(0.2F).sound(BlockSoundSets.WOOD));
+ 	public static final DeferredBlock<Block> ENGORGED_BLOOD_MUSHROOM_CAP = registerWithItem("engorged_blood_mushroom_cap", EngorgedCapBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.RED_MUSHROOM_BLOCK));
+ 	public static final DeferredBlock<Block> BLOOD_MUSHROOM_STEM = registerWithItem("blood_mushroom_stem", HugeMushroomBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.MUSHROOM_STEM));
+ 
+-	public static final DeferredBlock<Block> PUFF_MUSHROOM = registerWithItem("puff_mushroom", properties -> new UGMushroomBlock(UGConfiguredFeatures.HUGE_PUFF_MUSHROOM, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BROWN).noCollision().randomTicks().instabreak().sound(SoundType.GRASS).postProcess((state, level, pos) -> pos));
+-	public static final DeferredBlock<Block> PUFF_MUSHROOM_CAP = registerWithItem("puff_mushroom_cap", PuffMushroomCapBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BROWN).strength(0.2F).sound(SoundType.WOOD));
++	public static final DeferredBlock<Block> PUFF_MUSHROOM = registerWithItem("puff_mushroom", properties -> new UGMushroomBlock(UGConfiguredFeatures.HUGE_PUFF_MUSHROOM, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BROWN).noCollision().randomTicks().instabreak().sound(BlockSoundSets.GRASS).postProcess((state, level, pos) -> pos));
++	public static final DeferredBlock<Block> PUFF_MUSHROOM_CAP = registerWithItem("puff_mushroom_cap", PuffMushroomCapBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BROWN).strength(0.2F).sound(BlockSoundSets.WOOD));
+ 	public static final DeferredBlock<Block> PUFF_MUSHROOM_STEM = registerWithItem("puff_mushroom_stem", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.MUSHROOM_STEM));
+ 
+ 	//TODO wood shelves
+ 	//smogstem
+-	public static final DeferredBlock<SaplingBlock> SMOGSTEM_SAPLING = registerWithItem("smogstem_sapling", properties -> new UGSaplingBlock(UGTreeGrowers.SMOGSTEM, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.PLANT).pushReaction(PushReaction.DESTROY).instabreak().randomTicks().sound(SoundType.GRASS).noOcclusion().noCollision());
+-	public static final DeferredBlock<RotatedPillarBlock> SMOGSTEM_LOG = registerWithItem("smogstem_log", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.COLOR_GRAY).strength(2.0F).sound(SoundType.WOOD));
+-	public static final DeferredBlock<RotatedPillarBlock> STRIPPED_SMOGSTEM_LOG = registerWithItem("stripped_smogstem_log", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.COLOR_GRAY).strength(2.0F).sound(SoundType.WOOD));
+-	public static final DeferredBlock<RotatedPillarBlock> SMOGSTEM_WOOD = registerWithItem("smogstem_wood", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.COLOR_GRAY).strength(2.0F).sound(SoundType.WOOD));
+-	public static final DeferredBlock<RotatedPillarBlock> STRIPPED_SMOGSTEM_WOOD = registerWithItem("stripped_smogstem_wood", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.COLOR_GRAY).strength(2.0F).sound(SoundType.WOOD));
+-	public static final DeferredBlock<Block> SMOGSTEM_LEAVES = registerWithItem("smogstem_leaves", properties -> new UntintedParticleLeavesBlock(0.01F, ColorParticleOption.create(ParticleTypes.TINTED_LEAVES, 0x14626d), properties), () -> BlockBehaviour.Properties.of().ignitedByLava().pushReaction(PushReaction.DESTROY).mapColor(MapColor.COLOR_CYAN).strength(0.2F).randomTicks().sound(SoundType.AZALEA_LEAVES).noOcclusion().isValidSpawn((state, level, pos, value) -> false).isSuffocating((state, level, pos) -> false).isViewBlocking((state, level, pos) -> false));
++	public static final DeferredBlock<SaplingBlock> SMOGSTEM_SAPLING = registerWithItem("smogstem_sapling", properties -> new UGSaplingBlock(UGTreeGrowers.SMOGSTEM, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.PLANT).pushReaction(PushReaction.DESTROY).instabreak().randomTicks().sound(BlockSoundSets.GRASS).noOcclusion().noCollision());
++	public static final DeferredBlock<RotatedPillarBlock> SMOGSTEM_LOG = registerWithItem("smogstem_log", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.COLOR_GRAY).strength(2.0F).sound(BlockSoundSets.WOOD));
++	public static final DeferredBlock<RotatedPillarBlock> STRIPPED_SMOGSTEM_LOG = registerWithItem("stripped_smogstem_log", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.COLOR_GRAY).strength(2.0F).sound(BlockSoundSets.WOOD));
++	public static final DeferredBlock<RotatedPillarBlock> SMOGSTEM_WOOD = registerWithItem("smogstem_wood", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.COLOR_GRAY).strength(2.0F).sound(BlockSoundSets.WOOD));
++	public static final DeferredBlock<RotatedPillarBlock> STRIPPED_SMOGSTEM_WOOD = registerWithItem("stripped_smogstem_wood", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.COLOR_GRAY).strength(2.0F).sound(BlockSoundSets.WOOD));
++	public static final DeferredBlock<Block> SMOGSTEM_LEAVES = registerWithItem("smogstem_leaves", properties -> new UntintedParticleLeavesBlock(0.01F, ColorParticleOption.create(ParticleTypes.TINTED_LEAVES, 0x14626d), properties), () -> BlockBehaviour.Properties.of().ignitedByLava().pushReaction(PushReaction.DESTROY).mapColor(MapColor.COLOR_CYAN).strength(0.2F).randomTicks().sound(BlockSoundSets.AZALEA_LEAVES).noOcclusion().isValidSpawn((state, level, pos, value) -> false).isSuffocating((state, level, pos) -> false).isViewBlocking((state, level, pos) -> false));
+ 	public static final DeferredBlock<Block> SMOGSTEM_PLANKS = registerWithItem("smogstem_planks", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS));
+ 	public static final DeferredBlock<StairBlock> SMOGSTEM_STAIRS = registerWithItem("smogstem_stairs", properties -> new StairBlock(SMOGSTEM_PLANKS.get().defaultBlockState(), properties), () -> BlockBehaviour.Properties.ofFullCopy(SMOGSTEM_PLANKS.get()));
+ 	public static final DeferredBlock<SlabBlock> SMOGSTEM_SLAB = registerWithItem("smogstem_slab", SlabBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(SMOGSTEM_PLANKS.get()));
+@@ -276,12 +278,12 @@ public class UGBlocks {
+ 	public static final DeferredBlock<WallHangingSignBlock> SMOGSTEM_WALL_HANGING_SIGN = register("smogstem_wall_hanging_sign", properties -> new WallHangingSignBlock(UGWoodStuff.SMOGSTEM_WOOD_TYPE, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.WARPED_WALL_HANGING_SIGN));
+ 
+ 	//wigglewood
+-	public static final DeferredBlock<SaplingBlock> WIGGLEWOOD_SAPLING = registerWithItem("wigglewood_sapling", properties -> new UGSaplingBlock(UGTreeGrowers.WIGGLEWOOD, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.PLANT).pushReaction(PushReaction.DESTROY).instabreak().randomTicks().sound(SoundType.GRASS).noOcclusion().noCollision());
+-	public static final DeferredBlock<RotatedPillarBlock> WIGGLEWOOD_LOG = registerWithItem("wigglewood_log", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.TERRACOTTA_BROWN).strength(2.0F).sound(SoundType.WOOD));
+-	public static final DeferredBlock<RotatedPillarBlock> STRIPPED_WIGGLEWOOD_LOG = registerWithItem("stripped_wigglewood_log", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.TERRACOTTA_BROWN).strength(2.0F).sound(SoundType.WOOD));
+-	public static final DeferredBlock<RotatedPillarBlock> WIGGLEWOOD_WOOD = registerWithItem("wigglewood_wood", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.TERRACOTTA_BROWN).strength(2.0F).sound(SoundType.WOOD));
+-	public static final DeferredBlock<RotatedPillarBlock> STRIPPED_WIGGLEWOOD_WOOD = registerWithItem("stripped_wigglewood_wood", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.TERRACOTTA_BROWN).strength(2.0F).sound(SoundType.WOOD));
+-	public static final DeferredBlock<Block> WIGGLEWOOD_LEAVES = registerWithItem("wigglewood_leaves", properties -> new UntintedParticleLeavesBlock(0.01F, ColorParticleOption.create(ParticleTypes.TINTED_LEAVES, 0xf58888), properties), () -> BlockBehaviour.Properties.of().ignitedByLava().pushReaction(PushReaction.DESTROY).mapColor(MapColor.COLOR_PINK).strength(0.2F).randomTicks().sound(SoundType.AZALEA_LEAVES).noOcclusion().isValidSpawn((state, level, pos, value) -> false).isSuffocating((state, level, pos) -> false).isViewBlocking((state, level, pos) -> false));
++	public static final DeferredBlock<SaplingBlock> WIGGLEWOOD_SAPLING = registerWithItem("wigglewood_sapling", properties -> new UGSaplingBlock(UGTreeGrowers.WIGGLEWOOD, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.PLANT).pushReaction(PushReaction.DESTROY).instabreak().randomTicks().sound(BlockSoundSets.GRASS).noOcclusion().noCollision());
++	public static final DeferredBlock<RotatedPillarBlock> WIGGLEWOOD_LOG = registerWithItem("wigglewood_log", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.TERRACOTTA_BROWN).strength(2.0F).sound(BlockSoundSets.WOOD));
++	public static final DeferredBlock<RotatedPillarBlock> STRIPPED_WIGGLEWOOD_LOG = registerWithItem("stripped_wigglewood_log", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.TERRACOTTA_BROWN).strength(2.0F).sound(BlockSoundSets.WOOD));
++	public static final DeferredBlock<RotatedPillarBlock> WIGGLEWOOD_WOOD = registerWithItem("wigglewood_wood", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.TERRACOTTA_BROWN).strength(2.0F).sound(BlockSoundSets.WOOD));
++	public static final DeferredBlock<RotatedPillarBlock> STRIPPED_WIGGLEWOOD_WOOD = registerWithItem("stripped_wigglewood_wood", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.of().ignitedByLava().instrument(NoteBlockInstrument.BASS).mapColor(MapColor.TERRACOTTA_BROWN).strength(2.0F).sound(BlockSoundSets.WOOD));
++	public static final DeferredBlock<Block> WIGGLEWOOD_LEAVES = registerWithItem("wigglewood_leaves", properties -> new UntintedParticleLeavesBlock(0.01F, ColorParticleOption.create(ParticleTypes.TINTED_LEAVES, 0xf58888), properties), () -> BlockBehaviour.Properties.of().ignitedByLava().pushReaction(PushReaction.DESTROY).mapColor(MapColor.COLOR_PINK).strength(0.2F).randomTicks().sound(BlockSoundSets.AZALEA_LEAVES).noOcclusion().isValidSpawn((state, level, pos, value) -> false).isSuffocating((state, level, pos) -> false).isViewBlocking((state, level, pos) -> false));
+ 	public static final DeferredBlock<Block> WIGGLEWOOD_PLANKS = registerWithItem("wigglewood_planks", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS));
+ 	public static final DeferredBlock<StairBlock> WIGGLEWOOD_STAIRS = registerWithItem("wigglewood_stairs", properties -> new StairBlock(WIGGLEWOOD_PLANKS.get().defaultBlockState(), properties), () -> BlockBehaviour.Properties.ofFullCopy(WIGGLEWOOD_PLANKS.get()));
+ 	public static final DeferredBlock<SlabBlock> WIGGLEWOOD_SLAB = registerWithItem("wigglewood_slab", SlabBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(WIGGLEWOOD_PLANKS.get()));
+@@ -304,12 +306,12 @@ public class UGBlocks {
+ 	public static final DeferredBlock<WallHangingSignBlock> WIGGLEWOOD_WALL_HANGING_SIGN = register("wigglewood_wall_hanging_sign", properties -> new WallHangingSignBlock(UGWoodStuff.WIGGLEWOOD_WOOD_TYPE, properties), () -> wallVariant(WIGGLEWOOD_HANGING_SIGN.get(), true).mapColor(WIGGLEWOOD_LOG.get().defaultMapColor()).forceSolidOn().instrument(NoteBlockInstrument.BASS).noCollision().strength(1.0F).ignitedByLava());
+ 
+ 	//grongle
+-	public static final DeferredBlock<Block> GRONGLE_SAPLING = registerWithItem("grongle_sapling", properties -> new UGSaplingBlock(UGTreeGrowers.GRONGLE, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.PLANT).pushReaction(PushReaction.DESTROY).instabreak().randomTicks().sound(SoundType.GRASS).noOcclusion().noCollision());
++	public static final DeferredBlock<Block> GRONGLE_SAPLING = registerWithItem("grongle_sapling", properties -> new UGSaplingBlock(UGTreeGrowers.GRONGLE, properties), () -> BlockBehaviour.Properties.of().mapColor(MapColor.PLANT).pushReaction(PushReaction.DESTROY).instabreak().randomTicks().sound(BlockSoundSets.GRASS).noOcclusion().noCollision());
+ 	public static final DeferredBlock<RotatedPillarBlock> GRONGLE_LOG = registerWithItem("grongle_log", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_LOG));
+ 	public static final DeferredBlock<RotatedPillarBlock> STRIPPED_GRONGLE_LOG = registerWithItem("stripped_grongle_log", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STRIPPED_OAK_LOG));
+ 	public static final DeferredBlock<RotatedPillarBlock> GRONGLE_WOOD = registerWithItem("grongle_wood", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_WOOD));
+ 	public static final DeferredBlock<RotatedPillarBlock> STRIPPED_GRONGLE_WOOD = registerWithItem("stripped_grongle_wood", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STRIPPED_OAK_WOOD));
+-	public static final DeferredBlock<Block> GRONGLE_LEAVES = registerWithItem("grongle_leaves", properties -> new UntintedParticleLeavesBlock(0.01F, ColorParticleOption.create(ParticleTypes.TINTED_LEAVES, 0x36971d), properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_LEAVES).sound(SoundType.AZALEA_LEAVES));
++	public static final DeferredBlock<Block> GRONGLE_LEAVES = registerWithItem("grongle_leaves", properties -> new UntintedParticleLeavesBlock(0.01F, ColorParticleOption.create(ParticleTypes.TINTED_LEAVES, 0x36971d), properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_LEAVES).sound(BlockSoundSets.AZALEA_LEAVES));
+ 	public static final DeferredBlock<Block> HANGING_GRONGLE_LEAVES = registerWithItem("hanging_grongle_leaves", HangingGrongleLeavesBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(GRONGLE_LEAVES.get()).noCollision().noOcclusion());
+ 	public static final DeferredBlock<Block> GRONGLE_PLANKS = registerWithItem("grongle_planks", Block::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS));
+ 	public static final DeferredBlock<StairBlock> GRONGLE_STAIRS = registerWithItem("grongle_stairs", properties -> new StairBlock(GRONGLE_PLANKS.get().defaultBlockState(), properties), () -> BlockBehaviour.Properties.ofFullCopy(GRONGLE_PLANKS.get()));
+@@ -332,9 +334,9 @@ public class UGBlocks {
+ 	public static final DeferredBlock<CeilingHangingSignBlock> GRONGLE_HANGING_SIGN = register("grongle_hanging_sign", properties -> new CeilingHangingSignBlock(UGWoodStuff.GRONGLE_WOOD_TYPE, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_HANGING_SIGN));
+ 	public static final DeferredBlock<WallHangingSignBlock> GRONGLE_WALL_HANGING_SIGN = register("grongle_wall_hanging_sign", properties -> new WallHangingSignBlock(UGWoodStuff.GRONGLE_WOOD_TYPE, properties), () -> wallVariant(GRONGLE_HANGING_SIGN.get(), true).mapColor(GRONGLE_LOG.get().defaultMapColor()).forceSolidOn().instrument(NoteBlockInstrument.BASS).noCollision().strength(1.0F).ignitedByLava());
+ 
+-	public static final DeferredBlock<GrongletBlock> GRONGLET = register("gronglet", GrongletBlock::new, () -> BlockBehaviour.Properties.of().pushReaction(PushReaction.DESTROY).noTerrainParticles().lightLevel((state) -> 12).noOcclusion().noCollision().strength(0.0F).sound(UGSoundTypes.GRONGLET));
+-	public static final DeferredBlock<GrongletBlock> UTHERIC_GRONGLET = register("utheric_gronglet", GrongletBlock::new, () -> BlockBehaviour.Properties.of().pushReaction(PushReaction.DESTROY).noTerrainParticles().lightLevel((state) -> 12).noOcclusion().noCollision().strength(0.0F).sound(UGSoundTypes.GRONGLET));
+-	public static final DeferredBlock<GrongletBlock> ROGDORIC_GRONGLET = register("rogdoric_gronglet", GrongletBlock::new, () -> BlockBehaviour.Properties.of().pushReaction(PushReaction.DESTROY).noTerrainParticles().lightLevel((state) -> 12).noOcclusion().noCollision().strength(0.0F).sound(UGSoundTypes.GRONGLET));
++	public static final DeferredBlock<GrongletBlock> GRONGLET = register("gronglet", GrongletBlock::new, () -> BlockBehaviour.Properties.of().pushReaction(PushReaction.DESTROY).noTerrainParticles().lightLevel((state) -> 12).noOcclusion().noCollision().strength(0.0F).sound(BlockSoundSets.SLIME_BLOCK));
++	public static final DeferredBlock<GrongletBlock> UTHERIC_GRONGLET = register("utheric_gronglet", GrongletBlock::new, () -> BlockBehaviour.Properties.of().pushReaction(PushReaction.DESTROY).noTerrainParticles().lightLevel((state) -> 12).noOcclusion().noCollision().strength(0.0F).sound(BlockSoundSets.SLIME_BLOCK));
++	public static final DeferredBlock<GrongletBlock> ROGDORIC_GRONGLET = register("rogdoric_gronglet", GrongletBlock::new, () -> BlockBehaviour.Properties.of().pushReaction(PushReaction.DESTROY).noTerrainParticles().lightLevel((state) -> 12).noOcclusion().noCollision().strength(0.0F).sound(BlockSoundSets.SLIME_BLOCK));
+ 
+ 	//ancient root
+ 	public static final DeferredBlock<RotatedPillarBlock> ANCIENT_ROOT = registerWithItem("ancient_root", RotatedPillarBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_WOOD));
+@@ -362,7 +364,7 @@ public class UGBlocks {
+ 	public static final DeferredBlock<WallHangingSignBlock> ANCIENT_ROOT_WALL_HANGING_SIGN = register("ancient_root_wall_hanging_sign", properties -> new WallHangingSignBlock(UGWoodStuff.ANCIENT_ROOT_WOOD_TYPE, properties), () -> wallVariant(ANCIENT_ROOT_HANGING_SIGN.get(), true).mapColor(ANCIENT_ROOT.get().defaultMapColor()).forceSolidOn().instrument(NoteBlockInstrument.BASS).noCollision().strength(1.0F).ignitedByLava());
+ 
+ 	//functional
+-	public static final DeferredBlock<Block> INFUSER = registerWithItem("infuser", InfuserBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE).sound(UGSoundTypes.DREADROCK).noOcclusion().lightLevel((state) -> state.getValue(InfuserBlock.STATE) != InfuserState.INACTIVE ? 10 : 0));
++	public static final DeferredBlock<Block> INFUSER = registerWithItem("infuser", InfuserBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE).sound(BlockSoundSets.BASALT).noOcclusion().lightLevel((state) -> state.getValue(InfuserBlock.STATE) != InfuserState.INACTIVE ? 10 : 0));
+ 
+ 	//flower pots
+ 	public static final DeferredBlock<FlowerPotBlock> POTTED_SMOGSTEM_SAPLING = register("potted_smogstem_sapling", properties -> new FlowerPotBlock(() -> (FlowerPotBlock) Blocks.FLOWER_POT, SMOGSTEM_SAPLING, properties), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.FLOWER_POT));
 diff --git a/src/main/java/quek/undergarden/registry/UGCriteria.java b/src/main/java/quek/undergarden/registry/UGCriteria.java
 index 3307541..388b2e3 100644
 --- a/src/main/java/quek/undergarden/registry/UGCriteria.java
@@ -968,3 +1611,38 @@ index 38552fd..b98e82a 100644
 +	}
  }
 \ No newline at end of file
+diff --git a/src/main/java/quek/undergarden/registry/UGSoundTypes.java b/src/main/java/quek/undergarden/registry/UGSoundTypes.java
+index c9a5d77..8bccb49 100644
+--- a/src/main/java/quek/undergarden/registry/UGSoundTypes.java
++++ b/src/main/java/quek/undergarden/registry/UGSoundTypes.java
+@@ -1,10 +1,10 @@
+ package quek.undergarden.registry;
+ 
+-import net.minecraft.sounds.SoundEvents;
+-import net.minecraft.world.level.block.SoundType;
+-import net.neoforged.neoforge.common.util.DeferredSoundType;
++import net.minecraft.resources.ResourceKey;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ 
+ public class UGSoundTypes {
+-	public static final SoundType GRONGLET = new DeferredSoundType(1.0F, 1.0F, UGSoundEvents.GRONGLET_BREAK, () -> SoundEvents.SLIME_BLOCK_STEP, UGSoundEvents.GRONGLET_PLACE, () -> SoundEvents.SLIME_BLOCK_HIT, () -> SoundEvents.SLIME_BLOCK_FALL);
+-	public static final SoundType DREADROCK = new DeferredSoundType(1.0F, 0.5F, () -> SoundEvents.BASALT_BREAK, () -> SoundEvents.BASALT_STEP, ()-> SoundEvents.BASALT_PLACE, () -> SoundEvents.BASALT_HIT, () -> SoundEvents.BASALT_FALL);
+-}
+\ No newline at end of file
++	public static final ResourceKey<BlockSoundSet> GRONGLET = BlockSoundSets.SLIME_BLOCK;
++	public static final ResourceKey<BlockSoundSet> DREADROCK = BlockSoundSets.BASALT;
++}
+diff --git a/src/main/java/quek/undergarden/registry/custom/UGStonebornTradeSets.java b/src/main/java/quek/undergarden/registry/custom/UGStonebornTradeSets.java
+index 2272669..6174637 100644
+--- a/src/main/java/quek/undergarden/registry/custom/UGStonebornTradeSets.java
++++ b/src/main/java/quek/undergarden/registry/custom/UGStonebornTradeSets.java
+@@ -2,7 +2,7 @@ package quek.undergarden.registry.custom;
+ 
+ import net.minecraft.data.worldgen.BootstrapContext;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
++import net.minecraft.world.level.storage.loot.providers.number.floats.ConstantValue;
+ import quek.undergarden.UGRegistries;
+ import quek.undergarden.Undergarden;
+ import quek.undergarden.entity.monster.stoneborn.trading.StonebornTradeSet;

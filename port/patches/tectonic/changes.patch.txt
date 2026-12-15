@@ -1,0 +1,1452 @@
+--- a/src/main/java/dev/worldgen/tectonic/Tectonic.java
++++ b/nf26.4/src/main/java/dev/worldgen/tectonic/Tectonic.java
+@@ -3,7 +3,7 @@
+ import com.mojang.datafixers.util.Either;
+ import com.mojang.serialization.Codec;
+ import dev.worldgen.tectonic.config.ConfigHandler;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.slf4j.Logger;
+ import org.slf4j.LoggerFactory;
+ 
+@@ -27,11 +27,11 @@
+         ConfigHandler.load(folder.resolve("tectonic.json"));
+     }
+ 
+-    public static ResourceLocation id(String name) {
++    public static Identifier id(String name) {
+         //? if 1.20.1 {
+         /*return new ResourceLocation(MOD_ID, name);
+         *///?} else {
+-        return ResourceLocation.fromNamespaceAndPath(MOD_ID, name);
++        return Identifier.fromNamespaceAndPath(MOD_ID, name);
+         //?}
+     }
+ 
+--- a/src/main/java/dev/worldgen/tectonic/client/gui/ConfigList.java
++++ b/nf26.4/src/main/java/dev/worldgen/tectonic/client/gui/ConfigList.java
+@@ -4,7 +4,7 @@
+ import dev.worldgen.tectonic.client.gui.widget.SliderWidget;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.Font;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.*;
+ import net.minecraft.client.gui.components.events.GuiEventListener;
+ import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
+@@ -73,9 +73,10 @@
+             this.widget = widget;
+         }
+ 
+-        public void render(GuiGraphics guiGraphics, int index, int top, int left, int width, int height, int mouseX, int mouseY, boolean hovering, float partialTick) {
+-            this.widget.setY(top);
+-            this.widget.render(guiGraphics, mouseX, mouseY, partialTick);
++        @Override
++        public void extractContent(GuiGraphicsExtractor guiGraphics, boolean hovering) {
++            this.widget.setY(this.getContentY());
++            this.widget.extractRenderState(guiGraphics);
+         }
+ 
+         public List<? extends GuiEventListener> children() {
+--- a/src/main/java/dev/worldgen/tectonic/client/gui/ConfigScreen.java
++++ b/nf26.4/src/main/java/dev/worldgen/tectonic/client/gui/ConfigScreen.java
+@@ -94,7 +94,7 @@
+     }
+ 
+     public void onClose() {
+-        this.minecraft.setScreen(this.parent);
++        this.minecraft.gui.setScreen(this.parent);
+     }
+ 
+     public static Component text(String name) {
+--- a/src/main/java/dev/worldgen/tectonic/client/gui/widget/SliderWidget.java
++++ b/nf26.4/src/main/java/dev/worldgen/tectonic/client/gui/widget/SliderWidget.java
+@@ -1,33 +1,30 @@
+-//? if >1.20.1 {
+ package dev.worldgen.tectonic.client.gui.widget;
+ 
+ import net.minecraft.client.InputType;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.gui.components.AbstractWidget;
+ import net.minecraft.client.gui.components.Tooltip;
+ import net.minecraft.client.gui.narration.NarratedElementType;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
+-import net.minecraft.client.gui.navigation.CommonInputs;
+-import net.minecraft.client.renderer.RenderType;
++import net.minecraft.client.input.KeyEvent;
++import net.minecraft.client.input.MouseButtonEvent;
+ import net.minecraft.client.sounds.SoundManager;
+ import net.minecraft.network.chat.CommonComponents;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.MutableComponent;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
++import net.minecraft.util.ARGB;
+ import net.minecraft.util.Mth;
+-
+-//? if >1.21.1 {
+-import net.minecraft.util.ARGB;
+-//?}
+ 
+ import java.util.function.Consumer;
+ 
+ public class SliderWidget extends AbstractWidget {
+-    private static final ResourceLocation SLIDER_SPRITE = ResourceLocation.withDefaultNamespace("widget/slider");
+-    private static final ResourceLocation HIGHLIGHTED_SPRITE = ResourceLocation.withDefaultNamespace("widget/slider_highlighted");
+-    private static final ResourceLocation SLIDER_HANDLE_SPRITE = ResourceLocation.withDefaultNamespace("widget/slider_handle");
+-    private static final ResourceLocation SLIDER_HANDLE_HIGHLIGHTED_SPRITE = ResourceLocation.withDefaultNamespace("widget/slider_handle_highlighted");
++    private static final Identifier SLIDER_SPRITE = Identifier.withDefaultNamespace("widget/slider");
++    private static final Identifier HIGHLIGHTED_SPRITE = Identifier.withDefaultNamespace("widget/slider_highlighted");
++    private static final Identifier SLIDER_HANDLE_SPRITE = Identifier.withDefaultNamespace("widget/slider_handle");
++    private static final Identifier SLIDER_HANDLE_HIGHLIGHTED_SPRITE = Identifier.withDefaultNamespace("widget/slider_handle_highlighted");
+     private final double min;
+     private final double max;
+     private final double step;
+@@ -54,26 +51,28 @@
+         text.append(CommonComponents.NEW_LINE);
+         text.append(Component.translatable("config.tectonic.default"));
+         if (this.displayInt) {
+-            text.append("§e" + (int) base);
++            text.append("\u00a7e" + (int) base);
+         } else {
+-            text.append("§e" + base);
++            text.append("\u00a7e" + base);
+         }
+         this.setTooltip(Tooltip.create(text));
+         this.updateMessage();
+     }
+ 
+-    private ResourceLocation getSprite() {
++    private Identifier getSprite() {
+         return this.isFocused() && !this.canChangeValue ? HIGHLIGHTED_SPRITE : SLIDER_SPRITE;
+     }
+ 
+-    private ResourceLocation getHandleSprite() {
++    private Identifier getHandleSprite() {
+         return !this.isHovered && !this.canChangeValue ? SLIDER_HANDLE_SPRITE : SLIDER_HANDLE_HIGHLIGHTED_SPRITE;
+     }
+ 
++    @Override
+     protected MutableComponent createNarrationMessage() {
+         return Component.translatable("gui.narrate.slider", this.getMessage());
+     }
+ 
++    @Override
+     public void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+         narrationElementOutput.add(NarratedElementType.TITLE, this.createNarrationMessage());
+         if (this.active) {
+@@ -83,26 +82,21 @@
+                 narrationElementOutput.add(NarratedElementType.USAGE, Component.translatable("narration.slider.usage.hovered"));
+             }
+         }
+-
+     }
+ 
+-    public void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+-        Minecraft minecraft = Minecraft.getInstance();
+-        //? if >1.21.1 {
+-        guiGraphics.blitSprite(RenderType::guiTextured, this.getSprite(), this.getX(), this.getY(), this.getWidth(), this.getHeight(), ARGB.white(this.alpha));
+-        guiGraphics.blitSprite(RenderType::guiTextured, this.getHandleSprite(), this.getX() + (int)(this.delta * (double)(this.width - 8)), this.getY(), 8, this.getHeight(), ARGB.white(this.alpha));
+-        //?} else {
+-        /*guiGraphics.blitSprite(this.getSprite(), this.getX(), this.getY(), this.getWidth(), this.getHeight());
+-        guiGraphics.blitSprite(this.getHandleSprite(), this.getX() + (int)(this.delta * (double)(this.width - 8)), this.getY(), 8, this.getHeight());
+-        *///?}
+-        int k = this.active ? 16777215 : 10526880;
+-        this.renderScrollingString(guiGraphics, minecraft.font, 2, k | Mth.ceil(this.alpha * 255.0F) << 24);
++    @Override
++    public void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics) {
++        guiGraphics.blitSprite(GuiPipeline.TEXTURED, this.getSprite(), this.getX(), this.getY(), this.getWidth(), this.getHeight(), ARGB.white(this.alpha));
++        guiGraphics.blitSprite(GuiPipeline.TEXTURED, this.getHandleSprite(), this.getX() + (int)(this.delta * (double)(this.width - 8)), this.getY(), 8, this.getHeight(), ARGB.white(this.alpha));
++        this.extractScrollingStringOverContents(guiGraphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE), this.getMessage(), 2);
+     }
+ 
+-    public void onClick(double mouseX, double mouseY) {
+-        this.setValueFromMouse(mouseX);
++    @Override
++    public void onClick(MouseButtonEvent event, boolean doubleClick) {
++        this.setValueFromMouse(event.x());
+     }
+ 
++    @Override
+     public void setFocused(boolean focused) {
+         super.setFocused(focused);
+         if (!focused) {
+@@ -113,23 +107,22 @@
+                 this.canChangeValue = true;
+             }
+         }
+-
+     }
+ 
+-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+-        if (CommonInputs.selected(keyCode)) {
++    @Override
++    public boolean keyPressed(KeyEvent event) {
++        if (event.isSelection()) {
+             this.canChangeValue = !this.canChangeValue;
+             return true;
+         } else {
+             if (this.canChangeValue) {
+-                boolean flag = keyCode == 263;
+-                if (flag || keyCode == 262) {
+-                    float f = flag ? -1.0F : 1.0F;
++                boolean left = event.isLeft();
++                if (left || event.isRight()) {
++                    float f = left ? -1.0F : 1.0F;
+                     this.setValue(this.delta + (double)(f / (float)(this.width - 8)));
+                     return true;
+                 }
+             }
+-
+             return false;
+         }
+     }
+@@ -140,7 +133,7 @@
+ 
+     private void setValue(double value) {
+         double d0 = this.delta;
+-        this.delta = Mth.clamp(value, 0.0, 1.0);
++        this.delta = Math.clamp(value, 0.0, 1.0);
+         this.value = deltaToValue();
+ 
+         if (d0 != this.delta) {
+@@ -159,15 +152,18 @@
+         return (this.value - this.min) / (this.max - this.min);
+     }
+ 
+-    protected void onDrag(double mouseX, double mouseY, double dragX, double dragY) {
+-        this.setValueFromMouse(mouseX);
+-        super.onDrag(mouseX, mouseY, dragX, dragY);
++    @Override
++    protected void onDrag(MouseButtonEvent event, double dragX, double dragY) {
++        this.setValueFromMouse(event.x());
++        super.onDrag(event, dragX, dragY);
+     }
+ 
++    @Override
+     public void playDownSound(SoundManager handler) {
+     }
+ 
+-    public void onRelease(double mouseX, double mouseY) {
++    @Override
++    public void onRelease(MouseButtonEvent event) {
+         super.playDownSound(Minecraft.getInstance().getSoundManager());
+     }
+ 
+@@ -179,4 +175,3 @@
+         }
+     }
+ }
+-//?}--- a/src/main/java/dev/worldgen/tectonic/client/old/gui/ConfigList.java
++++ /dev/null
+@@ -1,89 +0,0 @@
+-//? if 1.20.1 {
+-/*package dev.worldgen.tectonic.client.old.gui;
+-
+-import dev.worldgen.tectonic.client.old.gui.widget.FixedStringWidget;
+-import dev.worldgen.tectonic.client.old.gui.widget.SliderWidget;
+-import net.minecraft.client.Minecraft;
+-import net.minecraft.client.gui.Font;
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.gui.components.*;
+-import net.minecraft.client.gui.components.events.GuiEventListener;
+-import net.minecraft.client.gui.narration.NarratableEntry;
+-import net.minecraft.network.chat.CommonComponents;
+-import net.minecraft.network.chat.Component;
+-import net.minecraft.network.chat.MutableComponent;
+-
+-import java.util.List;
+-import java.util.function.Consumer;
+-
+-import static dev.worldgen.tectonic.client.old.gui.ConfigScreen.option;
+-
+-public class ConfigList extends ContainerObjectSelectionList<ConfigList.Entry> {
+-    public ConfigList(Minecraft minecraft, ConfigScreen parent) {
+-        super(minecraft, parent.width, parent.height, 32, parent.height - 32, 25);
+-    }
+-
+-    public void addCategory(String name, Font font) {
+-        this.addEntry(new FixedStringWidget(ConfigScreen.text("category."+name), font));
+-    }
+-
+-    public void addBoolean(String name, Consumer<Boolean> setter, boolean value, boolean base) {
+-        CycleButton.Builder<Boolean> button = CycleButton.onOffBuilder(value);
+-
+-        MutableComponent text = Component.empty();
+-        text.append(option(name + ".tooltip"));
+-        text.append(CommonComponents.NEW_LINE);
+-        text.append(Component.translatable("config.tectonic.default"));
+-        text.append(base ? "§eON" : "§eOFF");
+-
+-        button.withTooltip(__ -> Tooltip.create(text));
+-
+-        this.addEntry(button.create(0, 0, 150, 20, option(name), (__, bool) -> setter.accept(bool)));
+-    }
+-
+-    public void addInteger(String name, double min, double max, Consumer<Integer> action, double value, double base) {
+-        this.addEntry(new SliderWidget(min, max, 1, "option." + name, newValue -> action.accept(newValue.intValue()), value, true, base));
+-    }
+-
+-    public void addDouble(String name, double min, double max, double step, Consumer<Double> action, double value, double base) {
+-        this.addEntry(new SliderWidget(min, max, step, "option." + name, action, value, false, base));
+-    }
+-
+-    public void addEntry(AbstractWidget widget) {
+-        widget.setX(width / 2 - 155);
+-        widget.setY(0);
+-        widget.setWidth(310);
+-        this.addEntry(new Entry(widget));
+-    }
+-
+-    @Override
+-    protected int getScrollbarPosition() {
+-        return this.width / 2 + 164;
+-    }
+-
+-    public int getRowWidth() {
+-        return 310;
+-    }
+-
+-    static class Entry extends ContainerObjectSelectionList.Entry<Entry> {
+-        final AbstractWidget widget;
+-
+-        Entry(AbstractWidget widget) {
+-            this.widget = widget;
+-        }
+-
+-        public void render(GuiGraphics guiGraphics, int index, int top, int left, int width, int height, int mouseX, int mouseY, boolean hovering, float partialTick) {
+-            this.widget.setY(top);
+-            this.widget.render(guiGraphics, mouseX, mouseY, partialTick);
+-        }
+-
+-        public List<? extends GuiEventListener> children() {
+-            return List.of(this.widget);
+-        }
+-
+-        public List<? extends NarratableEntry> narratables() {
+-            return List.of(this.widget);
+-        }
+-    }
+-}
+-*///?}
+--- a/src/main/java/dev/worldgen/tectonic/client/old/gui/ConfigScreen.java
++++ /dev/null
+@@ -1,108 +0,0 @@
+-//? if 1.20.1 {
+-/*package dev.worldgen.tectonic.client.old.gui;
+-
+-import dev.worldgen.tectonic.config.ConfigHandler;
+-import dev.worldgen.tectonic.config.state.ConfigState;
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.gui.components.Button;
+-import net.minecraft.client.gui.screens.Screen;
+-import net.minecraft.network.chat.CommonComponents;
+-import net.minecraft.network.chat.Component;
+-
+-import static dev.worldgen.tectonic.config.state.ConfigState.Biomes.*;
+-import static dev.worldgen.tectonic.config.state.ConfigState.Continents.*;
+-import static dev.worldgen.tectonic.config.state.ConfigState.General.*;
+-import static dev.worldgen.tectonic.config.state.ConfigState.GlobalTerrain.*;
+-import static dev.worldgen.tectonic.config.state.ConfigState.Islands.*;
+-import static dev.worldgen.tectonic.config.state.ConfigState.Oceans.*;
+-
+-public class ConfigScreen extends Screen {
+-    private final Screen parent;
+-
+-    private ConfigList list;
+-
+-    public ConfigScreen(Screen parent) {
+-        super(text("title"));
+-        this.parent = parent;
+-    }
+-
+-    @Override
+-    public void init() {
+-        ConfigState state = ConfigHandler.getState();
+-
+-        list = new ConfigList(minecraft, this);
+-
+-        list.addCategory("general", font);
+-        list.addBoolean("mod_enabled", bool -> state.general.modEnabled = bool, state.general.modEnabled, MOD_ENABLED);
+-        list.addInteger("snow_start_offset", 0, 256, value -> state.general.snowStartOffset = value, state.general.snowStartOffset, SNOW_START_OFFSET);
+-
+-        list.addCategory("global_terrain", font);
+-        list.addDouble("vertical_scale", 0.75, 4, 0.005, value -> state.globalTerrain.verticalScale = value, state.globalTerrain.verticalScale, VERTICAL_SCALE);
+-        list.addBoolean("increased_height", bool -> state.globalTerrain.increasedHeight = bool, state.globalTerrain.increasedHeight, INCREASED_HEIGHT);
+-        list.addBoolean("lava_tunnels", bool -> state.globalTerrain.lavaTunnels = bool, state.globalTerrain.lavaTunnels, LAVA_TUNNELS);
+-
+-        list.addCategory("continents", font);
+-        list.addDouble("ocean_offset", -1, 0, 0.01, value -> state.continents.oceanOffset = value, state.continents.oceanOffset, OCEAN_OFFSET);
+-        list.addDouble("continents_scale", 0.01, 1, 0.01, value -> state.continents.continentsScale = value, state.continents.continentsScale, CONTINENTS_SCALE);
+-        list.addDouble("erosion_scale", 0.01, 1, 0.01, value -> state.continents.erosionScale = value, state.continents.erosionScale, EROSION_SCALE);
+-        list.addDouble("ridge_scale", 0.01, 2, 0.01, value -> state.continents.ridgeScale = value, state.continents.ridgeScale, RIDGE_SCALE);
+-        list.addBoolean("underground_rivers", bool -> state.continents.undergroundRivers = bool, state.continents.undergroundRivers, UNDERGROUND_RIVERS);
+-        list.addBoolean("river_lanterns", bool -> state.continents.riverLanterns = bool, state.continents.riverLanterns, RIVER_LANTERNS);
+-        list.addDouble("flat_terrain_skew", -1, 1, 0.01, value -> state.continents.flatTerrainSkew = value, state.continents.flatTerrainSkew, FLAT_TERRAIN_SKEW);
+-        list.addBoolean("rolling_hills", bool -> state.continents.rollingHills = bool, state.continents.rollingHills, ROLLING_HILLS);
+-        list.addBoolean("jungle_pillars", bool -> state.continents.junglePillars = bool, state.continents.junglePillars, JUNGLE_PILLARS);
+-
+-        list.addCategory("islands", font);
+-        list.addBoolean("enabled", bool -> state.islands.enabled = bool,  state.islands.enabled, ENABLED);
+-        list.addDouble("noise_scale", 0.01, 0.5, 0.01, value -> state.islands.noiseScale = value,  state.islands.noiseScale, NOISE_SCALE);
+-
+-        list.addCategory("oceans", font);
+-        list.addDouble("ocean_depth", -0.75, -0.05, 0.01, value -> state.oceans.oceanDepth = value, state.oceans.oceanDepth, OCEAN_DEPTH);
+-        list.addDouble("deep_ocean_depth", -0.75, -0.05, 0.01, value -> state.oceans.deepOceanDepth = value, state.oceans.deepOceanDepth, DEEP_OCEAN_DEPTH);
+-        list.addInteger("monument_offset", -60, 0, value -> state.oceans.monumentOffset = value, state.oceans.monumentOffset, MONUMENT_OFFSET);
+-        list.addBoolean("remove_frozen_ocean_ice", bool -> state.oceans.removeFrozenOceanIce = bool, state.oceans.removeFrozenOceanIce, REMOVE_FROZEN_OCEAN_ICE);
+-
+-        list.addCategory("biomes", font);
+-        list.addDouble("temperature_multiplier", 0.1, 5, 0.1, value -> state.biomes.temperatureMultiplier = value, state.biomes.temperatureMultiplier, TEMPERATURE_MULTIPLIER);
+-        list.addDouble("temperature_scale", 0.01, 1, 0.01, value -> state.biomes.temperatureScale = value, state.biomes.temperatureScale, TEMPERATURE_SCALE);
+-        list.addDouble("vegetation_multiplier", 0.1, 5, 0.1, value -> state.biomes.vegetationMultiplier = value, state.biomes.vegetationMultiplier, VEGETATION_MULTIPLIER);
+-        list.addDouble("vegetation_scale", 0.01, 1, 0.01, value -> state.biomes.vegetationScale = value, state.biomes.vegetationScale, VEGETATION_SCALE);
+-
+-        this.addWidget(list);
+-        this.addRenderableWidget(Button.builder(
+-            CommonComponents.GUI_DONE,
+-            button -> this.onDone()
+-        ).pos(width / 2 - 100, height - 28).size(200, 20).build());
+-    }
+-
+-    @Override
+-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
+-        super.render(guiGraphics, mouseX, mouseY, delta);
+-        list.render(guiGraphics, mouseX, mouseY, delta);
+-
+-        guiGraphics.drawCenteredString(this.font, title, width / 2, 12, 0xffffff);
+-    }
+-
+-    @Override
+-    public void renderBackground(GuiGraphics context) {
+-        this.renderDirtBackground(context);
+-    }
+-
+-    private void onDone() {
+-        ConfigHandler.save();
+-        this.onClose();
+-    }
+-
+-    public void onClose() {
+-        this.minecraft.setScreen(this.parent);
+-    }
+-
+-    public static Component text(String name) {
+-        return Component.translatable("config.tectonic." + name);
+-    }
+-
+-    public static Component option(String name) {
+-        return text("option." + name);
+-    }
+-}
+-*///?}--- a/src/main/java/dev/worldgen/tectonic/client/old/gui/widget/FixedStringWidget.java
++++ /dev/null
+@@ -1,35 +0,0 @@
+-//? if 1.20.1 {
+-/*package dev.worldgen.tectonic.client.old.gui.widget;
+-
+-import net.minecraft.client.gui.Font;
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.gui.components.StringWidget;
+-import net.minecraft.locale.Language;
+-import net.minecraft.network.chat.CommonComponents;
+-import net.minecraft.network.chat.Component;
+-import net.minecraft.network.chat.FormattedText;
+-import net.minecraft.util.FormattedCharSequence;
+-
+-public class FixedStringWidget extends StringWidget {
+-    public FixedStringWidget(Component component, Font font) {
+-        super(component, font);
+-    }
+-
+-    public void renderWidget(GuiGraphics guiGraphics, int i, int j, float f) {
+-        Component component = this.getMessage();
+-        Font font = this.getFont();
+-        int width = this.getWidth();
+-        int textWidth = font.width(component);
+-        int m = this.getX() + Math.round(0.5f * (float)(width - textWidth));
+-        int n = this.getY() + 10 + (this.getHeight() - 9) / 2;
+-        FormattedCharSequence formattedCharSequence = textWidth > width ? this.clipText(component, width) : component.getVisualOrderText();
+-        guiGraphics.drawString(font, formattedCharSequence, m, n, this.getColor());
+-    }
+-
+-    private FormattedCharSequence clipText(Component component, int i) {
+-        Font font = this.getFont();
+-        FormattedText formattedText = font.substrByWidth(component, i - font.width((CommonComponents.ELLIPSIS)));
+-        return Language.getInstance().getVisualOrder(FormattedText.composite(formattedText, CommonComponents.ELLIPSIS));
+-    }
+-}
+-*///?}--- a/src/main/java/dev/worldgen/tectonic/client/old/gui/widget/SliderWidget.java
++++ /dev/null
+@@ -1,177 +0,0 @@
+-//? if 1.20.1 {
+-/*package dev.worldgen.tectonic.client.old.gui.widget;
+-
+-import com.mojang.blaze3d.systems.RenderSystem;
+-import net.minecraft.client.InputType;
+-import net.minecraft.client.Minecraft;
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.gui.components.AbstractWidget;
+-import net.minecraft.client.gui.components.Tooltip;
+-import net.minecraft.client.gui.narration.NarratedElementType;
+-import net.minecraft.client.gui.narration.NarrationElementOutput;
+-import net.minecraft.client.gui.navigation.CommonInputs;
+-import net.minecraft.client.sounds.SoundManager;
+-import net.minecraft.network.chat.CommonComponents;
+-import net.minecraft.network.chat.Component;
+-import net.minecraft.network.chat.MutableComponent;
+-import net.minecraft.resources.ResourceLocation;
+-import net.minecraft.util.Mth;
+-
+-import java.util.function.Consumer;
+-
+-public class SliderWidget extends AbstractWidget {
+-	private static final ResourceLocation SLIDER_LOCATION = new ResourceLocation("textures/gui/slider.png");
+-    private final double min;
+-    private final double max;
+-    private final double step;
+-    private final String name;
+-    private final Consumer<Double> action;
+-    protected double delta;
+-    protected double value;
+-    private boolean canChangeValue;
+-    protected boolean displayInt;
+-
+-    public SliderWidget(double min, double max, double step, String suffix, Consumer<Double> action, double value, boolean displayInt, double base) {
+-        super(0, 0, 310, 20, CommonComponents.EMPTY);
+-        this.min = min;
+-        this.max = max;
+-        this.step = 1 / step;
+-        this.name = "config.tectonic." + suffix;
+-        this.action = action;
+-        this.value = value;
+-        this.delta = valueToDelta();
+-        this.displayInt = displayInt;
+-
+-        MutableComponent text = Component.empty();
+-        text.append(Component.translatable(this.name + ".tooltip"));
+-        text.append(CommonComponents.NEW_LINE);
+-        text.append(Component.translatable("config.tectonic.default"));
+-        if (this.displayInt) {
+-            text.append("§e" + (int) base);
+-        } else {
+-            text.append("§e" + base);
+-        }
+-        this.setTooltip(Tooltip.create(text));
+-        this.updateMessage();
+-    }
+-
+-	private int getTextureY() {
+-		int i = this.isFocused() && !this.canChangeValue ? 1 : 0;
+-		return i * 20;
+-	}
+-
+-	private int getHandleTextureY() {
+-		int i = !this.isHovered && !this.canChangeValue ? 2 : 3;
+-		return i * 20;
+-	}
+-
+-    protected MutableComponent createNarrationMessage() {
+-        return Component.translatable("gui.narrate.slider", this.getMessage());
+-    }
+-
+-    public void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+-        narrationElementOutput.add(NarratedElementType.TITLE, this.createNarrationMessage());
+-        if (this.active) {
+-            if (this.isFocused()) {
+-                narrationElementOutput.add(NarratedElementType.USAGE, Component.translatable("narration.slider.usage.focused"));
+-            } else {
+-                narrationElementOutput.add(NarratedElementType.USAGE, Component.translatable("narration.slider.usage.hovered"));
+-            }
+-        }
+-
+-    }
+-
+-    public void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+-		Minecraft minecraft = Minecraft.getInstance();
+-		guiGraphics.setColor(1.0F, 1.0F, 1.0F, this.alpha);
+-		RenderSystem.enableBlend();
+-		RenderSystem.defaultBlendFunc();
+-		RenderSystem.enableDepthTest();
+-		guiGraphics.blitNineSliced(SLIDER_LOCATION, this.getX(), this.getY(), this.getWidth(), this.getHeight(), 20, 4, 200, 20, 0, this.getTextureY());
+-		guiGraphics.blitNineSliced(SLIDER_LOCATION, this.getX() + (int)(this.delta * (double)(this.width - 8)), this.getY(), 8, 20, 20, 4, 200, 20, 0, this.getHandleTextureY());
+-		guiGraphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+-		int k = this.active ? 16777215 : 10526880;
+-		this.renderScrollingString(guiGraphics, minecraft.font, 2, k | Mth.ceil(this.alpha * 255.0F) << 24);
+-    }
+-
+-    public void onClick(double mouseX, double mouseY) {
+-        this.setValueFromMouse(mouseX);
+-    }
+-
+-    public void setFocused(boolean focused) {
+-        super.setFocused(focused);
+-        if (!focused) {
+-            this.canChangeValue = false;
+-        } else {
+-            InputType inputtype = Minecraft.getInstance().getLastInputType();
+-            if (inputtype == InputType.MOUSE || inputtype == InputType.KEYBOARD_TAB) {
+-                this.canChangeValue = true;
+-            }
+-        }
+-
+-    }
+-
+-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+-        if (CommonInputs.selected(keyCode)) {
+-            this.canChangeValue = !this.canChangeValue;
+-            return true;
+-        } else {
+-            if (this.canChangeValue) {
+-                boolean flag = keyCode == 263;
+-                if (flag || keyCode == 262) {
+-                    float f = flag ? -1.0F : 1.0F;
+-                    this.setValue(this.delta + (double)(f / (float)(this.width - 8)));
+-                    return true;
+-                }
+-            }
+-
+-            return false;
+-        }
+-    }
+-
+-    private void setValueFromMouse(double mouseX) {
+-        this.setValue((mouseX - (double)(this.getX() + 4)) / (double)(this.width - 8));
+-    }
+-
+-    private void setValue(double value) {
+-        double d0 = this.delta;
+-        this.delta = Mth.clamp(value, 0.0, 1.0);
+-        this.value = deltaToValue();
+-
+-        if (d0 != this.delta) {
+-            this.action.accept(this.value);
+-        }
+-
+-        this.updateMessage();
+-    }
+-
+-    private double deltaToValue() {
+-        double lerped = Mth.lerp(this.delta, this.min, this.max);
+-        return Math.round(lerped * this.step) / this.step;
+-    }
+-
+-    private double valueToDelta() {
+-        return (this.value - this.min) / (this.max - this.min);
+-    }
+-
+-    protected void onDrag(double mouseX, double mouseY, double dragX, double dragY) {
+-        this.setValueFromMouse(mouseX);
+-        super.onDrag(mouseX, mouseY, dragX, dragY);
+-    }
+-
+-    public void playDownSound(SoundManager handler) {
+-    }
+-
+-    public void onRelease(double mouseX, double mouseY) {
+-        super.playDownSound(Minecraft.getInstance().getSoundManager());
+-    }
+-
+-    private void updateMessage() {
+-        if (this.displayInt) {
+-            this.setMessage(Component.translatable(this.name, (int) this.value));
+-        } else {
+-            this.setMessage(Component.translatable(this.name, this.value));
+-        }
+-    }
+-}
+-*///?}--- a/src/main/java/dev/worldgen/tectonic/compat/TectonicModMenuCompat.java
++++ /dev/null
+@@ -1,18 +0,0 @@
+-//? if fabric {
+-package dev.worldgen.tectonic.compat;
+-
+-import com.terraformersmc.modmenu.api.ConfigScreenFactory;
+-import com.terraformersmc.modmenu.api.ModMenuApi;
+-//? if >1.20.1 {
+-import dev.worldgen.tectonic.client.gui.ConfigScreen;
+- //?} else {
+-/*import dev.worldgen.tectonic.client.old.gui.ConfigScreen;
+-*///?}
+-
+-public class TectonicModMenuCompat implements ModMenuApi {
+-    @Override
+-    public ConfigScreenFactory<?> getModConfigScreenFactory() {
+-        return ConfigScreen::new;
+-    }
+-}
+-//?}
+--- a/src/main/java/dev/worldgen/tectonic/loaders/fabric/ConfigResourceCondition.java
++++ /dev/null
+@@ -1,37 +0,0 @@
+-//? if fabric && >1.20.1 {
+-package dev.worldgen.tectonic.loaders.fabric;
+-
+-import com.mojang.serialization.Codec;
+-import com.mojang.serialization.MapCodec;
+-import com.mojang.serialization.codecs.RecordCodecBuilder;
+-import dev.worldgen.tectonic.Tectonic;
+-import dev.worldgen.tectonic.config.ConfigHandler;
+-import net.fabricmc.fabric.api.resource.conditions.v1.ResourceCondition;
+-import net.fabricmc.fabric.api.resource.conditions.v1.ResourceConditionType;
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.resources.RegistryOps;
+-import org.jetbrains.annotations.Nullable;
+-
+-public record ConfigResourceCondition(String key) implements ResourceCondition {
+-    public static final MapCodec<ConfigResourceCondition> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+-        Codec.STRING.fieldOf("key").forGetter(ConfigResourceCondition::key)
+-    ).apply(instance, ConfigResourceCondition::new));
+-    public static final ResourceConditionType<ConfigResourceCondition> TYPE = ResourceConditionType.create(Tectonic.id("config"), CODEC);
+-
+-    @Override
+-    public ResourceConditionType<?> getType() {
+-        return TYPE;
+-    }
+-
+-    @Override
+-    public boolean test(@Nullable /*? >1.21.1 {*/RegistryOps.RegistryInfoLookup/*?} else {*//*HolderLookup.Provider*//*?}*/ registries) {
+-        return switch (this.key) {
+-            case "disable_islands" -> !ConfigHandler.getState().islands.enabled;
+-            case "increased_height" -> ConfigHandler.getState().globalTerrain.increasedHeight;
+-            case "remove_frozen_ocean_ice" -> ConfigHandler.getState().oceans.removeFrozenOceanIce;
+-            case "river_lanterns" -> ConfigHandler.getState().continents.riverLanterns;
+-            default -> false;
+-        };
+-    }
+-}
+-//?}--- a/src/main/java/dev/worldgen/tectonic/loaders/fabric/TectonicFabric.java
++++ /dev/null
+@@ -1,93 +0,0 @@
+-//? if fabric {
+-package dev.worldgen.tectonic.loaders.fabric;
+-
+-import dev.worldgen.tectonic.Tectonic;
+-import dev.worldgen.tectonic.config.ConfigHandler;
+-//? if 1.20.1 {
+-/*import dev.worldgen.lithostitched.registry.LithostitchedBuiltInRegistries;
+-import net.minecraft.server.packs.PackType;
+-import net.minecraft.server.packs.PathPackResources;
+-import net.minecraft.server.packs.repository.PackSource;
+-import java.nio.file.Path;
+-*///?} else {
+-import net.fabricmc.fabric.api.resource.conditions.v1.ResourceConditions;
+-//?}
+-import dev.worldgen.tectonic.worldgen.densityfunction.ConfigConstant;
+-import dev.worldgen.tectonic.worldgen.densityfunction.ConfigNoise;
+-import net.fabricmc.api.ModInitializer;
+-import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+-import net.fabricmc.fabric.api.resource.ResourcePackActivationType;
+-import net.fabricmc.loader.api.FabricLoader;
+-import net.minecraft.core.Registry;
+-import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.network.chat.Component;
+-import net.minecraft.server.packs.repository.Pack;
+-
+-import java.util.ArrayList;
+-import java.util.List;
+-
+-import static dev.worldgen.tectonic.Tectonic.id;
+-
+-public class TectonicFabric implements ModInitializer {
+-    /**
+-     * Used in 1.20 for {@code TectonicRepositorySource} bullshit.
+-     */
+-    public static final List<Pack> PACKS = new ArrayList<>();
+-
+-    @Override
+-    public void onInitialize() {
+-        Tectonic.init(FabricLoader.getInstance().getConfigDir());
+-
+-        //? if >1.20.1 {
+-        ResourceConditions.register(ConfigResourceCondition.TYPE);
+-        //?}
+-
+-        Registry.register(BuiltInRegistries.DENSITY_FUNCTION_TYPE, id("config_constant"), ConfigConstant.CODEC_HOLDER.codec());
+-        Registry.register(BuiltInRegistries.DENSITY_FUNCTION_TYPE, id("config_noise"), ConfigNoise.CODEC_HOLDER.codec());
+-
+-        //? if >1.20.1 {
+-        if (ConfigHandler.getState().general.modEnabled) {
+-            ResourceManagerHelper.registerBuiltinResourcePack(
+-                id("tectonic"),
+-                FabricLoader.getInstance().getModContainer("tectonic").get(),
+-                Component.literal("Tectonic"),
+-                ResourcePackActivationType.ALWAYS_ENABLED
+-            );
+-        }
+-        //?} else {
+-        /*Registry.register(LithostitchedBuiltInRegistries.MODIFIER_PREDICATE_TYPE, id("config"), TectonicModifierPredicate.CODEC);
+-        if (ConfigHandler.getState().general.modEnabled) {
+-            ResourceManagerHelper.registerBuiltinResourcePack(
+-                id("tectonic"),
+-                FabricLoader.getInstance().getModContainer("tectonic").get(),
+-                Component.literal("Tectonic"),
+-                ResourcePackActivationType.ALWAYS_ENABLED
+-            );
+-
+-            // Loads the pack overlays as separate packs
+-
+-            boolean terralith = FabricLoader.getInstance().isModLoaded("terralith");
+-            boolean increasedHeight = ConfigHandler.getState().globalTerrain.increasedHeight;
+-            addPack("tectonic/overlay.mod");
+-            if (terralith) addPack("tectonic/overlay.terratonic");
+-            if (increasedHeight) addPack("tectonic/overlay." + (terralith ? "terratonic_" : "") + "increased_height");
+-        }
+-        *///?}
+-    }
+-
+-    //? if 1.20.1 {
+-    /*private static void addPack(String packName) {
+-        Path resourcePath = FabricLoader.getInstance().getModContainer("tectonic").get().findPath("resourcepacks/"+packName).get();
+-        PACKS.add(Pack.readMetaAndCreate(
+-            "tectonic/" + packName.toLowerCase(),
+-            Component.translatable("pack_name.tectonic."+packName),
+-            false,
+-            string -> new PathPackResources(resourcePath.getFileName().toString(), resourcePath, false),
+-            PackType.SERVER_DATA,
+-            Pack.Position.TOP,
+-            PackSource.BUILT_IN
+-        ));
+-    }
+-    *///?}
+-}
+-//?}
+--- a/src/main/java/dev/worldgen/tectonic/loaders/fabric/TectonicModifierPredicate.java
++++ /dev/null
+@@ -1,30 +0,0 @@
+-//? if 1.20.1 {
+-/*package dev.worldgen.tectonic.loaders.fabric;
+-
+-import com.mojang.serialization.Codec;
+-import com.mojang.serialization.codecs.RecordCodecBuilder;
+-import dev.worldgen.lithostitched.worldgen.modifier.predicate.ModifierPredicate;
+-import dev.worldgen.tectonic.config.ConfigHandler;
+-
+-public record TectonicModifierPredicate(String key) implements ModifierPredicate {
+-    public static final Codec<TectonicModifierPredicate> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+-        Codec.STRING.fieldOf("key").forGetter(TectonicModifierPredicate::key)
+-    ).apply(instance, TectonicModifierPredicate::new));
+-
+-    @Override
+-    public boolean test() {
+-        return switch (this.key) {
+-            case "disable_islands" -> !ConfigHandler.getState().islands.enabled;
+-            case "increased_height" -> ConfigHandler.getState().globalTerrain.increasedHeight;
+-            case "remove_frozen_ocean_ice" -> ConfigHandler.getState().oceans.removeFrozenOceanIce;
+-            case "river_lanterns" -> ConfigHandler.getState().continents.riverLanterns;
+-            default -> false;
+-        };
+-    }
+-
+-    @Override
+-    public Codec<? extends ModifierPredicate> codec() {
+-        return CODEC;
+-    }
+-}
+-*///?}
+--- a/src/main/java/dev/worldgen/tectonic/loaders/fabric/TectonicRepositorySource.java
++++ /dev/null
+@@ -1,16 +0,0 @@
+-//? if fabric && 1.20.1 {
+-/*package dev.worldgen.tectonic.loaders.fabric;
+-
+-import net.minecraft.server.packs.repository.Pack;
+-import net.minecraft.server.packs.repository.RepositorySource;
+-import org.jetbrains.annotations.NotNull;
+-
+-import java.util.function.Consumer;
+-
+-public class TectonicRepositorySource implements RepositorySource {
+-    @Override
+-    public void loadPacks(@NotNull Consumer<Pack> consumer) {
+-        TectonicFabric.PACKS.forEach(consumer);
+-    }
+-}
+-*///?}--- a/src/main/java/dev/worldgen/tectonic/loaders/neoforge/ConfigResourceCondition.java
++++ b/nf26.4/src/main/java/dev/worldgen/tectonic/loaders/neoforge/ConfigResourceCondition.java
+@@ -1,5 +1,4 @@
+-//? if neoforge {
+-/*package dev.worldgen.tectonic.loaders.neoforge;
++package dev.worldgen.tectonic.loaders.neoforge;
+ 
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.MapCodec;
+@@ -28,5 +27,4 @@
+     public @NotNull MapCodec<? extends ICondition> codec() {
+         return CODEC;
+     }
+-}
+-*///?}+}--- a/src/main/java/dev/worldgen/tectonic/loaders/neoforge/TectonicNeoforge.java
++++ b/nf26.4/src/main/java/dev/worldgen/tectonic/loaders/neoforge/TectonicNeoforge.java
+@@ -1,5 +1,4 @@
+-//? if neoforge {
+-/*package dev.worldgen.tectonic.loaders.neoforge;
++package dev.worldgen.tectonic.loaders.neoforge;
+ 
+ import com.mojang.serialization.MapCodec;
+ import dev.worldgen.tectonic.Tectonic;
+@@ -46,14 +45,14 @@
+ 
+     private void registerDensityFunctionTypes(final RegisterEvent event) {
+         event.register(Registries.DENSITY_FUNCTION_TYPE, helper -> {
+-            helper.register(id("config_constant"), ConfigConstant.CODEC_HOLDER.codec());
+-            helper.register(id("config_noise"), ConfigNoise.CODEC_HOLDER.codec());
++            helper.register(id("config_constant"), ConfigConstant.CODEC);
++            helper.register(id("config_noise"), ConfigNoise.CODEC);
+         });
+     }
+ 
+     private void registerEnabledPacks(final AddPackFindersEvent event) {
+         if (event.getPackType() == PackType.SERVER_DATA && ConfigHandler.getState().general.modEnabled) {
+-            Path resourcePath = ModList.get().getModFileById("tectonic").getFile().findResource("resourcepacks/tectonic");
++            Path resourcePath = Path.of(ModList.get().getModFileById("tectonic").getFile().getContents().findFile("resourcepacks/tectonic").orElseThrow());
+ 
+             Pack dataPack = Pack.readMetaAndCreate(
+                 new PackLocationInfo(
+@@ -75,4 +74,3 @@
+         }
+     }
+ }
+-*///?}
+--- a/src/main/java/dev/worldgen/tectonic/loaders/neoforge/TectonicNeoforgeClient.java
++++ b/nf26.4/src/main/java/dev/worldgen/tectonic/loaders/neoforge/TectonicNeoforgeClient.java
+@@ -1,5 +1,4 @@
+-//? if neoforge {
+-/*package dev.worldgen.tectonic.loaders.neoforge;
++package dev.worldgen.tectonic.loaders.neoforge;
+ 
+ import dev.worldgen.tectonic.Tectonic;
+ import dev.worldgen.tectonic.client.gui.ConfigScreen;
+@@ -13,5 +12,4 @@
+     public TectonicNeoforgeClient(ModContainer container) {
+         container.registerExtensionPoint(IConfigScreenFactory.class, (modContainer, parent) -> new ConfigScreen(parent));
+     }
+-}
+-*///?}+}--- a/src/main/java/dev/worldgen/tectonic/mixin/ChunkSerializerMixin.java
++++ /dev/null
+@@ -1,67 +0,0 @@
+-//? if 1.21.1 {
+-/*package dev.worldgen.tectonic.mixin;
+-
+-import dev.worldgen.tectonic.Tectonic;
+-import net.minecraft.nbt.CompoundTag;
+-import net.minecraft.nbt.IntTag;
+-import net.minecraft.nbt.ListTag;
+-import net.minecraft.nbt.Tag;
+-import net.minecraft.server.level.ServerLevel;
+-import net.minecraft.world.entity.ai.village.poi.PoiManager;
+-import net.minecraft.world.level.ChunkPos;
+-import net.minecraft.world.level.Level;
+-import net.minecraft.world.level.chunk.ChunkAccess;
+-import net.minecraft.world.level.chunk.ProtoChunk;
+-import net.minecraft.world.level.chunk.status.ChunkStatus;
+-import net.minecraft.world.level.chunk.storage.ChunkSerializer;
+-import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.Unique;
+-import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+-
+-import java.util.Set;
+-
+-@Mixin(ChunkSerializer.class)
+-public class ChunkSerializerMixin {
+-    @Unique
+-    // Taken from the BlendingDataFix, don't blend this or the terrain will drop all the way to bedrock level
+-    private static final Set<String> STATUSES_TO_SKIP_BLENDING = Set.of(
+-            "minecraft:empty", "minecraft:structure_starts", "minecraft:structure_references", "minecraft:biomes"
+-    );
+-
+-    @Inject(method = "read", at = @At("HEAD"))
+-    private static void tectonic$read(ServerLevel level, PoiManager poiManager, RegionStorageInfo regionStorageInfo, ChunkPos chunkPos, CompoundTag nbt, CallbackInfoReturnable<ProtoChunk> cir) {
+-        // Safe cast unless some mod does weird bs
+-        if (!level.dimension().equals(Level.OVERWORLD)) return;
+-
+-        if (STATUSES_TO_SKIP_BLENDING.contains(ChunkStatus.byName(nbt.getString("Status")).toString())) return;
+-        if (nbt.getInt(Tectonic.BLENDING_KEY) != Tectonic.BLENDING_VERSION) {
+-            int min = 0, max = 0;
+-            ListTag sections = nbt.getList("sections", ListTag.TAG_COMPOUND);
+-            for (Tag section : sections) {
+-                int y = section instanceof IntTag tag ? tag.getAsInt() : 0;
+-                min = Math.min(y, min);
+-                max = Math.max(y, max);
+-            }
+-            min = Math.min(min, -4);
+-            max = Math.max(max, 20);
+-            CompoundTag blendingData = new CompoundTag();
+-            blendingData.putInt("min_section", min);
+-            blendingData.putInt("max_section", max);
+-            nbt.put("blending_data", blendingData);
+-            nbt.remove("Heightmaps");
+-            nbt.remove("isLightOn");
+-        }
+-    }
+-
+-    @Inject(method = "write", at = @At("RETURN"), cancellable = true)
+-    private static void tectonic$write(ServerLevel serverLevel, ChunkAccess chunkAccess, CallbackInfoReturnable<CompoundTag> cir) {
+-        if (Tectonic.BLENDING_VERSION == 0) return;
+-        CompoundTag data = cir.getReturnValue();
+-        data.putInt(Tectonic.BLENDING_KEY, Tectonic.BLENDING_VERSION);
+-        cir.setReturnValue(data);
+-    }
+-}
+-*///?}
+--- a/src/main/java/dev/worldgen/tectonic/mixin/NoisesMixin.java
++++ b/nf26.4/src/main/java/dev/worldgen/tectonic/mixin/NoisesMixin.java
+@@ -1,6 +1,6 @@
+ package dev.worldgen.tectonic.mixin;
+ 
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.levelgen.Noises;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+@@ -13,18 +13,14 @@
+         method = "instantiate",
+         at = @At(
+             value = "INVOKE",
+-            target = "Lnet/minecraft/world/level/levelgen/PositionalRandomFactory;fromHashOf(Lnet/minecraft/resources/ResourceLocation;)Lnet/minecraft/util/RandomSource;"
++            target = "Lnet/minecraft/world/level/levelgen/PositionalRandomFactory;fromHashOf(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/util/RandomSource;"
+         )
+     )
+-    private static ResourceLocation tectonic$fixTectonicNoiseSeeds(ResourceLocation name) {
++    private static Identifier tectonic$fixTectonicNoiseSeeds(Identifier name) {
+         if (name.getNamespace().equals("tectonic")) {
+             String path = name.getPath();
+             if (path.startsWith("parameter/")) {
+-                //? if 1.20.1 {
+-                /*return new ResourceLocation(path.substring(10));
+-                *///?} else {
+-                return ResourceLocation.withDefaultNamespace(path.substring(10));
+-                 //?}
++                return Identifier.withDefaultNamespace(path.substring(10));
+             }
+         }
+         return name;
+--- a/src/main/java/dev/worldgen/tectonic/mixin/WorldCarverMixin.java
++++ /dev/null
+@@ -1,15 +0,0 @@
+-package dev.worldgen.tectonic.mixin;
+-
+-import net.minecraft.world.level.levelgen.carver.WorldCarver;
+-import org.spongepowered.asm.mixin.Mixin;
+-
+-@Mixin(WorldCarver.class)
+-public class WorldCarverMixin {
+-    // TODO: Look into this again with some sort of cave_entrances config option
+-    /*@Inject(method = "canReplaceBlock", at = @At("HEAD"), cancellable = true)
+-    private <C extends CarverConfiguration> void init(C config, BlockState state, CallbackInfoReturnable<Boolean> cir) {
+-        if (state.is(BlockTags.DIRT)) {
+-            cir.setReturnValue(false);
+-        }
+-    }*/
+-}
+--- a/src/main/java/dev/worldgen/tectonic/mixin/old/BuiltInPackSourceAccessor.java
++++ /dev/null
+@@ -1,13 +0,0 @@
+-//? if fabric && 1.20.1 {
+-/*package dev.worldgen.tectonic.mixin.old;
+-import net.minecraft.server.packs.PackType;
+-import net.minecraft.server.packs.repository.BuiltInPackSource;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.gen.Accessor;
+-
+-@Mixin(BuiltInPackSource.class)
+-public interface BuiltInPackSourceAccessor {
+-    @Accessor("packType")
+-    PackType getPackType();
+-}
+-*///?}--- a/src/main/java/dev/worldgen/tectonic/mixin/old/ChunkSerializerMixin.java
++++ /dev/null
+@@ -1,66 +0,0 @@
+-//? if 1.20.1 {
+-/*package dev.worldgen.tectonic.mixin.old;
+-
+-import dev.worldgen.tectonic.Tectonic;
+-import net.minecraft.nbt.CompoundTag;
+-import net.minecraft.nbt.IntTag;
+-import net.minecraft.nbt.ListTag;
+-import net.minecraft.nbt.Tag;
+-import net.minecraft.server.level.ServerLevel;
+-import net.minecraft.world.entity.ai.village.poi.PoiManager;
+-import net.minecraft.world.level.ChunkPos;
+-import net.minecraft.world.level.Level;
+-import net.minecraft.world.level.chunk.ChunkAccess;
+-import net.minecraft.world.level.chunk.ChunkStatus;
+-import net.minecraft.world.level.chunk.ProtoChunk;
+-import net.minecraft.world.level.chunk.storage.ChunkSerializer;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.Unique;
+-import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+-
+-import java.util.Set;
+-
+-@Mixin(ChunkSerializer.class)
+-public class ChunkSerializerMixin {
+-    @Unique
+-    // Taken from the BlendingDataFix, don't blend this or the terrain will drop all the way to bedrock level
+-    private static final Set<String> STATUSES_TO_SKIP_BLENDING = Set.of(
+-            "minecraft:empty", "minecraft:structure_starts", "minecraft:structure_references", "minecraft:biomes"
+-    );
+-
+-    @Inject(method = "read", at = @At("HEAD"))
+-    private static void tectonic$read(ServerLevel level, PoiManager poiManager, ChunkPos chunkPos, CompoundTag nbt, CallbackInfoReturnable<ProtoChunk> cir) {
+-        // Safe cast unless some mod does weird bs
+-        if (!level.dimension().equals(Level.OVERWORLD)) return;
+-
+-        if (STATUSES_TO_SKIP_BLENDING.contains(ChunkStatus.byName(nbt.getString("Status")).toString())) return;
+-        if (nbt.getInt(Tectonic.BLENDING_KEY) != Tectonic.BLENDING_VERSION) {
+-            int min = 0, max = 0;
+-            ListTag sections = nbt.getList("sections", ListTag.TAG_COMPOUND);
+-            for (Tag section : sections) {
+-                int y = section instanceof IntTag tag ? tag.getAsInt() : 0;
+-                min = Math.min(y, min);
+-                max = Math.max(y, max);
+-            }
+-            min = Math.min(min, -4);
+-            max = Math.max(max, 20);
+-            CompoundTag blendingData = new CompoundTag();
+-            blendingData.putInt("min_section", min);
+-            blendingData.putInt("max_section", max);
+-            nbt.put("blending_data", blendingData);
+-            nbt.remove("Heightmaps");
+-            nbt.remove("isLightOn");
+-        }
+-    }
+-
+-    @Inject(method = "write", at = @At("RETURN"), cancellable = true)
+-    private static void tectonic$write(ServerLevel serverLevel, ChunkAccess chunkAccess, CallbackInfoReturnable<CompoundTag> cir) {
+-        if (Tectonic.BLENDING_VERSION == 0) return;
+-        CompoundTag data = cir.getReturnValue();
+-        data.putInt(Tectonic.BLENDING_KEY, Tectonic.BLENDING_VERSION);
+-        cir.setReturnValue(data);
+-    }
+-}
+-*///?}
+--- a/src/main/java/dev/worldgen/tectonic/mixin/old/PackRepositoryMixin.java
++++ /dev/null
+@@ -1,51 +0,0 @@
+-//? if fabric && 1.20.1 {
+-/*package dev.worldgen.tectonic.mixin.old;
+-
+-import dev.worldgen.tectonic.loaders.fabric.TectonicRepositorySource;
+-import net.minecraft.server.packs.PackType;
+-import net.minecraft.server.packs.repository.BuiltInPackSource;
+-import net.minecraft.server.packs.repository.Pack;
+-import net.minecraft.server.packs.repository.PackRepository;
+-import net.minecraft.server.packs.repository.RepositorySource;
+-import org.spongepowered.asm.mixin.Final;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.Mutable;
+-import org.spongepowered.asm.mixin.Shadow;
+-import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.ModifyVariable;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+-
+-import java.util.LinkedHashMap;
+-import java.util.LinkedHashSet;
+-import java.util.Map;
+-import java.util.Set;
+-
+-@Mixin(value = PackRepository.class, priority = 2000)
+-public class PackRepositoryMixin {
+-
+-    @Shadow
+-    @Final
+-    @Mutable
+-    private Set<RepositorySource> sources;
+-
+-
+-    // To circumvent Fabric's lack of built-in pack ordering, Tectonic's built-in packs are in a separate repository source.
+-    @Inject(method = "<init>", at = @At("RETURN"))
+-    private void tectonic$addTectonicSource(RepositorySource[] repositorySources, CallbackInfo ci) {
+-        sources = new LinkedHashSet<>(sources);
+-        for (RepositorySource source : sources) {
+-            if (source instanceof BuiltInPackSource builtInSource && ((BuiltInPackSourceAccessor)builtInSource).getPackType() == PackType.SERVER_DATA) {
+-                sources.add(new TectonicRepositorySource());
+-                break;
+-            }
+-        }
+-    }
+-
+-    // Swap out the TreeMap for a LinkedHashMap to prevent ordering issues.
+-    @ModifyVariable(method = "discoverAvailable", at = @At("STORE"), ordinal = 0)
+-    private Map<String, Pack> tectonic$linkedAvailableMap(Map<String, Pack> value) {
+-        return new LinkedHashMap<>();
+-    }
+-}
+-*///?}--- a/src/main/java/dev/worldgen/tectonic/worldgen/densityfunction/ConfigConstant.java
++++ b/nf26.4/src/main/java/dev/worldgen/tectonic/worldgen/densityfunction/ConfigConstant.java
+@@ -3,47 +3,41 @@
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.MapCodec;
+ import dev.worldgen.tectonic.config.ConfigHandler;
+-import net.minecraft.util.KeyDispatchDataCodec;
+-import net.minecraft.world.level.levelgen.DensityFunction;
++import net.minecraft.util.Interval;
++import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
++import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
++import net.minecraft.world.level.levelgen.densityfunction.DfRewriteRule;
++import net.minecraft.world.level.levelgen.densityfunction.generator.ConstantFunction;
+ 
+-import java.util.Arrays;
+-
+-public record ConfigConstant(double value) implements DensityFunction {
+-    public static MapCodec<ConfigConstant> DATA_CODEC = Codec.STRING.fieldOf("key").xmap(ConfigConstant::new, df -> "");
+-
+-    public static KeyDispatchDataCodec<ConfigConstant> CODEC_HOLDER = KeyDispatchDataCodec.of(DATA_CODEC);
++public record ConfigConstant(float value) implements DensityFunction {
++    public static final MapCodec<ConfigConstant> CODEC = Codec.STRING.fieldOf("key").xmap(ConfigConstant::new, df -> "");
+ 
+     public ConfigConstant(String key) {
+-        this(ConfigHandler.getState().getValue(key));
++        this((float) ConfigHandler.getState().getValue(key));
+     }
+ 
+     @Override
+-    public double compute(FunctionContext context) {
+-        return value;
++    public DensitySampler compileSampler(DensityFunction.CompileContext context) {
++        return new ConstantFunction.Sampler(this.value);
+     }
+ 
+     @Override
+-    public void fillArray(double[] doubles, ContextProvider contextProvider) {
+-        Arrays.fill(doubles, value);
++    public DensityFunction rewriteChildren(DfRewriteRule rule) {
++        return this;
+     }
+ 
+     @Override
+-    public DensityFunction mapAll(Visitor visitor) {
+-        return visitor.apply(this);
++    public Interval range() {
++        return Interval.ofExact(this.value);
+     }
+ 
+     @Override
+-    public double minValue() {
+-        return value;
++    public @DensityFunction.Axes int domainAxes() {
++        return 0;
+     }
+ 
+     @Override
+-    public double maxValue() {
+-        return value;
+-    }
+-
+-    @Override
+-    public KeyDispatchDataCodec<? extends DensityFunction> codec() {
+-        return CODEC_HOLDER;
++    public MapCodec<ConfigConstant> codec() {
++        return CODEC;
+     }
+ }
+--- a/src/main/java/dev/worldgen/tectonic/worldgen/densityfunction/ConfigNoise.java
++++ b/nf26.4/src/main/java/dev/worldgen/tectonic/worldgen/densityfunction/ConfigNoise.java
+@@ -4,52 +4,57 @@
+ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import dev.worldgen.tectonic.config.ConfigHandler;
+-import net.minecraft.util.KeyDispatchDataCodec;
+-import net.minecraft.world.level.levelgen.DensityFunction;
++import net.minecraft.core.Holder;
++import net.minecraft.util.Interval;
++import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
++import net.minecraft.world.level.levelgen.densityfunction.DensityFunctions;
++import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
++import net.minecraft.world.level.levelgen.densityfunction.DfRewriteRule;
++import net.minecraft.world.level.levelgen.densityfunction.generator.NoiseFunction;
++import net.minecraft.world.level.levelgen.synth.NormalNoise;
+ 
+-public record ConfigNoise(NoiseHolder noise, DensityFunction shiftX, DensityFunction shiftZ, double scale) implements DensityFunction {
+-    public static MapCodec<ConfigNoise> DATA_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
++public record ConfigNoise(Holder<NormalNoise> noise, DensityFunction shiftX, DensityFunction shiftZ, double scale) implements DensityFunction {
++    public static final MapCodec<ConfigNoise> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+         Codec.STRING.fieldOf("key").forGetter(df -> ""),
+-        NoiseHolder.CODEC.fieldOf("noise").forGetter(ConfigNoise::noise),
+-        DensityFunction.HOLDER_HELPER_CODEC.fieldOf("shift_x").forGetter(ConfigNoise::shiftX),
+-        DensityFunction.HOLDER_HELPER_CODEC.fieldOf("shift_z").forGetter(ConfigNoise::shiftZ)
++        NormalNoise.CODEC.fieldOf("noise").forGetter(ConfigNoise::noise),
++        DensityFunction.CODEC.fieldOf("shift_x").forGetter(ConfigNoise::shiftX),
++        DensityFunction.CODEC.fieldOf("shift_z").forGetter(ConfigNoise::shiftZ)
+     ).apply(instance, ConfigNoise::new));
+ 
+-    public static KeyDispatchDataCodec<ConfigNoise> CODEC_HOLDER = KeyDispatchDataCodec.of(DATA_CODEC);
+-
+-    public ConfigNoise(String key, NoiseHolder noise, DensityFunction shiftX, DensityFunction shiftZ) {
++    public ConfigNoise(String key, Holder<NormalNoise> noise, DensityFunction shiftX, DensityFunction shiftZ) {
+         this(noise, shiftX, shiftZ, ConfigHandler.getState().getValue(key));
+     }
+ 
+-    @Override
+-    public double compute(FunctionContext context) {
+-        double x = context.blockX() * scale + shiftX.compute(context);
+-        double z = context.blockZ() * scale + shiftZ.compute(context);
+-        return noise.getValue(x, 0, z);
++    private NoiseFunction asNoiseFunction() {
++        return new NoiseFunction(this.noise, this.scale, 0.0, this.shiftX, DensityFunctions.zero(), this.shiftZ);
+     }
+ 
+     @Override
+-    public void fillArray(double[] doubles, ContextProvider contextProvider) {
+-        contextProvider.fillAllDirectly(doubles, this);
++    public DensitySampler compileSampler(DensityFunction.CompileContext context) {
++        return this.asNoiseFunction().compileSampler(context);
+     }
+ 
+     @Override
+-    public DensityFunction mapAll(Visitor visitor) {
+-        return visitor.apply(new ConfigNoise(visitor.visitNoise(noise), shiftX.mapAll(visitor), shiftZ.mapAll(visitor), scale));
++    public DensityFunction rewriteChildren(DfRewriteRule rule) {
++        DensityFunction newShiftX = rule.rewrite(this.shiftX);
++        DensityFunction newShiftZ = rule.rewrite(this.shiftZ);
++        return newShiftX == this.shiftX && newShiftZ == this.shiftZ
++            ? this
++            : new ConfigNoise(this.noise, newShiftX, newShiftZ, this.scale);
+     }
+ 
+     @Override
+-    public double minValue() {
+-        return -this.maxValue();
++    public Interval range() {
++        return this.noise.value().range();
+     }
+ 
+     @Override
+-    public double maxValue() {
+-        return noise.maxValue();
++    public @DensityFunction.Axes int domainAxes() {
++        return this.asNoiseFunction().domainAxes();
+     }
+ 
+     @Override
+-    public KeyDispatchDataCodec<? extends DensityFunction> codec() {
+-        return CODEC_HOLDER;
++    public MapCodec<ConfigNoise> codec() {
++        return CODEC;
+     }
+ }
+--- /dev/null
++++ b/nf26.4/src/main/resources/META-INF/neoforge.mods.toml
+@@ -0,0 +1,36 @@
++modLoader = "javafml"
++loaderVersion = "[4,)"
++issueTrackerURL = "https://github.com/Apollounknowndev/tectonic/issues"
++license = "MIT"
++
++[[mods]]
++    modId = "tectonic"
++    version = "3.0.1"
++    displayName = "Tectonic"
++    description = '''Terrain shaping brought to new heights, grander and more varied than ever before. Welcome to Tectonic v3.'''
++    authors = "Apollo (Developer), HB Stratos (Contributor), DawnKiro (Contributor), Uni (Contributor)"
++    logoFile = "pack.png"
++
++[[mixins]]
++    config = "tectonic.mixins.json"
++
++[[dependencies.tectonic]]
++    modId = "neoforge"
++    type = "required"
++    versionRange = "[26.4.0.32-beta,)"
++    ordering = "NONE"
++    side = "BOTH"
++
++[[dependencies.tectonic]]
++    modId = "minecraft"
++    type = "required"
++    versionRange = "[26.4,26.5)"
++    ordering = "NONE"
++    side = "BOTH"
++
++[[dependencies.tectonic]]
++    modId = "lithostitched"
++    type = "required"
++    versionRange = "[2.0,)"
++    ordering = "NONE"
++    side = "BOTH"
+--- a/src/main/resources/tectonic.mixins.json
++++ b/nf26.4/src/main/resources/tectonic.mixins.json
+@@ -5,7 +5,7 @@
+   "injectors": {
+     "defaultRequire": 1
+   },
+-  "compatibilityLevel": "JAVA_17",
++  "compatibilityLevel": "JAVA_21",
+   "client": [
+     "client.WorldCreationUiStateMixin"
+   ],
+@@ -13,8 +13,8 @@
+     "BiomeMixin",
+     "IOWorkerMixin",
+     "NoisesMixin",
++    "SerializableChunkDataMixin",
+     "StructurePieceMixin",
+-    "TemperatureModifierMixin",
+-    "WorldCarverMixin"
++    "TemperatureModifierMixin"
+   ]
+-}+}
+--- a/src/main/templates/META-INF/mods.toml
++++ /dev/null
+@@ -1,21 +0,0 @@
+-modLoader = "javafml"
+-loaderVersion = "[2,)"
+-issueTrackerURL = "${mod_issue_tracker}"
+-license = "${mod_license}"
+-
+-[[mods]]
+-    modId = "${mod_id}"
+-    version = "${mod_version}"
+-    displayName = "${mod_name}"
+-    description = '''Terrain shaping brought to new heights, grander and more varied than ever before. Welcome to Tectonic v3.'''
+-    authors = "${mod_author}"
+-
+-[[dependencies.${mod_id}]]
+-    modId = "forge"
+-    mandatory = true
+-    ordering = "NONE"
+-    side = "BOTH"
+-
+-[[dependencies.${mod_id}]]
+-    modId = "minecraft"
+-    mandatory = true--- a/src/main/templates/META-INF/neoforge.mods.toml
++++ /dev/null
+@@ -1,28 +0,0 @@
+-modLoader = "javafml"
+-loaderVersion = "[1,)"
+-issueTrackerURL = "https://github.com/Apollounknowndev/tectonic/issues"
+-license = "MIT"
+-
+-[[mods]]
+-    modId = "tectonic"
+-    version = "${mod_version}"
+-    displayName = "Tectonic"
+-    description = '''Terrain shaping brought to new heights, grander and more varied than ever before. Welcome to Tectonic v3.'''
+-    authors = "Apollo (Developer), HB Stratos (Contributor), DawnKiro (Contributor), Uni (Contributor)"
+-    logoFile = "pack.png"
+-
+-[[dependencies.${mod_id}]]
+-    modId = "neoforge"
+-    type = "required"
+-    ordering = "NONE"
+-    side = "BOTH"
+-
+-[[dependencies.${mod_id}]]
+-    modId = "minecraft"
+-    type = "required"
+-
+-[[dependencies.${mod_id}]]
+-    modId = "lithostitched"
+-    type = "required"
+-    ordering = "NONE"
+-    side = "BOTH"

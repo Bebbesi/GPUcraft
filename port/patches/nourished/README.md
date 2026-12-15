@@ -3,7 +3,7 @@
 - **Upstream**: https://github.com/kgbcupcake/nourished
 - **Branch/Base**: `main` @ `2218a4d` (MC `1.21.1`, NeoForge `21.1.229`, 415 main Java files, 5 test Java files)
 - **License**: `MIT` (verified locally)
-- **Status**: `FAILED_COMPILE_BLOCKED_ON_MARIESLIB` (810 javac errors remaining with `-Xmaxerrs 2000`; patch saved in [`changes.patch.txt`](changes.patch.txt))
+- **Status**: `BLOCKED_ON_MARIESLIB_1_21_1` (Wave 27 verified: `Marieslib` is still MC `1.21.1` / NF `21.1.229`, not 26.4, and `:Marieslib:marie-core:compileJava` now fails offline on `dev.emi:emi-neoforge:1.1.22+1.21.1` from unreachable `repo.sleeping.town`; `nourished` itself has **0/0/0/0/0** GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl` across 420 Java files; patch refreshed in [`changes.patch.txt`](changes.patch.txt) — `138` files, `+504/-508`, `256,117` B)
 
 ## Dependencies Verified for MC 26.4 / NeoForge `26.4.0.32-beta`
 

@@ -89,52 +89,296 @@ index f85e153..dcca750 100644
      }
  }
 diff --git a/src/main/java/dev/wp/mekanism_unleashed/Utils.java b/src/main/java/dev/wp/mekanism_unleashed/Utils.java
-index 213009a..3ab1ed6 100644
+index 213009a..bdf584f 100644
 --- a/src/main/java/dev/wp/mekanism_unleashed/Utils.java
 +++ b/src/main/java/dev/wp/mekanism_unleashed/Utils.java
-@@ -1,6 +1,6 @@
+@@ -1,12 +1,15 @@
  package dev.wp.mekanism_unleashed;
  
 -import mekanism.api.Upgrade;
 +import mekanism.api.upgrade.Upgrade;
++import mekanism.api.upgrade.UpgradeIds;
  import mekanism.common.config.MekanismConfig;
  import mekanism.common.tile.interfaces.IUpgradeTile;
  import mekanism.common.tile.machine.TileEntityDigitalMiner;
+ import mekanism.common.tile.machine.TileEntityElectricPump;
+ import mekanism.common.tile.machine.TileEntityFluidicPlenisher;
+ import mekanism.common.tile.machine.TileEntityFormulaicAssemblicator;
++import net.minecraft.core.Holder;
++import net.minecraft.resources.ResourceKey;
+ 
+ import java.util.Set;
+ 
+@@ -23,19 +26,27 @@ public class Utils {
+         return !NON_CRAFTER_CLASSES.contains(tile.getClass());
+     }
+ 
++    public static int getUpgrades(IUpgradeTile tile, ResourceKey<Upgrade> key) {
++        for (Holder<Upgrade> holder : tile.getComponent().getInstalledTypes()) {
++            if (holder.is(key)) {
++                return tile.getComponent().getUpgrades(holder);
++            }
++        }
++        return 0;
++    }
+ 
+     public static double time(IUpgradeTile tile) {
+-        return Math.pow(MekanismConfig.general.maxUpgradeMultiplier.get(), tile.getComponent().getUpgrades(Upgrade.SPEED) / -8D);
++        return Math.pow(MekanismConfig.general.maxUpgradeMultiplier.get(), getUpgrades(tile, UpgradeIds.SPEED) / -8D);
+     }
+ 
+     public static double electricity(IUpgradeTile tile) {
+-        var speed = tile.getComponent().getUpgrades(Upgrade.SPEED);
+-        var energy = tile.getComponent().getUpgrades(Upgrade.ENERGY);
++        var speed = getUpgrades(tile, UpgradeIds.SPEED);
++        var energy = getUpgrades(tile, UpgradeIds.ENERGY);
+         return Math.pow(MekanismConfig.general.maxUpgradeMultiplier.get(), (2 * speed - Math.min(energy, Math.max(8, speed))) / 8D);
+     }
+ 
+     public static double capacity(IUpgradeTile tile) {
+-        return Math.pow(MekanismConfig.general.maxUpgradeMultiplier.get(), tile.getComponent().getUpgrades(Upgrade.ENERGY) / 8D);
++        return Math.pow(MekanismConfig.general.maxUpgradeMultiplier.get(), getUpgrades(tile, UpgradeIds.ENERGY) / 8D);
+     }
+ 
+     public static double capacity(int upgrades) {
 diff --git a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinDigiMiner.java b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinDigiMiner.java
-index e96ad94..1084e85 100644
+index e96ad94..19d6685 100644
 --- a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinDigiMiner.java
 +++ b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinDigiMiner.java
-@@ -1,6 +1,6 @@
+@@ -1,7 +1,13 @@
  package dev.wp.mekanism_unleashed.mixin;
  
 -import mekanism.api.Upgrade;
 +import mekanism.api.upgrade.Upgrade;
++import mekanism.api.upgrade.UpgradeIds;
  import mekanism.common.tile.machine.TileEntityDigitalMiner;
++import net.minecraft.core.Holder;
++import net.minecraft.core.HolderGetter;
++import net.minecraft.server.level.ServerLevel;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
++import net.neoforged.neoforge.transfer.transaction.TransactionContext;
  import org.spongepowered.asm.mixin.Mixin;
  import org.spongepowered.asm.mixin.Shadow;
+ import org.spongepowered.asm.mixin.injection.At;
+@@ -16,10 +22,10 @@ public abstract class MixinDigiMiner {
+     private int delay;
+ 
+     @Shadow
+-    protected abstract void tryMineBlock();
++    protected abstract void tryMineBlock(ServerLevel level, TransactionContext transaction);
+ 
+     @Shadow
+-    public abstract void recalculateUpgrades(Upgrade upgrade);
++    public abstract void recalculateUpgrades(HolderGetter<Upgrade> lookup, Holder<Upgrade> upgrade, int count);
+ 
+     @Shadow
+     public abstract int getDelay();
+@@ -27,11 +33,17 @@ public abstract class MixinDigiMiner {
+     @Inject(method = "onUpdateServer",
+             at = @At(value = "INVOKE", target = "Lmekanism/common/capabilities/energy/MinerEnergyContainer;extract(JLmekanism/api/Action;Lmekanism/api/AutomationType;)J", shift = At.Shift.AFTER),
+             slice = @Slice(from = @At(value = "INVOKE", target = "Lmekanism/common/tile/machine/TileEntityDigitalMiner;setActive(Z)V")))
+-    public void injected(CallbackInfoReturnable<Boolean> cir) {
++    public void injected(ServerLevel level, CallbackInfoReturnable<Boolean> cir) {
+         if (delay < 0) {
+-            for (var i = delay - 1; i < 0; i++)
+-                tryMineBlock();
+-            recalculateUpgrades(Upgrade.SPEED);
++            try (Transaction tx = Transaction.openRoot()) {
++                for (var i = delay - 1; i < 0; i++)
++                    tryMineBlock(level, tx);
++                tx.commit();
++            }
++            TileEntityDigitalMiner self = (TileEntityDigitalMiner) (Object) this;
++            HolderGetter<Upgrade> lookup = self.getUpgradeLookup(level.registryAccess());
++            lookup.get(UpgradeIds.SPEED).ifPresent(speed ->
++                    recalculateUpgrades(lookup, speed, self.getComponent().getUpgrades(speed)));
+             ((DelayAccessor) this).setDelay(getDelay());
+         }
+     }
+diff --git a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinFluidicPlenisher.java b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinFluidicPlenisher.java
+index 3779f7b..eba6fec 100644
+--- a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinFluidicPlenisher.java
++++ b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinFluidicPlenisher.java
+@@ -3,6 +3,7 @@ package dev.wp.mekanism_unleashed.mixin;
+ 
+ import dev.wp.mekanism_unleashed.Temp;
+ import mekanism.common.tile.machine.TileEntityFluidicPlenisher;
++import net.minecraft.server.level.ServerLevel;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Shadow;
+ import org.spongepowered.asm.mixin.injection.At;
+@@ -16,10 +17,10 @@ public abstract class MixinFluidicPlenisher {
+     public int ticksRequired;
+ 
+     @Shadow
+-    protected abstract boolean onUpdateServer();
++    protected abstract boolean onUpdateServer(ServerLevel level);
+ 
+-    @Inject(method = "onUpdateServer", at = @At(value = "INVOKE", target = "Lmekanism/common/tile/machine/TileEntityFluidicPlenisher;doPlenish()V", shift = At.Shift.AFTER))
+-    public void injected(CallbackInfoReturnable<Boolean> cir) {
+-        Temp.inject.accept(ticksRequired, this::onUpdateServer);
++    @Inject(method = "onUpdateServer(Lnet/minecraft/server/level/ServerLevel;)Z", at = @At(value = "INVOKE", target = "Lmekanism/common/tile/machine/TileEntityFluidicPlenisher;doPlenish(Lnet/minecraft/server/level/ServerLevel;Lnet/neoforged/neoforge/transfer/fluid/FluidResource;Lnet/neoforged/neoforge/transfer/transaction/TransactionContext;)V", shift = At.Shift.AFTER))
++    public void injected(ServerLevel level, CallbackInfoReturnable<Boolean> cir) {
++        Temp.inject.accept(ticksRequired, () -> this.onUpdateServer(level));
+     }
+ }
+diff --git a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinFormulaicAssemblicator.java b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinFormulaicAssemblicator.java
+index 48e22de..0f63beb 100644
+--- a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinFormulaicAssemblicator.java
++++ b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinFormulaicAssemblicator.java
+@@ -2,6 +2,7 @@ package dev.wp.mekanism_unleashed.mixin;
+ 
+ import dev.wp.mekanism_unleashed.Temp;
+ import mekanism.common.tile.machine.TileEntityFormulaicAssemblicator;
++import net.minecraft.server.level.ServerLevel;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Shadow;
+ import org.spongepowered.asm.mixin.injection.At;
+@@ -15,10 +16,10 @@ public abstract class MixinFormulaicAssemblicator {
+     private int ticksRequired;
+ 
+     @Shadow
+-    protected abstract boolean onUpdateServer();
++    protected abstract boolean onUpdateServer(ServerLevel level);
+ 
+-    @Inject(method = "onUpdateServer", at = @At(value = "INVOKE", target = "Lmekanism/common/tile/machine/TileEntityFormulaicAssemblicator;doSingleCraft()Z", shift = At.Shift.AFTER))
+-    public void injected(CallbackInfoReturnable<Boolean> cir) {
+-        Temp.inject.accept(ticksRequired, this::onUpdateServer);
++    @Inject(method = "onUpdateServer(Lnet/minecraft/server/level/ServerLevel;)Z", at = @At(value = "INVOKE", target = "Lmekanism/common/tile/machine/TileEntityFormulaicAssemblicator;doSingleCraft(Lnet/minecraft/world/level/Level;)Z", shift = At.Shift.AFTER))
++    public void injected(ServerLevel level, CallbackInfoReturnable<Boolean> cir) {
++        Temp.inject.accept(ticksRequired, () -> this.onUpdateServer(level));
+     }
+ }
+diff --git a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinPump.java b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinPump.java
+index b3cf64c..ca69da3 100644
+--- a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinPump.java
++++ b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinPump.java
+@@ -2,6 +2,7 @@ package dev.wp.mekanism_unleashed.mixin;
+ 
+ import dev.wp.mekanism_unleashed.Temp;
+ import mekanism.common.tile.machine.TileEntityElectricPump;
++import net.minecraft.server.level.ServerLevel;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Shadow;
+ import org.spongepowered.asm.mixin.injection.At;
+@@ -15,10 +16,10 @@ public abstract class MixinPump {
+     public int ticksRequired;
+ 
+     @Shadow
+-    protected abstract boolean onUpdateServer();
++    protected abstract boolean onUpdateServer(ServerLevel level);
+ 
+-    @Inject(method = "onUpdateServer", at = @At(value = "INVOKE", target = "Lmekanism/common/tile/machine/TileEntityElectricPump;suck()Z", shift = At.Shift.AFTER))
+-    public void injected(CallbackInfoReturnable<Boolean> cir) {
+-        Temp.inject.accept(ticksRequired, this::onUpdateServer);
++    @Inject(method = "onUpdateServer(Lnet/minecraft/server/level/ServerLevel;)Z", at = @At(value = "INVOKE", target = "Lmekanism/common/tile/machine/TileEntityElectricPump;suck(Lnet/minecraft/server/level/ServerLevel;Lnet/neoforged/neoforge/transfer/transaction/TransactionContext;)Z", shift = At.Shift.AFTER))
++    public void injected(ServerLevel level, CallbackInfoReturnable<Boolean> cir) {
++        Temp.inject.accept(ticksRequired, () -> this.onUpdateServer(level));
+     }
+ }
 diff --git a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinUpgrade.java b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinUpgrade.java
-index 7779173..c5c3885 100644
+index 7779173..2738a7a 100644
 --- a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinUpgrade.java
 +++ b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinUpgrade.java
-@@ -3,7 +3,7 @@ package dev.wp.mekanism_unleashed.mixin;
+@@ -3,7 +3,9 @@ package dev.wp.mekanism_unleashed.mixin;
  import dev.wp.mekanism_unleashed.MekanismUnleashed;
  import dev.wp.mekanism_unleashed.MekanismUnleashedConfig;
  import dev.wp.mekanism_unleashed.Temp;
 -import mekanism.api.Upgrade;
 +import mekanism.api.upgrade.Upgrade;
++import net.minecraft.network.chat.Component;
++import net.minecraft.network.chat.contents.TranslatableContents;
  import org.spongepowered.asm.mixin.Mixin;
  import org.spongepowered.asm.mixin.injection.At;
  import org.spongepowered.asm.mixin.injection.ModifyVariable;
+@@ -11,15 +13,21 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
+ @Mixin(value = Upgrade.class, remap = false)
+ public abstract class MixinUpgrade {
+ 
+-    @ModifyVariable(method = "<init>", at = @At("HEAD"), ordinal = 1, argsOnly = true)
+-    private static String getName(String s) {
+-        Temp.name = s;
+-        return s;
++    @ModifyVariable(method = "<init>(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/Component;Lcom/mojang/datafixers/util/Either;I)V", at = @At("HEAD"), ordinal = 0, argsOnly = true)
++    private static Component getName(Component displayName) {
++        if (displayName != null && displayName.getContents() instanceof TranslatableContents tc) {
++            Temp.name = tc.getKey();
++        } else {
++            Temp.name = "";
++        }
++        return displayName;
+     }
+ 
+-    @ModifyVariable(method = "<init>", at = @At("HEAD"), ordinal = 1, argsOnly = true)
++    @ModifyVariable(method = "<init>(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/Component;Lcom/mojang/datafixers/util/Either;I)V", at = @At("HEAD"), ordinal = 0, argsOnly = true)
+     private static int toFullStack(int i) {
+-        if (Temp.name.equals("speed") || Temp.name.equals("energy")) {
++        String name = Temp.name;
++        Temp.name = "";
++        if ("upgrade.mekanism.speed".equals(name) || "upgrade.mekanism.energy".equals(name)) {
+             if (MekanismUnleashedConfig.maxUpgrades >= i) return MekanismUnleashedConfig.maxUpgrades;
+             MekanismUnleashed.LOGGER.error("Didn't get proper value from config, defaulting to 32");
+             return 32;
 diff --git a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinUpgradeUtils.java b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinUpgradeUtils.java
-index 678a5d6..7022aa9 100644
+index 678a5d6..9a083b8 100644
 --- a/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinUpgradeUtils.java
 +++ b/src/main/java/dev/wp/mekanism_unleashed/mixin/MixinUpgradeUtils.java
-@@ -1,7 +1,7 @@
+@@ -1,11 +1,13 @@
  package dev.wp.mekanism_unleashed.mixin;
  
  import dev.wp.mekanism_unleashed.Utils;
 -import mekanism.api.Upgrade;
 +import mekanism.api.upgrade.Upgrade;
++import mekanism.api.upgrade.UpgradeIds;
  import mekanism.common.MekanismLang;
  import mekanism.common.config.MekanismConfig;
  import mekanism.common.tile.interfaces.IUpgradeTile;
+ import mekanism.common.util.UpgradeUtils;
++import net.minecraft.core.Holder;
+ import net.minecraft.network.chat.Component;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Overwrite;
+@@ -21,9 +23,9 @@ public class MixinUpgradeUtils {
+      * @reason Show correct Speed effect on Exponentially scaling machines.
+      */
+     @Overwrite
+-    public static List<Component> getExpScaledInfo(IUpgradeTile tile, Upgrade upgrade) {
++    public static List<Component> getExpScaledInfo(IUpgradeTile tile, Holder<Upgrade> upgrade) {
+         var ret = new ArrayList<Component>();
+-        if (tile.supportsUpgrades() && upgrade.getMax() > 1)
++        if (tile.supportsUpgrades() && upgrade.value().max() > 1)
+             ret.add(MekanismLang.UPGRADES_EFFECT.translate(Utils.exponential(Math.pow(2, (float) tile.getComponent().getUpgrades(upgrade)))));
+         return ret;
+     }
+@@ -33,10 +35,10 @@ public class MixinUpgradeUtils {
+      * @reason Show correct Speed/Energy effect.
+      */
+     @Overwrite
+-    public static List<Component> getMultScaledInfo(IUpgradeTile tile, Upgrade upgrade) {
++    public static List<Component> getMultScaledInfo(IUpgradeTile tile, Holder<Upgrade> upgrade) {
+         var ret = new ArrayList<Component>();
+-        if (tile.supportsUpgrades() && upgrade.getMax() > 1) {
+-            var effect = upgrade == Upgrade.ENERGY ? Utils.capacity(tile) : upgrade == Upgrade.SPEED ? 1 / Utils.time(tile) : Math.pow(MekanismConfig.general.maxUpgradeMultiplier.get(), (float) tile.getComponent().getUpgrades(upgrade) / (float) upgrade.getMax());
++        if (tile.supportsUpgrades() && upgrade.value().max() > 1) {
++            var effect = upgrade.is(UpgradeIds.ENERGY) ? Utils.capacity(tile) : upgrade.is(UpgradeIds.SPEED) ? 1 / Utils.time(tile) : Math.pow(MekanismConfig.general.maxUpgradeMultiplier.get(), (float) tile.getComponent().getUpgrades(upgrade) / (float) upgrade.value().max());
+             ret.add(MekanismLang.UPGRADES_EFFECT.translate(Utils.exponential(effect)));
+         }
+         return ret;
+diff --git a/src/main/resources/mekanism_unleashed.mixins.json b/src/main/resources/mekanism_unleashed.mixins.json
+index 85be32c..06cd87a 100644
+--- a/src/main/resources/mekanism_unleashed.mixins.json
++++ b/src/main/resources/mekanism_unleashed.mixins.json
+@@ -9,12 +9,8 @@
+     "MixinDigiMiner",
+     "MixinFluidicPlenisher",
+     "MixinFormulaicAssemblicator",
+-    "MixinItemMekaTool",
+-    "MixinMekanismArmorMaterials",
+-    "MixinMekanismUtils",
+     "MixinPump",
+-    "MixinUpgrade",
+-    "MixinUpgradeUtils"
++    "MixinUpgrade"
+   ],
+   "injectors": {
+     "defaultRequire": 1

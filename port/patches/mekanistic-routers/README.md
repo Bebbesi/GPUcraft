@@ -6,7 +6,7 @@
 - **Status**: `BLOCKED_API_REWRITE` (**100 errors** hit javac cap; no jar emitted)
 
 ## Blocking API changes
-- Modular Routers `26.4.0.1` refactored GUI base classes (`me.desht.modularrouters.client.gui.module.ModuleScreen` removed/renamed).
+- Modular Routers `26.4.0.1` renamed `me.desht.modularrouters.client.gui.module.ModuleScreen` -> `AbstractModuleScreen`.
 - MC 26.4 renames (`ResourceLocation` -> `Identifier`, `GuiGraphics` -> `GuiGraphicsExtractor`, `net.minecraft.Util` -> `net.minecraft.util.Util`, `AbstractWidget.visible` protected).
 - Mekanism 10.8 chemical handler migration (`IChemicalHandler` -> NeoForge Transfer API `ResourceHandler<ChemicalResource>`).
 
