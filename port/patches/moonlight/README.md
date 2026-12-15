@@ -1,16 +1,21 @@
-# moonlight — MC 26.4 Port Assessment
+# moonlight — MC 26.4 Port Status
 
-- **Modrinth slug:** `moonlight`
-- **License:** `Supplementaries Team License v.1.6`
-- **Upstream repo:** `https://github.com/MehVahdJukaar/Moonlight`
-- **Branch:** `26.1` (`26.1.2-4.4.3`, MC `26.1.2`, NeoForge `26.1.2.94`)
-- **Outcome:** `BLOCKED_UNPORTED_HARD_DEP`
-- **Size:** 652 Java files
-- **No jar emitted.**
-
-## Blockers
-- Requires standalone library `codecui:26.1.2-1.4.7` ("published to mavenLocal from ../codecui") — unported external hard dependency.
-- No `26.2`/`26.3`/`26.4` branch upstream yet; no `26.4` jar on Modrinth.
-
-## Recommendation
-Defer until upstream releases `codecui` + `moonlight` for MC `26.4`.
+- **Upstream repo:** `https://github.com/MehVahdJukaar/Moonlight` (`26.1`)
+- **Size:** `571` Java files, `62` `RenderPipelines`/GL/GLFW/GSM references
+- **Dependency resolved:** `net.mehvahdjukaar:codecui-{common,neoforge}:26.4-1.4.12` is **BUILT & PUBLISHED** to `mavenLocal()` (`_build/port-26-jars/codecui-26.4-1.4.12-neoforge.jar`, `0/0/0/0/0` bytecode scan).
+- **Status:** **Deferred (AT + large `26.1.2 -> 26.4` migration)**
+- **Exact blockers:**
+  - `:common:createMinecraftArtifacts` **PASSES** (383.9s).
+  - `:neoforge:createMinecraftArtifacts` **FAILS** on **16 missing Access Transformer targets** in `neoforge/build/accesstransformer.cfg`:
+    - `BuiltInRegistries.LOADERS`
+    - `ItemModels.ID_MAPPER`, `ItemTintSources.ID_MAPPER`
+    - `MenuScreens.register(...)`
+    - `ItemInHandRenderer.applyItemArmAttackTransform(...)`
+    - `WoodType.register(...)`, `BlockSetType.register(...)`
+    - `AbstractSelectionList.{MENU_LIST_BACKGROUND,INWORLD_MENU_LIST_BACKGROUND}`
+    - `RenderPipelines.{TEXT_SNIPPET,FOG_SNIPPET,PARTICLE_SNIPPET}`
+    - `PalettedPermutations.{createPaletteMapping,loadPaletteEntryFromImage}`
+    - `Lighting.updateBuffer(...)`
+    - `AxeItem.STRIPPABLES`
+  - Plus `62` `RenderPipelines`/GL/GLFW/`GlStateManager` references across `571` Java files.
+- **Next step:** Wait for upstream `26.3`/`26.4` branch (or schedule a dedicated wave to rewrite the 16 ATs and `RenderPipelines` helpers).

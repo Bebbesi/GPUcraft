@@ -1,0 +1,646 @@
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/BetterMineshaftGenerator.java b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/BetterMineshaftGenerator.java
+index 4b82f57..c0f5014 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/BetterMineshaftGenerator.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/BetterMineshaftGenerator.java
+@@ -7,10 +7,10 @@ import net.minecraft.core.Direction;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
++import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+ 
+ public class BetterMineshaftGenerator {
+-    public static void generateAndAddBigTunnelPiece(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource, int x, int y, int z, Direction direction, int chainLength) {
++    public static void generateAndAddBigTunnelPiece(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource, int x, int y, int z, Direction direction, int chainLength) {
+         if (chainLength > 3) { // will result in n + 2 max number of segments.
+             return;
+         }
+@@ -26,7 +26,7 @@ public class BetterMineshaftGenerator {
+         }
+     }
+ 
+-    public static BetterMineshaftPiece generateAndAddSmallTunnelPiece(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource, int x, int y, int z, Direction direction, int chainLength) {
++    public static BetterMineshaftPiece generateAndAddSmallTunnelPiece(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource, int x, int y, int z, Direction direction, int chainLength) {
+         BoundingBox boundingBox;
+         int rand = randomSource.nextInt(100);
+         BetterMineshaftConfiguration config = ((BetterMineshaftPiece) structurePiece).config;
+@@ -105,7 +105,7 @@ public class BetterMineshaftGenerator {
+         return null;
+     }
+ 
+-    public static BetterMineshaftPiece generateAndAddSideRoomPiece(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource, int x, int y, int z, Direction direction, int chainLength) {
++    public static BetterMineshaftPiece generateAndAddSideRoomPiece(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource, int x, int y, int z, Direction direction, int chainLength) {
+         BetterMineshaftConfiguration config = ((BetterMineshaftPiece) structurePiece).config;
+ 
+         BoundingBox boundingBox = SideRoom.determineBoxPosition(structurePieceAccessor, x, y, z, direction);
+@@ -119,7 +119,7 @@ public class BetterMineshaftGenerator {
+         return null;
+     }
+ 
+-    public static BetterMineshaftPiece generateAndAddSideRoomDungeonPiece(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource, int x, int y, int z, Direction direction, int chainLength) {
++    public static BetterMineshaftPiece generateAndAddSideRoomDungeonPiece(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource, int x, int y, int z, Direction direction, int chainLength) {
+         BetterMineshaftConfiguration config = ((BetterMineshaftPiece) structurePiece).config;
+ 
+         BoundingBox boundingBox = SideRoomDungeon.determineBoxPosition(structurePieceAccessor, x, y, z, direction);
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/BetterMineshaftPiece.java b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/BetterMineshaftPiece.java
+index 5879662..51d5d83 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/BetterMineshaftPiece.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/BetterMineshaftPiece.java
+@@ -14,6 +14,7 @@ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.BlockGetter;
+ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.WorldGenLevel;
++import net.minecraft.world.level.levelgen.feature.Feature;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.FallingBlock;
+@@ -22,10 +23,9 @@ import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+-import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
++import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
+ import net.minecraft.world.level.storage.loot.LootTable;
+@@ -102,7 +102,7 @@ public abstract class BetterMineshaftPiece extends StructurePiece {
+      * Does not actually place any blocks.
+      */
+     @Override
+-    public void addChildren(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource) {
++    public void addChildren(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource) {
+     }
+ 
+     /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+@@ -164,7 +164,7 @@ public abstract class BetterMineshaftPiece extends StructurePiece {
+      * Add decorations specific to a biome variant, such as snow.
+      */
+     protected void addBiomeDecorations(WorldGenLevel world, BoundingBox box, RandomSource randomSource, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+-        Registry<ConfiguredFeature<?, ?>> registry = world.registryAccess().lookup(Registries.CONFIGURED_FEATURE).get();
++        Registry<Feature> registry = world.registryAccess().lookup(Registries.FEATURE).get();
+ 
+         for (int x = minX; x <= maxX; x++) {
+             for (int y = minY; y <= maxY; y++) {
+@@ -224,7 +224,7 @@ public abstract class BetterMineshaftPiece extends StructurePiece {
+ 
+                     // Dead bushes
+                     if (config.decorationChances.deadBushChance > 0 && randomSource.nextFloat() < config.decorationChances.deadBushChance) {
+-                        if (state.isAir() && (stateBelow.is(Blocks.SAND) || stateBelow.is(Blocks.RED_SAND) || stateBelow.is(Blocks.TERRACOTTA) || stateBelow.is(Blocks.WHITE_TERRACOTTA) || stateBelow.is(Blocks.ORANGE_TERRACOTTA) || stateBelow.is(Blocks.YELLOW_TERRACOTTA) || stateBelow.is(Blocks.BROWN_TERRACOTTA) || stateBelow.is(Blocks.DIRT))) {
++                        if (state.isAir() && (stateBelow.is(Blocks.SAND) || stateBelow.is(Blocks.RED_SAND) || stateBelow.is(Blocks.TERRACOTTA) || stateBelow.is(Blocks.DYED_TERRACOTTA.pick(net.minecraft.world.item.DyeColor.WHITE)) || stateBelow.is(Blocks.DYED_TERRACOTTA.pick(net.minecraft.world.item.DyeColor.ORANGE)) || stateBelow.is(Blocks.DYED_TERRACOTTA.pick(net.minecraft.world.item.DyeColor.YELLOW)) || stateBelow.is(Blocks.DYED_TERRACOTTA.pick(net.minecraft.world.item.DyeColor.BROWN)) || stateBelow.is(Blocks.DIRT))) {
+                             this.placeBlock(world, Blocks.DEAD_BUSH.defaultBlockState(), x, y, z, box);
+                         }
+                     }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/BigTunnel.java b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/BigTunnel.java
+index 7d0e7a8..e4ae183 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/BigTunnel.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/BigTunnel.java
+@@ -14,7 +14,7 @@ import net.minecraft.core.Direction;
+ import net.minecraft.nbt.*;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.entity.EntitySpawnReason;
+-import net.minecraft.world.entity.EntityType;
++import net.minecraft.world.entity.EntityTypes;
+ import net.minecraft.world.entity.vehicle.minecart.MinecartChest;
+ import net.minecraft.world.entity.vehicle.minecart.MinecartTNT;
+ import net.minecraft.world.level.ChunkPos;
+@@ -27,7 +27,7 @@ import net.minecraft.world.level.block.state.properties.WallSide;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
++import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+ import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+ 
+@@ -118,7 +118,7 @@ public class BigTunnel extends BetterMineshaftPiece {
+     }
+ 
+     @Override
+-    public void addChildren(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource) {
++    public void addChildren(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource) {
+         Direction direction = this.getOrientation();
+         if (direction == null) {
+             return;
+@@ -402,7 +402,7 @@ public class BigTunnel extends BetterMineshaftPiece {
+             if (randomSource.nextFloat() < BetterMineshaftsCommon.CONFIG.spawnRates.mainShaftChestMinecartSpawnRate) {
+                 BlockPos blockPos = this.getWorldPos(LOCAL_X_END / 2, 1, z);
+                 if (box.isInside(blockPos) && !world.getBlockState(blockPos.below()).isAir()) {
+-                    MinecartChest chestMinecartEntity = EntityType.CHEST_MINECART.create(world.getLevel(), EntitySpawnReason.STRUCTURE);
++                    MinecartChest chestMinecartEntity = EntityTypes.CHEST_MINECART.create(world.getLevel(), EntitySpawnReason.STRUCTURE);
+                     if (chestMinecartEntity != null) {
+                         chestMinecartEntity.setInitialPos(blockPos.getX() + 0.5, blockPos.getY() + 0.5, blockPos.getZ() + 0.5);
+                         chestMinecartEntity.setLootTable(BuiltInLootTables.ABANDONED_MINESHAFT, randomSource.nextLong());
+@@ -418,7 +418,7 @@ public class BigTunnel extends BetterMineshaftPiece {
+             if (randomSource.nextFloat() < BetterMineshaftsCommon.CONFIG.spawnRates.mainShaftTntMinecartSpawnRate) {
+                 BlockPos blockPos = this.getWorldPos(LOCAL_X_END / 2, 1, z);
+                 if (box.isInside(blockPos) && !world.getBlockState(blockPos.below()).isAir()) {
+-                    MinecartTNT tntMinecartEntity = EntityType.TNT_MINECART.create(world.getLevel(), EntitySpawnReason.STRUCTURE);
++                    MinecartTNT tntMinecartEntity = EntityTypes.TNT_MINECART.create(world.getLevel(), EntitySpawnReason.STRUCTURE);
+                     if (tntMinecartEntity != null) {
+                         tntMinecartEntity.setInitialPos(blockPos.getX() + 0.5, blockPos.getY() + 0.5, blockPos.getZ() + 0.5);
+                         world.addFreshEntity(tntMinecartEntity);
+@@ -618,7 +618,7 @@ public class BigTunnel extends BetterMineshaftPiece {
+         }
+     }
+ 
+-    private void buildSideRoomsLeft(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource, Direction direction, int pieceLen) {
++    private void buildSideRoomsLeft(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource, Direction direction, int pieceLen) {
+         Direction nextPieceDirection;
+         StructurePiece newPiece;
+         for (int n = 0; n < (pieceLen - 1) - 10; n++) {
+@@ -659,7 +659,7 @@ public class BigTunnel extends BetterMineshaftPiece {
+         }
+     }
+ 
+-    private void buildSideRoomsRight(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource, Direction direction, int pieceLen) {
++    private void buildSideRoomsRight(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource, Direction direction, int pieceLen) {
+         Direction nextPieceDirection;
+         StructurePiece newPiece;
+         for (int n = 0; n < (pieceLen - 1) - 10; n++) {
+@@ -700,7 +700,7 @@ public class BigTunnel extends BetterMineshaftPiece {
+         }
+     }
+ 
+-    private void buildSmallShaftsLeft(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource, Direction direction, int pieceLen) {
++    private void buildSmallShaftsLeft(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource, Direction direction, int pieceLen) {
+         Direction nextPieceDirection;
+         StructurePiece newPiece;
+         for (int n = 0; n < (pieceLen - 1) - 4; n++) {
+@@ -742,7 +742,7 @@ public class BigTunnel extends BetterMineshaftPiece {
+         }
+     }
+ 
+-    private void buildSmallShaftsRight(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource, Direction direction, int pieceLen) {
++    private void buildSmallShaftsRight(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource, Direction direction, int pieceLen) {
+         Direction nextPieceDirection;
+         StructurePiece newPiece;
+         for (int n = 5; n < pieceLen; n++) {
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/LayeredIntersection4.java b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/LayeredIntersection4.java
+index 17b3f29..d2e66bf 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/LayeredIntersection4.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/LayeredIntersection4.java
+@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.state.properties.RailShape;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
++import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+ 
+ public class LayeredIntersection4 extends BetterMineshaftPiece {
+@@ -46,7 +46,7 @@ public class LayeredIntersection4 extends BetterMineshaftPiece {
+         super.addAdditionalSaveData(structurePieceSerializationContext, compoundTag);
+     }
+ 
+-    public static BoundingBox determineBoxPosition(StructurePieceAccessor structurePieceAccessor, int x, int y, int z, Direction direction) {
++    public static BoundingBox determineBoxPosition(StructurePiecesBuilder structurePieceAccessor, int x, int y, int z, Direction direction) {
+         BoundingBox blockBox = new BoundingBox(x, y - 3, z, x, (y - 3) + Y_AXIS_LEN - 1, z);
+         BoundingBoxAccessor blockBoxAccessor = (BoundingBoxAccessor) blockBox;
+         switch (direction) {
+@@ -81,7 +81,7 @@ public class LayeredIntersection4 extends BetterMineshaftPiece {
+     }
+ 
+     @Override
+-    public void addChildren(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource) {
++    public void addChildren(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource) {
+         Direction direction = this.getOrientation();
+         if (direction == null) {
+             return;
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/LayeredIntersection5.java b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/LayeredIntersection5.java
+index 98c0a8c..4f60554 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/LayeredIntersection5.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/LayeredIntersection5.java
+@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.state.properties.RailShape;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
++import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+ 
+ public class LayeredIntersection5 extends BetterMineshaftPiece {
+@@ -46,7 +46,7 @@ public class LayeredIntersection5 extends BetterMineshaftPiece {
+         super.addAdditionalSaveData(structurePieceSerializationContext, compoundTag);
+     }
+ 
+-    public static BoundingBox determineBoxPosition(StructurePieceAccessor structurePieceAccessor, int x, int y, int z, Direction direction) {
++    public static BoundingBox determineBoxPosition(StructurePiecesBuilder structurePieceAccessor, int x, int y, int z, Direction direction) {
+         BoundingBox blockBox = new BoundingBox(x, y, z, x, y + Y_AXIS_LEN - 1, z);
+ 
+         switch (direction) {
+@@ -77,7 +77,7 @@ public class LayeredIntersection5 extends BetterMineshaftPiece {
+     }
+ 
+     @Override
+-    public void addChildren(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource) {
++    public void addChildren(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource) {
+         Direction direction = this.getOrientation();
+         if (direction == null) {
+             return;
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/OreDeposit.java b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/OreDeposit.java
+index 9745f23..d0007ee 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/OreDeposit.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/OreDeposit.java
+@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
++import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+ 
+ import java.util.Arrays;
+@@ -79,7 +79,7 @@ public class OreDeposit extends BetterMineshaftPiece {
+         compoundTag.putInt("OreType", this.oreType.value);
+     }
+ 
+-    public static BoundingBox determineBoxPosition(StructurePieceAccessor structurePieceAccessor, int x, int y, int z, Direction direction) {
++    public static BoundingBox determineBoxPosition(StructurePiecesBuilder structurePieceAccessor, int x, int y, int z, Direction direction) {
+         BoundingBox blockBox = BoundingBoxHelper.boxFromCoordsWithRotation(x, y, z, SECONDARY_AXIS_LEN, Y_AXIS_LEN, MAIN_AXIS_LEN, direction);
+ 
+         // The following func call returns null if this new blockbox does not intersect with any pieces in the list.
+@@ -91,7 +91,7 @@ public class OreDeposit extends BetterMineshaftPiece {
+     }
+ 
+     @Override
+-    public void addChildren(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource) {
++    public void addChildren(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource) {
+         int r = randomSource.nextInt(100);
+ 
+         // Determine ore type
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SideRoom.java b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SideRoom.java
+index f132370..da6d3e3 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SideRoom.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SideRoom.java
+@@ -24,7 +24,7 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
++import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+ import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+ 
+@@ -58,7 +58,7 @@ public class SideRoom extends BetterMineshaftPiece {
+         compoundTag.putBoolean("hasDownstairs", this.hasDownstairs);
+     }
+ 
+-    public static BoundingBox determineBoxPosition(StructurePieceAccessor structurePiecesHolder, int x, int y, int z, Direction direction) {
++    public static BoundingBox determineBoxPosition(StructurePiecesBuilder structurePiecesHolder, int x, int y, int z, Direction direction) {
+         BoundingBox blockBox = BoundingBoxHelper.boxFromCoordsWithRotation(x, y, z, SECONDARY_AXIS_LEN, Y_AXIS_LEN, MAIN_AXIS_LEN, direction);
+ 
+         // The following func call returns null if this new blockbox does not intersect with any pieces in the list.
+@@ -70,7 +70,7 @@ public class SideRoom extends BetterMineshaftPiece {
+     }
+ 
+     @Override
+-    public void addChildren(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource) {
++    public void addChildren(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource) {
+         // Chance of generating side room dungeon downstairs
+         if (randomSource.nextFloat() < BetterMineshaftsCommon.CONFIG.spawnRates.workstationDungeonSpawnRate) {
+             Direction direction = this.getOrientation();
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SideRoomDungeon.java b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SideRoomDungeon.java
+index 8a5acbe..11650f9 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SideRoomDungeon.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SideRoomDungeon.java
+@@ -7,7 +7,7 @@ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.util.RandomSource;
+-import net.minecraft.world.entity.EntityType;
++import net.minecraft.world.entity.EntityTypes;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.StructureManager;
+ import net.minecraft.world.level.WorldGenLevel;
+@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
++import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+ import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+ 
+@@ -47,7 +47,7 @@ public class SideRoomDungeon extends BetterMineshaftPiece {
+         super.addAdditionalSaveData(structurePieceSerializationContext, compoundTag);
+     }
+ 
+-    public static BoundingBox determineBoxPosition(StructurePieceAccessor structurePieceAccessor, int x, int y, int z, Direction direction) {
++    public static BoundingBox determineBoxPosition(StructurePiecesBuilder structurePieceAccessor, int x, int y, int z, Direction direction) {
+         BoundingBox blockBox = new BoundingBox(x, y, z, x, y + Y_AXIS_LEN - 1, z);
+ 
+         switch (direction) {
+@@ -82,7 +82,7 @@ public class SideRoomDungeon extends BetterMineshaftPiece {
+     }
+ 
+     @Override
+-    public void addChildren(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource) {
++    public void addChildren(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource) {
+     }
+ 
+     @Override
+@@ -102,7 +102,7 @@ public class SideRoomDungeon extends BetterMineshaftPiece {
+         world.setBlock(spawnerPos, Blocks.SPAWNER.defaultBlockState(), 2);
+         BlockEntity blockEntity = world.getBlockEntity(spawnerPos);
+         if (blockEntity instanceof SpawnerBlockEntity) {
+-            ((SpawnerBlockEntity) blockEntity).setEntityId(EntityType.CAVE_SPIDER, randomSource);
++            ((SpawnerBlockEntity) blockEntity).setEntityId(EntityTypes.CAVE_SPIDER, randomSource);
+         }
+ 
+         // Cobwebs immediately surrounding chests
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SmallTunnel.java b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SmallTunnel.java
+index 49a2549..25a0edd 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SmallTunnel.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SmallTunnel.java
+@@ -13,7 +13,7 @@ import net.minecraft.nbt.IntTag;
+ import net.minecraft.nbt.ListTag;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.entity.EntitySpawnReason;
+-import net.minecraft.world.entity.EntityType;
++import net.minecraft.world.entity.EntityTypes;
+ import net.minecraft.world.entity.vehicle.minecart.MinecartChest;
+ import net.minecraft.world.entity.vehicle.minecart.MinecartChest;
+ import net.minecraft.world.entity.vehicle.minecart.MinecartTNT;
+@@ -28,7 +28,7 @@ import net.minecraft.world.level.block.state.properties.WallSide;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
++import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+ import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+ 
+@@ -67,7 +67,7 @@ public class SmallTunnel extends BetterMineshaftPiece {
+         compoundTag.put("Supports", listTag1);
+     }
+ 
+-    public static BoundingBox determineBoxPosition(StructurePieceAccessor structurePieceAccessor, int x, int y, int z, Direction direction) {
++    public static BoundingBox determineBoxPosition(StructurePiecesBuilder structurePieceAccessor, int x, int y, int z, Direction direction) {
+         BoundingBox blockBox = BoundingBoxHelper.boxFromCoordsWithRotation(x, y, z, SECONDARY_AXIS_LEN, Y_AXIS_LEN, MAIN_AXIS_LEN, direction);
+ 
+         // The following func call returns null if this new blockbox does not intersect with any pieces in the list.
+@@ -79,7 +79,7 @@ public class SmallTunnel extends BetterMineshaftPiece {
+     }
+ 
+     @Override
+-    public void addChildren(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource) {
++    public void addChildren(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource) {
+         Direction direction = this.getOrientation();
+         if (direction == null) {
+             return;
+@@ -134,7 +134,7 @@ public class SmallTunnel extends BetterMineshaftPiece {
+             if (randomSource.nextFloat() < BetterMineshaftsCommon.CONFIG.spawnRates.smallShaftChestMinecartSpawnRate) {
+                 BlockPos blockPos = this.getWorldPos(LOCAL_X_END / 2, 1, z);
+                 if (box.isInside(blockPos) && !world.getBlockState(blockPos.below()).isAir()) {
+-                    MinecartChest chestMinecartEntity = EntityType.CHEST_MINECART.create(world.getLevel(), EntitySpawnReason.STRUCTURE);
++                    MinecartChest chestMinecartEntity = EntityTypes.CHEST_MINECART.create(world.getLevel(), EntitySpawnReason.STRUCTURE);
+                     if (chestMinecartEntity != null) {
+                         chestMinecartEntity.setInitialPos(blockPos.getX() + 0.5, blockPos.getY() + 0.5, blockPos.getZ() + 0.5);
+                         chestMinecartEntity.setLootTable(BuiltInLootTables.ABANDONED_MINESHAFT, randomSource.nextLong());
+@@ -199,7 +199,7 @@ public class SmallTunnel extends BetterMineshaftPiece {
+             if (randomSource.nextFloat() < BetterMineshaftsCommon.CONFIG.spawnRates.smallShaftTntMinecartSpawnRate) {
+                 BlockPos blockPos = this.getWorldPos(LOCAL_X_END / 2, 1, z);
+                 if (box.isInside(blockPos) && !world.getBlockState(blockPos.below()).isAir()) {
+-                    MinecartTNT tntMinecartEntity = EntityType.TNT_MINECART.create(world.getLevel(), EntitySpawnReason.STRUCTURE);
++                    MinecartTNT tntMinecartEntity = EntityTypes.TNT_MINECART.create(world.getLevel(), EntitySpawnReason.STRUCTURE);
+                     if (tntMinecartEntity != null) {
+                         tntMinecartEntity.setInitialPos(blockPos.getX() + 0.5, blockPos.getY() + 0.5, blockPos.getZ() + 0.5);
+                         world.addFreshEntity(tntMinecartEntity);
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SmallTunnelStairs.java b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SmallTunnelStairs.java
+index 1a16f96..cbdf3c4 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SmallTunnelStairs.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SmallTunnelStairs.java
+@@ -18,7 +18,7 @@ import net.minecraft.world.level.block.state.properties.RailShape;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
++import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+ 
+ public class SmallTunnelStairs extends BetterMineshaftPiece {
+@@ -45,7 +45,7 @@ public class SmallTunnelStairs extends BetterMineshaftPiece {
+         super.addAdditionalSaveData(structurePieceSerializationContext, compoundTag);
+     }
+ 
+-    public static BoundingBox determineBoxPosition(StructurePieceAccessor structurePieceAccessor, int x, int y, int z, Direction direction) {
++    public static BoundingBox determineBoxPosition(StructurePiecesBuilder structurePieceAccessor, int x, int y, int z, Direction direction) {
+         BoundingBox blockBox = BoundingBoxHelper.boxFromCoordsWithRotation(x, y, z, SECONDARY_AXIS_LEN, Y_AXIS_LEN, MAIN_AXIS_LEN, direction);
+ 
+         // The following func call returns null if this new blockbox does not intersect with any pieces in the list.
+@@ -57,7 +57,7 @@ public class SmallTunnelStairs extends BetterMineshaftPiece {
+     }
+ 
+     @Override
+-    public void addChildren(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource) {
++    public void addChildren(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource) {
+         Direction direction = this.getOrientation();
+         if (direction == null) {
+             return;
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SmallTunnelTurn.java b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SmallTunnelTurn.java
+index 884d7fe..2e9575f 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SmallTunnelTurn.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/SmallTunnelTurn.java
+@@ -17,7 +17,7 @@ import net.minecraft.world.level.block.state.properties.RailShape;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
++import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+ 
+ import java.util.Arrays;
+@@ -66,7 +66,7 @@ public class SmallTunnelTurn extends BetterMineshaftPiece {
+         compoundTag.putInt("TurnDirection", this.turnDirection.value);
+     }
+ 
+-    public static BoundingBox determineBoxPosition(StructurePieceAccessor structurePieceAccessor, int x, int y, int z, Direction direction) {
++    public static BoundingBox determineBoxPosition(StructurePiecesBuilder structurePieceAccessor, int x, int y, int z, Direction direction) {
+         BoundingBox blockBox = BoundingBoxHelper.boxFromCoordsWithRotation(x, y, z, SECONDARY_AXIS_LEN, Y_AXIS_LEN, MAIN_AXIS_LEN, direction);
+ 
+         // The following func call returns null if this new blockbox does not intersect with any pieces in the list.
+@@ -78,7 +78,7 @@ public class SmallTunnelTurn extends BetterMineshaftPiece {
+     }
+ 
+     @Override
+-    public void addChildren(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource) {
++    public void addChildren(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource) {
+         Direction direction = this.getOrientation();
+         if (direction == null) {
+             return;
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/VerticalEntrance.java b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/VerticalEntrance.java
+index c333dec..636eb14 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/VerticalEntrance.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/VerticalEntrance.java
+@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
++import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+ 
+ public class VerticalEntrance extends BetterMineshaftPiece {
+@@ -75,7 +75,7 @@ public class VerticalEntrance extends BetterMineshaftPiece {
+     }
+ 
+     @Override
+-    public void addChildren(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource) {
++    public void addChildren(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource) {
+         Direction direction = this.getOrientation();
+         if (direction == null) {
+             return;
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/ZombieVillagerRoom.java b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/ZombieVillagerRoom.java
+index f4da46c..cf8469d 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/ZombieVillagerRoom.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/world/generator/pieces/ZombieVillagerRoom.java
+@@ -7,7 +7,7 @@ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.util.RandomSource;
+-import net.minecraft.world.entity.EntityType;
++import net.minecraft.world.entity.EntityTypes;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.StructureManager;
+ import net.minecraft.world.level.WorldGenLevel;
+@@ -18,7 +18,7 @@ import net.minecraft.world.level.block.state.properties.*;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+-import net.minecraft.world.level.levelgen.structure.StructurePieceAccessor;
++import net.minecraft.world.level.levelgen.structure.pieces.StructurePiecesBuilder;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+ import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+ 
+@@ -46,7 +46,7 @@ public class ZombieVillagerRoom extends BetterMineshaftPiece {
+         super.addAdditionalSaveData(structurePieceSerializationContext, compoundTag);
+     }
+ 
+-    public static BoundingBox determineBoxPosition(StructurePieceAccessor structurePieceAccessor, int x, int y, int z, Direction direction) {
++    public static BoundingBox determineBoxPosition(StructurePiecesBuilder structurePieceAccessor, int x, int y, int z, Direction direction) {
+         BoundingBox blockBox = BoundingBoxHelper.boxFromCoordsWithRotation(x, y, z, SECONDARY_AXIS_LEN, Y_AXIS_LEN, MAIN_AXIS_LEN, direction);
+ 
+         // The following func call returns null if this new blockbox does not intersect with any pieces in the list.
+@@ -58,7 +58,7 @@ public class ZombieVillagerRoom extends BetterMineshaftPiece {
+     }
+ 
+     @Override
+-    public void addChildren(StructurePiece structurePiece, StructurePieceAccessor structurePieceAccessor, RandomSource randomSource) {
++    public void addChildren(StructurePiece structurePiece, StructurePiecesBuilder structurePieceAccessor, RandomSource randomSource) {
+     }
+ 
+     @Override
+@@ -130,17 +130,17 @@ public class ZombieVillagerRoom extends BetterMineshaftPiece {
+         this.fill(world, box, 6, 2, 2, 6, 2, 4, Blocks.IRON_BARS.defaultBlockState());
+ 
+         // Beds
+-        this.placeBlock(world, Blocks.BLACK_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH).setValue(BedBlock.PART, BedPart.FOOT), 1, 1, 4, box);
+-        this.placeBlock(world, Blocks.BLACK_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH).setValue(BedBlock.PART, BedPart.HEAD), 1, 1, 5, box);
+-        this.placeBlock(world, Blocks.BLACK_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH).setValue(BedBlock.PART, BedPart.FOOT), 5, 1, 4, box);
+-        this.placeBlock(world, Blocks.BLACK_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH).setValue(BedBlock.PART, BedPart.HEAD), 5, 1, 5, box);
++        this.placeBlock(world, Blocks.BED.pick(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH).setValue(BedBlock.PART, BedPart.FOOT), 1, 1, 4, box);
++        this.placeBlock(world, Blocks.BED.pick(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH).setValue(BedBlock.PART, BedPart.HEAD), 1, 1, 5, box);
++        this.placeBlock(world, Blocks.BED.pick(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH).setValue(BedBlock.PART, BedPart.FOOT), 5, 1, 4, box);
++        this.placeBlock(world, Blocks.BED.pick(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH).setValue(BedBlock.PART, BedPart.HEAD), 5, 1, 5, box);
+ 
+         // Mob spawner
+         BlockPos spawnerPos = this.getWorldPos(3, 0, 3);
+         world.setBlock(spawnerPos, Blocks.SPAWNER.defaultBlockState(), 2);
+         BlockEntity blockEntity = world.getBlockEntity(spawnerPos);
+         if (blockEntity instanceof SpawnerBlockEntity) {
+-            ((SpawnerBlockEntity) blockEntity).setEntityId(EntityType.ZOMBIE_VILLAGER, randomSource);
++            ((SpawnerBlockEntity) blockEntity).setEntityId(EntityTypes.ZOMBIE_VILLAGER, randomSource);
+         }
+ 
+         // Wall with redstone torch in corner
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/module/ConfigModuleNeoForge.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/module/ConfigModuleNeoForge.java
+index 1ef6675..790e879 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/module/ConfigModuleNeoForge.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/bettermineshafts/module/ConfigModuleNeoForge.java
+@@ -11,7 +11,7 @@ import net.neoforged.neoforge.event.level.LevelEvent;
+ 
+ public class ConfigModuleNeoForge {
+     public static void init(ModContainer container) {
+-        container.registerConfig(ModConfig.Type.COMMON, BMConfigNeoForge.SPEC, "bettermineshafts-neoforge-26_1.toml");
++        container.registerConfig(ModConfig.Type.LOCAL, BMConfigNeoForge.SPEC, "bettermineshafts-neoforge-26_1.toml");
+         NeoForge.EVENT_BUS.addListener(ConfigModuleNeoForge::onWorldLoad);
+         BetterMineshaftsNeoForge.loadingContextEventBus.addListener(ConfigModuleNeoForge::onConfigChange);
+     }
+diff --git a/build.gradle b/build.gradle
+index 4f020ce..eb00eb2 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,7 +2,7 @@ plugins {
+     // see https://fabricmc.net/develop/ for new versions
+     id 'net.fabricmc.fabric-loom' version '1.15.5' apply false
+     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+-    id 'net.neoforged.moddev' version '2.0.141' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
+     id 'net.darkhax.curseforgegradle' version "${cursegradle_version}" apply false // curseforge publishing
+     id "com.modrinth.minotaur" version "2.+" apply false // modrinth publishing
+ }
+@@ -21,9 +21,9 @@ subprojects {
+     }
+ }
+ 
+-task publishCurseForge(dependsOn: [':Fabric:publishCurseForgeFabric', ':NeoForge:publishCurseForgeNeoForge']) {
++task publishCurseForge(dependsOn: [':NeoForge:publishCurseForgeNeoForge']) {
+ }
+-task publishModrinth(dependsOn: [':Fabric:modrinth', ':NeoForge:modrinth']) {
++task publishModrinth(dependsOn: [':NeoForge:modrinth']) {
+ }
+ task publishCurseAndModrinth(dependsOn: ['publishCurseForge', 'publishModrinth']) {
+ }
+\ No newline at end of file
+diff --git a/gradle.properties b/gradle.properties
+index 00cc781..d9337df 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -11,16 +11,16 @@ mod_description=The long-awaited and much-needed abandoned mineshaft overhaul!
+ mod_credits=Thanks so much to all my patrons!
+ license=LGPLv3
+ maven_group=com.yungnickyoung.minecraft.bettermineshafts
+-mc_version=26.1.2
+-mc_version_range=[26.1,)
+-mc_version_range_fabric=>=26.1
++mc_version=26.4
++mc_version_range=[26.4,)
++mc_version_range_fabric=>=26.4
+ ## This is the version of minecraft that the 'common' project uses, you can find a list of all versions here
+ ## https://projects.neoforged.net/neoforged/neoform
+-mc_version_neo_form=26.1.2-1
++mc_version_neo_form=26.4-1
+ 
+ # CurseForge/Modrinth Publishing
+ cursegradle_version=1.1.24
+-compatible_versions=26.1.1,26.1.2
++compatible_versions=26.4
+ curseforge_project_id_fabric=373591
+ curseforge_project_id_neoforge=389665
+ modrinth_project_id=HjmxVlSr
+@@ -36,9 +36,9 @@ clothconfig_version_fabric=26.1.154
+ modmenu_version_fabric=18.0.0-beta.1
+ 
+ # NeoForge
+-neoforge_version=26.1.2.75
+-neoforge_version_range=[26.1.2.75,)
+-neoforge_loader_version_range=[4,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4.0.32-beta,)
++neoforge_loader_version_range=[13,)
+ 
+ # Credentials for publishing. Gets overwritten with global gradle.properties.
+ # Hands off, pal. This is for YUNG only.
+diff --git a/settings.gradle b/settings.gradle
+index 2d3ff2e..630a58b 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -21,4 +21,4 @@ plugins {
+ }
+ 
+ rootProject.name = 'bettermineshafts'
+-include("Common", "Fabric", "NeoForge")
++include("Common", "NeoForge")

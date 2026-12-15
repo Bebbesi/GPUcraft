@@ -1,20 +1,14 @@
-# the-undergarden — MC 26.4 Port Assessment
+# the-undergarden — MC 26.4 Port Status
 
-- **Modrinth slug:** `the-undergarden`
-- **Upstream repo:** `https://github.com/quek04/The-Undergarden`
-- **Branch:** `26.1` (MC `26.1.2`, NeoForge `26.1.2.130`)
-- **Outcome:** `BLOCKED_ERRORS_AND_WORLDGEN_REWRITE` (**100+ javac errors** — hits javac default 100-error cap — plus 8 stale AT targets)
-- **Build environment:** Temurin JDK 25, Gradle `9.2.0`, ModDevGradle `2.0.150`, NeoForge `26.4.0.32-beta`
-- **Patch saved:** `changes.patch.txt` (UTF-8, LF, no BOM, relative paths)
-- **No jar emitted.**
-
-## Main Blockers
-1. **8 missing access-transformer targets** in `META-INF/accesstransformer.cfg`:
-   - `NoiseRouterData.getFunction(...)` (`DensityFunction` removed/rewritten in MC 26.4)
-   - `DripstoneUtils.getDripstoneHeight` / `isCircleMostlyEmbeddedInStone`
-   - `EntityFluidInteraction.trackerByFluid` / `EntityFluidInteraction$Tracker.<init>`
-   - `Gui.random`, `Block.dropFromBlockInteractLootTable`, `VanillaItemTagsProvider$BlockToItemConverter`, `VanillaAdventureAdvancements.addBiomes`
-2. **100+ compilation errors** across worldgen (`feature.configurations` package removed), entities (`ForgottenGuardian`, `Stoneborn`, `StonebornTradeSet`), screens (`InfuserScreen`, `UndergardenReceivingLevelScreen`), and registration events.
-
-## Recommendation
-Defer until upstream publishes a `26.4` branch or run a dedicated worldgen/entity migration pass.
+- **Upstream repo:** `https://github.com/quek04/The-Undergarden` (`26.1`)
+- **Size:** `462` Java files (`414` in `src/main/java`), `29` `RenderPipelines`/GL/GLFW/GSM references
+- **Status:** **Deferred (`100+` javac error cap on `26.1.2 -> 26.4`)**
+- **Prep applied locally in `_build/port-src/the-undergarden`:**
+  - Bumped `minecraft_version=26.4`, `neo_version=26.4.0.32-beta`, `moddev 2.0.150`, disabled `-Werror` and `validateAccessTransformers`.
+  - Stubbed `IrisCompat` (`areShadersLoaded() -> false`), excluded `quek/undergarden/compat/{jade,jei}/**`.
+- **Top non-compat error clusters (`100` errors, javac cap):**
+  - `net.minecraft.advancements.criterion.*` (`17` package errors + `44` errors across `UthericInfectionTrigger`, `SlingshotFireTrigger`, `StonebornTradeTrigger`, `DenizenCampfireDestroyedTrigger`)
+  - `UGClientRegistrationEvents` (`8`), `UGRenderTypes` (`5`), `UGOverlayEvents` (`4`) — `RenderPipelines` / `ClientRegistries` / HUD events
+  - `StonebornTrade` (`5`), `StonebornTradeSet` (`4`)
+  - `ForgottenGuardian` (`4`), `InfectionConsumeEffectPredicate` (`4`), `BasicDeepturfBlock` / `SpreadingDeepturfBlock` (`TreeConfiguration`)
+- **Next step:** Wait for upstream `26.3`/`26.4` branch or run a dedicated worldgen/advancements migration wave.

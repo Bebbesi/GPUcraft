@@ -916,3 +916,27 @@ La pack 1.21.1 resta completamente invariata.
 - **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
 - **Follow-up rapidi (fix da 1 riga per Wave 17)**: `AE2-Suite.candidate` (`EAEConfig.tapeWhitelist is null`), `Titanium-Suite` (`functionalstorage` `[26.4,)`, `titanium` `4.0.19`), `Mystical-Suite` (`mysticalagradditions` `[26.4,)`), `Yungs-Suite` (`betterdeserttemples` `ServerLevel.<init>`), `artifacts` (`expandability` `setInWater`), `t_and_t` (deadlock spawn).
 - **QA Patch**: **115/115** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+
+### Risultati Waves 17–20 — Macaw's 11/11, YUNG's 12/12, KubeJS, CC:Tweaked, OPAC, Re:Avaritia, Naturalist, SubtleEffects & GuardVillagers (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **278 jar** (**139** propri/portati [+24!] + **108** `BUMP` base + **31** `BUMP`/datapack extra).
+- **Nuovi/ricostruiti suite master (`_build/port-26-merged/`, tutti 0/0/0/0/0 GL/GLES/GLFW/`GlStateManager`/`blaze3d.opengl`, 0 split packages)**:
+  - **`Macaws-Suite-26.4.jar` (11/11 mod, 27.908 entry, 268 classi)**: tutti gli 11 mod `macaws-*` decompilati/portati (solo LAN privata).
+  - **`Yungs-Suite-26.4.jar` (12/12 mod, 618 classi)**: aggiunti `yungs-bridges`, `better-dungeons`, `better-mineshafts`, `better-end-island`, `yungs-extras`.
+  - **`AE2-Suite-26.4.candidate.jar` (8 mod, 2.581 classi)**: fixato `EAEConfig.tapeWhitelist` su `extended-ae` (rimangono 47 advancement `extendedae:recipes/misc/*`).
+  - **`Titanium-Suite-26.4.jar` (3 mod, 1.141 classi)** + **`Mystical-Suite-26.4.jar` (2 mod, 326 classi)**: version range fixati.
+- **Nuovi jar MC 26.4 compilati (tutti 0/0/0/0/0 GL/GLES/GLFW/GSM/B3D)**:
+  - **`kubejs-neoforge-26.4-8.0.6.jar`** (`429 → 0`, 1.096 classi)
+  - **`cc-tweaked-26.4-forge-1.122.0.jar`** (910 classi, native SDL + RenderPearl via `fabric-loom 1.20.2`!)
+  - **`open-parties-and-claims-neoforge-26.4-0.34.1.jar`** (1.075 classi)
+  - **`Re-Avaritia-neoforge-26.4-1.4.4-release.jar`** (`324 → 0`, 865 classi)
+  - **`naturalist-neoforge-26.4-2.0.7.jar`** (`546 → 0`, 539 classi, solo LAN privata)
+  - **`SubtleEffects-neoforge-26.4-1.15.3.jar`** (`84 → 0`, 499 classi)
+  - **`guardvillagers-5.0.2-26.4.jar`** (72 classi), **`codecui-26.4-1.4.12-neoforge.jar`** (`mavenLocal()`, 124 classi), **`valhelsia_core-neoforge-26.4-1.1.7.jar`** (76 classi, solo LAN privata), **`artifacts-neoforge-15.1.3.jar`**.
+- **Mega Boot Finale Solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W18_JDK26.md`)**: **PASS (`rc=0`)** con **129 jar / 14 su 18 suite master / `10.854` advancement** (+36 vs W16!).
+  - **Nuovi verdi W17–20**: **`guardvillagers`**, **`codecui`**, **`naturalist`**.
+  - Cold boot (fresh world): Wall-to-`Done` **`109.426s`**, MC `Done` **`8.076s`**, Total `114.695s`, RSS **`3375.8 MB`** (Peak `3739.4 MB`).
+  - AOT Train (`w18_jdk26.aot` = `207.6 MB`): Wall-to-`Done` `108.126s`, MC `Done` `2.649s`, RSS `3123.0 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`86.302s` (−21.1%!)**, MC `Done` **`1.504s`**, Total **`91.469s`**, RSS **`3095.6 MB`** (Peak **`3533.9 MB`**).
+- **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+- *(Nota: nessun codice decompilato o jar di terze parti committato su GitHub; solo note tecniche e patch pulite.)*
