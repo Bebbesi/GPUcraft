@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using OalgoCraft.Launcher.Models;
 using OalgoCraft.Launcher.Services;
 
@@ -11,7 +13,13 @@ namespace OalgoCraft.Launcher;
 
 public partial class MainWindow : Window
 {
+    private static readonly Regex UsernamePattern = new("^[A-Za-z0-9_]{3,16}$", RegexOptions.Compiled);
+
     private readonly MicrosoftAuthService _authService = new();
+    private readonly AccessService _access = new();
+    private bool _accessGranted;
+    private bool _registerMode;
+    private bool _gateBusy;
     private readonly MinecraftLaunchService _launchService;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Storyboard _progressAnimation;
@@ -56,7 +64,209 @@ public partial class MainWindow : Window
         Panorama.SizeChanged += (_, _) => LayoutPanorama();
         StateChanged += (_, _) => OnWindowStateChanged();
         Loaded += (_, _) => SetPanoramaRunning(true);
+        Loaded += async (_, _) => await CheckAccessAsync();
         Closed += (_, _) => SetPanoramaRunning(false);
+        Closed += (_, _) => _access.Dispose();
+    }
+
+    // ------------------------------------------------------------------ access gate
+    // The launcher opens only for an OalgoCraft account on the server's whitelist. The server is asked at start
+    // and again before Play and Repair, so a removed player is locked out at once. No answer means locked.
+
+    private enum Gate { Checking, SignIn, Locked, Offline, Open }
+
+    private void ShowGate(Gate gate)
+    {
+        _accessGranted = gate == Gate.Open;
+        var open = _accessGranted ? Visibility.Visible : Visibility.Collapsed;
+        MenuGrid.Visibility = open;
+        AccountPanel.Visibility = open;
+        LauncherAccountLine.Visibility = open;
+        AccessGate.Visibility = _accessGranted ? Visibility.Collapsed : Visibility.Visible;
+        GateChecking.Visibility = gate == Gate.Checking ? Visibility.Visible : Visibility.Collapsed;
+        GateSignIn.Visibility = gate == Gate.SignIn ? Visibility.Visible : Visibility.Collapsed;
+        GateLocked.Visibility = gate == Gate.Locked ? Visibility.Visible : Visibility.Collapsed;
+        GateOffline.Visibility = gate == Gate.Offline ? Visibility.Visible : Visibility.Collapsed;
+
+        PlayButton.IsDefault = _accessGranted;
+        GateSubmitButton.IsDefault = gate == Gate.SignIn;
+        GateRecheckButton.IsDefault = gate == Gate.Locked;
+        GateRetryButton.IsDefault = gate == Gate.Offline;
+        GateOfflineLogout.Visibility = _access.HasSavedLogin ? Visibility.Visible : Visibility.Collapsed;
+
+        if (_accessGranted)
+            LauncherAccountText.Text = $"OalgoCraft account: {_access.SavedUser}";
+        if (gate == Gate.SignIn)
+            Dispatcher.BeginInvoke(() => (GateUserBox.Text.Length == 0 ? (Control)GateUserBox : GatePassBox).Focus(),
+                DispatcherPriority.Input);
+        UpdateButtons();
+    }
+
+    private async Task CheckAccessAsync()
+    {
+        if (!_access.HasSavedLogin)
+        {
+            ShowSignIn(register: false);
+            return;
+        }
+
+        ShowGate(Gate.Checking);
+        await AskServerAsync();
+    }
+
+    /// <summary>Asks the server now. True only when it answers that this account has access.</summary>
+    private async Task<bool> AskServerAsync()
+    {
+        try
+        {
+            var state = await _access.CheckAsync();
+            ApplyAccess(state);
+            return state.HasAccess;
+        }
+        catch (AccessDeniedException exception) when (exception.LoginExpired)
+        {
+            ShowSignIn(register: false, exception.Message, error: true);
+        }
+        catch (Exception exception)
+        {
+            GateOfflineText.Text = exception.Message;
+            ShowGate(Gate.Offline);
+        }
+        return false;
+    }
+
+    private void ApplyAccess(AccessState state)
+    {
+        if (state.HasAccess)
+        {
+            ShowGate(Gate.Open);
+            return;
+        }
+
+        GateLockedName.Text = state.User;
+        ShowGate(Gate.Locked);
+    }
+
+    private void ShowSignIn(bool register, string? message = null, bool error = false)
+    {
+        _registerMode = register;
+        GateSignInEyebrow.Text = register ? "NEW PLAYER" : "OALGOCRAFT ACCOUNT";
+        GateSignInTitle.Text = register ? "Create an account" : "Log in";
+        GateSignInBody.Text = register
+            ? "Pick a username and a password. Then ask the server owner to add your username to the player list."
+            : "OalgoCraft is invite-only. Log in with your OalgoCraft account to open the launcher.";
+        GateSubmitButton.Content = register ? "Create account" : "Log in";
+        GateSwitchButton.Content = register ? "I have an account. Log in" : "New here? Create an account";
+        GateConfirmPanel.Visibility = register ? Visibility.Visible : Visibility.Collapsed;
+        GatePassBox.Clear();
+        GateConfirmBox.Clear();
+        ShowGateHint(message ?? (register ? "Username: 3 to 16 letters, numbers or underscores. Password: 8 characters or more." : ""),
+            error);
+        ShowGate(Gate.SignIn);
+    }
+
+    private void ShowGateHint(string text, bool error, Border? field = null)
+    {
+        GateHint.Text = text;
+        GateHint.Foreground = (Brush)FindResource(error ? "Danger" : "Muted");
+        foreach (var frame in new[] { GateUserFrame, GatePassFrame, GateConfirmFrame })
+            frame.BorderBrush = (Brush)FindResource(frame == field ? "Danger" : "Edge");
+    }
+
+    private async void GateSubmitButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gateBusy)
+            return;
+
+        var username = GateUserBox.Text.Trim();
+        var password = GatePassBox.Password;
+        if (!UsernamePattern.IsMatch(username))
+        {
+            ShowGateHint("Use 3 to 16 letters, numbers or underscores for the username, with no spaces.", true, GateUserFrame);
+            GateUserBox.Focus();
+            return;
+        }
+        if (password.Length == 0 || (_registerMode && password.Length < 8))
+        {
+            ShowGateHint(_registerMode ? "Use a password of 8 characters or more." : "Enter your password.", true, GatePassFrame);
+            GatePassBox.Focus();
+            return;
+        }
+        if (_registerMode && password != GateConfirmBox.Password)
+        {
+            ShowGateHint("The two passwords are different.", true, GateConfirmFrame);
+            GateConfirmBox.Focus();
+            return;
+        }
+
+        SetGateBusy(true);
+        ShowGateHint(_registerMode ? "Creating your account…" : "Logging in…", false);
+        try
+        {
+            var state = _registerMode
+                ? await _access.RegisterAsync(username, password)
+                : await _access.LoginAsync(username, password);
+            GatePassBox.Clear();
+            GateConfirmBox.Clear();
+            ApplyAccess(state);
+        }
+        catch (Exception exception)
+        {
+            ShowGateHint(exception.Message, true);
+        }
+        finally
+        {
+            SetGateBusy(false);
+        }
+    }
+
+    private void SetGateBusy(bool busy)
+    {
+        _gateBusy = busy;
+        GateUserBox.IsEnabled = !busy;
+        GatePassBox.IsEnabled = !busy;
+        GateConfirmBox.IsEnabled = !busy;
+        GateSubmitButton.IsEnabled = !busy;
+        GateSwitchButton.IsEnabled = !busy;
+        GateRecheckButton.IsEnabled = !busy;
+        GateRetryButton.IsEnabled = !busy;
+        ShowProgress(busy);
+    }
+
+    private void GateSwitchButton_Click(object sender, RoutedEventArgs e) => ShowSignIn(!_registerMode);
+
+    private async void GateRecheckButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gateBusy)
+            return;
+        SetGateBusy(true);
+        ShowGate(Gate.Checking);
+        try
+        {
+            await AskServerAsync();
+        }
+        finally
+        {
+            SetGateBusy(false);
+        }
+    }
+
+    private async void GateLogoutButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gateBusy || _busy || _gameProcess is not null)
+            return;
+        await _access.LogoutAsync();
+        GateUserBox.Clear();
+        ShowSignIn(register: false);
+    }
+
+    /// <summary>Before anything that uses the pack: ask the server again. Locks the launcher if the answer is no.</summary>
+    private async Task<bool> ConfirmAccessAsync()
+    {
+        if (!_accessGranted)
+            return false;
+        SetStatus("Checking your access…");
+        return await AskServerAsync();
     }
 
     // ------------------------------------------------------------------ panorama
@@ -196,8 +406,15 @@ public partial class MainWindow : Window
 
     private async void PlayButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || _gameProcess is not null)
+        if (_busy || _gameProcess is not null || !_accessGranted)
             return;
+
+        SetBusy(true);
+        var allowed = await ConfirmAccessAsync();
+        SetBusy(false);
+        if (!allowed)
+            return;
+
         if (_account is null && !ShowLogin())
             return;
         var account = _account!;
@@ -256,10 +473,15 @@ public partial class MainWindow : Window
 
     private async void RepairButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy)
+        if (_busy || !_accessGranted)
             return;
 
         SetBusy(true);
+        if (!await ConfirmAccessAsync())
+        {
+            SetBusy(false);
+            return;
+        }
         SetStatus("Checking pack files…");
         try
         {
@@ -283,6 +505,8 @@ public partial class MainWindow : Window
 
     private void FilesButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!_accessGranted)
+            return;
         try
         {
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_launchService.Paths.GameDirectory}\"")
@@ -367,10 +591,13 @@ public partial class MainWindow : Window
     private void UpdateButtons()
     {
         var idle = !_busy && _gameProcess is null;
-        PlayButton.IsEnabled = idle;
-        RepairButton.IsEnabled = idle;
-        MemorySlider.IsEnabled = idle;
-        AccountActionButton.IsEnabled = idle;
+        var open = idle && _accessGranted;
+        PlayButton.IsEnabled = open;
+        RepairButton.IsEnabled = open;
+        FilesButton.IsEnabled = _accessGranted;
+        MemorySlider.IsEnabled = open;
+        AccountActionButton.IsEnabled = open;
+        LauncherLogoutButton.IsEnabled = idle;
     }
 
     private void ShowProgress(bool show)

@@ -99,7 +99,7 @@ public static class AccountStore
         return $"{hex[..8]}-{hex[8..12]}-{hex[12..16]}-{hex[16..20]}-{hex[20..]}".ToLowerInvariant();
     }
 
-    private static string Protect(string value)
+    internal static string Protect(string value)
     {
         var inputBytes = Encoding.UTF8.GetBytes(value);
         var input = CreateBlob(inputBytes);
@@ -126,7 +126,7 @@ public static class AccountStore
         }
     }
 
-    private static string Unprotect(string value)
+    internal static string Unprotect(string value)
     {
         var input = CreateBlob(Convert.FromBase64String(value));
         try

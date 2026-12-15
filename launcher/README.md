@@ -12,6 +12,23 @@ Sign-in uses the Minecraft Java title client on Microsoft's consumer endpoints (
 
 The launcher starts Minecraft with `-Xms1G` and the `-Xmx` chosen on the memory slider (8 GB by default). 8 GB is enough to join a server; singleplayer needs 10 GB ([INSTALL.md](../documentation/INSTALL.md)). Minecraft uses about 2 GB of RAM more than the heap.
 
+## Access (whitelist)
+
+The launcher opens only for an **OalgoCraft account on the whitelist**. At start it asks for a username and password
+(**Log in**, or **Create an account**; no email). It then asks the OalgoCraft access server
+(`https://access.setupr.xyz:6767`, see [whitelistserver/README.md](../whitelistserver/README.md)) whether that account
+is on the list:
+
+* on the list: the normal launcher opens;
+* not on the list: it stays locked and says *You don't have access to this modpack yet*. **Check again** asks the
+  server again without a restart;
+* server unreachable: it stays locked, with **Try again**.
+
+The server is asked again before **Play** and **Repair files**, so a player you remove is locked out straight away.
+The login token is kept with Windows DPAPI in `%APPDATA%\OalgoCraftLauncher\access.json`; **Log out** (bottom right)
+removes it. Debug builds can point at a test server with the `OALGOCRAFT_ACCESS_URL` environment variable; release
+builds always use the real server.
+
 ## Accounts
 
 The launcher stores one active account. Sign out before choosing another account. Offline login creates a local player name and works in singleplayer or on servers configured for offline accounts. It does not authenticate ownership or allow access to online-mode servers.
