@@ -1,0 +1,154 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 6ddfd9c..30446ab 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -98,7 +98,7 @@ modstitch {
+                 "26.1", "26.1.1", "26.1.2" -> 101
+                 "26.2" -> 107
+                 "26.3" -> 121
+-                "26.4-snapshot-8" -> 127
++                "26.4", "26.4-snapshot-8" -> 127
+                 else -> throw IllegalArgumentException("Please store the data pack version for $mcVersion in build.gradle.kts! https://minecraft.wiki/w/Pack_format#List_of_pack_formats")
+             }.toString()
+         )
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index a351597..fa8eaad 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.6.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index b546e48..18ceae5 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -25,18 +25,18 @@ stonecutter {
+             loaders.forEach { version("$name-$it", mcVersion) }
+ 
+         //mc("1.19.2", loaders = listOf("fabric", "forge"))
+-        mc("1.20.1", loaders = listOf("fabric", /*"forge"*/))
+-        mc("1.21.1", loaders = listOf("fabric", "neoforge"))
+-        mc("1.21.3", loaders = listOf("fabric", "neoforge"))
+-        mc("1.21.4", loaders = listOf("fabric", "neoforge"))
+-        mc("1.21.5", loaders = listOf("fabric", "neoforge"))
+-        mc("1.21.8", loaders = listOf("fabric", "neoforge"))
+-        mc("1.21.10", loaders = listOf("fabric", "neoforge"))
+-        mc("1.21.11", loaders = listOf("fabric", "neoforge"))
+-        mc("26.1", loaders = listOf("fabric", "neoforge"))
+-        mc("26.2", loaders = listOf("fabric", "neoforge"))
+-        mc("26.3", loaders = listOf("fabric", "neoforge"))
+-        mc("26.4", loaders = listOf("fabric", /*"neoforge"*/))
++        //mc("1.20.1", loaders = listOf("fabric", /*"forge"*/))
++        //mc("1.21.1", loaders = listOf("fabric", "neoforge"))
++        //mc("1.21.3", loaders = listOf("fabric", "neoforge"))
++        //mc("1.21.4", loaders = listOf("fabric", "neoforge"))
++        //mc("1.21.5", loaders = listOf("fabric", "neoforge"))
++        //mc("1.21.8", loaders = listOf("fabric", "neoforge"))
++        //mc("1.21.10", loaders = listOf("fabric", "neoforge"))
++        //mc("1.21.11", loaders = listOf("fabric", "neoforge"))
++        //mc("26.1", loaders = listOf("fabric", "neoforge"))
++        //mc("26.2", loaders = listOf("fabric", "neoforge"))
++        //mc("26.3", loaders = listOf("fabric", "neoforge"))
++        mc("26.4", loaders = listOf("neoforge"))
+     }
+ }
+ rootProject.name = settings.extra["mod.name"] as String
+diff --git a/src/main/kotlin/baunilla/primity/compat/ReliableRemoverCompat.kt b/src/main/kotlin/baunilla/primity/compat/ReliableRemoverCompat.kt
+index f8d0f5d..bd5b175 100644
+--- a/src/main/kotlin/baunilla/primity/compat/ReliableRemoverCompat.kt
++++ b/src/main/kotlin/baunilla/primity/compat/ReliableRemoverCompat.kt
+@@ -3,7 +3,6 @@ package baunilla.primity.compat
+ import baunilla.primity.Primity
+ import baunilla.primity.config.PrimityConfig
+ import baunilla.primity.platform.PrimityPlatform
+-import com.evandev.reliable_remover.config.RuleManager
+ import java.io.File
+ import java.nio.file.Files
+ import java.nio.file.Path
+@@ -18,8 +17,16 @@ object ReliableRemoverCompat {
+   }
+ ]"""
+ 
++    private fun loadRuleManager() {
++        try {
++            Class.forName("com.evandev.reliable_remover.config.RuleManager").getMethod("load").invoke(null)
++        } catch (e: Exception) {
++            Primity.LOGGER.warn("Failed to invoke Reliable Remover RuleManager.load()", e)
++        }
++    }
++
+     fun generatePrimityConfig() {
+-        RuleManager.load()
++        loadRuleManager()
+         if (findPrimityConfigFile() != null) return
+ 
+         try {
+@@ -42,7 +49,7 @@ object ReliableRemoverCompat {
+             File(reliableRemoverConfigDir.resolve("primity.json.disabled").toString())
+         }
+         findPrimityConfigFile()?.toFile()?.renameTo(renamedFile)
+-        RuleManager.load()
++        loadRuleManager()
+     }
+ 
+     private val reliableRemoverConfigDir = PrimityPlatform.configDir.resolve("reliable_remover")
+diff --git a/stonecutter.gradle.kts b/stonecutter.gradle.kts
+index b5ed3dc..388cb73 100644
+--- a/stonecutter.gradle.kts
++++ b/stonecutter.gradle.kts
+@@ -8,11 +8,11 @@ plugins {
+     id("dev.isxander.modstitch.base") version "0.8.5" apply false
+     id("net.fabricmc.fabric-loom") version "1.17-SNAPSHOT" apply false
+     id("net.fabricmc.fabric-loom-remap") version "1.17-SNAPSHOT" apply false
+-    id("net.neoforged.moddev") version "2.0.147" apply false
++    id("net.neoforged.moddev") version "2.0.150" apply false
+ 
+     id("co.uzzu.dotenv.gradle") version "4.0.0"
+ }
+-stonecutter active "1.21.1-fabric"
++stonecutter active "26.4-neoforge"
+ 
+ allprojects {
+     repositories {
+diff --git a/stonecutter.properties.toml b/stonecutter.properties.toml
+index d94266f..42bc54f 100644
+--- a/stonecutter.properties.toml
++++ b/stonecutter.properties.toml
+@@ -46,12 +46,12 @@ range.yacl = "[3,)"
+ deps.mixinextras = "0.5.5"
+ 
+ ["26.4"]
+-deps.minecraft = "26.4-snapshot-8"
+-deps.yacl = "3.9.10+26.4"
++deps.minecraft = "26.4"
++deps.yacl = "3.9.12+26.4"
+ comp.modmenu = "22.0.0-alpha.1"
+-comp.reliableRemover = "3.3.0+26.3"
+-pub.modrinth.minecraftVersions = ["26.4-snapshot-8"]
+-pub.curseforge.minecraftVersions = ["26.4-snapshot"]
++# comp.reliableRemover = "3.3.0+26.3"
++pub.modrinth.minecraftVersions = ["26.4"]
++pub.curseforge.minecraftVersions = ["26.4"]
+ 
+ ["26.3"]
+ deps.minecraft = "26.3"
+diff --git a/versions/26.4-neoforge/gradle.properties b/versions/26.4-neoforge/gradle.properties
+new file mode 100644
+index 0000000..e9f8b8f
+--- /dev/null
++++ b/versions/26.4-neoforge/gradle.properties
+@@ -0,0 +1,9 @@
++modstitch.platform=moddevgradle
++
++# NeoForge: https://projects.neoforged.net/neoforged/neoforge
++deps.neoforge=26.4.0.32-beta
++# Kotlin For Forge: matches local kotlinforforge-6.6.0-all.jar
++deps.kotlinForForge=6.6.0
++range.kotlinForForge=[6,)
++
++range.minecraft=[26.4,)

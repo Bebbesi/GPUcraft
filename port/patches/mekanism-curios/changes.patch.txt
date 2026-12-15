@@ -81,6 +81,43 @@ index 490a7e1..0756c03 100644
 -curiosVersionRange=[9,)
 +curiosVersion=18.0.0
 +curiosVersionRange=[18.0.0-beta,)
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/MekanismCurios.java b/src/main/java/dev/tonimatas/mekanismcurios/MekanismCurios.java
+index 8867361..e9ff973 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/MekanismCurios.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/MekanismCurios.java
+@@ -6,6 +6,7 @@ import dev.tonimatas.mekanismcurios.networking.OpenSlotActionPacket;
+ import dev.tonimatas.mekanismcurios.networking.QuickTeleportActionPacket;
+ import dev.tonimatas.mekanismcurios.util.CuriosSlots;
+ import mekanism.common.registries.MekanismItems;
++import mekanism.common.util.ItemAccessUtils;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Player;
+@@ -18,6 +19,8 @@ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+ import net.neoforged.neoforge.network.handling.MainThreadPayloadHandler;
+ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
++import net.neoforged.neoforge.transfer.item.ItemResource;
+ import org.slf4j.Logger;
+ import top.theillusivec4.curios.api.CuriosApi;
+ import top.theillusivec4.curios.api.CuriosCapability;
+@@ -73,6 +76,15 @@ public class MekanismCurios {
+         }
+     }
+ 
++    public static ItemAccess getHandOrCuriosItemAccess(Player player, InteractionHand hand) {
++        if (hand == null) {
++            ItemStack curiosStack = MekanismCurios.getSlot(player);
++            return ItemAccessUtils.sideEffectFreeAccess(ItemResource.of(curiosStack));
++        } else {
++            return ItemAccessUtils.playerHandAccess(player, hand);
++        }
++    }
++
+     public static SlotResult getCuriosSlot(Player player, SlotContext slotContext) {
+         Optional<ICuriosItemHandler> curiosInventory = CuriosApi.getCuriosInventory(player);
+         return curiosInventory.flatMap(iCuriosItemHandler -> iCuriosItemHandler.findCurio(slotContext.identifier(), slotContext.index())).orElse(null);
 diff --git a/src/main/java/dev/tonimatas/mekanismcurios/MekanismCuriosClient.java b/src/main/java/dev/tonimatas/mekanismcurios/MekanismCuriosClient.java
 index b93077e..1974acf 100644
 --- a/src/main/java/dev/tonimatas/mekanismcurios/MekanismCuriosClient.java
@@ -156,11 +193,61 @@ index 2802458..6e36126 100644
 +        ((RegistryFriendlyByteBuf) buf).writeNullable((InteractionHand) hand, FriendlyByteBuf::writeEnum);
      }
  }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/ItemSecurityUtilsMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/ItemSecurityUtilsMixin.java
+index 292f6bb..84cab87 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/ItemSecurityUtilsMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/ItemSecurityUtilsMixin.java
+@@ -4,15 +4,15 @@ import dev.tonimatas.mekanismcurios.MekanismCurios;
+ import mekanism.common.lib.security.ItemSecurityUtils;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Player;
+-import net.minecraft.world.item.ItemStack;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+ @Mixin(ItemSecurityUtils.class)
+ public class ItemSecurityUtilsMixin {
+-    @Redirect(method = "claimOrOpenGui", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;"))
+-    private ItemStack mci$claimOrOpenGui$getItemInHand(Player instance, InteractionHand interactionHand) {
+-        return MekanismCurios.getHandOrCuriosItem(instance, interactionHand);
++    @Redirect(method = "claimOrOpenGui", at = @At(value = "INVOKE", target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"))
++    private ItemAccess mci$claimOrOpenGui$playerHandAccess(Player instance, InteractionHand interactionHand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(instance, interactionHand);
+     }
+ }
 diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerMixin.java
-index 37bcd95..566e8e2 100644
+index 37bcd95..667600d 100644
 --- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerMixin.java
 +++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerMixin.java
-@@ -36,7 +36,7 @@ public class MekanismItemContainerMixin {
+@@ -7,6 +7,7 @@ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Shadow;
+@@ -21,13 +22,15 @@ public class MekanismItemContainerMixin {
+     @Final
+     protected InteractionHand hand;
+ 
+-    @Shadow protected ItemStack stack;
++    @Shadow
++    @Final
++    protected ItemAccess itemAccess;
+ 
+     @Inject(method = "stillValid", at = @At("HEAD"), cancellable = true)
+     private void mci$stillValid(Player player, CallbackInfoReturnable<Boolean> cir) {
+         if (this.hand == null) {
+             ItemStack curiosStack = MekanismCurios.getSlot(player);
+-            boolean validCurios = !curiosStack.isEmpty() && (curiosStack.is(this.stack.getItem()));
++            boolean validCurios = !curiosStack.isEmpty() && curiosStack.is(this.itemAccess.getResource().getItem());
+             cir.setReturnValue(validCurios);
+         }
+     }
+@@ -36,7 +39,7 @@ public class MekanismItemContainerMixin {
      private void mci$addInventorySlots(Inventory inventory, CallbackInfo ci) {
          if (this.hand == null) {
              for (int i = 0; i < Inventory.getSelectionSize(); i++) {
@@ -170,23 +257,26 @@ index 37bcd95..566e8e2 100644
                      ((MekanismItemContainer) (Object) this).track(SyncableItemStack.create(() -> inventory.getItem(index), item -> inventory.setItem(index, item)));
                  }
 diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerTypeMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerTypeMixin.java
-index d001aad..efa6755 100644
+index d001aad..b78d7a8 100644
 --- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerTypeMixin.java
 +++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerTypeMixin.java
-@@ -1,27 +1,47 @@
+@@ -1,27 +1,83 @@
  package dev.tonimatas.mekanismcurios.mixins;
  
++import dev.tonimatas.mekanismcurios.MekanismCurios;
  import mekanism.common.inventory.container.type.MekanismItemContainerType;
 -import net.minecraft.network.FriendlyByteBuf;
  import net.minecraft.network.RegistryFriendlyByteBuf;
 +import net.minecraft.network.codec.StreamCodec;
  import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.player.Player;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
  import org.spongepowered.asm.mixin.Mixin;
  import org.spongepowered.asm.mixin.injection.At;
  import org.spongepowered.asm.mixin.injection.Redirect;
  
-+// Mekanism 10.8 (MC 26.4) decodes InteractionHand via ItemContainerProvider.ITEM_DATA.decode(buf)
-+// and renamed lambda$qioDashboard$3 to lambda$qioDashboard$1.
++// Mekanism 10.8 (MC 26.4) decodes InteractionHand via ItemContainerProvider.ITEM_DATA.decode(buf),
++// renamed lambda$qioDashboard$3 to lambda$qioDashboard$1, and uses ItemAccessUtils.playerHandAccess.
  @Mixin(MekanismItemContainerType.class)
  public class MekanismItemContainerTypeMixin {
 -    @Redirect(method = "lambda$item$0", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/RegistryFriendlyByteBuf;readEnum(Ljava/lang/Class;)Ljava/lang/Enum;"))
@@ -207,6 +297,21 @@ index d001aad..efa6755 100644
 -    private static Enum<?> mci$item$1(RegistryFriendlyByteBuf instance, Class<FriendlyByteBuf> aClass) {
 -        return instance.readNullable(b -> b.readEnum(InteractionHand.class));
 +    @Redirect(
++            method = "lambda$item$0",
++            at = @At(
++                    value = "INVOKE",
++                    target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"
++            )
++    )
++    private static ItemAccess mci$item$0$access(Player player, InteractionHand hand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(player, hand);
+     }
+-    
+-    @Redirect(method = "lambda$qioDashboard$3", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/RegistryFriendlyByteBuf;readEnum(Ljava/lang/Class;)Ljava/lang/Enum;"))
+-    private static Enum<?> mci$qioDashboard(RegistryFriendlyByteBuf instance, Class<FriendlyByteBuf> aClass) {
+-        return instance.readNullable(b -> b.readEnum(InteractionHand.class));
++
++    @Redirect(
 +            method = "lambda$item$1",
 +            at = @At(
 +                    value = "INVOKE",
@@ -215,11 +320,18 @@ index d001aad..efa6755 100644
 +    )
 +    private static Object mci$item$1(StreamCodec<?, ?> codec, Object buf) {
 +        return ((RegistryFriendlyByteBuf) buf).readNullable(b -> b.readEnum(InteractionHand.class));
-     }
--    
--    @Redirect(method = "lambda$qioDashboard$3", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/RegistryFriendlyByteBuf;readEnum(Ljava/lang/Class;)Ljava/lang/Enum;"))
--    private static Enum<?> mci$qioDashboard(RegistryFriendlyByteBuf instance, Class<FriendlyByteBuf> aClass) {
--        return instance.readNullable(b -> b.readEnum(InteractionHand.class));
++    }
++
++    @Redirect(
++            method = "lambda$item$1",
++            at = @At(
++                    value = "INVOKE",
++                    target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"
++            )
++    )
++    private static ItemAccess mci$item$1$access(Player player, InteractionHand hand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(player, hand);
++    }
 +
 +    @Redirect(
 +            method = "lambda$qioDashboard$1",
@@ -230,8 +342,166 @@ index d001aad..efa6755 100644
 +    )
 +    private static Object mci$qioDashboard(StreamCodec<?, ?> codec, Object buf) {
 +        return ((RegistryFriendlyByteBuf) buf).readNullable(b -> b.readEnum(InteractionHand.class));
++    }
++
++    @Redirect(
++            method = "lambda$qioDashboard$1",
++            at = @At(
++                    value = "INVOKE",
++                    target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"
++            )
++    )
++    private static ItemAccess mci$qioDashboard$access(Player player, InteractionHand hand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(player, hand);
      }
  }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemButtonPressMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemButtonPressMixin.java
+index 3a036d3..2dfeebd 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemButtonPressMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemButtonPressMixin.java
+@@ -2,25 +2,17 @@ package dev.tonimatas.mekanismcurios.mixins;
+ 
+ import dev.tonimatas.mekanismcurios.MekanismCurios;
+ import mekanism.common.network.to_server.button.PacketItemButtonPress;
+-import net.minecraft.network.FriendlyByteBuf;
+-import net.minecraft.network.RegistryFriendlyByteBuf;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Player;
+-import net.minecraft.world.item.ItemStack;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+ @Mixin(PacketItemButtonPress.class)
+ public class PacketItemButtonPressMixin {
+-    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;"))
+-    private ItemStack mci$handle$getItemInHand(Player instance, InteractionHand interactionHand) {
+-        return MekanismCurios.getHandOrCuriosItem(instance, interactionHand);
+-    }
+-
+-    @Redirect(method = "lambda$handle$0", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/RegistryFriendlyByteBuf;writeEnum(Ljava/lang/Enum;)Lnet/minecraft/network/FriendlyByteBuf;"))
+-    private FriendlyByteBuf mci$tryOpenGui(RegistryFriendlyByteBuf instance, Enum<?> anEnum) {
+-        instance.writeNullable(anEnum, FriendlyByteBuf::writeEnum);
+-        return instance;
++    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"))
++    private ItemAccess mci$handle$playerHandAccess(Player instance, InteractionHand interactionHand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(instance, interactionHand);
+     }
+ }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemGuiInteractMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemGuiInteractMixin.java
+index cc71bf7..550c5a8 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemGuiInteractMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemGuiInteractMixin.java
+@@ -4,15 +4,15 @@ import dev.tonimatas.mekanismcurios.MekanismCurios;
+ import mekanism.common.network.to_server.PacketItemGuiInteract;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Player;
+-import net.minecraft.world.item.ItemStack;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+ @Mixin(PacketItemGuiInteract.class)
+ public class PacketItemGuiInteractMixin {
+-    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;"))
+-    private ItemStack mci$handle$getItemInHand(Player instance, InteractionHand interactionHand) {
+-        return MekanismCurios.getHandOrCuriosItem(instance, interactionHand);
++    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"))
++    private ItemAccess mci$handle$playerHandAccess(Player instance, InteractionHand interactionHand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(instance, interactionHand);
+     }
+ }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketPortableTeleporterTeleportMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketPortableTeleporterTeleportMixin.java
+index e0e3208..9a8f222 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketPortableTeleporterTeleportMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketPortableTeleporterTeleportMixin.java
+@@ -2,17 +2,17 @@ package dev.tonimatas.mekanismcurios.mixins;
+ 
+ import dev.tonimatas.mekanismcurios.MekanismCurios;
+ import mekanism.common.network.to_server.PacketPortableTeleporterTeleport;
+-import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.InteractionHand;
+-import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.entity.player.Player;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+ @Mixin(PacketPortableTeleporterTeleport.class)
+ public class PacketPortableTeleporterTeleportMixin {
+-    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;"))
+-    private ItemStack mci$handle$getItemInHand(ServerPlayer instance, InteractionHand interactionHand) {
+-        return MekanismCurios.getHandOrCuriosItem(instance, interactionHand);
++    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"))
++    private ItemAccess mci$handle$playerHandAccess(Player instance, InteractionHand interactionHand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(instance, interactionHand);
+     }
+ }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketSetItemFrequencyMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketSetItemFrequencyMixin.java
+index cd2f9ee..8cab34c 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketSetItemFrequencyMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketSetItemFrequencyMixin.java
+@@ -4,15 +4,15 @@ import dev.tonimatas.mekanismcurios.MekanismCurios;
+ import mekanism.common.network.to_server.frequency.PacketSetItemFrequency;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Player;
+-import net.minecraft.world.item.ItemStack;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+ @Mixin(PacketSetItemFrequency.class)
+ public class PacketSetItemFrequencyMixin {
+-    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;"))
+-    private ItemStack getItemInHand(Player instance, InteractionHand interactionHand) {
+-        return MekanismCurios.getHandOrCuriosItem(instance, interactionHand);
++    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"))
++    private ItemAccess mci$handle$playerHandAccess(Player instance, InteractionHand interactionHand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(instance, interactionHand);
+     }
+ }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PortableQIODashboardContainerMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PortableQIODashboardContainerMixin.java
+index 0172ca9..bf6d12f 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PortableQIODashboardContainerMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PortableQIODashboardContainerMixin.java
+@@ -7,6 +7,7 @@ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Shadow;
+@@ -19,13 +20,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ public abstract class PortableQIODashboardContainerMixin {
+     @Shadow @Final protected InteractionHand hand;
+ 
+-    @Shadow protected ItemStack stack;
++    @Shadow @Final protected ItemAccess itemAccess;
+ 
+     @Inject(method = "stillValid", at = @At("HEAD"), cancellable = true)
+     private void mci$stillValid(Player player, CallbackInfoReturnable<Boolean> cir) {
+         if (this.hand == null) {
+             ItemStack curiosStack = MekanismCurios.getSlot(player);
+-            boolean validCurios = !curiosStack.isEmpty() && (curiosStack.is(this.stack.getItem()));
++            boolean validCurios = !curiosStack.isEmpty() && curiosStack.is(this.itemAccess.getResource().getItem());
+             cir.setReturnValue(validCurios);
+         }
+     }
+@@ -35,9 +36,6 @@ public abstract class PortableQIODashboardContainerMixin {
+         if (this.hand == null) {
+             ((PortableQIODashboardContainer) (Object) this).track(SyncableItemStack.create(() -> MekanismCurios.getSlot(inv.player), item -> {
+                 MekanismCurios.setSlot(inv.player, item);
+-                if (stack.is(item.getItem())) {
+-                    stack = item;
+-                }
+             }));
+         }
+     }
 diff --git a/src/main/java/dev/tonimatas/mekanismcurios/networking/OpenSlotActionPacket.java b/src/main/java/dev/tonimatas/mekanismcurios/networking/OpenSlotActionPacket.java
 index ebc8e78..09eeec5 100644
 --- a/src/main/java/dev/tonimatas/mekanismcurios/networking/OpenSlotActionPacket.java
@@ -437,3 +707,15 @@ index fc4c936..329d75a 100644
 -            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I, KEY_CATEGORY));
 +            KeyConflictContext.IN_GAME, InputConstants.Type.KEYBOARD, InputConstants.KEY_I, KEY_CATEGORY));
  }
+diff --git a/src/main/resources/mekanismcurios.mixins.json b/src/main/resources/mekanismcurios.mixins.json
+index 8609d41..44f98e6 100644
+--- a/src/main/resources/mekanismcurios.mixins.json
++++ b/src/main/resources/mekanismcurios.mixins.json
+@@ -15,7 +15,6 @@
+     "PacketItemGuiInteractMixin",
+     "PacketPortableTeleporterTeleportMixin",
+     "PacketSetItemFrequencyMixin",
+-    "PacketUtilsMixin",
+     "PlayerMixin",
+     "PortableQIODashboardContainerMixin"
+   ]

@@ -872,3 +872,19 @@ La pack 1.21.1 resta completamente invariata.
 - **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
 - **Residui isolati (3)**: `mekanismcurios` (`MekanismItemContainerMixin` `@Shadow stack`; gli altri 5 mod di `Mekanism-Suite` sono verdi), `bronze` (`bronze:trowel/*` tag `No key items` + advancement), `biolith` (`BiolithCommands` `string()`).
 - **Google Drive (`ludovicoenator@gmail.com`)**: aggiornate `McJty-Suite`, `Cucumber-Suite`, `Mekanism-Suite` e gli 8 jar ricompilati in-place (**247 file unici**, 0 duplicati).
+
+### Risultati Wave 14 — **13/13 Suite Master Verdi** + EnderIO / Primity / Artifacts / Occultism (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **232 jar** (**94** propri/portati in `_build/port-26-jars/` + **108** `BUMP` base + **30** `BUMP`/datapack extra in `_build/port-26-extra-bump/`).
+- **Nuovi jar MC 26.4 (tutti 0/0/0 GL/GLFW/`GlStateManager`)**:
+  - `endercore-1.0.0.0-port-26.4+51b5c4ad37.jar` (181 cls) + **`enderio-1.0.0.0-port-26.4+51b5c4ad37.jar`** (**1.192 cls**, `port/26.4` + `EIOJadePlugin`)
+  - **`primity-0.3.0-beta.2+26.4-neoforge.jar`** (GitLab `main`, `build`+`test` verdi)
+  - `artifacts-neoforge-15.1.3.jar` (368 cls; *quarantenato a runtime per `expandability` embedded `[26.3,26.4)`*)
+  - `occultism-26.4-neoforge-1.272.1.jar` (upstream SHA-512 OK; *richiede `modonomicon >= 2.28.1`, presente `2.28.0`*)
+- **Fix definitivi**: `mekanismcurios` (riscritti tutti gli 11 mixin vs Mekanism 10.8 26.4 → **`Mekanism-Suite-26.4.jar` 6 mod VERDE!**), `bronze` (70 JSON fixati), `biolith` (`StringArgument`).
+- **Test integrazione finale solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W14_JDK26.md`)**: **PASS (`rc=0`)** con **128 jar / 163 `modId` unici / ALL 13 su 13 suite master verdi** (**9.858 advancement**, +1.008 vs W13, +2.119 vs W8; **83** compression chain).
+  - Cold boot (fresh world): Wall-to-`Done` **`90.684s`**, MC `Done` **`11.302s`**, RSS **`3577.1 / 3682.8 MB`**.
+  - AOT Train (`w14_jdk26.aot` = `203.3 MB`): Wall-to-`Done` `93.485s`, MC `Done` `2.491s`, RSS `3085.4 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`73.634s` (−18.8%)**, MC `Done` **`1.430s`**, Total `77.913s`, RSS **`3175.8 MB` (−401.3 MB!)**.
+- **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **QA Patch**: **101/101** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+- **Google Drive (`ludovicoenator@gmail.com`)**: `OalgoCraft-26.4-Jars` (`https://drive.google.com/drive/folders/1gi4HkYCKOFced6Ahj64qtVBNUGlArfaj`) sincronizzata (**252 file unici**: 94 `01-ported-jars`, 20 `02-merged-suites`, 108 `03-bump-official`, 30 `04-bump-extra`).
