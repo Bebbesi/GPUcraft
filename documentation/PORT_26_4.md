@@ -940,3 +940,19 @@ La pack 1.21.1 resta completamente invariata.
 - **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
 - **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
 - *(Nota: nessun codice decompilato o jar di terze parti committato su GitHub; solo note tecniche e patch pulite.)*
+
+### Risultati Wave 21 — **`200 modId` unici / `15/18` Suite Verdi / `11.558` Advancement** (2026-12-15)
+- **Fix applicati (11/11, tutti 0/0/0/0/0 GL/GLES/GLFW/`GlStateManager`/`blaze3d.opengl`, 0 split packages)**:
+  - **`AE2-Suite-26.4.jar` (8 mod, 2.581 classi) PROMOSSA & LIVE**: convertiti tutti i 47 advancement `extendedae` (`"recipe"` → `"recipes": [...]`, `bad_recipe_key=0`; `.candidate.jar` eliminata).
+  - **`Macaws-Suite-26.4.jar` (11/11 mod, 269 classi) LIVE**: estratto `MacawsFurnituresClient` con guard `FMLEnvironment.getDist().isClient()`.
+  - **`valhelsia_core-neoforge-26.4-1.1.7.jar` LIVE**: `ThrownPotionMixin` `dowseFire` → `douseFire`.
+  - **`Yungs-Suite-26.4.jar` (12/12 mod, 618 classi)**: fixati `ServerLevelMixin` & `EndergeticExpansionMixins` (`ServerLevel.<init>`).
+  - **`Titanium-Suite-26.4.jar` (3 mod, 1.141 classi)**: rimosso doppio `builder.add(LEVEL)` in `OreFluid` & `TitaniumFluid`.
+  - **`Mystical-Suite-26.4.jar` (2 mod, 326 classi)**: migrati 7 `worldgen/configured_feature` → `worldgen/feature`.
+  - Fixati anche `cc-tweaked`, `open-parties-and-claims` (97 `.requires(...)` → `Commands.hasPermission`), `Re-Avaritia` (19 `neoforge:compound`), `kubejs` (`DyeColorMixin`), `SubtleEffects` (`EntityAccessor`), `artifacts` (`PlayerMixin`).
+- **Mega Boot Solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W21_JDK26.md`)**: **PASS (`rc=0`)** con **148 jar / 200 `modId` unici (+2 lib) / `15/18` suite master / `11.558` advancement** (+704 vs W18, +3.819 vs W8!), **93** compression chain.
+  - Cold boot (fresh world): Wall-to-`Done` **`114.346s`**, MC `Done` **`7.660s`**, Total `120.972s`, RSS **`3892.8 MB`**.
+  - AOT Train (`w21_jdk26.aot` = `209.7 MB`): Wall-to-`Done` `126.634s`, MC `Done` `3.010s`, RSS `3797.2 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`102.774s`** (**−10.1% vs cold, −18.8% vs train**), MC `Done` **`1.482s`**, Total **`109.125s`**, RSS **`3488.8 MB`** (**−404.0 MB vs cold!**).
+- **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
