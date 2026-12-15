@@ -975,3 +975,22 @@ La pack 1.21.1 resta completamente invariata.
   - **Warm AOT Run:** Wall-to-`Done` **`52.798s`** (**−15.8% vs cold, −14.2% vs train, ~1.95× più veloce di W21 su NERV!**), MC `Done` **`0.506s`** (**−87.2% vs cold!**), Total **`55.422s`**, RSS **`3744.0 MB`** (Peak `4784.0 MB`).
 - **Comandi verificati su `drake666`** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
 - **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+
+### Risultati Wave 23 — **`159/163` jar / `212 modId` unici / `16/18` Suite Verdi / `11.825` Advancement** (2026-12-15)
+- **Fix alla radice (tutti `0/0/0/0/0` GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`, `0` split packages)**:
+  - **`Mystical-Suite-26.4.jar` (2 mod) LIVE (`16/18`!):** `neoforge:registered` + guard `item.isBound()` in `LazyIngredient.java`.
+  - **`artifacts-neoforge-15.1.3.jar` LIVE:** rimosso `swimming.LivingEntityMixin` da `expandability-neoforge-16.0.0.jar` (`META-INF/jarjar/`).
+  - **`SubtleEffects-neoforge-26.4-1.15.3.jar` LIVE:** retargettato `StonecutterMenu$2Mixin.spawnParticles` (rimossi i 2 `float` finali).
+  - **`Re-Avaritia-neoforge-26.4-1.4.4-release.jar` LIVE:** `neoforge:registered` su `eio_creative_power` + `mekanism:energy` scalare `long`.
+  - **`cc-tweaked-26.4-forge-1.122.0.jar` LIVE:** `HelpingArgumentBuilder.getRequirement()` su `PermissionProviderCheck` + `StringArgument.string()`.
+  - **`open-parties-and-claims-neoforge-26.4-0.34.1.jar` LIVE:** 17 file comando convertiti a `StringArgument` / `IntegerArgument` (`SerializableArgument`).
+  - **`Yungs-Suite-26.4.jar` (12 mod):** aggiunto `routeMapCodecField` in `yungs-api` + convertiti 46 JSON pre-26.4 negli 8 mod `yungs-*` — **tutti e 52 i vecchi errori `RegistryDataLoader` superati!** (avanza a 62 `worldgen/feature` unbound in `yungsbridges` e `yungsextras`).
+  - **`Titanium-Suite-26.4.jar` (3 mod):** `FluidExtractorRecipe.CODEC` su `FluidStackTemplate.CODEC` + 9 JSON `fluid_extractor/*` — **tutti superati!** (resta 1 sola classe: `RewardCommand.class` con `StringArgumentType`).
+  - **`kubejs-neoforge-26.4-8.0.6.jar`:** `ChatFormattingMixin` superato (avanza a `FallingBlockEntityMixin`).
+- **Benchmark finale JDK 26 + AOT Cache su **`drake666`** (Ryzen 7 9700X, `-Xmx5G`, 159 jar, `port/INTEGRATION_TEST_W23_JDK26.md`)**: **PASS (`rc=0`)**:
+  - **159/163 jar (+6 vs W22) / 212 `modId` unici (+7!) + 2 lib / 16/18 suite master / 11.825 advancement (+267!) / 134 compression chain (+41!)**.
+  - Cold (no AOT, fresh world): Wall-to-`Done` **`58.924s`**, MC `Done` **`3.857s`**, Total `61.756s`, RSS **`3140.3 MB`**.
+  - AOT Train (`w23_jdk26.aot` = `225.1 MB`): Wall-to-`Done` `64.291s`, MC `Done` `1.602s`, Total `79.509s`, RSS `3452.5 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`55.265s`** (**−6.2% vs cold, −14.0% vs train**), MC `Done` **`0.574s`** (**−85.1% vs cold!**), Total **`57.884s`**, RSS **`3807.0 MB`** (Peak `4945.1 MB`).
+- **Comandi verificati su `drake666`** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.

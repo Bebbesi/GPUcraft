@@ -854,10 +854,10 @@ index a08adec..f00bd3b 100644
  					ServerPlayer player = context.getSource().getPlayerOrException();
  					MinecraftServer server = ServerLevelHelper.getServer(player);
 diff --git a/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsClaimCommands.java b/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsClaimCommands.java
-index 07c06a8..ae17e69 100644
+index 07c06a8..f5804da 100644
 --- a/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsClaimCommands.java
 +++ b/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsClaimCommands.java
-@@ -17,6 +17,7 @@
+@@ -17,10 +17,11 @@
   */
  
  package xaero.pac.common.server.claims.command;
@@ -865,6 +865,20 @@ index 07c06a8..ae17e69 100644
  
  import com.google.common.collect.Sets;
  import com.mojang.brigadier.Command;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import com.mojang.brigadier.suggestion.SuggestionProvider;
+@@ -178,7 +179,7 @@ public class ClaimsClaimCommands {
+ 					if(shouldClaim) {
+ 						String specifiedSubId = null;
+ 						try {
+-							specifiedSubId = StringArgumentType.getString(context, "sub-id");
++							specifiedSubId = StringArgument.getString(context, "sub-id");
+ 						} catch(IllegalArgumentException iae){
+ 						}
+ 						IPlayerConfig playerConfig = serverData.getPlayerConfigManager().getLoadedConfig(contextPlayerId);
 @@ -365,7 +366,7 @@ public class ClaimsClaimCommands {
  
  	public static Predicate<CommandSourceStack> getServerClaimCommandRequirement(){
@@ -1055,26 +1069,39 @@ index 9dae7c3..4555510 100644
  					ServerPlayer player = context.getSource().getPlayerOrException();
  					MinecraftServer server = ServerLevelHelper.getServer(player);
 diff --git a/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsSubClaimUseCommand.java b/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsSubClaimUseCommand.java
-index e13a58d..090d5fa 100644
+index e13a58d..847fe23 100644
 --- a/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsSubClaimUseCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsSubClaimUseCommand.java
-@@ -17,6 +17,7 @@
+@@ -17,8 +17,9 @@
   */
  
  package xaero.pac.common.server.claims.command;
 +import xaero.pac.common.server.command.OpacSuggestionUtil;
  
- import com.mojang.brigadier.arguments.StringArgumentType;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
  import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-@@ -42,7 +43,7 @@ public class ClaimsSubClaimUseCommand extends AbstractClaimSubClaimCommand {
+ import com.mojang.brigadier.context.CommandContext;
+ import net.minecraft.commands.CommandSourceStack;
+@@ -41,15 +42,15 @@ public class ClaimsSubClaimUseCommand extends AbstractClaimSubClaimCommand {
+ 	@Override
  	protected LiteralArgumentBuilder<CommandSourceStack> getExecutivePart(ClaimingMode mode, boolean another){
  		return Commands.literal("use")
- 				.then(Commands.argument("sub-id", StringArgumentType.word())
+-				.then(Commands.argument("sub-id", StringArgumentType.word())
 -				.suggests(ClaimsClaimCommands.getSubClaimSuggestionProvider(mode, another))
++				.then(Commands.argument("sub-id", StringArgument.word())
 +				.suggests(OpacSuggestionUtil.wrap(ClaimsClaimCommands.getSubClaimSuggestionProvider(mode, another)))
  				.executes(getExecutor(mode, another)));
  	}
  
+ 	@Override
+ 	protected int execute(IPlayerConfigOptionSpecAPI<String> option, IPlayerConfig claimConfig, UUID contextPlayerId, UUID sourcePlayerId, ServerPlayer sourcePlayer, ServerPlayerData sourcePlayerData, boolean impersonating, ClaimingMode effectiveMode, IServerData<?, ?> serverData, CommandContext<CommandSourceStack> context) {
+ 		AdaptiveLocalizer adaptiveLocalizer = serverData.getAdaptiveLocalizer();
+-		String inputSubId = StringArgumentType.getString(context, "sub-id");
++		String inputSubId = StringArgument.getString(context, "sub-id");
+ 		IPlayerConfig claimSubConfig = claimConfig == null ? null : claimConfig.getSubConfig(inputSubId);
+ 		if(claimSubConfig == null){
+ 			context.getSource().sendFailure(adaptiveLocalizer.getFor(sourcePlayer, "gui.xaero_claims_sub_use_not_exist"));
 diff --git a/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsTeleportCommand.java b/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsTeleportCommand.java
 index 3ebd0a3..416f6a3 100644
 --- a/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsTeleportCommand.java
@@ -1126,10 +1153,10 @@ index 3ebd0a3..416f6a3 100644
  		dispatcher.register(opTargetCommand);
  	}
 diff --git a/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsTransferCommand.java b/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsTransferCommand.java
-index 06d42d7..fb3c55f 100644
+index 06d42d7..52e4c29 100644
 --- a/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsTransferCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/claims/command/ClaimsTransferCommand.java
-@@ -17,6 +17,8 @@
+@@ -17,11 +17,13 @@
   */
  
  package xaero.pac.common.server.claims.command;
@@ -1138,6 +1165,12 @@ index 06d42d7..fb3c55f 100644
  
  import com.electronwill.nightconfig.core.Config;
  import com.mojang.brigadier.Command;
+ import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import com.mojang.brigadier.suggestion.SuggestionProvider;
 @@ -29,7 +31,7 @@ import com.mojang.datafixers.util.Either;
  import net.minecraft.ChatFormatting;
  import net.minecraft.commands.CommandSourceStack;
@@ -1189,7 +1222,8 @@ index 06d42d7..fb3c55f 100644
 -		LiteralArgumentBuilder<CommandSourceStack> acceptCommand = Commands.literal(ClaimsCommandRegister.COMMAND_PREFIX).requires(c -> ServerConfig.CONFIG.claimsEnabled.get())
 +		LiteralArgumentBuilder<CommandSourceStack> acceptCommand = Commands.literal(ClaimsCommandRegister.COMMAND_PREFIX).requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
  				.then(Commands.literal("transfer-accept")
- 				.then(Commands.argument("player-id", StringArgumentType.word())
+-				.then(Commands.argument("player-id", StringArgumentType.word())
++				.then(Commands.argument("player-id", StringArgument.word())
  				.executes(getExecutor(false, true, true))));
  		dispatcher.register(acceptCommand);
  
@@ -1214,6 +1248,15 @@ index 06d42d7..fb3c55f 100644
  				.then(Commands.literal("confirm")
  				.executes(getExecutor(true, true, false)))));
  		dispatcher.register(profileCommand);
+@@ -188,7 +190,7 @@ public class ClaimsTransferCommand {
+ 					}
+ 				}
+ 			} else {
+-				String acceptedPlayerIdString = StringArgumentType.getString(context, "player-id");
++				String acceptedPlayerIdString = StringArgument.getString(context, "player-id");
+ 				try {
+ 					originalRequesterId = UUID.fromString(acceptedPlayerIdString);
+ 					ServerPlayer requesterPlayer = serverData.getServer().getPlayerList().getPlayer(originalRequesterId);
 diff --git a/Common/src/main/java/xaero/pac/common/server/claims/protection/ChunkProtection.java b/Common/src/main/java/xaero/pac/common/server/claims/protection/ChunkProtection.java
 index d852b7f..c72a463 100644
 --- a/Common/src/main/java/xaero/pac/common/server/claims/protection/ChunkProtection.java
@@ -1236,10 +1279,10 @@ index d852b7f..c72a463 100644
  		ServerPlayerData playerData = (ServerPlayerData) ServerPlayerData.from(player);
  		MinecraftServer server = ServerLevelHelper.getServer(player);
 diff --git a/Common/src/main/java/xaero/pac/common/server/command/AbstractChunkCommand.java b/Common/src/main/java/xaero/pac/common/server/command/AbstractChunkCommand.java
-index 192d27d..c5469a8 100644
+index 192d27d..dab1f44 100644
 --- a/Common/src/main/java/xaero/pac/common/server/command/AbstractChunkCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/command/AbstractChunkCommand.java
-@@ -17,6 +17,7 @@
+@@ -17,10 +17,11 @@
   */
  
  package xaero.pac.common.server.command;
@@ -1247,6 +1290,11 @@ index 192d27d..c5469a8 100644
  
  import com.mojang.brigadier.Command;
  import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 @@ -116,7 +117,7 @@ public abstract class AbstractChunkCommand {
  			mainPart = Commands.argument("from-block-pos", ColumnPosArgument.columnPos()).then(mainPart);
  		registerCommand(dispatcher, actionLiteral, mainPart, null, requirement, another, subArgument);
@@ -1274,7 +1322,7 @@ index 192d27d..c5469a8 100644
  				.executes(createChunkCommand(
  						apply, another,
  						true, true
-@@ -178,7 +179,7 @@ public abstract class AbstractChunkCommand {
+@@ -178,17 +179,17 @@ public abstract class AbstractChunkCommand {
  			boolean another,
  			boolean subArgument
  	){
@@ -1283,8 +1331,11 @@ index 192d27d..c5469a8 100644
  		ArgumentBuilder<CommandSourceStack, ?> mainPartParent = command;
  		ArgumentBuilder<CommandSourceStack, ?> playerArgument = null;
  
-@@ -188,7 +189,7 @@ public abstract class AbstractChunkCommand {
- 			RequiredArgumentBuilder<CommandSourceStack, ?> subArgumentNode = Commands.argument(subArgumentName, StringArgumentType.word());
+ 		if(another)
+ 			mainPartParent = playerArgument = Commands.argument("player", GameProfileArgument.gameProfile());
+ 		if(subArgument) {
+-			RequiredArgumentBuilder<CommandSourceStack, ?> subArgumentNode = Commands.argument(subArgumentName, StringArgumentType.word());
++			RequiredArgumentBuilder<CommandSourceStack, ?> subArgumentNode = Commands.argument(subArgumentName, StringArgument.word());
  			SuggestionProvider<CommandSourceStack> subArgumentSuggestions = getSubArgumentSuggestions(another);
  			if(subArgumentSuggestions != null)
 -				subArgumentNode.suggests(subArgumentSuggestions);
@@ -1313,18 +1364,19 @@ index 192d27d..c5469a8 100644
  	}
  
 diff --git a/Common/src/main/java/xaero/pac/common/server/command/ConfigCommandUtil.java b/Common/src/main/java/xaero/pac/common/server/command/ConfigCommandUtil.java
-index 09553fe..07a9fd3 100644
+index 09553fe..74ca835 100644
 --- a/Common/src/main/java/xaero/pac/common/server/command/ConfigCommandUtil.java
 +++ b/Common/src/main/java/xaero/pac/common/server/command/ConfigCommandUtil.java
-@@ -17,6 +17,7 @@
+@@ -17,14 +17,15 @@
   */
  
  package xaero.pac.common.server.command;
 +import net.minecraft.commands.CommandPermissionLevels;
  
- import com.mojang.brigadier.arguments.StringArgumentType;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
  import com.mojang.brigadier.context.CommandContext;
-@@ -24,7 +25,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
  import com.mojang.brigadier.suggestion.SuggestionProvider;
  import net.minecraft.commands.CommandSourceStack;
  import net.minecraft.commands.Commands;
@@ -1333,6 +1385,15 @@ index 09553fe..07a9fd3 100644
  import net.minecraft.commands.arguments.GameProfileArgument;
  import net.minecraft.server.MinecraftServer;
  import net.minecraft.server.level.ServerPlayer;
+@@ -61,7 +62,7 @@ public class ConfigCommandUtil {
+ 	static IPlayerConfig getEffectiveConfig(CommandContext<CommandSourceStack> context, IPlayerConfig playerConfig){
+ 		IPlayerConfig effectivePlayerConfig = playerConfig;
+ 		try {
+-			String subConfigId = StringArgumentType.getString(context, "sub-id");
++			String subConfigId = StringArgument.getString(context, "sub-id");
+ 			effectivePlayerConfig = playerConfig.getSubConfig(subConfigId);
+ 		} catch(IllegalArgumentException e){
+ 		}
 @@ -115,21 +116,21 @@ public class ConfigCommandUtil {
  					configOwnerId = gameProfile != null ? gameProfile.id() : null;
  				}
@@ -1368,10 +1429,10 @@ index 09553fe..07a9fd3 100644
  			if(sourcePlayerId.equals(partyConfigOwner))
  				return true;
 diff --git a/Common/src/main/java/xaero/pac/common/server/command/ConfigGetOrHelpCommand.java b/Common/src/main/java/xaero/pac/common/server/command/ConfigGetOrHelpCommand.java
-index b9d000e..fd280b4 100644
+index b9d000e..a662c95 100644
 --- a/Common/src/main/java/xaero/pac/common/server/command/ConfigGetOrHelpCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/command/ConfigGetOrHelpCommand.java
-@@ -17,6 +17,7 @@
+@@ -17,16 +17,17 @@
   */
  
  package xaero.pac.common.server.command;
@@ -1379,7 +1440,10 @@ index b9d000e..fd280b4 100644
  
  import com.mojang.brigadier.Command;
  import com.mojang.brigadier.CommandDispatcher;
-@@ -26,7 +27,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
  import com.mojang.brigadier.suggestion.SuggestionProvider;
  import net.minecraft.commands.CommandSourceStack;
  import net.minecraft.commands.Commands;
@@ -1395,8 +1459,9 @@ index b9d000e..fd280b4 100644
 -					.requires(requirement)
 +					.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
  					.then(Commands.literal(literalPrefix)
- 					.then(Commands.argument("key", StringArgumentType.word())
+-					.then(Commands.argument("key", StringArgumentType.word())
 -					.suggests(optionSuggestor)
++					.then(Commands.argument("key", StringArgument.word())
 +					.suggests(OpacSuggestionUtil.wrap(optionSuggestor))
  					.executes(executor))));
  			dispatcher.register(command);
@@ -1409,11 +1474,13 @@ index b9d000e..fd280b4 100644
 +					.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
  					.then(Commands.literal("sub")
  					.then(Commands.literal(literalPrefix)
- 					.then(Commands.argument("sub-id", configType.hasDimensionSubConfigs() ? StringArgumentType.string() : StringArgumentType.word())
+-					.then(Commands.argument("sub-id", configType.hasDimensionSubConfigs() ? StringArgumentType.string() : StringArgumentType.word())
 -					.suggests(subConfigSuggestionProvider)
-+					.suggests(OpacSuggestionUtil.wrap(subConfigSuggestionProvider))
- 					.then(Commands.argument("key", StringArgumentType.word())
+-					.then(Commands.argument("key", StringArgumentType.word())
 -					.suggests(optionSuggestor)
++					.then(Commands.argument("sub-id", configType.hasDimensionSubConfigs() ? StringArgument.string() : StringArgument.word())
++					.suggests(OpacSuggestionUtil.wrap(subConfigSuggestionProvider))
++					.then(Commands.argument("key", StringArgument.word())
 +					.suggests(OpacSuggestionUtil.wrap(optionSuggestor))
  					.executes(executor))))));
  			dispatcher.register(command);
@@ -1425,8 +1492,9 @@ index b9d000e..fd280b4 100644
 -				.requires(sourceStack -> Commands.LEVEL_GAMEMASTERS.check(sourceStack.permissions()))
 +				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
  				.then(Commands.argument("player", GameProfileArgument.gameProfile())
- 				.then(Commands.literal(literalPrefix).then(Commands.argument("key", StringArgumentType.word())
+-				.then(Commands.literal(literalPrefix).then(Commands.argument("key", StringArgumentType.word())
 -				.suggests(optionSuggestor)
++				.then(Commands.literal(literalPrefix).then(Commands.argument("key", StringArgument.word())
 +				.suggests(OpacSuggestionUtil.wrap(optionSuggestor))
  				.executes(regularExecutor))))));
  		dispatcher.register(command);
@@ -1440,11 +1508,13 @@ index b9d000e..fd280b4 100644
  				.then(Commands.argument("player", GameProfileArgument.gameProfile())
  				.then(Commands.literal("sub")
  				.then(Commands.literal(literalPrefix)
- 				.then(Commands.argument("sub-id", StringArgumentType.word())
+-				.then(Commands.argument("sub-id", StringArgumentType.word())
 -				.suggests(playerSubConfigSuggestionProvider)
-+				.suggests(OpacSuggestionUtil.wrap(playerSubConfigSuggestionProvider))
- 				.then(Commands.argument("key", StringArgumentType.word())
+-				.then(Commands.argument("key", StringArgumentType.word())
 -				.suggests(optionSuggestor)
++				.then(Commands.argument("sub-id", StringArgument.word())
++				.suggests(OpacSuggestionUtil.wrap(playerSubConfigSuggestionProvider))
++				.then(Commands.argument("key", StringArgument.word())
 +				.suggests(OpacSuggestionUtil.wrap(optionSuggestor))
  				.executes(regularExecutor))))))));
  		dispatcher.register(command);
@@ -1458,11 +1528,20 @@ index b9d000e..fd280b4 100644
  					serverData.getPlayerConfigManager().getAllOptionsStream()
  							.filter(IPlayerConfigOptionSpecAPI::isDirectlyConfigurable)
  							.map(IPlayerConfigOptionSpecAPI::getShortenedId),
+@@ -166,7 +167,7 @@ public class ConfigGetOrHelpCommand {
+ 			} catch(CommandSyntaxException cse){
+ 			}
+ 
+-			String targetConfigOptionId = StringArgumentType.getString(context, "key");
++			String targetConfigOptionId = StringArgument.getString(context, "key");
+ 			MinecraftServer server = context.getSource().getServer();
+ 			IServerData<IServerClaimsManager<IPlayerChunkClaim, IServerPlayerClaimInfo<IPlayerDimensionClaims<IPlayerClaimPosList>>, IServerDimensionClaimsManager<IServerRegionClaims>>, IServerParty<IPartyMember, IPartyPlayerInfo, IPartyAlly>> serverData = ServerData.from(server);
+ 			AdaptiveLocalizer adaptiveLocalizer = serverData.getAdaptiveLocalizer();
 diff --git a/Common/src/main/java/xaero/pac/common/server/command/ConfigGroupCommand.java b/Common/src/main/java/xaero/pac/common/server/command/ConfigGroupCommand.java
-index c6f7dc4..b5d2a55 100644
+index c6f7dc4..7255381 100644
 --- a/Common/src/main/java/xaero/pac/common/server/command/ConfigGroupCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/command/ConfigGroupCommand.java
-@@ -17,6 +17,7 @@
+@@ -17,10 +17,11 @@
   */
  
  package xaero.pac.common.server.command;
@@ -1470,6 +1549,11 @@ index c6f7dc4..b5d2a55 100644
  
  import com.mojang.brigadier.Command;
  import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 @@ -30,7 +31,7 @@ import com.mojang.brigadier.suggestion.SuggestionProvider;
  import com.mojang.datafixers.util.Either;
  import net.minecraft.commands.CommandSourceStack;
@@ -1499,16 +1583,19 @@ index c6f7dc4..b5d2a55 100644
  				.then(Commands.argument("player", GameProfileArgument.gameProfile()).then(Commands.literal("player-groups")
  				.then(getMainCommandPart(regularExecutor, PlayerConfigType.PLAYER))))));
  		dispatcher.register(command);
-@@ -122,7 +123,7 @@ public abstract class ConfigGroupCommand {
+@@ -120,9 +121,9 @@ public abstract class ConfigGroupCommand {
+ 	}
+ 
  	private LiteralArgumentBuilder<CommandSourceStack> getMainCommandPart(Command<CommandSourceStack> executor, PlayerConfigType type){
- 		RequiredArgumentBuilder<CommandSourceStack, ?> groupIdArgument = Commands.argument("group-id", StringArgumentType.word());
+-		RequiredArgumentBuilder<CommandSourceStack, ?> groupIdArgument = Commands.argument("group-id", StringArgumentType.word());
++		RequiredArgumentBuilder<CommandSourceStack, ?> groupIdArgument = Commands.argument("group-id", StringArgument.word());
  		if(suggestExistingGroups) {
 -			groupIdArgument = groupIdArgument.suggests((context, builder) -> {
 +			groupIdArgument = groupIdArgument.suggests(OpacSuggestionUtil.wrap((context, builder) -> {
  				ServerPlayer sourcePlayer = null;
  				try {
  					sourcePlayer = context.getSource().getPlayerOrException();
-@@ -142,22 +143,22 @@ public abstract class ConfigGroupCommand {
+@@ -142,33 +143,33 @@ public abstract class ConfigGroupCommand {
  				if (type == PlayerConfigType.PLAYER) {
  					configPlayerUUID = getConfigPlayerUUID(context, sourcePlayer, null);
  					if(configPlayerUUID == null)
@@ -1535,7 +1622,11 @@ index c6f7dc4..b5d2a55 100644
  		}
  		ArgumentBuilder<CommandSourceStack, ?> afterMain;
  		if(secondaryArgumentName == null)
-@@ -168,7 +169,7 @@ public abstract class ConfigGroupCommand {
+ 			afterMain = groupIdArgument.executes(executor);
+ 		else {
+ 			RequiredArgumentBuilder<CommandSourceStack, ?> secondaryArgument =
+-					Commands.argument(secondaryArgumentName, StringArgumentType.word()).executes(executor);
++					Commands.argument(secondaryArgumentName, StringArgument.word()).executes(executor);
  			if(suggestSecondaryArgument) {
  				SuggestionProvider<CommandSourceStack> secondaryArgumentSuggestor = getSecondaryArgumentSuggestor(type);
  				if (secondaryArgumentSuggestor != null)
@@ -1544,6 +1635,18 @@ index c6f7dc4..b5d2a55 100644
  			}
  			afterMain = groupIdArgument.then(secondaryArgument);
  
+@@ -194,9 +195,9 @@ public abstract class ConfigGroupCommand {
+ 					> serverData = ServerData.from(server);
+ 			AdaptiveLocalizer adaptiveLocalizer = serverData.getAdaptiveLocalizer();
+ 
+-			String inputGroupId = StringArgumentType.getString(context, "group-id");
++			String inputGroupId = StringArgument.getString(context, "group-id");
+ 			String inputSecondaryArgument = secondaryArgumentName == null ?
+-					null : StringArgumentType.getString(context, secondaryArgumentName);
++					null : StringArgument.getString(context, secondaryArgumentName);
+ 			UUID callerId = sourcePlayer == null ? PlayerConfig.SERVER_CLAIM_UUID : sourcePlayer.getUUID();
+ 			UUID configPlayerUUID = null;
+ 			if(type == PlayerConfigType.PLAYER) {
 @@ -239,25 +240,25 @@ public abstract class ConfigGroupCommand {
  			if (type == PlayerConfigType.PLAYER) {
  				configPlayerUUID = getConfigPlayerUUID(context, sourcePlayer, null);
@@ -1559,7 +1662,8 @@ index c6f7dc4..b5d2a55 100644
 -				return SharedSuggestionProvider.suggest(Stream.empty(), builder);
 +				return SuggestionContext.suggest(Stream.empty(), builder);
  			IServerPlayerConfigGroupManager groupManager = playerConfig.getPlayerGroups();
- 			String inputGroupId = StringArgumentType.getString(context, "group-id");
+-			String inputGroupId = StringArgumentType.getString(context, "group-id");
++			String inputGroupId = StringArgument.getString(context, "group-id");
  			ICustomPlayerConfigGroup targetGroup = groupManager.getCustom(inputGroupId);
  			if(targetGroup == null)
 -				return SharedSuggestionProvider.suggest(Stream.empty(), builder);
@@ -1605,10 +1709,10 @@ index d253f90..d9bba68 100644
  			//only ops are allowed to add previously unknown players
  			return Either.right(PlayerConfigGroupActionError.UNKNOWN_PLAYER);
 diff --git a/Common/src/main/java/xaero/pac/common/server/command/ConfigSetCommand.java b/Common/src/main/java/xaero/pac/common/server/command/ConfigSetCommand.java
-index a437a10..a3eb718 100644
+index a437a10..db82551 100644
 --- a/Common/src/main/java/xaero/pac/common/server/command/ConfigSetCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/command/ConfigSetCommand.java
-@@ -17,6 +17,7 @@
+@@ -17,10 +17,11 @@
   */
  
  package xaero.pac.common.server.command;
@@ -1616,6 +1720,11 @@ index a437a10..a3eb718 100644
  
  import com.mojang.brigadier.Command;
  import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
 @@ -28,7 +29,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
  import com.mojang.brigadier.suggestion.SuggestionProvider;
  import net.minecraft.commands.CommandSourceStack;
@@ -1631,10 +1740,11 @@ index a437a10..a3eb718 100644
  					.then(Commands.literal(configType.getCommandPrefix())
 -					.requires(prefixRequirement)
 -					.then(Commands.literal(literalPrefix).requires(mainRequirement)
+-					.then(addValueArgumentIfNeeded(commandType, executor, valueSuggestor, Commands.argument("key", StringArgumentType.word())
+-					.suggests(optionSuggestor)))));
 +					.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
 +					.then(Commands.literal(literalPrefix).requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
- 					.then(addValueArgumentIfNeeded(commandType, executor, valueSuggestor, Commands.argument("key", StringArgumentType.word())
--					.suggests(optionSuggestor)))));
++					.then(addValueArgumentIfNeeded(commandType, executor, valueSuggestor, Commands.argument("key", StringArgument.word())
 +					.suggests(OpacSuggestionUtil.wrap(optionSuggestor))))));
  			dispatcher.register(command);
  
@@ -1647,12 +1757,14 @@ index a437a10..a3eb718 100644
 +					.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
  					.then(Commands.literal("sub")
 -					.then(Commands.literal(literalPrefix).requires(mainRequirement)
-+					.then(Commands.literal(literalPrefix).requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
- 					.then(Commands.argument("sub-id", configType.hasDimensionSubConfigs() ? StringArgumentType.string() : StringArgumentType.word())
+-					.then(Commands.argument("sub-id", configType.hasDimensionSubConfigs() ? StringArgumentType.string() : StringArgumentType.word())
 -					.suggests(subConfigSuggestionProvider)
-+					.suggests(OpacSuggestionUtil.wrap(subConfigSuggestionProvider))
- 					.then(addValueArgumentIfNeeded(commandType, executor, valueSuggestor, Commands.argument("key", StringArgumentType.word())
+-					.then(addValueArgumentIfNeeded(commandType, executor, valueSuggestor, Commands.argument("key", StringArgumentType.word())
 -					.suggests(optionSuggestor)))))));
++					.then(Commands.literal(literalPrefix).requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
++					.then(Commands.argument("sub-id", configType.hasDimensionSubConfigs() ? StringArgument.string() : StringArgument.word())
++					.suggests(OpacSuggestionUtil.wrap(subConfigSuggestionProvider))
++					.then(addValueArgumentIfNeeded(commandType, executor, valueSuggestor, Commands.argument("key", StringArgument.word())
 +					.suggests(OpacSuggestionUtil.wrap(optionSuggestor))))))));
  			dispatcher.register(command);
  		}
@@ -1664,8 +1776,9 @@ index a437a10..a3eb718 100644
 -				.requires(sourceStack -> Commands.LEVEL_GAMEMASTERS.check(sourceStack.permissions()))
 +				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
  				.then(Commands.literal(literalPrefix)
- 				.then(addValueArgumentIfNeeded(commandType, regularExecutor, regularValueSuggestor, Commands.argument("key", StringArgumentType.word())
+-				.then(addValueArgumentIfNeeded(commandType, regularExecutor, regularValueSuggestor, Commands.argument("key", StringArgumentType.word())
 -				.suggests(optionSuggestor)))))));
++				.then(addValueArgumentIfNeeded(commandType, regularExecutor, regularValueSuggestor, Commands.argument("key", StringArgument.word())
 +				.suggests(OpacSuggestionUtil.wrap(optionSuggestor))))))));
  		dispatcher.register(command);
  
@@ -1678,24 +1791,46 @@ index a437a10..a3eb718 100644
 +				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
  				.then(Commands.literal("sub")
  				.then(Commands.literal(literalPrefix)
- 				.then(Commands.argument("sub-id", StringArgumentType.word())
+-				.then(Commands.argument("sub-id", StringArgumentType.word())
 -				.suggests(playerSubConfigSuggestionProvider)
-+				.suggests(OpacSuggestionUtil.wrap(playerSubConfigSuggestionProvider))
- 				.then(addValueArgumentIfNeeded(commandType, regularExecutor, regularValueSuggestor, Commands.argument("key", StringArgumentType.word())
+-				.then(addValueArgumentIfNeeded(commandType, regularExecutor, regularValueSuggestor, Commands.argument("key", StringArgumentType.word())
 -				.suggests(optionSuggestor)))))))));
++				.then(Commands.argument("sub-id", StringArgument.word())
++				.suggests(OpacSuggestionUtil.wrap(playerSubConfigSuggestionProvider))
++				.then(addValueArgumentIfNeeded(commandType, regularExecutor, regularValueSuggestor, Commands.argument("key", StringArgument.word())
 +				.suggests(OpacSuggestionUtil.wrap(optionSuggestor))))))))));
  		dispatcher.register(command);
  	}
  
-@@ -223,7 +224,7 @@ public class ConfigSetCommand {
+@@ -222,8 +223,8 @@ public class ConfigSetCommand {
+ 		if(!commandType.hasArgument)
  			return builder.executes(executor);
  		else {
- 			return builder.then(Commands.argument("value", StringArgumentType.string())
+-			return builder.then(Commands.argument("value", StringArgumentType.string())
 -							.suggests(suggestor)
++			return builder.then(Commands.argument("value", StringArgument.string())
 +							.suggests(OpacSuggestionUtil.wrap(suggestor))
  							.executes(executor));
  		}
  	}
+@@ -235,7 +236,7 @@ public class ConfigSetCommand {
+ 				sourcePlayer = context.getSource().getPlayerOrException();
+ 			} catch(CommandSyntaxException cse){
+ 			}
+-			String targetConfigOptionId = StringArgumentType.getString(context, "key");
++			String targetConfigOptionId = StringArgument.getString(context, "key");
+ 			MinecraftServer server = context.getSource().getServer();
+ 			IServerData<IServerClaimsManager<IPlayerChunkClaim, IServerPlayerClaimInfo<IPlayerDimensionClaims<IPlayerClaimPosList>>, IServerDimensionClaimsManager<IServerRegionClaims>>, IServerParty<IPartyMember, IPartyPlayerInfo, IPartyAlly>>
+ 					serverData = ServerData.from(server);
+@@ -264,7 +265,7 @@ public class ConfigSetCommand {
+ 				configPlayerUUID = inputPlayer.id();
+ 			}
+ 
+-			String valueInput = !commandType.hasArgument ? null : StringArgumentType.getString(context, "value");
++			String valueInput = !commandType.hasArgument ? null : StringArgument.getString(context, "value");
+ 
+ 			UUID callerId = sourcePlayer == null ? PlayerConfig.SERVER_CLAIM_UUID : sourcePlayer.getUUID();
+ 			IPlayerConfig playerConfig = ServerPlayerConfigUtils.getTargetConfig(
 @@ -280,7 +281,7 @@ public class ConfigSetCommand {
  				context.getSource().sendFailure(adaptiveLocalizer.getFor(sourcePlayer, "gui.xaero_pac_config_option_set_invalid_sub"));
  				return 0;
@@ -1745,10 +1880,10 @@ index a437a10..a3eb718 100644
  	}
  
 diff --git a/Common/src/main/java/xaero/pac/common/server/command/ConfigSubCreateCommand.java b/Common/src/main/java/xaero/pac/common/server/command/ConfigSubCreateCommand.java
-index 484d7c0..4604e2d 100644
+index 484d7c0..eebf930 100644
 --- a/Common/src/main/java/xaero/pac/common/server/command/ConfigSubCreateCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/command/ConfigSubCreateCommand.java
-@@ -17,6 +17,7 @@
+@@ -17,10 +17,11 @@
   */
  
  package xaero.pac.common.server.command;
@@ -1756,6 +1891,11 @@ index 484d7c0..4604e2d 100644
  
  import com.mojang.brigadier.Command;
  import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import net.minecraft.commands.CommandSourceStack;
 @@ -73,7 +74,7 @@ public class ConfigSubCreateCommand {
  
  			LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal(CommonCommandRegister.COMMAND_PREFIX)
@@ -1774,15 +1914,26 @@ index 484d7c0..4604e2d 100644
  				.then(Commands.argument("player", GameProfileArgument.gameProfile())
  				.then(getMainCommandPart(regularExecutor)))));
  		dispatcher.register(command);
-@@ -100,7 +101,7 @@ public class ConfigSubCreateCommand {
+@@ -100,8 +101,8 @@ public class ConfigSubCreateCommand {
  			boolean wordSubId
  	){
  		return Commands.literal("sub")
 -				.then(Commands.literal("create").requires(requirement)
+-				.then(Commands.argument("sub-id", wordSubId ? StringArgumentType.word() : StringArgumentType.string())
 +				.then(Commands.literal("create").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
- 				.then(Commands.argument("sub-id", wordSubId ? StringArgumentType.word() : StringArgumentType.string())
++				.then(Commands.argument("sub-id", wordSubId ? StringArgument.word() : StringArgument.string())
  				.executes(executor)));
  	}
+ 
+@@ -116,7 +117,7 @@ public class ConfigSubCreateCommand {
+ 			IServerData<IServerClaimsManager<IPlayerChunkClaim, IServerPlayerClaimInfo<IPlayerDimensionClaims<IPlayerClaimPosList>>, IServerDimensionClaimsManager<IServerRegionClaims>>, IServerParty<IPartyMember, IPartyPlayerInfo, IPartyAlly>> serverData = ServerData.from(server);
+ 			AdaptiveLocalizer adaptiveLocalizer = serverData.getAdaptiveLocalizer();
+ 
+-			String inputSubId = StringArgumentType.getString(context, "sub-id");
++			String inputSubId = StringArgument.getString(context, "sub-id");
+ 			UUID configPlayerUUID = null;
+ 			if(type == PlayerConfigType.PLAYER) {
+ 				NameAndId inputPlayer = getConfigInputPlayer(context, sourcePlayer,
 @@ -142,7 +143,7 @@ public class ConfigSubCreateCommand {
  				context.getSource().sendFailure(adaptiveLocalizer.getFor(sourcePlayer, "gui.xaero_pac_config_option_invalid_config"));
  				return 0;
@@ -1793,10 +1944,10 @@ index 484d7c0..4604e2d 100644
  				if(!isOP && ServerPlayerConfigUtils.isOverEitherClaimingLimit(playerConfig)) {
  					context.getSource().sendFailure(adaptiveLocalizer.getFor(sourcePlayer, "gui.xaero_pac_config_claim_count_over_limit"));
 diff --git a/Common/src/main/java/xaero/pac/common/server/command/ConfigSubDeleteCommand.java b/Common/src/main/java/xaero/pac/common/server/command/ConfigSubDeleteCommand.java
-index 6f413f3..8fd38e0 100644
+index 6f413f3..d9ec51f 100644
 --- a/Common/src/main/java/xaero/pac/common/server/command/ConfigSubDeleteCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/command/ConfigSubDeleteCommand.java
-@@ -17,6 +17,7 @@
+@@ -17,10 +17,11 @@
   */
  
  package xaero.pac.common.server.command;
@@ -1804,6 +1955,11 @@ index 6f413f3..8fd38e0 100644
  
  import com.mojang.brigadier.Command;
  import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import com.mojang.brigadier.suggestion.SuggestionProvider;
 @@ -75,7 +76,7 @@ public class ConfigSubDeleteCommand {
  
  			LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal(CommonCommandRegister.COMMAND_PREFIX)
@@ -1827,13 +1983,23 @@ index 6f413f3..8fd38e0 100644
  	){
  		return Commands.literal("sub")
 -				.then(Commands.literal("delete").requires(requirement)
-+				.then(Commands.literal("delete").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
- 				.then(Commands.argument("sub-id", wordSubId ? StringArgumentType.word() : StringArgumentType.string())
+-				.then(Commands.argument("sub-id", wordSubId ? StringArgumentType.word() : StringArgumentType.string())
 -				.suggests(subConfigSuggestionProvider)
++				.then(Commands.literal("delete").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
++				.then(Commands.argument("sub-id", wordSubId ? StringArgument.word() : StringArgument.string())
 +				.suggests(OpacSuggestionUtil.wrap(subConfigSuggestionProvider))
  				.executes(executor)));
  	}
  
+@@ -124,7 +125,7 @@ public class ConfigSubDeleteCommand {
+ 					serverData = ServerData.from(server);
+ 			AdaptiveLocalizer adaptiveLocalizer = serverData.getAdaptiveLocalizer();
+ 
+-			String inputSubId = StringArgumentType.getString(context, "sub-id");
++			String inputSubId = StringArgument.getString(context, "sub-id");
+ 			UUID configPlayerUUID = null;
+ 			if(type == PlayerConfigType.PLAYER) {
+ 				NameAndId inputPlayer = getConfigInputPlayer(context, sourcePlayer,
 @@ -150,7 +151,7 @@ public class ConfigSubDeleteCommand {
  				context.getSource().sendFailure(adaptiveLocalizer.getFor(sourcePlayer, "gui.xaero_pac_config_option_invalid_config"));
  				return 0;
@@ -1844,10 +2010,10 @@ index 6f413f3..8fd38e0 100644
  				if(!isOP && ServerPlayerConfigUtils.isOverEitherClaimingLimit(playerConfig)) {
  					context.getSource().sendFailure(adaptiveLocalizer.getFor(sourcePlayer, "gui.xaero_pac_config_claim_count_over_limit"));
 diff --git a/Common/src/main/java/xaero/pac/common/server/command/ConfigSubListCommand.java b/Common/src/main/java/xaero/pac/common/server/command/ConfigSubListCommand.java
-index 88d72c1..aa0ea85 100644
+index 88d72c1..2a7fce4 100644
 --- a/Common/src/main/java/xaero/pac/common/server/command/ConfigSubListCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/command/ConfigSubListCommand.java
-@@ -17,6 +17,7 @@
+@@ -17,10 +17,11 @@
   */
  
  package xaero.pac.common.server.command;
@@ -1855,6 +2021,11 @@ index 88d72c1..aa0ea85 100644
  
  import com.mojang.brigadier.Command;
  import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.IntegerArgumentType;
++import net.minecraft.commands.arguments.IntegerArgument;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import net.minecraft.commands.CommandSourceStack;
 @@ -65,7 +66,7 @@ public class ConfigSubListCommand {
  			Command<CommandSourceStack> executor = getExecutor(configType);
  			LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal(CommonCommandRegister.COMMAND_PREFIX)
@@ -1873,6 +2044,24 @@ index 88d72c1..aa0ea85 100644
  				.then(Commands.argument("player", GameProfileArgument.gameProfile())
  				.then(getMainCommandPart(regularExecutor)))));
  		dispatcher.register(command);
+@@ -83,7 +84,7 @@ public class ConfigSubListCommand {
+ 	private LiteralArgumentBuilder<CommandSourceStack> getMainCommandPart(Command<CommandSourceStack> executor){
+ 		return Commands.literal("sub")
+ 				.then(Commands.literal("list")
+-				.then(Commands.argument("start-at", IntegerArgumentType.integer(0))
++				.then(Commands.argument("start-at", IntegerArgument.integer(0))
+ 				.executes(executor)));
+ 	}
+ 
+@@ -120,7 +121,7 @@ public class ConfigSubListCommand {
+ 			configPlayerUUID = playerConfig.getPlayerId();
+ 
+ 			List<String> subConfigIds =  playerConfig.getSubConfigIds();
+-			int startAt = IntegerArgumentType.getInteger(context, "start-at");
++			int startAt = IntegerArgument.getInteger(context, "start-at");
+ 			if(startAt >= subConfigIds.size()){
+ 				context.getSource().sendFailure(adaptiveLocalizer.getFor(sourcePlayer, "gui.xaero_pac_config_sub_list_bad_start", subConfigIds.size()));
+ 				return 0;
 diff --git a/Common/src/main/java/xaero/pac/common/server/core/ServerCore.java b/Common/src/main/java/xaero/pac/common/server/core/ServerCore.java
 index afd7126..536ec83 100644
 --- a/Common/src/main/java/xaero/pac/common/server/core/ServerCore.java
@@ -2117,10 +2306,10 @@ index 49539fd..efff872 100644
  		dispatcher.register(disableCommand);
  	}
 diff --git a/Common/src/main/java/xaero/pac/common/server/parties/command/InviteAcceptPartyCommand.java b/Common/src/main/java/xaero/pac/common/server/parties/command/InviteAcceptPartyCommand.java
-index 61b7cb3..d529976 100644
+index 61b7cb3..c7feb8e 100644
 --- a/Common/src/main/java/xaero/pac/common/server/parties/command/InviteAcceptPartyCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/parties/command/InviteAcceptPartyCommand.java
-@@ -17,6 +17,8 @@
+@@ -17,15 +17,17 @@
   */
  
  package xaero.pac.common.server.parties.command;
@@ -2129,7 +2318,9 @@ index 61b7cb3..d529976 100644
  
  import com.mojang.brigadier.Command;
  import com.mojang.brigadier.CommandDispatcher;
-@@ -25,7 +27,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
  import net.minecraft.ChatFormatting;
  import net.minecraft.commands.CommandSourceStack;
  import net.minecraft.commands.Commands;
@@ -2148,8 +2339,9 @@ index 61b7cb3..d529976 100644
 -				.requires(requirement)
 +				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
  				.executes(executor)
- 				.then(Commands.argument("id", StringArgumentType.word())
+-				.then(Commands.argument("id", StringArgumentType.word())
 -				.suggests((context, builder) -> {
++				.then(Commands.argument("id", StringArgument.word())
 +				.suggests(OpacSuggestionUtil.wrap((context, builder) -> {
  					ServerPlayer casterPlayer = context.getSource().getPlayerOrException();
  					CompoundTag data = Services.PLATFORM.getEntityAccess().getPersistentData(casterPlayer);
@@ -2203,10 +2395,10 @@ index 5058e87..8e9f069 100644
  							ServerPlayer player = context.getSource().getPlayerOrException();
  							ServerPlayerData serverPlayerData = (ServerPlayerData) ServerPlayerData.from(player);
 diff --git a/Common/src/main/java/xaero/pac/common/server/parties/command/KickPartyCommand.java b/Common/src/main/java/xaero/pac/common/server/parties/command/KickPartyCommand.java
-index 7dbfa30..e558784 100644
+index 7dbfa30..a05785f 100644
 --- a/Common/src/main/java/xaero/pac/common/server/parties/command/KickPartyCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/parties/command/KickPartyCommand.java
-@@ -17,6 +17,8 @@
+@@ -17,9 +17,11 @@
   */
  
  package xaero.pac.common.server.parties.command;
@@ -2214,21 +2406,35 @@ index 7dbfa30..e558784 100644
 +import net.minecraft.commands.CommandPermissionLevels;
  
  import com.mojang.brigadier.CommandDispatcher;
- import com.mojang.brigadier.arguments.StringArgumentType;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
 @@ -53,10 +55,10 @@ public class KickPartyCommand {
  	
  	public void register(CommandDispatcher<CommandSourceStack> dispatcher, Commands.CommandSelection environment, CommandRequirementProvider commandRequirementProvider) {
  		Predicate<CommandSourceStack> requirement = commandRequirementProvider.getMemberRequirement((party, mi) -> mi.getRank().ordinal() >= PartyMemberRank.MODERATOR.ordinal());
 -		LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal(PartyCommandRegister.COMMAND_PREFIX).requires(c -> ServerConfig.CONFIG.partiesEnabled.get()).then(Commands.literal("member")
 -				.requires(requirement).then(Commands.literal("kick")
+-				.then(Commands.argument("name", StringArgumentType.word())
+-						.suggests(PartyCommands.getPartyMemberOrInviteSuggestor())
 +		LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal(PartyCommandRegister.COMMAND_PREFIX).requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL)).then(Commands.literal("member")
 +				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL)).then(Commands.literal("kick")
- 				.then(Commands.argument("name", StringArgumentType.word())
--						.suggests(PartyCommands.getPartyMemberOrInviteSuggestor())
++				.then(Commands.argument("name", StringArgument.word())
 +						.suggests(OpacSuggestionUtil.wrap(PartyCommands.getPartyMemberOrInviteSuggestor()))
  						.executes(context -> {
  							ServerPlayer player = context.getSource().getPlayerOrException();
  							ServerPlayerData serverPlayerData = (ServerPlayerData) ServerPlayerData.from(player);
+@@ -69,7 +71,7 @@ public class KickPartyCommand {
+ 							IPartyManager<IServerParty<IPartyMember, IPartyPlayerInfo, IPartyAlly>> partyManager = serverData.getPartyManager();
+ 							IServerParty<IPartyMember, IPartyPlayerInfo, IPartyAlly> playerParty = partyManager.getPartyByMember(contextPlayerId);
+ 							
+-							String targetUsername = StringArgumentType.getString(context, "name");
++							String targetUsername = StringArgument.getString(context, "name");
+ 							PartyActionResult result = playerParty.tryKickPlayer(player, contextPlayerId, targetUsername);
+ 							if(!result.isSuccess()){
+ 								Component failureMessage = result.getMessage(targetUsername);
 diff --git a/Common/src/main/java/xaero/pac/common/server/parties/command/LeavePartyCommand.java b/Common/src/main/java/xaero/pac/common/server/parties/command/LeavePartyCommand.java
 index 6969fe4..c8417ca 100644
 --- a/Common/src/main/java/xaero/pac/common/server/parties/command/LeavePartyCommand.java
@@ -2283,10 +2489,10 @@ index 3706632..14fd888 100644
  				.executes(action));
  		dispatcher.register(shortCommand);
 diff --git a/Common/src/main/java/xaero/pac/common/server/parties/command/NamePartyCommand.java b/Common/src/main/java/xaero/pac/common/server/parties/command/NamePartyCommand.java
-index 6586892..4c998f5 100644
+index 6586892..7606408 100644
 --- a/Common/src/main/java/xaero/pac/common/server/parties/command/NamePartyCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/parties/command/NamePartyCommand.java
-@@ -17,6 +17,7 @@
+@@ -17,10 +17,11 @@
   */
  
  package xaero.pac.common.server.parties.command;
@@ -2294,7 +2500,21 @@ index 6586892..4c998f5 100644
  
  import com.mojang.brigadier.Command;
  import com.mojang.brigadier.CommandDispatcher;
-@@ -81,9 +82,9 @@ public class NamePartyCommand {
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+@@ -68,7 +69,7 @@ public class NamePartyCommand {
+ 			IPartyManager<IServerParty<IPartyMember, IPartyPlayerInfo, IPartyAlly>> partyManager = serverData.getPartyManager();
+ 			IServerParty<IPartyMember, IPartyPlayerInfo, IPartyAlly> playerParty = partyManager.getPartyByMember(contextPlayerId);
+ 
+-			String inputName = StringArgumentType.getString(context, "name");
++			String inputName = StringArgument.getString(context, "name");
+ 
+ 			PartyActionResult result = playerParty.tryRename(player, contextPlayerId, inputName);
+ 			if(!result.isSuccess()){
+@@ -81,10 +82,10 @@ public class NamePartyCommand {
  		};
  		
  		LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal(PartyCommandRegister.COMMAND_PREFIX)
@@ -2302,10 +2522,12 @@ index 6586892..4c998f5 100644
 +				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
  				.then(Commands.literal("name")
 -				.requires(requirement)
+-				.then(Commands.argument("name", StringArgumentType.greedyString())
 +				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
- 				.then(Commands.argument("name", StringArgumentType.greedyString())
++				.then(Commands.argument("name", StringArgument.greedyString())
  				.executes(action)));
  		dispatcher.register(command);
+ 	}
 diff --git a/Common/src/main/java/xaero/pac/common/server/parties/command/PartyAdminModeCommand.java b/Common/src/main/java/xaero/pac/common/server/parties/command/PartyAdminModeCommand.java
 index acc7366..5020373 100644
 --- a/Common/src/main/java/xaero/pac/common/server/parties/command/PartyAdminModeCommand.java
@@ -2374,7 +2596,7 @@ index 9d732e8..4aaa2d5 100644
  					.filter(name -> name.toLowerCase().startsWith(lowercaseInput))
  					.limit(16), builder);//limited at 16 to reduce synced data for super large parties
 diff --git a/Common/src/main/java/xaero/pac/common/server/parties/command/RankPartyCommand.java b/Common/src/main/java/xaero/pac/common/server/parties/command/RankPartyCommand.java
-index e3bc1bc..591fad5 100644
+index e3bc1bc..93f2640 100644
 --- a/Common/src/main/java/xaero/pac/common/server/parties/command/RankPartyCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/parties/command/RankPartyCommand.java
 @@ -17,13 +17,15 @@
@@ -2385,7 +2607,8 @@ index e3bc1bc..591fad5 100644
 +import net.minecraft.commands.CommandPermissionLevels;
  
  import com.mojang.brigadier.CommandDispatcher;
- import com.mojang.brigadier.arguments.StringArgumentType;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
  import com.mojang.brigadier.builder.LiteralArgumentBuilder;
  import net.minecraft.commands.CommandSourceStack;
  import net.minecraft.commands.Commands;
@@ -2403,22 +2626,34 @@ index e3bc1bc..591fad5 100644
 -				.suggests((context, builder) -> {
 -					return SharedSuggestionProvider.suggest(Arrays.asList(PartyMemberRank.values()).stream().map(r -> r.toString()), builder);
 -				})
+-				.then(Commands.argument("name", StringArgumentType.word())
+-						.suggests(PartyCommands.getPartyMemberSuggestor())
 +		LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal(PartyCommandRegister.COMMAND_PREFIX).requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL)).then(Commands.literal("member")
-+				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL)).then(Commands.literal("rank").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL)).then(Commands.argument("rank", StringArgumentType.word())
++				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL)).then(Commands.literal("rank").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL)).then(Commands.argument("rank", StringArgument.word())
 +				.suggests(OpacSuggestionUtil.wrap((context, builder) -> {
 +					return SuggestionContext.suggest(Arrays.asList(PartyMemberRank.values()).stream().map(r -> r.toString()), builder);
 +				}))
- 				.then(Commands.argument("name", StringArgumentType.word())
--						.suggests(PartyCommands.getPartyMemberSuggestor())
++				.then(Commands.argument("name", StringArgument.word())
 +						.suggests(OpacSuggestionUtil.wrap(PartyCommands.getPartyMemberSuggestor()))
  						.executes(context -> {
  							ServerPlayer player = context.getSource().getPlayerOrException();
  							ServerPlayerData serverPlayerData = (ServerPlayerData) ServerPlayerData.from(player);
+@@ -74,8 +76,8 @@ public class RankPartyCommand {
+ 							IPartyManager<IServerParty<IPartyMember, IPartyPlayerInfo, IPartyAlly>> partyManager = serverData.getPartyManager();
+ 							IServerParty<IPartyMember, IPartyPlayerInfo, IPartyAlly> playerParty = partyManager.getPartyByMember(contextPlayerId);
+ 
+-							String targetUsername = StringArgumentType.getString(context, "name");
+-							String targetRankString = StringArgumentType.getString(context, "rank");
++							String targetUsername = StringArgument.getString(context, "name");
++							String targetRankString = StringArgument.getString(context, "rank");
+ 							PartyMemberRank targetRank = PartyMemberRank.valueOf(targetRankString);
+ 
+ 							PartyActionResult result = playerParty.tryRankPlayer(player, contextPlayerId, targetUsername, targetRank);
 diff --git a/Common/src/main/java/xaero/pac/common/server/parties/command/TransferPartyCommand.java b/Common/src/main/java/xaero/pac/common/server/parties/command/TransferPartyCommand.java
-index da59c36..8659171 100644
+index da59c36..c5bee18 100644
 --- a/Common/src/main/java/xaero/pac/common/server/parties/command/TransferPartyCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/parties/command/TransferPartyCommand.java
-@@ -17,6 +17,8 @@
+@@ -17,9 +17,11 @@
   */
  
  package xaero.pac.common.server.parties.command;
@@ -2426,7 +2661,11 @@ index da59c36..8659171 100644
 +import net.minecraft.commands.CommandPermissionLevels;
  
  import com.mojang.brigadier.CommandDispatcher;
- import com.mojang.brigadier.arguments.StringArgumentType;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.commands.CommandSourceStack;
 @@ -53,9 +55,9 @@ public class TransferPartyCommand {
  	
  	public void register(CommandDispatcher<CommandSourceStack> dispatcher, Commands.CommandSelection environment, CommandRequirementProvider commandRequirementProvider) {
@@ -2435,13 +2674,22 @@ index da59c36..8659171 100644
 -				Commands.literal("transfer").requires(requirement).then(Commands.argument("new-owner", StringArgumentType.word())
 -						.suggests(PartyCommands.getPartyMemberSuggestor())
 +		LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal(PartyCommandRegister.COMMAND_PREFIX).requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL)).then(
-+				Commands.literal("transfer").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL)).then(Commands.argument("new-owner", StringArgumentType.word())
++				Commands.literal("transfer").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL)).then(Commands.argument("new-owner", StringArgument.word())
 +						.suggests(OpacSuggestionUtil.wrap(PartyCommands.getPartyMemberSuggestor()))
  						.executes(context -> {
  							ServerPlayer player = context.getSource().getPlayerOrException();
  							MinecraftServer server = context.getSource().getServer();
+@@ -77,7 +79,7 @@ public class TransferPartyCommand {
+ 							IPartyManager<IServerParty<IPartyMember, IPartyPlayerInfo, IPartyAlly>> partyManager = serverData.getPartyManager();
+ 							IServerParty<IPartyMember, IPartyPlayerInfo, IPartyAlly> playerParty = partyManager.getPartyByMember(contextPlayerId);
+ 
+-							String targetUsername = StringArgumentType.getString(context, "new-owner");
++							String targetUsername = StringArgument.getString(context, "new-owner");
+ 							IPartyMember targetMember = playerParty.getMemberInfo(targetUsername);
+ 							
+ 							if(targetMember == null) {
 diff --git a/Common/src/main/java/xaero/pac/common/server/parties/command/UnallyPartyCommand.java b/Common/src/main/java/xaero/pac/common/server/parties/command/UnallyPartyCommand.java
-index 6fbeefd..4bf9ab0 100644
+index 6fbeefd..b21d111 100644
 --- a/Common/src/main/java/xaero/pac/common/server/parties/command/UnallyPartyCommand.java
 +++ b/Common/src/main/java/xaero/pac/common/server/parties/command/UnallyPartyCommand.java
 @@ -17,13 +17,15 @@
@@ -2452,7 +2700,8 @@ index 6fbeefd..4bf9ab0 100644
 +import net.minecraft.commands.CommandPermissionLevels;
  
  import com.mojang.brigadier.CommandDispatcher;
- import com.mojang.brigadier.arguments.StringArgumentType;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
  import com.mojang.brigadier.builder.LiteralArgumentBuilder;
  import net.minecraft.commands.CommandSourceStack;
  import net.minecraft.commands.Commands;
@@ -2467,10 +2716,11 @@ index 6fbeefd..4bf9ab0 100644
  		Predicate<CommandSourceStack> requirement = commandRequirementProvider.getMemberRequirement((party, mi) -> mi.getRank().ordinal() >= PartyMemberRank.MODERATOR.ordinal());
 -		LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal(PartyCommandRegister.COMMAND_PREFIX).requires(c -> ServerConfig.CONFIG.partiesEnabled.get()).then(Commands.literal("ally")
 -				.requires(requirement).then(Commands.literal("remove")
+-				.then(Commands.argument("owner", StringArgumentType.word())
+-						.suggests((context, builder) -> {
 +		LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal(PartyCommandRegister.COMMAND_PREFIX).requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL)).then(Commands.literal("ally")
 +				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL)).then(Commands.literal("remove")
- 				.then(Commands.argument("owner", StringArgumentType.word())
--						.suggests((context, builder) -> {
++				.then(Commands.argument("owner", StringArgument.word())
 +						.suggests(OpacSuggestionUtil.wrap((context, builder) -> {
  							//limited at 16 to reduce synced data for super large parties
  							ServerPlayer commandPlayer = context.getSource().getPlayerOrException();
@@ -2493,6 +2743,15 @@ index 6fbeefd..4bf9ab0 100644
  						.executes(context -> {
  							ServerPlayer player = context.getSource().getPlayerOrException();
  							ServerPlayerData serverPlayerData = (ServerPlayerData) ServerPlayerData.from(player);
+@@ -98,7 +100,7 @@ public class UnallyPartyCommand {
+ 							IPartyManager<IServerParty<IPartyMember, IPartyPlayerInfo, IPartyAlly>> partyManager = serverData.getPartyManager();
+ 							IServerParty<IPartyMember, IPartyPlayerInfo, IPartyAlly> playerParty = partyManager.getPartyByMember(contextPlayerId);
+ 							
+-							String targetOwnerName = StringArgumentType.getString(context, "owner");
++							String targetOwnerName = StringArgument.getString(context, "owner");
+ 							IPartyAlly targetAlly = playerParty.getAlly(targetOwnerName);
+ 
+ 							PartyActionResult result = playerParty.tryRemoveAlly(player, contextPlayerId, targetAlly == null ? null : targetAlly.getPartyId());
 diff --git a/Common/src/main/java/xaero/pac/common/server/player/config/api/PlayerConfigType.java b/Common/src/main/java/xaero/pac/common/server/player/config/api/PlayerConfigType.java
 index 4422e07..5a70fe0 100644
 --- a/Common/src/main/java/xaero/pac/common/server/player/config/api/PlayerConfigType.java
@@ -2674,32 +2933,3 @@ index 415d4e9..7bea84a 100644
  rootProject.name = "Open Parties and Claims"
 -include("Common", "Fabric", "Forge", "NeoForge", "CreateSupportCommon")
 +include("Common", "NeoForge", "CreateSupportCommon")
-diff --git a/Common/src/main/java/xaero/pac/common/server/command/OpacSuggestionUtil.java b/Common/src/main/java/xaero/pac/common/server/command/OpacSuggestionUtil.java
-new file mode 100644
-index 0000000..3bb73c7
---- /dev/null
-+++ b/Common/src/main/java/xaero/pac/common/server/command/OpacSuggestionUtil.java
-@@ -0,0 +1,23 @@
-+package xaero.pac.common.server.command;
-+
-+import com.mojang.brigadier.suggestion.SuggestionProvider;
-+import com.mojang.brigadier.suggestion.Suggestions;
-+import net.minecraft.commands.CommandSourceStack;
-+import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
-+
-+public final class OpacSuggestionUtil {
-+
-+	private static final SuggestionProvider<CommandSourceStack> EMPTY =
-+			((ServerOnlyCustomSuggestion) (server, context, builder) -> Suggestions.empty()).toBrigadier();
-+
-+	private OpacSuggestionUtil() {
-+	}
-+
-+	public static SuggestionProvider<CommandSourceStack> wrap(SuggestionProvider<CommandSourceStack> provider) {
-+		if (provider == null) {
-+			return null;
-+		}
-+		return EMPTY;
-+	}
-+
-+}

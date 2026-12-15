@@ -671,9 +671,18 @@ index 74cbb45..222a570 100644
              })
              .build());
 diff --git a/projects/common/src/main/java/dan200/computercraft/shared/command/CommandComputerCraft.java b/projects/common/src/main/java/dan200/computercraft/shared/command/CommandComputerCraft.java
-index b18944c..80454ed 100644
+index b18944c..72027d9 100644
 --- a/projects/common/src/main/java/dan200/computercraft/shared/command/CommandComputerCraft.java
 +++ b/projects/common/src/main/java/dan200/computercraft/shared/command/CommandComputerCraft.java
+@@ -5,7 +5,7 @@
+ package dan200.computercraft.shared.command;
+ 
+ import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import com.mojang.brigadier.suggestion.Suggestions;
 @@ -27,6 +27,7 @@
  import dan200.computercraft.shared.platform.PlatformHelper;
  import net.minecraft.ChatFormatting;
@@ -716,7 +725,8 @@ index b18944c..80454ed 100644
 +                    RequiredArgumentBuilder.<CommandSourceStack, ComputerSelector>argument("computer", ComputerArgumentType.get().toBrigadier())
 +                        .suggests(((ServerOnlyCustomSuggestion) (server, context, builder) -> Suggestions.empty()).toBrigadier())
                  )
-                 .argManyValue("args", StringArgumentType.string(), List.of())
+-                .argManyValue("args", StringArgumentType.string(), List.of())
++                .argManyValue("args", StringArgument.string(), List.of())
                  .executes((c, a) -> queue(ComputerArgumentType.getMany(c, "computer"), a)))
  
              .then(command("view")
@@ -1169,18 +1179,64 @@ index 99d7610..72f7e6d 100644
  
              // Chain all of them together!
 diff --git a/projects/common/src/main/java/dan200/computercraft/shared/command/builder/HelpingArgumentBuilder.java b/projects/common/src/main/java/dan200/computercraft/shared/command/builder/HelpingArgumentBuilder.java
-index aa058c4..c3e711e 100644
+index aa058c4..736db9f 100644
 --- a/projects/common/src/main/java/dan200/computercraft/shared/command/builder/HelpingArgumentBuilder.java
 +++ b/projects/common/src/main/java/dan200/computercraft/shared/command/builder/HelpingArgumentBuilder.java
-@@ -162,7 +162,7 @@ private static Command<CommandSourceStack> helpForChild(CommandNode<CommandSourc
+@@ -11,9 +11,15 @@
+ import com.mojang.brigadier.tree.CommandNode;
+ import com.mojang.brigadier.tree.LiteralCommandNode;
+ import net.minecraft.ChatFormatting;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
++import net.minecraft.commands.Commands;
+ import net.minecraft.network.chat.ClickEvent;
+ import net.minecraft.network.chat.Component;
++import net.minecraft.server.permissions.Permission;
++import net.minecraft.server.permissions.PermissionCheck;
++import net.minecraft.server.permissions.PermissionLevel;
++import net.minecraft.server.permissions.PermissionProviderCheck;
+ import org.jspecify.annotations.Nullable;
+ 
+ import java.util.ArrayList;
+@@ -54,7 +60,26 @@ public Predicate<CommandSourceStack> getRequirement() {
+             children.stream().map(ArgumentBuilder::getRequirement),
+             getArguments().stream().map(CommandNode::getRequirement)
+         ).toList();
+-        return x -> requirements.stream().anyMatch(y -> y.test(x));
++        if (requirements.isEmpty()) return Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL);
++        if (requirements.size() == 1) return requirements.get(0);
++
++        PermissionLevel minLevel = null;
++        PermissionProviderCheck<CommandSourceStack> minCheck = null;
++        for (var req : requirements) {
++            if (req instanceof PermissionProviderCheck<?> ppc) {
++                var test = ppc.test();
++                if (test instanceof PermissionCheck.AlwaysPass) {
++                    return Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL);
++                }
++                if (test instanceof PermissionCheck.Require require && require.permission() instanceof Permission.HasCommandLevel hcl) {
++                    if (minLevel == null || hcl.level().isEqualOrHigherThan(minLevel) == false) {
++                        minLevel = hcl.level();
++                        minCheck = ppc.cast();
++                    }
++                }
++            }
++        }
++        return minCheck != null ? minCheck : Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL);
+     }
+ 
+     @Override
+@@ -162,8 +187,8 @@ private static Command<CommandSourceStack> helpForChild(CommandNode<CommandSourc
      private static Component getHelp(CommandContext<CommandSourceStack> context, CommandNode<CommandSourceStack> node, String id, String command) {
          // An ugly hack to extract usage information from the dispatcher. We generate a temporary node, generate
          // the shorthand usage, and emit that.
 -        var dispatcher = context.getSource().getServer().getCommands().getDispatcher();
+-        CommandNode<CommandSourceStack> temp = new LiteralCommandNode<>("_", null, x -> true, null, null, false);
 +        var dispatcher = dan200.computercraft.shared.command.arguments.ArgumentUtils.getDispatcher(context.getSource().getServer().getCommands());
-         CommandNode<CommandSourceStack> temp = new LiteralCommandNode<>("_", null, x -> true, null, null, false);
++        CommandNode<CommandSourceStack> temp = new LiteralCommandNode<>("_", null, Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL), null, null, false);
          temp.addChild(node);
          var usage = assertNonNull(dispatcher.getSmartUsage(temp, context.getSource()).get(node)).substring(node.getName().length());
+ 
 diff --git a/projects/common/src/main/java/dan200/computercraft/shared/computer/apis/CommandAPI.java b/projects/common/src/main/java/dan200/computercraft/shared/computer/apis/CommandAPI.java
 index 3190042..ea1a371 100644
 --- a/projects/common/src/main/java/dan200/computercraft/shared/computer/apis/CommandAPI.java
