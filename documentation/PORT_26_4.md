@@ -862,3 +862,13 @@ La pack 1.21.1 resta completamente invariata.
 - **Comandi verificati** (cold & AOT): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
 - **QA Patch**: **97/97** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
 - **Google Drive (`ludovicoenator@gmail.com`)**: `OalgoCraft-26.4-Jars` (`https://drive.google.com/drive/folders/1gi4HkYCKOFced6Ahj64qtVBNUGlArfaj`) sincronizzata (**247 file unici**: 90 `01-ported-jars`, 20 `02-merged-suites`, 108 `03-bump-official`, 29 `04-bump-extra`).
+
+### Risultati Wave 13 — 12/13 Suite Master Verdi su JDK 26 + AOT (2026-12-15)
+- **Test integrazione solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W13_JDK26.md`)**: **PASS (`rc=0`)** con **129 jar / 160 `modId` unici / 12 su 13 suite master attive** (**+5 mod** rispetto a W12: `rftoolsutility`, `xnet`, `cucumber`, `extendedcrafting`, `ironjetpacks`; **8.850 advancement** [+104 vs W12, +1.111 vs W8]).
+  - **Suite verdi (12/13):** **`McJty-Suite-26.4.jar` (5 mod)**, **`Cucumber-Suite-26.4.jar` (3 mod)**, `AE2-Suite-26.4.jar` (7 mod), `Immersive-Suite-26.4.jar` (4 mod), `Moogs-Suite-26.4.jar` (4 mod), `Sophisticated-Suite-26.4.jar` (3 mod), `Fuzs-Suite-26.4.jar` (6 mod), `Darkhax-Suite`, `FTB-Core-Suite`, `Compass-Suite`, `Puffish-Suite`, `Xaero-Suite`.
+  - Cold boot (fresh world): Wall-to-`Done` **`49.486s`**, MC `Done` **`8.585s`**, Total `52.521s`, RSS **`3993.6 MB`**.
+  - AOT Train (`w13_jdk26.aot` = `200.1 MB`): Wall-to-`Done` `58.956s`, MC `Done` `2.602s`, Total `80.749s`, RSS `3296.7 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`46.377s`** (−0.51s vs W12 anche con +5 mod!), MC `Done` **`1.682s`**, Total **`49.405s`**, RSS **`3951.7 MB`**.
+- **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **Residui isolati (3)**: `mekanismcurios` (`MekanismItemContainerMixin` `@Shadow stack`; gli altri 5 mod di `Mekanism-Suite` sono verdi), `bronze` (`bronze:trowel/*` tag `No key items` + advancement), `biolith` (`BiolithCommands` `string()`).
+- **Google Drive (`ludovicoenator@gmail.com`)**: aggiornate `McJty-Suite`, `Cucumber-Suite`, `Mekanism-Suite` e gli 8 jar ricompilati in-place (**247 file unici**, 0 duplicati).

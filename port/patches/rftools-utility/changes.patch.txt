@@ -186,7 +186,7 @@ index 23449a2..fa8eaad 100644
  validateDistributionUrl=true
  zipStoreBase=GRADLE_USER_HOME
 diff --git a/src/main/java/mcjty/rftoolsutility/RFToolsUtility.java b/src/main/java/mcjty/rftoolsutility/RFToolsUtility.java
-index d93fe3e..84b9141 100644
+index d93fe3e..cb163ba 100644
 --- a/src/main/java/mcjty/rftoolsutility/RFToolsUtility.java
 +++ b/src/main/java/mcjty/rftoolsutility/RFToolsUtility.java
 @@ -71,9 +71,9 @@ public class RFToolsUtility {
@@ -201,6 +201,24 @@ index d93fe3e..84b9141 100644
      }
  
      private void processIMC(final InterModProcessEvent event) {
+@@ -89,12 +89,12 @@ public class RFToolsUtility {
+     }
+ 
+     private void setupModules(IEventBus bus, Dist dist) {
+-        modules.register(new CrafterModule(bus));
+-        modules.register(new LogicBlockModule(bus));
+-        modules.register(new ScreenModule(bus));
+-        modules.register(new SpawnerModule(bus));
++        modules.register(new CrafterModule(bus, dist));
++        modules.register(new LogicBlockModule(bus, dist));
++        modules.register(new ScreenModule(bus, dist));
++        modules.register(new SpawnerModule(bus, dist));
+         modules.register(new TankModule(bus, dist));
+-        modules.register(new TeleporterModule(bus));
++        modules.register(new TeleporterModule(bus, dist));
+         modules.register(new EnvironmentalModule(bus, dist));
+     }
+ 
 diff --git a/src/main/java/mcjty/rftoolsutility/client/RenderGameOverlayEventHandler.java b/src/main/java/mcjty/rftoolsutility/client/RenderGameOverlayEventHandler.java
 index 674ce93..85b7803 100644
 --- a/src/main/java/mcjty/rftoolsutility/client/RenderGameOverlayEventHandler.java
@@ -250,11 +268,71 @@ index 8c833fd..d3c96f4 100644
      }
  
      @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/commands/CommandCleanupReceivers.java b/src/main/java/mcjty/rftoolsutility/commands/CommandCleanupReceivers.java
+index 7e6e032..0dac3b4 100644
+--- a/src/main/java/mcjty/rftoolsutility/commands/CommandCleanupReceivers.java
++++ b/src/main/java/mcjty/rftoolsutility/commands/CommandCleanupReceivers.java
+@@ -6,9 +6,9 @@ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import mcjty.rftoolsutility.modules.teleporter.data.TeleportDestinations;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+-import net.minecraft.server.permissions.Permissions;
+ 
+ public class CommandCleanupReceivers implements Command<CommandSourceStack> {
+ 
+@@ -16,7 +16,7 @@ public class CommandCleanupReceivers implements Command<CommandSourceStack> {
+ 
+     public static ArgumentBuilder<CommandSourceStack, ?> register(CommandDispatcher<CommandSourceStack> dispatcher) {
+         return Commands.literal("cleanupreceivers")
+-                .requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                 .executes(CMD);
+     }
+ 
 diff --git a/src/main/java/mcjty/rftoolsutility/commands/CommandSetBuffs.java b/src/main/java/mcjty/rftoolsutility/commands/CommandSetBuffs.java
-index 787f999..9ed19a2 100644
+index 787f999..98e4bfb 100644
 --- a/src/main/java/mcjty/rftoolsutility/commands/CommandSetBuffs.java
 +++ b/src/main/java/mcjty/rftoolsutility/commands/CommandSetBuffs.java
-@@ -32,7 +32,7 @@ public class CommandSetBuffs implements Command<CommandSourceStack> {
+@@ -2,8 +2,6 @@ package mcjty.rftoolsutility.commands;
+ 
+ import com.mojang.brigadier.Command;
+ import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.IntegerArgumentType;
+-import com.mojang.brigadier.arguments.StringArgumentType;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+@@ -11,10 +9,11 @@ import mcjty.lib.McJtyLib;
+ import mcjty.lib.gui.BuffStyle;
+ import mcjty.lib.preferences.PreferencesProperties;
+ import mcjty.lib.varia.ComponentFactory;
+-import net.minecraft.SharedConstants;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+-import net.minecraft.server.permissions.Permissions;
++import net.minecraft.commands.arguments.IntegerArgument;
++import net.minecraft.commands.arguments.StringArgument;
+ import net.minecraft.world.entity.player.Player;
+ 
+ public class CommandSetBuffs implements Command<CommandSourceStack> {
+@@ -23,16 +22,16 @@ public class CommandSetBuffs implements Command<CommandSourceStack> {
+ 
+     public static ArgumentBuilder<CommandSourceStack, ?> register(CommandDispatcher<CommandSourceStack> dispatcher) {
+         return Commands.literal("setbuffs")
+-                .requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
+-                .then(Commands.argument("style", StringArgumentType.string())
+-                        .then(Commands.argument("x", IntegerArgumentType.integer())
+-                                .then(Commands.argument("y", IntegerArgumentType.integer())
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_MODERATORS))
++                .then(Commands.argument("style", StringArgument.string())
++                        .then(Commands.argument("x", IntegerArgument.integer())
++                                .then(Commands.argument("y", IntegerArgument.integer())
+                                         .executes(CMD))));
+     }
  
      @Override
      public int run(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
@@ -264,10 +342,15 @@ index 787f999..9ed19a2 100644
          BuffStyle buffStyle = BuffStyle.getStyle(styleS);
          if (buffStyle == null) {
 diff --git a/src/main/java/mcjty/rftoolsutility/modules/crafter/CrafterModule.java b/src/main/java/mcjty/rftoolsutility/modules/crafter/CrafterModule.java
-index fc78e2e..7970744 100644
+index fc78e2e..da2eff1 100644
 --- a/src/main/java/mcjty/rftoolsutility/modules/crafter/CrafterModule.java
 +++ b/src/main/java/mcjty/rftoolsutility/modules/crafter/CrafterModule.java
-@@ -21,7 +21,7 @@ import net.neoforged.bus.api.IEventBus;
+@@ -17,11 +17,12 @@ import net.minecraft.core.component.DataComponentType;
+ import net.minecraft.world.inventory.MenuType;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.level.block.Blocks;
++import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  import net.neoforged.neoforge.attachment.AttachmentType;
@@ -276,7 +359,20 @@ index fc78e2e..7970744 100644
  import net.neoforged.neoforge.registries.DeferredHolder;
  
  import java.util.function.Supplier;
-@@ -69,7 +69,7 @@ public class CrafterModule implements IModule {
+@@ -60,8 +61,10 @@ public class CrafterModule implements IModule {
+                     .persistent(CrafterData.CODEC)
+                     .networkSynchronized(CrafterData.STREAM_CODEC));
+ 
+-    public CrafterModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
++    public CrafterModule(IEventBus bus, Dist dist) {
++        if (dist.isClient()) {
++            bus.addListener(this::registerMenuScreens);
++        }
+     }
+ 
+     @Override
+@@ -69,7 +72,7 @@ public class CrafterModule implements IModule {
  
      }
  
@@ -323,7 +419,7 @@ index 0697b65..103b2a1 100644
  
      @Override
 diff --git a/src/main/java/mcjty/rftoolsutility/modules/environmental/EnvironmentalModule.java b/src/main/java/mcjty/rftoolsutility/modules/environmental/EnvironmentalModule.java
-index 46c0bf0..a21f7c4 100644
+index 46c0bf0..6f21be2 100644
 --- a/src/main/java/mcjty/rftoolsutility/modules/environmental/EnvironmentalModule.java
 +++ b/src/main/java/mcjty/rftoolsutility/modules/environmental/EnvironmentalModule.java
 @@ -35,7 +35,7 @@ import net.neoforged.bus.api.IEventBus;
@@ -335,7 +431,18 @@ index 46c0bf0..a21f7c4 100644
  import net.neoforged.neoforge.common.Tags;
  import net.neoforged.neoforge.registries.DeferredHolder;
  import net.neoforged.neoforge.registries.DeferredItem;
-@@ -282,7 +282,7 @@ public class EnvironmentalModule implements IModule {
+@@ -274,7 +274,9 @@ public class EnvironmentalModule implements IModule {
+ 
+ 
+     public EnvironmentalModule(IEventBus bus, Dist dist) {
+-        bus.addListener(this::registerMenuScreens);
++        if (dist.isClient()) {
++            bus.addListener(this::registerMenuScreens);
++        }
+     }
+ 
+     @Override
+@@ -282,7 +284,7 @@ public class EnvironmentalModule implements IModule {
  
      }
  
@@ -412,10 +519,15 @@ index e2ad234..6bcac71 100644
  
      @Override
 diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/LogicBlockModule.java b/src/main/java/mcjty/rftoolsutility/modules/logic/LogicBlockModule.java
-index e824d51..ccbcc98 100644
+index e824d51..d3dfc46 100644
 --- a/src/main/java/mcjty/rftoolsutility/modules/logic/LogicBlockModule.java
 +++ b/src/main/java/mcjty/rftoolsutility/modules/logic/LogicBlockModule.java
-@@ -25,7 +25,7 @@ import net.neoforged.bus.api.IEventBus;
+@@ -21,11 +21,12 @@ import net.minecraft.core.component.DataComponentType;
+ import net.minecraft.world.inventory.MenuType;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.Items;
++import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  import net.neoforged.neoforge.attachment.AttachmentType;
@@ -424,7 +536,20 @@ index e824d51..ccbcc98 100644
  import net.neoforged.neoforge.common.Tags;
  import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
  import net.neoforged.neoforge.registries.DeferredHolder;
-@@ -224,7 +224,7 @@ public class LogicBlockModule implements IModule {
+@@ -215,8 +216,10 @@ public class LogicBlockModule implements IModule {
+                     .persistent(RedstoneInformationData.CODEC)
+                     .networkSynchronized(RedstoneInformationData.STREAM_CODEC));
+ 
+-    public LogicBlockModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
++    public LogicBlockModule(IEventBus bus, Dist dist) {
++        if (dist.isClient()) {
++            bus.addListener(this::registerMenuScreens);
++        }
+     }
+ 
+     @Override
+@@ -224,7 +227,7 @@ public class LogicBlockModule implements IModule {
  
      }
  
@@ -433,7 +558,7 @@ index e824d51..ccbcc98 100644
          GuiAnalog.register(event);
          GuiCounter.register(event);
          GuiInvChecker.register(event);
-@@ -280,7 +280,7 @@ public class LogicBlockModule implements IModule {
+@@ -280,7 +283,7 @@ public class LogicBlockModule implements IModule {
                          .blockState(p -> p.logicSlabBlock(DIGIT.block().get(), "digit", p.modLoc("block/logic/machineoutput")))
                          .shaped(builder -> builder
                                          .define('A', VariousModule.MACHINE_BASE.get())
@@ -442,7 +567,7 @@ index e824d51..ccbcc98 100644
                                          .unlockedBy("frame", has(VariousModule.MACHINE_BASE.get())),
                                  "PPP", "rAr", "PPP"),
                  Dob.blockBuilder(INVCHECKER)
-@@ -291,7 +291,7 @@ public class LogicBlockModule implements IModule {
+@@ -291,7 +294,7 @@ public class LogicBlockModule implements IModule {
                          .shaped(builder -> builder
                                          .define('A', VariousModule.MACHINE_BASE.get())
                                          .define('P', Items.COMPARATOR)
@@ -809,10 +934,15 @@ index 17f4160..aeb8f87 100644
  
      @Override
 diff --git a/src/main/java/mcjty/rftoolsutility/modules/screen/ScreenModule.java b/src/main/java/mcjty/rftoolsutility/modules/screen/ScreenModule.java
-index a546a9e..e0195ca 100644
+index a546a9e..66aa505 100644
 --- a/src/main/java/mcjty/rftoolsutility/modules/screen/ScreenModule.java
 +++ b/src/main/java/mcjty/rftoolsutility/modules/screen/ScreenModule.java
-@@ -28,7 +28,7 @@ import net.neoforged.bus.api.IEventBus;
+@@ -24,11 +24,12 @@ import net.minecraft.world.inventory.MenuType;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.Items;
++import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  import net.neoforged.neoforge.attachment.AttachmentType;
@@ -821,7 +951,20 @@ index a546a9e..e0195ca 100644
  import net.neoforged.neoforge.common.Tags;
  import net.neoforged.neoforge.registries.DeferredHolder;
  import net.neoforged.neoforge.registries.DeferredItem;
-@@ -165,7 +165,7 @@ public class ScreenModule implements IModule {
+@@ -156,8 +157,10 @@ public class ScreenModule implements IModule {
+                     .persistent(TextScreenModule.CODEC)
+                     .networkSynchronized(TextScreenModule.STREAM_CODEC));
+ 
+-    public ScreenModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
++    public ScreenModule(IEventBus bus, Dist dist) {
++        if (dist.isClient()) {
++            bus.addListener(this::registerMenuScreens);
++        }
+     }
+ 
+     @Override
+@@ -165,7 +168,7 @@ public class ScreenModule implements IModule {
  
      }
  
@@ -830,7 +973,7 @@ index a546a9e..e0195ca 100644
          GuiScreen.register(event);
          GuiScreenController.register(event);
      }
-@@ -227,7 +227,7 @@ public class ScreenModule implements IModule {
+@@ -227,7 +230,7 @@ public class ScreenModule implements IModule {
                  Dob.itemBuilder(INVENTORY_MODULE)
                          .shaped(builder -> builder
                                          .define('Z', Tags.Items.DYES_BLACK)
@@ -839,7 +982,7 @@ index a546a9e..e0195ca 100644
                                          .unlockedBy("ingot", has(Items.IRON_INGOT)),
                                  " X ", "rir", " Z "),
                  Dob.itemBuilder(INVENTORYPLUS_MODULE)
-@@ -286,7 +286,7 @@ public class ScreenModule implements IModule {
+@@ -286,7 +289,7 @@ public class ScreenModule implements IModule {
                                  " o ", "zMz", " o "),
                  Dob.itemBuilder(SCREEN_LINK)
                          .shaped(builder -> builder
@@ -1100,10 +1243,15 @@ index ac02c0a..c93cc3b 100644
      }
  
 diff --git a/src/main/java/mcjty/rftoolsutility/modules/spawner/SpawnerModule.java b/src/main/java/mcjty/rftoolsutility/modules/spawner/SpawnerModule.java
-index 48048b7..fdf177b 100644
+index 48048b7..947baf7 100644
 --- a/src/main/java/mcjty/rftoolsutility/modules/spawner/SpawnerModule.java
 +++ b/src/main/java/mcjty/rftoolsutility/modules/spawner/SpawnerModule.java
-@@ -40,7 +40,7 @@ import net.neoforged.bus.api.IEventBus;
+@@ -36,11 +36,12 @@ import net.minecraft.world.item.Items;
+ import net.minecraft.world.item.crafting.RecipeSerializer;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
++import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  import net.neoforged.neoforge.attachment.AttachmentType;
@@ -1112,8 +1260,16 @@ index 48048b7..fdf177b 100644
  import net.neoforged.neoforge.common.Tags;
  import net.neoforged.neoforge.registries.DeferredHolder;
  import net.neoforged.neoforge.registries.DeferredItem;
-@@ -98,7 +98,7 @@ public class SpawnerModule implements IModule {
-         bus.addListener(this::registerMenuScreens);
+@@ -94,11 +95,13 @@ public class SpawnerModule implements IModule {
+                     .persistent(SyringeData.CODEC)
+                     .networkSynchronized(SyringeData.STREAM_CODEC));
+ 
+-    public SpawnerModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
++    public SpawnerModule(IEventBus bus, Dist dist) {
++        if (dist.isClient()) {
++            bus.addListener(this::registerMenuScreens);
++        }
      }
  
 -    public void registerMenuScreens(RegisterMenuScreensEvent event) {
@@ -1268,10 +1424,15 @@ index ad899ba..683a2f4 100644
  
      @Override
 diff --git a/src/main/java/mcjty/rftoolsutility/modules/teleporter/TeleporterModule.java b/src/main/java/mcjty/rftoolsutility/modules/teleporter/TeleporterModule.java
-index ae94123..aa00633 100644
+index ae94123..8e75cb4 100644
 --- a/src/main/java/mcjty/rftoolsutility/modules/teleporter/TeleporterModule.java
 +++ b/src/main/java/mcjty/rftoolsutility/modules/teleporter/TeleporterModule.java
-@@ -29,7 +29,7 @@ import net.neoforged.bus.api.IEventBus;
+@@ -25,11 +25,12 @@ import net.minecraft.world.inventory.MenuType;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.Items;
++import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  import net.neoforged.neoforge.attachment.AttachmentType;
@@ -1280,7 +1441,20 @@ index ae94123..aa00633 100644
  import net.neoforged.neoforge.registries.DeferredBlock;
  import net.neoforged.neoforge.registries.DeferredHolder;
  import net.neoforged.neoforge.registries.DeferredItem;
-@@ -139,7 +139,7 @@ public class TeleporterModule implements IModule {
+@@ -130,8 +131,10 @@ public class TeleporterModule implements IModule {
+                     .persistent(ChargedPorterData.CODEC)
+                     .networkSynchronized(ChargedPorterData.STREAM_CODEC));
+ 
+-    public TeleporterModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
++    public TeleporterModule(IEventBus bus, Dist dist) {
++        if (dist.isClient()) {
++            bus.addListener(this::registerMenuScreens);
++        }
+     }
+ 
+     @Override
+@@ -139,7 +142,7 @@ public class TeleporterModule implements IModule {
  
      }
  
