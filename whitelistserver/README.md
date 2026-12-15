@@ -103,6 +103,22 @@ On Windows, run `start-access-server.bat`. Windows has no `openssl` or certbot b
 Anyone can register any free name. If someone registers your friend's name first, **Delete** that account; your friend
 can then register it.
 
+### Upload files (mod files in Cloudflare R2)
+
+The **Upload files** tab puts `.jar` files in the R2 bucket `mod` and lists everything in it, with size, upload time
+and **Delete** (which asks first).
+
+* **First time:** in Cloudflare open R2 → **Manage API tokens** → **Create API token**, permission **Object Read &
+  Write**, limited to the `mod` bucket. Paste the **Access Key ID** and **Secret Access Key** under
+  **Storage settings** and press **Save and test**. They are kept in `data/r2.json` (only the service can read it) and
+  never shown again. They can also come from the `OALGO_R2_ACCESS_KEY` / `OALGO_R2_SECRET_KEY` environment variables.
+* Only `.jar` files are accepted, checked on the server by name and by content (a jar is a ZIP). Up to 50 files and
+  512 MB per upload. Names are kept, with spaces and odd characters turned into `_`. A file with the same name
+  replaces the old one, and the panel says so.
+* Uploads are written to `data/uploads/` as they arrive (never held in memory), sent to R2, then deleted.
+* Keep the bucket **private** (no r2.dev URL or public custom domain), or anyone could download the pack without
+  being on the whitelist.
+
 ## Certificate
 
 The launcher accepts only a certificate Windows trusts for `access.setupr.xyz`, so nobody can pretend to be the server
@@ -123,7 +139,9 @@ Keep `data/`: it holds the accounts, the whitelist and the certificate.
   minutes. Registration allows 5 accounts an hour per address.
 * Admin panel: HttpOnly, Secure, SameSite=Strict cookie; CSRF token and Origin check on every form; no JavaScript,
   strict Content-Security-Policy; every name is HTML-escaped. Sessions end after 2 hours idle.
-* At most 16 connections at once, 4 per address, 10 s timeout, 8 KB request bodies.
+* At most 16 connections at once, 4 per address, 10 s timeout, 8 KB request bodies (except signed-in admin
+  uploads, which go straight to disk). R2 keys are checked to be R2 addresses, so the panel cannot be pointed at
+  another server.
 
 ## What it does not cover
 

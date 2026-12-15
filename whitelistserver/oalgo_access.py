@@ -3,7 +3,9 @@
 
 One file, Python 3.9+ standard library only, about 15-20 MB of RAM. It listens on one port (6767) for both:
   * the launcher API  (/api/register, /api/login, /api/me, /api/logout), JSON over HTTPS;
-  * the admin panel   (/admin), HTML forms, no JavaScript.
+  * the admin panel   (/admin), HTML forms, no JavaScript: the whitelist, and the mod files in a
+    Cloudflare R2 bucket (/admin/files: upload .jar files, list and delete them). Uploads are
+    streamed to disk, never held in memory.
 
 Run:  python3 oalgo_access.py              (first start prints the one-time admin login)
       python3 oalgo_access.py --reset-admin (forgot the admin login: makes a new one-time login)
@@ -30,7 +32,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 from urllib.parse import parse_qs
 
-VERSION = "1.0"
+VERSION = "1.1"
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,16}$")
 PBKDF2_ITERATIONS = 600_000          # OWASP 2023 figure for PBKDF2-HMAC-SHA256. CPU only, no memory spike.
 PLAYER_PASSWORD_MIN = 8
@@ -187,6 +189,327 @@ class RateLimiter:
             self.events.pop(key, None)
 
 
+# --------------------------------------------------------------------------------------------- Cloudflare R2 (mod files)
+
+R2_DEFAULT_ENDPOINT = "https://ca119b3c51971ca35f9be6f26926a535.r2.cloudflarestorage.com"
+R2_DEFAULT_BUCKET = "mod"
+R2_ENDPOINT_RE = re.compile(r"^https://[0-9a-f]{32}(\.eu|\.fedramp)?\.r2\.cloudflarestorage\.com$")
+R2_BUCKET_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
+R2_KEY_RE = re.compile(r"^[A-Za-z0-9]{16,128}$")
+MAX_UPLOAD = 512 * 1024 * 1024       # one upload request (all its files together)
+MAX_UPLOAD_FILES = 50
+MAX_LIST = 10000                     # files shown in the panel
+EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
+JAR_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,150}\.jar$")
+
+
+def sigv4_headers(method, host, path, query, headers, payload_hash, access_key, secret_key,
+                  region="auto", service="s3", amz_date=None):
+    """AWS Signature Version 4 for one request. path must already be URI-encoded; query is a dict of raw values.
+    Returns the headers to send (the given ones plus x-amz-date, x-amz-content-sha256 and Authorization)."""
+    from urllib.parse import quote
+    amz_date = amz_date or time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    day = amz_date[:8]
+    all_headers = {k.lower(): str(v).strip() for k, v in headers.items()}
+    all_headers.update({"host": host, "x-amz-date": amz_date, "x-amz-content-sha256": payload_hash})
+    names = sorted(all_headers)
+    canonical_query = "&".join(f"{quote(k, safe='-_.~')}={quote(str(v), safe='-_.~')}"
+                               for k, v in sorted(query.items()))
+    canonical = "\n".join([method, path, canonical_query, "".join(f"{n}:{all_headers[n]}\n" for n in names),
+                           ";".join(names), payload_hash])
+    scope = f"{day}/{region}/{service}/aws4_request"
+    to_sign = "\n".join(["AWS4-HMAC-SHA256", amz_date, scope, hashlib.sha256(canonical.encode()).hexdigest()])
+    k = ("AWS4" + secret_key).encode()
+    for part in (day, region, service, "aws4_request"):
+        k = hmac.new(k, part.encode(), hashlib.sha256).digest()
+    signature = hmac.new(k, to_sign.encode(), hashlib.sha256).hexdigest()
+    all_headers["authorization"] = (f"AWS4-HMAC-SHA256 Credential={access_key}/{scope}, "
+                                    f"SignedHeaders={';'.join(names)}, Signature={signature}")
+    del all_headers["host"]  # http.client sends it
+    return all_headers
+
+
+class R2Error(Exception):
+    pass
+
+
+class R2:
+    """The few S3 calls the panel needs, against one Cloudflare R2 bucket. Bodies stream from disk."""
+
+    def __init__(self, endpoint, bucket, access_key, secret_key):
+        self.host = endpoint.split("://", 1)[1]
+        self.bucket, self.access_key, self.secret_key = bucket, access_key, secret_key
+
+    def path(self, key=""):
+        from urllib.parse import quote
+        return "/" + quote(self.bucket, safe="") + ("/" + quote(key, safe="/-_.~") if key else "")
+
+    def request(self, method, key="", query=None, body=None, length=0, payload_hash=EMPTY_SHA256, headers=None,
+                max_reply=4 * 1024 * 1024):
+        import http.client
+        from urllib.parse import quote
+        query = query or {}
+        path = self.path(key)
+        signed = sigv4_headers(method, self.host, path, query, headers or {}, payload_hash,
+                               self.access_key, self.secret_key)
+        target = path + ("?" + "&".join(f"{quote(k, safe='-_.~')}={quote(str(v), safe='-_.~')}"
+                                       for k, v in sorted(query.items())) if query else "")
+        conn = http.client.HTTPSConnection(self.host, timeout=60, context=ssl.create_default_context())
+        try:
+            conn.putrequest(method, target, skip_accept_encoding=True)
+            for k, v in signed.items():
+                conn.putheader(k, v)
+            conn.putheader("Content-Length", str(length))
+            conn.endheaders()
+            if body is not None:
+                while True:
+                    chunk = body.read(256 * 1024)
+                    if not chunk:
+                        break
+                    conn.send(chunk)
+            reply = conn.getresponse()
+            data = reply.read(max_reply) if method != "HEAD" else b""
+            return reply.status, data
+        except (OSError, http.client.HTTPException) as e:
+            raise R2Error("Could not reach Cloudflare R2 (%s)." % e.__class__.__name__)
+        finally:
+            conn.close()
+
+    @staticmethod
+    def error_text(status, data):
+        code = re.search(rb"<Code>([^<]{1,80})</Code>", data or b"")
+        hint = {401: "the keys are wrong", 403: "the keys are wrong or have no access to this bucket",
+                404: "the bucket does not exist"}.get(status, "")
+        text = "R2 answered %d%s" % (status, " (" + code.group(1).decode("ascii", "replace") + ")" if code else "")
+        return text + (": " + hint if hint else "") + "."
+
+    def list(self):
+        """[(key, size, last_modified)] for every object, up to MAX_LIST. Raises R2Error."""
+        import xml.etree.ElementTree as ET
+        items, token = [], None
+        while len(items) < MAX_LIST:
+            query = {"list-type": "2", "max-keys": "1000"}
+            if token:
+                query["continuation-token"] = token
+            status, data = self.request("GET", query=query)
+            if status != 200:
+                raise R2Error(self.error_text(status, data))
+            try:
+                root = ET.fromstring(data)
+            except ET.ParseError:
+                raise R2Error("R2 sent a reply the panel could not read.")
+            ns = root.tag[: root.tag.index("}") + 1] if root.tag.startswith("{") else ""
+            for c in root.findall(ns + "Contents"):
+                items.append((c.findtext(ns + "Key", ""), int(c.findtext(ns + "Size", "0") or 0),
+                              c.findtext(ns + "LastModified", "")))
+            token = root.findtext(ns + "NextContinuationToken")
+            if root.findtext(ns + "IsTruncated") != "true" or not token:
+                break
+        return items[:MAX_LIST]
+
+    def exists(self, key):
+        status, data = self.request("HEAD", key)
+        if status in (200, 404):
+            return status == 200
+        raise R2Error(self.error_text(status, data))
+
+    def put_file(self, key, path, sha256, size, content_type="application/java-archive"):
+        with open(path, "rb") as f:
+            status, data = self.request("PUT", key, body=f, length=size, payload_hash=sha256,
+                                        headers={"content-type": content_type})
+        if status != 200:
+            raise R2Error(self.error_text(status, data))
+
+    def delete(self, key):
+        status, data = self.request("DELETE", key)
+        if status not in (200, 204):
+            raise R2Error(self.error_text(status, data))
+
+
+class R2Config:
+    """R2 settings in data/r2.json (mode 600). The secret is never shown again once saved."""
+
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+
+    def load(self):
+        cfg = {"endpoint": os.environ.get("OALGO_R2_ENDPOINT", R2_DEFAULT_ENDPOINT),
+               "bucket": os.environ.get("OALGO_R2_BUCKET", R2_DEFAULT_BUCKET),
+               "access_key": os.environ.get("OALGO_R2_ACCESS_KEY", ""),
+               "secret_key": os.environ.get("OALGO_R2_SECRET_KEY", "")}
+        with self.lock:
+            if os.path.exists(self.path):
+                with open(self.path, "r", encoding="utf-8") as f:
+                    cfg.update({k: v for k, v in json.load(f).items() if k in cfg and isinstance(v, str)})
+        return cfg
+
+    def save(self, cfg):
+        with self.lock:
+            tmp = self.path + ".tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(cfg, f)
+            os.replace(tmp, self.path)
+
+    def client(self):
+        cfg = self.load()
+        if not (cfg["access_key"] and cfg["secret_key"]):
+            return None
+        return R2(cfg["endpoint"], cfg["bucket"], cfg["access_key"], cfg["secret_key"])
+
+
+# --------------------------------------------------------------------------------------------- multipart uploads
+
+class UploadRejected(Exception):
+    pass
+
+
+def read_multipart(rfile, length, boundary, on_field, on_file):
+    """Streams a multipart/form-data body of `length` bytes, holding at most ~64 KB in memory.
+    on_field(name, value_bytes) for plain fields; on_file(name, filename) returns an object with
+    write(bytes) for file fields. Either may raise UploadRejected to stop."""
+    sep = b"\r\n--" + boundary
+    keep = len(sep) + 4
+    buf = b"\r\n"                      # so the first delimiter looks like every other one
+    remaining = length
+
+    def fill():
+        nonlocal buf, remaining
+        if remaining <= 0:
+            raise UploadRejected("The upload was cut off.")
+        chunk = rfile.read(min(65536, remaining))
+        if not chunk:
+            raise UploadRejected("The upload was cut off.")
+        remaining -= len(chunk)
+        buf += chunk
+
+    while sep not in buf:              # skip any preamble
+        if len(buf) > 4096:
+            raise UploadRejected("That is not a file upload.")
+        fill()
+    buf = buf[buf.index(sep) + len(sep):]
+    parts = 0
+    while True:
+        while len(buf) < 2:
+            fill()
+        if buf[:2] == b"--":
+            return
+        if buf[:2] != b"\r\n":
+            raise UploadRejected("That is not a file upload.")
+        buf = buf[2:]
+        while b"\r\n\r\n" not in buf:
+            if len(buf) > 8192:
+                raise UploadRejected("That is not a file upload.")
+            fill()
+        head, buf = buf.split(b"\r\n\r\n", 1)
+        parts += 1
+        if parts > MAX_UPLOAD_FILES + 5:
+            raise UploadRejected("Too many files at once (at most %d)." % MAX_UPLOAD_FILES)
+        disposition = ""
+        for line in head.decode("utf-8", "replace").split("\r\n"):
+            k, _, v = line.partition(":")
+            if k.strip().lower() == "content-disposition":
+                disposition = v
+        name = re.search(r'\bname="([^"]*)"', disposition)
+        filename = re.search(r'\bfilename="([^"]*)"', disposition)
+        name = name.group(1) if name else ""
+        if filename is not None:
+            sink = on_file(name, filename.group(1))
+            field = None
+        else:
+            sink, field = None, bytearray()
+        while True:
+            i = buf.find(sep)
+            if i >= 0:
+                data, buf = buf[:i], buf[i + len(sep):]
+            elif len(buf) > keep:
+                data, buf = buf[:-keep], buf[-keep:]
+            else:
+                data = b""
+            if data:
+                if sink is not None:
+                    sink.write(data)
+                else:
+                    field += data
+                    if len(field) > 1024:
+                        raise UploadRejected("That is not a file upload.")
+            if i >= 0:
+                break
+            fill()
+        if sink is not None:
+            sink.close()
+        else:
+            on_field(name, bytes(field))
+
+
+class SpoolFile:
+    """One uploaded file, written to disk as it arrives, hashed on the way, checked to be a jar (a ZIP)."""
+
+    def __init__(self, folder, original):
+        self.original = original
+        self.name = jar_name(original)
+        self.path = None
+        self.size = 0
+        self.head = b""
+        self.sha = hashlib.sha256()
+        self.error = None if self.name else "only .jar files can be uploaded"
+        self.f = None
+        if self.error is None:
+            fd, self.path = _mkstemp(folder)
+            self.f = os.fdopen(fd, "wb")
+
+    def write(self, data):
+        if self.f is None:
+            return                      # rejected: read past it without keeping anything
+        self.size += len(data)
+        if len(self.head) < 4:
+            self.head += data[: 4 - len(self.head)]
+        self.sha.update(data)
+        self.f.write(data)
+
+    def close(self):
+        if self.f is not None:
+            self.f.close()
+            self.f = None
+            if self.size == 0:
+                self.error = "the file is empty"
+            elif self.head != b"PK\x03\x04":
+                self.error = "this is not a real .jar file"
+
+    def discard(self):
+        if self.f is not None:
+            self.f.close()
+            self.f = None
+        if self.path:
+            try:
+                os.remove(self.path)
+            except OSError:
+                pass
+
+
+def _mkstemp(folder):
+    import tempfile
+    return tempfile.mkstemp(prefix="upload-", suffix=".part", dir=folder)
+
+
+def jar_name(original):
+    """A safe object name for an uploaded file, or None when it is not a .jar."""
+    base = re.split(r"[\\/]", original or "")[-1].strip()
+    if not base.lower().endswith(".jar") or len(base) <= 4:
+        return None
+    stem = re.sub(r"[^A-Za-z0-9._+-]+", "_", base[:-4]).strip("._") or "mod"
+    name = stem[:150] + ".jar"
+    return name if JAR_NAME_RE.match(name) else None
+
+
+def fmt_size(n):
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+
+
 LOGIN_FAIL_IP = RateLimiter(10, 900)      # 10 wrong passwords per address per 15 minutes
 LOGIN_FAIL_USER = RateLimiter(10, 900)    # and per account name, against spread-out guessing
 REGISTER_IP = RateLimiter(5, 3600)        # 5 new accounts per address per hour
@@ -225,6 +548,12 @@ th,td{padding:8px 6px;border-bottom:1px solid #3b2d22}td form{display:inline}
 .top{display:flex;justify-content:space-between;align-items:center}
 .top form button{margin:0}.muted{color:#9b9288;font-size:13px}
 a{color:#e9c77a}
+nav{display:flex;gap:4px;margin:18px 0 0;border-bottom:2px solid #c59a47}
+nav a{padding:8px 18px;text-decoration:none;color:#9b9288;border:2px solid transparent;border-bottom:0;margin-bottom:-2px}
+nav a:hover{color:#fff1d2}nav a.on{color:#fff1d2;background:#211913;border-color:#c59a47}
+input[type=file]{width:100%;padding:14px;background:#0b0806;color:#d9ccb4;border:2px dashed #c59a47;font:14px "Segoe UI",sans-serif}
+td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.msg ul{margin:6px 0 0;padding-left:20px}
 """
 
 
@@ -254,6 +583,9 @@ class Handler(BaseHTTPRequestHandler):
     admin_sessions = {}            # token -> {"csrf", "created", "seen"}; in memory only
     admin_lock = threading.Lock()
     secure_cookie = True
+    r2config: "R2Config" = None
+    upload_dir = None
+    upload_lock = threading.Lock()  # one upload at a time keeps disk and memory use predictable
 
     # -- plumbing
 
@@ -355,6 +687,11 @@ class Handler(BaseHTTPRequestHandler):
             ("POST", "/admin/whitelist/add"): self.admin_whitelist_add,
             ("POST", "/admin/whitelist/remove"): self.admin_whitelist_remove,
             ("POST", "/admin/account/delete"): self.admin_account_delete,
+            ("GET", "/admin/files"): self.admin_files,
+            ("POST", "/admin/files/upload"): self.admin_files_upload,
+            ("GET", "/admin/files/delete"): self.admin_files_delete_page,
+            ("POST", "/admin/files/delete"): self.admin_files_delete,
+            ("POST", "/admin/files/settings"): self.admin_files_settings,
         }
         handler = routes.get((method, path))
         if handler is None:
@@ -502,13 +839,29 @@ class Handler(BaseHTTPRequestHandler):
     def admin_form(self, s):
         """The posted form, or None after answering when the CSRF token or Origin is wrong."""
         form = self.form_body()
-        origin = self.headers.get("Origin")
-        host = self.headers.get("Host", "")
-        bad_origin = origin is not None and origin.split("://", 1)[-1] != host
-        if form is None or bad_origin or not hmac.compare_digest(form.get("csrf", ""), s["csrf"]):
-            self.html(page("Expired", "<h1>That form expired</h1><p><a href='/admin'>Back to the panel</a></p>"), 400)
+        if form is None or self.bad_origin() or not hmac.compare_digest(form.get("csrf", ""), s["csrf"]):
+            self.form_expired()
             return None
         return form
+
+    def bad_origin(self):
+        origin = self.headers.get("Origin")
+        return origin is not None and origin.split("://", 1)[-1] != self.headers.get("Host", "")
+
+    def form_expired(self):
+        self.html(page("Expired", "<h1>That form expired</h1><p><a href='/admin'>Back to the panel</a></p>"), 400)
+
+    def admin_top(self, s, active, title):
+        """The header every panel page shares: title, who is signed in, and the section tabs."""
+        with self.store.lock:
+            admin_name = self.store.data["admin"]["name"]
+        tabs = "".join(f'<a href="{href}"{" class=on" if key == active else ""}>{label}</a>'
+                       for key, href, label in (("whitelist", "/admin", "Whitelist"),
+                                                ("files", "/admin/files", "Upload files")))
+        return f"""<div class="top"><div><div class="eyebrow">OALGOCRAFT · ADMIN</div><h1>{esc(title)}</h1></div>
+<div><span class="muted">Signed in as <b>{esc(admin_name)}</b> · <a href="/admin/credentials">change login</a></span>
+<form method="post" action="/admin/logout" style="display:inline">{self.csrf_field(s)} <button class="small">Sign out</button></form></div></div>
+<nav>{tabs}</nav>"""
 
     def csrf_field(self, s):
         return f'<input type="hidden" name="csrf" value="{esc(s["csrf"])}">'
@@ -626,7 +979,6 @@ class Handler(BaseHTTPRequestHandler):
 
         with self.store.lock:
             data = self.store.data
-            admin_name = data["admin"]["name"]
             whitelist = sorted((k, dict(v)) for k, v in data["whitelist"].items())
             users = sorted((k, dict(v)) for k, v in data["users"].items())
             wl = set(data["whitelist"])
@@ -662,9 +1014,7 @@ class Handler(BaseHTTPRequestHandler):
                        + "".join(urows) + "</table>" if urows else '<p class="muted">No launcher accounts yet.</p>')
 
         self.html(page("Whitelist", f"""
-<div class="top"><div><div class="eyebrow">OALGOCRAFT · ADMIN</div><h1>Player whitelist</h1></div>
-<div><span class="muted">Signed in as <b>{esc(admin_name)}</b> · <a href="/admin/credentials">change login</a></span>
-<form method="post" action="/admin/logout" style="display:inline">{csrf} <button class="small">Sign out</button></form></div></div>
+{self.admin_top(s, "whitelist", "Player whitelist")}
 {note}
 <div class="card"><h2>Add a player</h2>
 <form method="post" action="/admin/whitelist/add" class="row">{csrf}
@@ -727,6 +1077,232 @@ name, delete that account so your friend can register it.</p>{users_table}</div>
                 self.store.save()
         self.log_message("account delete %s", key)
         self.redirect("/admin?m=deleted")
+
+    # --------------------------------------------------------------------- mod files (Cloudflare R2)
+
+    def flash(self, s, ok, text, items=()):
+        with self.admin_lock:
+            s["flash"] = (ok, text, list(items))
+
+    def take_flash(self, s):
+        with self.admin_lock:
+            f = s.pop("flash", None)
+        if not f:
+            return ""
+        ok, text, items = f
+        lines = "".join(f"<li>{esc(i)}</li>" for i in items)
+        return f'<div class="msg{"" if ok else " err"}">{esc(text)}{"<ul>" + lines + "</ul>" if lines else ""}</div>'
+
+    def admin_files(self):
+        s = self.require_admin()
+        if s is None:
+            return
+        note = self.take_flash(s)
+        csrf = self.csrf_field(s)
+        cfg = self.r2config.load()
+        client = self.r2config.client()
+
+        if client is None:
+            listing = ('<p class="muted">Add the R2 keys under <b>Storage settings</b> below first; then the files in '
+                       'the bucket show here.</p>')
+            count = ""
+        else:
+            try:
+                items = sorted(client.list(), key=lambda i: i[0].lower())
+            except R2Error as e:
+                items, listing, count = None, f'<div class="msg err">{esc(e)}</div>', ""
+            if items is not None:
+                from urllib.parse import quote
+                total = sum(size for _, size, _ in items)
+                count = f" ({len(items)} · {fmt_size(total)})"
+                rows = "".join(f"""<tr><td class="name">{esc(key)}</td><td class="num">{esc(fmt_size(size))}</td>
+<td class="muted num">{esc(modified[:16].replace("T", " "))}</td>
+<td style="text-align:right"><a href="/admin/files/delete?key={esc(quote(key, safe=''))}">Delete</a></td></tr>"""
+                               for key, size, modified in items)
+                listing = ("<table><tr><th>File</th><th style='text-align:right'>Size</th>"
+                           "<th style='text-align:right'>Uploaded (UTC)</th><th></th></tr>" + rows + "</table>"
+                           if rows else '<p class="muted">The bucket is empty. Upload the first .jar above.</p>')
+                if len(items) >= MAX_LIST:
+                    listing += f'<p class="muted">Only the first {MAX_LIST} files are shown.</p>'
+
+        disabled = "" if client else " disabled"
+        key_hint = (f"saved, ends in …{esc(cfg['access_key'][-4:])}" if cfg["access_key"] else "not set")
+        secret_hint = "saved (hidden)" if cfg["secret_key"] else "not set"
+        self.html(page("Upload files", f"""
+{self.admin_top(s, "files", "Mod files")}
+{note}
+<div class="card"><h2>Upload files</h2>
+<form method="post" action="/admin/files/upload" enctype="multipart/form-data">{csrf}
+<label for="f">Choose one or more .jar files (up to {MAX_UPLOAD // (1024 * 1024)} MB in total)</label>
+<input id="f" type="file" name="file" accept=".jar,application/java-archive" multiple required{disabled}>
+<button type="submit"{disabled}>Upload to the drive</button></form>
+<p class="muted">Only .jar files are accepted. A file with the same name as one already in the drive replaces it.
+Big uploads take a while: keep this page open until it reloads.</p></div>
+<div class="card"><h2>Files in the drive{esc(count)}</h2>{listing}</div>
+<div class="card"><h2>Storage settings</h2>
+<p class="muted">Cloudflare R2 bucket the mod files go to. Make the keys in Cloudflare: R2 → Manage API tokens →
+Create API token, permission <b>Object Read &amp; Write</b>, limited to this bucket. Keep the bucket private.</p>
+<form method="post" action="/admin/files/settings">{csrf}
+<label for="e">S3 endpoint</label><input id="e" type="text" name="endpoint" value="{esc(cfg['endpoint'])}" maxlength="120" required>
+<label for="b">Bucket</label><input id="b" type="text" name="bucket" value="{esc(cfg['bucket'])}" maxlength="63" required>
+<label for="a">Access Key ID ({key_hint})</label><input id="a" type="text" name="access_key" maxlength="128" autocomplete="off" spellcheck="false" placeholder="leave empty to keep the saved one">
+<label for="k">Secret Access Key ({secret_hint})</label><input id="k" type="password" name="secret_key" maxlength="128" autocomplete="new-password" placeholder="leave empty to keep the saved one">
+<button type="submit">Save and test</button></form></div>"""))
+
+    def admin_files_settings(self):
+        s = self.require_admin()
+        if s is None:
+            return
+        form = self.admin_form(s)
+        if form is None:
+            return
+        cfg = self.r2config.load()
+        endpoint = form.get("endpoint", "").strip().rstrip("/")
+        bucket = form.get("bucket", "").strip()
+        access_key = form.get("access_key", "").strip() or cfg["access_key"]
+        secret_key = form.get("secret_key", "").strip() or cfg["secret_key"]
+        if endpoint.endswith("/" + bucket):            # pasted the full bucket URL
+            endpoint = endpoint[: -len(bucket) - 1]
+        problem = None
+        if not R2_ENDPOINT_RE.match(endpoint):
+            problem = "The endpoint must look like https://<account id>.r2.cloudflarestorage.com"
+        elif not R2_BUCKET_RE.match(bucket):
+            problem = "The bucket name is not valid."
+        elif not R2_KEY_RE.match(access_key or "") or not R2_KEY_RE.match(secret_key or ""):
+            problem = "Paste both keys: letters and numbers only, as Cloudflare shows them."
+        if problem:
+            self.flash(s, False, problem)
+            return self.redirect("/admin/files")
+        self.r2config.save({"endpoint": endpoint, "bucket": bucket, "access_key": access_key, "secret_key": secret_key})
+        self.log_message("r2 settings saved")
+        try:
+            n = len(self.r2config.client().list())
+            self.flash(s, True, f"Saved. Connected to the bucket: {n} file{'s' if n != 1 else ''} in it.")
+        except R2Error as e:
+            self.flash(s, False, f"Saved, but the test failed: {e}")
+        self.redirect("/admin/files")
+
+    def admin_files_upload(self):
+        s = self.require_admin()
+        if s is None:
+            return
+        if self.bad_origin():
+            return self.form_expired()
+        match = re.search(r'boundary="?([^";,]{1,70})"?', self.headers.get("Content-Type", ""))
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            length = -1
+        if not self.headers.get("Content-Type", "").startswith("multipart/form-data") or not match or length <= 0:
+            return self.form_expired()
+        if length > MAX_UPLOAD:
+            self.flash(s, False, f"That is too much at once: at most {MAX_UPLOAD // (1024 * 1024)} MB per upload.")
+            return self.redirect("/admin/files")
+        client = self.r2config.client()
+        if client is None:
+            self.flash(s, False, "Add the R2 keys under Storage settings first.")
+            return self.redirect("/admin/files")
+        import shutil
+        if shutil.disk_usage(self.upload_dir).free < length + 200 * 1024 * 1024:
+            self.flash(s, False, "The server's disk is too full to take this upload.")
+            return self.redirect("/admin/files")
+        if not self.upload_lock.acquire(blocking=False):
+            self.flash(s, False, "Another upload is still running. Try again when it is done.")
+            return self.redirect("/admin/files")
+
+        spools, state = [], {"csrf": False}
+
+        def on_field(name, value):
+            if name == "csrf":
+                state["csrf"] = hmac.compare_digest(value, s["csrf"].encode())
+
+        def on_file(name, filename):
+            if not state["csrf"]:
+                raise UploadRejected("csrf")
+            if len(spools) >= MAX_UPLOAD_FILES:
+                raise UploadRejected(f"Too many files at once (at most {MAX_UPLOAD_FILES}).")
+            spool = SpoolFile(self.upload_dir, filename)
+            spools.append(spool)
+            return spool
+
+        try:
+            self.connection.settimeout(60)    # a slow home connection can pause longer than the normal timeout
+            try:
+                read_multipart(self.rfile, length, match.group(1).encode("latin-1"), on_field, on_file)
+            except UploadRejected as e:
+                if str(e) == "csrf":
+                    return self.form_expired()
+                self.flash(s, False, str(e))
+                return self.redirect("/admin/files")
+            except OSError:
+                return                         # the browser went away mid-upload
+            for spool in spools:
+                spool.close()
+            if not state["csrf"]:
+                return self.form_expired()
+            chosen = [sp for sp in spools if sp.original]
+            if not chosen:
+                self.flash(s, False, "Choose at least one .jar file.")
+                return self.redirect("/admin/files")
+            done, failed = [], []
+            for sp in chosen:
+                if sp.error:
+                    failed.append(f"{sp.original}: {sp.error}")
+                    continue
+                try:
+                    replaced = client.exists(sp.name)
+                    client.put_file(sp.name, sp.path, sp.sha.hexdigest(), sp.size)
+                except R2Error as e:
+                    failed.append(f"{sp.name}: {e}")
+                    continue
+                done.append(f"{sp.name} ({fmt_size(sp.size)}){' — replaced the old one' if replaced else ''}")
+                self.log_message("uploaded %s (%d bytes)", sp.name, sp.size)
+            if failed:
+                self.flash(s, False, f"Uploaded {len(done)} of {len(chosen)}. These did not go up:", failed + done)
+            else:
+                self.flash(s, True, f"Uploaded {len(done)} file{'s' if len(done) != 1 else ''}:", done)
+            self.redirect("/admin/files")
+        finally:
+            for spool in spools:
+                spool.discard()
+            self.upload_lock.release()
+
+    def file_key_from(self, raw):
+        key = (raw or "").strip()
+        return key if 0 < len(key) <= 1024 and "\n" not in key and "\r" not in key else None
+
+    def admin_files_delete_page(self):
+        s = self.require_admin()
+        if s is None:
+            return
+        query = parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+        key = self.file_key_from(query.get("key", [""])[0])
+        if key is None:
+            return self.redirect("/admin/files")
+        self.html(page("Delete file", f"""
+<div class="card narrow"><div class="eyebrow">OALGOCRAFT · ADMIN</div><h1>Delete this file?</h1>
+<p class="name">{esc(key)}</p><p class="muted">It is removed from the drive for good.</p>
+<form method="post" action="/admin/files/delete">{self.csrf_field(s)}<input type="hidden" name="key" value="{esc(key)}">
+<button type="submit" class="danger">Delete</button> &nbsp; <a href="/admin/files">Cancel</a></form></div>"""))
+
+    def admin_files_delete(self):
+        s = self.require_admin()
+        if s is None:
+            return
+        form = self.admin_form(s)
+        if form is None:
+            return
+        key = self.file_key_from(form.get("key"))
+        client = self.r2config.client()
+        if key is None or client is None:
+            return self.redirect("/admin/files")
+        try:
+            client.delete(key)
+            self.flash(s, True, f"Deleted {key}.")
+            self.log_message("deleted file %s", key)
+        except R2Error as e:
+            self.flash(s, False, f"Could not delete {key}: {e}")
+        self.redirect("/admin/files")
 
 
 # --------------------------------------------------------------------------------------------- server
@@ -919,6 +1495,14 @@ def main():
         print("WARNING: plain HTTP. Use this only for testing on this computer.")
 
     Handler.store = store
+    Handler.r2config = R2Config(os.path.join(args.data, "r2.json"))
+    Handler.upload_dir = os.path.join(args.data, "uploads")
+    os.makedirs(Handler.upload_dir, exist_ok=True)
+    for leftover in os.listdir(Handler.upload_dir):   # parts of uploads cut off by a restart
+        try:
+            os.remove(os.path.join(Handler.upload_dir, leftover))
+        except OSError:
+            pass
     Handler.secure_cookie = cert is not None
     threading.stack_size(512 * 1024)
     server = Server((args.host, args.port), Handler, cert, key)
