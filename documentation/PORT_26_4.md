@@ -956,3 +956,22 @@ La pack 1.21.1 resta completamente invariata.
   - **Warm AOT Run:** Wall-to-`Done` **`102.774s`** (**−10.1% vs cold, −18.8% vs train**), MC `Done` **`1.482s`**, Total **`109.125s`**, RSS **`3488.8 MB`** (**−404.0 MB vs cold!**).
 - **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
 - **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+
+### Risultati Wave 22 — **Benchmark JDK 26 + AOT su `drake666` (`52.798s` / `153` jar / `205 modId`) + tutti i 9 follow-up avanzati** (2026-12-15)
+- **Fix applicati (tutti 0/0/0/0/0 GL/GLES/GLFW/`GlStateManager`/`blaze3d.opengl`, 0 split packages)**:
+  - **`Yungs-Suite-26.4.jar` (12 mod):** retargettati tutti e 7 i mixin `DisableVanilla*Mixin` (`betterdeserttemples`, `betterjungletemples`, `bettermineshafts`, `betterfortresses`, `betteroceanmonuments`, `betterstrongholds`, `betterwitchhuts`) su `StructureSet.tryGenerateStructure` — **tutti e 7 superati in runtime** (avanza a 52 errori datapack pre-26.4 in `RegistryDataLoader`).
+  - **`Titanium-Suite-26.4.jar` (3 mod):** convertiti **286 advancement** `minecraft:recipe_unlocked` (`"recipe"` → `"recipes": [...]` in `industrial-foregoing` [212] e `functional-storage` [74], `bad_recipe_key=0`) — **tutti superati** (avanza a 9 ricette `industrialforegoing:fluid_extractor/*`).
+  - **`Mystical-Suite-26.4.jar` (2 mod):** guard `neoforge:item_exists` su `enderio:copper_alloy_ingot` + fix `CropHasMaterialCondition` CCE — **CCE superato** (avanza a 2 ricette: `neoforge:item_exists` non registrato + tag `mysticalagradditions:neutronium_ingot` unbound).
+  - **`cc-tweaked`:** `CommandComputerCraft.java:87` wrappato con `ServerOnlyCustomSuggestion` — superato (avanza a `HelpingArgumentBuilder$$Lambda`).
+  - **`open-parties-and-claims`:** `OpacSuggestionUtil` (`ServerOnlyCustomSuggestion`) su tutte le 38 chiamate `.suggests(...)` in 19 file — `PermissionProviderCheck` e `InvitePartyCommand$$Lambda` superati (avanza a `SuggestionBox`).
+  - **`Re-Avaritia`:** guard `neoforge:item_exists` su `eio_creative_power.json` (avanza a 2 ricette).
+  - **`kubejs`:** `RecipeManagerMixin` aggiornato — superato (avanza a `ChatFormattingMixin`).
+  - **`SubtleEffects`:** `CommonLivingEntityMixin.cancelFlyIntoWallClientSound` retargettato — superato (avanza a `StonecutterMenu$2Mixin`).
+  - **`artifacts`:** JarInJar `expandability-neoforge-16.0.0.jar` ripatchato (`minecraft = "[26.4,)"`) — check versione superato (avanza a `swimming.LivingEntityMixin`).
+- **Fix deadlock worldgen (`Selecting global world spawn...`):** `server.properties` con `view-distance=6, simulation-distance=4, spawn-protection=0, use-native-transport=false` elimina completamente `Requested chunk unavailable during world generation` (**153 jar verdi**, **205 `modId` unici** + 2 library jar, **15/18 suite master**, **11.558 advancement**, **93** compression chain).
+- **Benchmark finale JDK 26 + AOT Cache su **`drake666`** (Ryzen 7 9700X, `-Xmx5G`, 153 jar, `port/INTEGRATION_TEST_W22_JDK26.md`)**: **PASS (`rc=0`)**:
+  - Cold (no AOT, fresh world): Wall-to-`Done` **`62.675s`**, MC `Done` **`3.945s`**, Total `65.305s`, RSS **`2939.1 MB`** (Peak `3242.1 MB`).
+  - AOT Train (`w22_jdk26.aot` = `216.2 MB`): Wall-to-`Done` `61.542s`, MC `Done` `0.951s`, Total `74.836s`, RSS `3557.7 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`52.798s`** (**−15.8% vs cold, −14.2% vs train, ~1.95× più veloce di W21 su NERV!**), MC `Done` **`0.506s`** (**−87.2% vs cold!**), Total **`55.422s`**, RSS **`3744.0 MB`** (Peak `4784.0 MB`).
+- **Comandi verificati su `drake666`** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
