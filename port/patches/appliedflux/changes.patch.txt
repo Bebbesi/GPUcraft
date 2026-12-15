@@ -1,0 +1,233 @@
+diff --git a/build.gradle b/build.gradle
+index 1f27b31..fd87af3 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,15 +2,13 @@ plugins {
+     id 'java-library'
+     id 'eclipse'
+     id 'idea'
+-    id 'net.neoforged.moddev' version '2.0.134'
++    id 'net.neoforged.moddev'
+ }
+ 
+ version = mod_version
+ group = mod_group_id
+ 
+-repositories {
+-    mavenLocal()
+-}
++// repositories moved to settings.gradle for moddev.repositories compatibility
+ 
+ base {
+     archivesName = mod_name
+@@ -60,53 +58,22 @@ neoForge {
+ 
+ }
+ 
++sourceSets.main.java {
++    exclude 'com/glodblock/github/appflux/datagen/**'
++    exclude 'com/glodblock/github/appflux/mixins/MixinChargerBlockEntity.java'
++}
+ sourceSets.main.resources {
+     srcDir 'src/generated/resources'
+ }
+ 
+-repositories {
+-    maven {
+-        name = "TerraformersMC"
+-        url = "https://maven.terraformersmc.com/"
+-        content {
+-            includeGroup "dev.emi"
+-        }
+-    }
+-    maven {
+-        name = 'cursemaven'
+-        url = "https://www.cursemaven.com"
+-        content {
+-            includeGroup "curse.maven"
+-        }
+-        authentication {
+-            header(HttpHeaderAuthentication)
+-        }
+-        credentials(HttpHeaderCredentials) {
+-            name = "x-api-key"
+-            value = System.getenv('CF_API_KEY')
+-        }
+-    }
+-    maven {
+-        name = "Modmaven"
+-        url = uri("https://modmaven.dev/")
+-    }
+-    mavenCentral()
+-}
++// repositories moved to settings.gradle for moddev.repositories compatibility
+ 
+ dependencies {
+-    implementation "io.github.glodblock:Glodium:26.1-1.2-neoforge"
+-    implementation "org.appliedenergistics:appliedenergistics2:26.1.12-beta"
+-    implementation "org.appliedenergistics:guideme:26.1.14-beta"
+-    // compileOnly "mekanism:Mekanism:1.21.1-10.7.9.72"
+-    // compileOnly "curse.maven:modern-industrialization-405388:6389065"
+-    // compileOnly "curse.maven:grandpower-980156:5432440"
+-	compileOnly "mezz.jei:jei-26.1.2-neoforge:29.5.0.26"
+-    compileOnly "curse.maven:jade-324717:8068368"
+-    compileOnly "curse.maven:wireless-chargers-510656:8393817"
+-    // runtime test
+-    runtimeOnly "curse.maven:jade-324717:8068368"
+-	runtimeOnly "mezz.jei:jei-26.1.2-neoforge:29.5.0.26"
+-    // runtimeOnly "mekanism:Mekanism:1.21.1-10.7.9.72"
++    implementation files("C:/Users/SHC/Desktop/bebbe/_build/port-26-jars/Glodium-26.4-1.2-neoforge.jar")
++    implementation files("C:/Users/SHC/Desktop/bebbe/_build/port-26-jars/appliedenergistics2-26.4.0-homebaked.jar")
++    implementation files("C:/Users/SHC/Desktop/bebbe/_build/port-26-bump-jars/guideme-26.4.1-alpha.jar")
++    compileOnly files("C:/Users/SHC/Desktop/bebbe/_build/port-26-bump-jars/jei-26.4-neoforge-32.4.0.8.jar")
++    compileOnly files("C:/Users/SHC/Desktop/bebbe/_build/port-26-bump-jars/Jade-mc26.4-NeoForge-26.4.1.jar")
+ }
+ 
+ tasks.withType(ProcessResources).configureEach {
+diff --git a/gradle.properties b/gradle.properties
+index 4504e26..58f6679 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,17 +1,17 @@
+ org.gradle.daemon=false
+ org.gradle.debug=false
+ 
+-minecraft_release=26.1.2
+-minecraft_version=26.1.2
+-minecraft_version_range=[26.1.2,)
+-neoforge_version=26.1.2.107
+-neoforge_version_range=[26.1.2.107,)
++minecraft_release=26.4
++minecraft_version=26.4
++minecraft_version_range=[26.4,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4.0.32-beta,)
+ loader_version_range=[1,)
+ 
+ mod_id=appflux
+ mod_name=AppliedFlux
+ mod_license=LGPL-3.0
+-mod_version=26.1-1.1.0-neoforge
++mod_version=26.4-1.1.0-neoforge
+ mod_group_id=com.glodblock.github.appflux
+ mod_authors=GlodBlock
+ mod_description=Store energy in cells!
+diff --git a/settings.gradle b/settings.gradle
+index ada876e..1fa57b3 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -4,8 +4,24 @@ pluginManagement {
+         gradlePluginPortal()
+         maven { url = 'https://maven.neoforged.net/releases' }
+     }
++    plugins {
++        id 'net.neoforged.moddev' version '2.0.150'
++        id 'net.neoforged.moddev.repositories' version '2.0.150'
++    }
+ }
+ 
+ plugins {
+-    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
++    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
++    id 'net.neoforged.moddev.repositories'
++}
++
++dependencyResolutionManagement {
++    repositories {
++        mavenLocal()
++        mavenCentral()
++        maven {
++            name = "Modmaven"
++            url = uri("https://modmaven.dev/")
++        }
++    }
+ }
+diff --git a/src/main/java/com/glodblock/github/appflux/AppFlux.java b/src/main/java/com/glodblock/github/appflux/AppFlux.java
+index 9ada9bc..a9ab5cf 100644
+--- a/src/main/java/com/glodblock/github/appflux/AppFlux.java
++++ b/src/main/java/com/glodblock/github/appflux/AppFlux.java
+@@ -39,7 +39,7 @@ public class AppFlux {
+         if (!container.getModId().equals(MODID)) {
+             throw new IllegalArgumentException("Invalid ID: " + MODID);
+         }
+-        container.registerConfig(ModConfig.Type.COMMON, AFConfig.SPEC);
++        container.registerConfig(ModConfig.Type.LOCAL, AFConfig.SPEC, "appflux-common.toml");
+         AFRegistryHandler.INSTANCE = new AFRegistryHandler(bus);
+         AFSingletons.init(AFRegistryHandler.INSTANCE);
+         bus.addListener((RegisterEvent e) -> {
+diff --git a/src/main/java/com/glodblock/github/appflux/client/AFClientRegistryHandler.java b/src/main/java/com/glodblock/github/appflux/client/AFClientRegistryHandler.java
+index a0bad77..6dffda4 100644
+--- a/src/main/java/com/glodblock/github/appflux/client/AFClientRegistryHandler.java
++++ b/src/main/java/com/glodblock/github/appflux/client/AFClientRegistryHandler.java
+@@ -13,22 +13,27 @@ import com.glodblock.github.appflux.common.items.ItemPortableFECell;
+ import com.glodblock.github.appflux.common.me.key.FluxKey;
+ import com.glodblock.github.appflux.common.me.key.type.FluxKeyType;
+ import com.glodblock.github.appflux.container.ContainerFluxAccessor;
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.neoforged.bus.api.SubscribeEvent;
+-import net.neoforged.neoforge.client.event.RegisterBlockStateModels;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.client.event.InitializeClientRegistriesEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ public class AFClientRegistryHandler {
+ 
+     public static final AFClientRegistryHandler INSTANCE = new AFClientRegistryHandler();
+ 
+     @SubscribeEvent
+-    public void registerGui(RegisterMenuScreensEvent event) {
+-        InitScreens.register(event, ContainerFluxAccessor.TYPE, GuiFluxAccessor::new, "/screens/flux_accessor.json");
+-        InitScreens.<MEStorageMenu, MEStorageScreen<MEStorageMenu>>register(event, ItemPortableFECell.FE_CELL_TYPE, MEStorageScreen::new, "/screens/terminals/portable_fe_cell.json");
++    public void registerGui(RegisterEvent event) {
++        event.register(ClientRegistries.MENU_SCREEN, helper -> {
++            InitScreens.ScreenRegistrar registrar = (type, constructor) -> helper.register(BuiltInRegistries.MENU.getKey(type), constructor);
++            InitScreens.register(registrar, ContainerFluxAccessor.TYPE, GuiFluxAccessor::new, "/screens/flux_accessor.json");
++            InitScreens.<MEStorageMenu, MEStorageScreen<MEStorageMenu>>register(registrar, ItemPortableFECell.FE_CELL_TYPE, MEStorageScreen::new, "/screens/terminals/portable_fe_cell.json");
++        });
+     }
+ 
+     @SubscribeEvent
+-    public void registerModels(RegisterBlockStateModels event) {
++    public void registerModels(InitializeClientRegistriesEvent event) {
+         StorageCellModels.registerModel(AFSingletons.FE_CELL_1k, AppFlux.id("block/drive/fe_1k_cell"));
+         StorageCellModels.registerModel(AFSingletons.FE_CELL_4k, AppFlux.id("block/drive/fe_4k_cell"));
+         StorageCellModels.registerModel(AFSingletons.FE_CELL_16k, AppFlux.id("block/drive/fe_16k_cell"));
+diff --git a/src/main/java/com/glodblock/github/appflux/common/items/ItemFECell.java b/src/main/java/com/glodblock/github/appflux/common/items/ItemFECell.java
+index 3fed29e..545456a 100644
+--- a/src/main/java/com/glodblock/github/appflux/common/items/ItemFECell.java
++++ b/src/main/java/com/glodblock/github/appflux/common/items/ItemFECell.java
+@@ -15,6 +15,7 @@ import com.glodblock.github.appflux.common.me.key.type.EnergyType;
+ import com.google.common.base.Preconditions;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.server.level.ServerLevel;
++import net.minecraft.util.Prediction;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.InteractionResult;
+ import net.minecraft.world.entity.player.Player;
+@@ -116,11 +117,11 @@ public class ItemFECell extends AEBaseItem implements IFluxCell {
+ 
+         // Drop items from the recipe.
+         for (var disassembledStack : disassembledStacks) {
+-            playerInventory.placeItemBackInInventory(disassembledStack.copy());
++            playerInventory.placeItemBackInInventory(disassembledStack.copy(), Prediction.SERVER_ONLY);
+         }
+ 
+         // Drop upgrades
+-        getUpgrades(stack).forEach(playerInventory::placeItemBackInInventory);
++        getUpgrades(stack).forEach(s -> playerInventory.placeItemBackInInventory(s, Prediction.SERVER_ONLY));
+         return true;
+     }
+ 
+diff --git a/src/main/resources/mixins.appflux.json b/src/main/resources/mixins.appflux.json
+index 33eb99b..aac5dbd 100644
+--- a/src/main/resources/mixins.appflux.json
++++ b/src/main/resources/mixins.appflux.json
+@@ -5,7 +5,6 @@
+   "plugin": "com.glodblock.github.appflux.mixins.MixinConfig",
+   "compatibilityLevel": "JAVA_25",
+   "mixins": [
+-    "MixinChargerBlockEntity",
+     "MixinCreativeEnergyCellBlockEntity",
+     "MixinInterfaceLogic",
+     "MixinPatternProviderLogic",

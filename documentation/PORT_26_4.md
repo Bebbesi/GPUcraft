@@ -802,3 +802,17 @@ La pack 1.21.1 resta completamente invariata.
 - **Fixati e ricostruiti (0 GL/GLFW)**: `carryon`, `ae2wtlib` (+ rebuild `AE2-Suite-26.4.jar`, 1.913 classi), `immersive-aircraft`, `alternate-current`, `natures-compass` + `explorers-compass` (+ rebuild `Compass-Suite-26.4.jar`), `aquaculture`, `battle-towers`.
 - **7 nuovi jar compilati (0 GL/GLFW)**: `SimpleBackups-26.4.1`, `immersive_optimization`, `repurposed_structures`, `immersive_armors`, `immersive_machinery`, `libIPN` (327 classi, Kotlin `2.4.20`), `InventoryProfilesNext` (771 classi).
 - **Quarantenati (6 / 112)**: `Aquaculture`/`battle-towers` (datapack `min`/`max`/`all_of`), `Sophisticated-Suite` (`BackpackPlayerArgumentType`), `immersive_optimization` (`BoolArgumentType`), `alternate_current` (`StringArgumentType.word()`), `repurposed_structures` (deadlock `createReferences`).
+
+### Risultati Wave 9 — AE2, Mekanism, Tech Suites & QoL/Perf (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **204 jar** (**76** propri/portati in `_build/port-26-jars/` + **108** `BUMP` base + **20** `BUMP` extra in `_build/port-26-extra-bump/`).
+- **2 nuovi `BUMP` ufficiali scaricati & verificati SHA-512 (0 GL/GLFW)**:
+  - `inventoryessentials-neoforge-26.4-26.4.0.1.jar`
+  - `justzoom_neoforge_3.1.1_MC_26.4.jar`
+- **11 nuovi jar portati e compilati da sorgente (JDK 25, Gradle `9.9.4`, MDG `2.0.150`, NeoForge `26.4.0.32-beta`, 0 GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`)**:
+  - **AE2 Addons (5)**: `aeinfinitybooster-neoforge-1.0.0.jar`, `Glodium-26.4-1.2-neoforge.jar`, `AppliedFlux-26.4-1.1.0-neoforge.jar`, `megacells-0.0.0.jar`, `merequester-neoforge-26.4-1.5.2.jar`.
+  - **Mekanism Addons (2)**: `morenucleosynthesizerrecipes-1.0.0.jar`, `mekanismcurios-26.4-1.2.2.jar`.
+  - **Tech Suites (2)**: `Cucumber-26.4-9.0.8.jar` (pubblicato anche in `mavenLocal()`), `ExtendedCrafting-26.4-8.0.3.jar`.
+  - **QoL (2)**: `sit-neoforge-26.4-1.4.jar`, `xptome-neoforge-26.4-2.5.2.jar`.
+- **Merge test `AE2-Suite-26.4.candidate.jar`**: 7 jar uniti (`ae2`, `ae2wtlib`, `aeinfinitybooster`, `appflux`, `glodium`, `megacells`, `merequester`, `10.45 MB`, **2.191 classi**, **0 split packages**, 0 warning). `AE2-Suite-26.4.jar` originale invariato.
+- **Bloccanti documentati in `port/patches/<slug>/README.md`**: `extended-ae`, `ae2networkanalyzer`, `mystical-agriculture`, `mystical-agradditions`, `titanium`, `industrial-foregoing`, `flux-networks`, `building-gadgets2`, `compact-machines`, `mekanism-unleashed`, `mekagenjei`, `mekanistic-routers`, `compact-mekanism-machines-plus`, `mekanism-weapons`, `more-mekanism-processing`, `mekanism-lasers`, `mekanism-turrets`, `mekapumps`, `mekmm`, `mekanism-more-machine`.
+- **QA Patch**: **88/88** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.

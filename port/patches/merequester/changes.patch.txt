@@ -1,0 +1,293 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 0d81ab8..1a04e61 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -1,5 +1,5 @@
+ plugins {
+-    id("net.neoforged.moddev") version "2.0.143"
++    id("net.neoforged.moddev") version "2.0.150"
+     id("com.almostreliable.almostgradle") version "2.3.2"
+ }
+ 
+@@ -33,9 +33,9 @@ repositories {
+ }
+ 
+ dependencies {
+-    api("org.appliedenergistics:appliedenergistics2:${almostgradle.getProperty("aeVersion")}")
+-    compileOnly("de.mari_023:ae2wtlib_api:${almostgradle.getProperty("wtlibVersion")}") { isTransitive = false }
+-    localRuntime("de.mari_023:ae2wtlib:${almostgradle.getProperty("wtlibVersion")}") { isTransitive = false }
++    api(files("C:/Users/SHC/Desktop/bebbe/_build/port-26-jars/appliedenergistics2-26.4.0-homebaked.jar"))
++    compileOnly(files("C:/Users/SHC/Desktop/bebbe/_build/port-src/applied-energistics-2-wireless-terminals/ae2wtlib_api/build/libs/ae2wtlib_api-260.0.0-SNAPSHOT.jar"))
++    localRuntime(files("C:/Users/SHC/Desktop/bebbe/_build/port-26-jars/ae2wtlib-260.0.0-SNAPSHOT.jar"))
+ }
+ 
+ tasks.withType<Jar> {
+diff --git a/gradle.properties b/gradle.properties
+index 0febfe6..5ad68f9 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -3,8 +3,8 @@ group = com.almostreliable
+ modId = merequester
+ modName = ME Requester
+ modVersion = 1.5.2
+-minecraftVersion = 26.1.2
+-neoforgeVersion = 26.1.2.81
++minecraftVersion = 26.4
++neoforgeVersion = 26.4.0.32-beta
+ 
+ # replacement properties
+ modAuthor = Almost Reliable
+diff --git a/src/main/java/com/almostreliable/merequester/MERequesterClient.java b/src/main/java/com/almostreliable/merequester/MERequesterClient.java
+index 1208459..7393477 100644
+--- a/src/main/java/com/almostreliable/merequester/MERequesterClient.java
++++ b/src/main/java/com/almostreliable/merequester/MERequesterClient.java
+@@ -6,10 +6,12 @@ import com.almostreliable.merequester.compat.wtlib.WirelessTerminalCompat;
+ import com.almostreliable.merequester.requester.RequesterMenu;
+ import com.almostreliable.merequester.terminal.RequesterTerminalMenu;
+ 
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.common.Mod;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import appeng.client.InitScreens;
+ 
+@@ -21,14 +23,18 @@ public final class MERequesterClient {
+     }
+ 
+     @SuppressWarnings("RedundantTypeArguments")
+-    private void registerScreens(RegisterMenuScreensEvent event) {
+-        InitScreens.register(event, RequesterMenu.TYPE, RequesterScreen::new, String.format("/screens/%s.json", MERequester.REQUESTER_ID));
+-        InitScreens.<RequesterTerminalMenu, RequesterTerminalScreen<RequesterTerminalMenu>> register(
+-            event,
+-            RequesterTerminalMenu.TYPE,
+-            RequesterTerminalScreen::new,
+-            String.format("/screens/%s.json", MERequester.TERMINAL_ID)
+-        );
+-        WirelessTerminalCompat.INSTANCE.initClient(event);
++    private void registerScreens(RegisterEvent event) {
++        event.register(ClientRegistries.MENU_SCREEN, helper -> {
++            InitScreens.ScreenRegistrar registrar =
++                (type, constructor) -> helper.register(BuiltInRegistries.MENU.getKey(type), constructor);
++            InitScreens.register(registrar, RequesterMenu.TYPE, RequesterScreen::new, String.format("/screens/%s.json", MERequester.REQUESTER_ID));
++            InitScreens.<RequesterTerminalMenu, RequesterTerminalScreen<RequesterTerminalMenu>> register(
++                registrar,
++                RequesterTerminalMenu.TYPE,
++                RequesterTerminalScreen::new,
++                String.format("/screens/%s.json", MERequester.TERMINAL_ID)
++            );
++            WirelessTerminalCompat.INSTANCE.initClient(registrar);
++        });
+     }
+ }
+diff --git a/src/main/java/com/almostreliable/merequester/client/RequesterScreen.java b/src/main/java/com/almostreliable/merequester/client/RequesterScreen.java
+index 3113ee9..813ec43 100644
+--- a/src/main/java/com/almostreliable/merequester/client/RequesterScreen.java
++++ b/src/main/java/com/almostreliable/merequester/client/RequesterScreen.java
+@@ -29,7 +29,7 @@ public class RequesterScreen extends AbstractRequesterScreen<RequesterMenu> {
+     @Override
+     protected void init() {
+         var possibleRows = (height - GUI_HEADER_HEIGHT - GUI_FOOTER_HEIGHT) / ROW_HEIGHT;
+-        rowAmount = Mth.clamp(possibleRows, MIN_ROW_COUNT, Math.min(menu.getRequestCount(), MAX_ROW_COUNT));
++        rowAmount = Math.clamp(possibleRows, MIN_ROW_COUNT, Math.min(menu.getRequestCount(), MAX_ROW_COUNT));
+         super.init();
+     }
+ 
+diff --git a/src/main/java/com/almostreliable/merequester/client/abstraction/AbstractRequesterScreen.java b/src/main/java/com/almostreliable/merequester/client/abstraction/AbstractRequesterScreen.java
+index f145780..09d7d3c 100644
+--- a/src/main/java/com/almostreliable/merequester/client/abstraction/AbstractRequesterScreen.java
++++ b/src/main/java/com/almostreliable/merequester/client/abstraction/AbstractRequesterScreen.java
+@@ -12,7 +12,7 @@ import com.almostreliable.merequester.requester.abstraction.AbstractRequesterMen
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.AbstractWidget;
+ import net.minecraft.client.renderer.Rect2i;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+@@ -319,7 +319,7 @@ public abstract class AbstractRequesterScreen<M extends AbstractRequesterMenu> e
+ 
+     private static void blit(GuiGraphicsExtractor guiGraphics, Identifier texture, int textureSize, int pX, int pY, Rect2i srcRect) {
+         guiGraphics.blit(
+-            RenderPipelines.GUI_TEXTURED,
++            GuiPipeline.TEXTURED,
+             texture,
+             pX,
+             pY,
+diff --git a/src/main/java/com/almostreliable/merequester/client/widgets/NumberField.java b/src/main/java/com/almostreliable/merequester/client/widgets/NumberField.java
+index 342c593..b60623c 100644
+--- a/src/main/java/com/almostreliable/merequester/client/widgets/NumberField.java
++++ b/src/main/java/com/almostreliable/merequester/client/widgets/NumberField.java
+@@ -76,8 +76,8 @@ public class NumberField extends ConfirmableTextField {
+     }
+ 
+     @Override
+-    public void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partial) {
+-        super.extractWidgetRenderState(guiGraphics, mouseX, mouseY, partial);
++    public void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics) {
++        super.extractWidgetRenderState(guiGraphics);
+         if (!isFluid) return;
+         guiGraphics.text(Minecraft.getInstance().font, "B", getX() + WIDTH - PADDING, getY(), B_COLOR, false);
+     }
+diff --git a/src/main/java/com/almostreliable/merequester/client/widgets/RequestWidget.java b/src/main/java/com/almostreliable/merequester/client/widgets/RequestWidget.java
+index 789897b..bdb29a8 100644
+--- a/src/main/java/com/almostreliable/merequester/client/widgets/RequestWidget.java
++++ b/src/main/java/com/almostreliable/merequester/client/widgets/RequestWidget.java
+@@ -77,11 +77,11 @@ public class RequestWidget {
+     }
+ 
+     public void hide() {
+-        subWidgets.values().forEach(w -> w.visible = false);
++        subWidgets.values().forEach(w -> w.setVisible(false));
+     }
+ 
+     public void applyRequest(Request request) {
+-        subWidgets.values().forEach(w -> w.visible = true);
++        subWidgets.values().forEach(w -> w.setVisible(true));
+         stateBox.setSelected(request.getState());
+         var status = request.getClientStatus();
+         statusDisplay.setStatus(status);
+diff --git a/src/main/java/com/almostreliable/merequester/client/widgets/StateBox.java b/src/main/java/com/almostreliable/merequester/client/widgets/StateBox.java
+index 1023c08..86e892f 100644
+--- a/src/main/java/com/almostreliable/merequester/client/widgets/StateBox.java
++++ b/src/main/java/com/almostreliable/merequester/client/widgets/StateBox.java
+@@ -30,14 +30,14 @@ public class StateBox extends AECheckbox implements ITooltip {
+     }
+ 
+     @Override
+-    public void extractContents(GuiGraphicsExtractor guiGraphics, int mX, int mY, float partial) {
++    public void extractContents(GuiGraphicsExtractor guiGraphics) {
+         Blitter icon;
+-        if (isMouseOver(mX, mY) && !isFocused()) {
++        if (isHovered() && !isFocused()) {
+             icon = isSelected() ? CHECKED_FOCUS : UNCHECKED_FOCUS;
+         } else {
+             icon = isSelected() ? CHECKED : UNCHECKED;
+         }
+-        if (!isMouseOver(mX, mY)) {
++        if (!isHovered()) {
+             setFocused(false);
+         }
+         var opacity = isActive() ? 1 : 0.5f;
+diff --git a/src/main/java/com/almostreliable/merequester/client/widgets/StatusDisplay.java b/src/main/java/com/almostreliable/merequester/client/widgets/StatusDisplay.java
+index c670acc..88db510 100644
+--- a/src/main/java/com/almostreliable/merequester/client/widgets/StatusDisplay.java
++++ b/src/main/java/com/almostreliable/merequester/client/widgets/StatusDisplay.java
+@@ -37,10 +37,17 @@ public class StatusDisplay extends AbstractWidget implements ITooltip {
+         defaultButtonNarrationText(narrationElementOutput);
+     }
+ 
+-    @SuppressWarnings("DataFlowIssue")
+     @Override
+-    public void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics, int mX, int mY, float partialTick) {
+-        guiGraphics.fill(getX(), getY(), getX() + width, getY() + height, 0xFF << 3 * 8 | getStatusColor().getColor());
++    public void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics) {
++        int rgb = switch (getStatusColor()) {
++            case DARK_GREEN -> 0x00AA00;
++            case RED -> 0xFF5555;
++            case GOLD -> 0xFFAA00;
++            case YELLOW -> 0xFFFF55;
++            case DARK_PURPLE -> 0xAA00AA;
++            default -> 0xFFFFFF;
++        };
++        guiGraphics.fill(getX(), getY(), getX() + width, getY() + height, 0xFF000000 | rgb);
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/almostreliable/merequester/client/widgets/SubmitButton.java b/src/main/java/com/almostreliable/merequester/client/widgets/SubmitButton.java
+index 61dd636..40c4514 100644
+--- a/src/main/java/com/almostreliable/merequester/client/widgets/SubmitButton.java
++++ b/src/main/java/com/almostreliable/merequester/client/widgets/SubmitButton.java
+@@ -27,9 +27,9 @@ public class SubmitButton extends AECheckbox implements ITooltip {
+     }
+ 
+     @Override
+-    public void extractContents(GuiGraphicsExtractor guiGraphics, int mX, int mY, float partial) {
+-        Blitter icon = isFocused() || isMouseOver(mX, mY) ? FOCUSED : UNFOCUSED;
+-        if (!isMouseOver(mX, mY)) {
++    public void extractContents(GuiGraphicsExtractor guiGraphics) {
++        Blitter icon = isFocused() || isHovered() ? FOCUSED : UNFOCUSED;
++        if (!isHovered()) {
+             setFocused(false);
+         }
+         var opacity = isActive() ? 1 : 0.5f;
+diff --git a/src/main/java/com/almostreliable/merequester/compat/wtlib/WirelessTerminalCompat.java b/src/main/java/com/almostreliable/merequester/compat/wtlib/WirelessTerminalCompat.java
+index f2bad39..f91ecc9 100644
+--- a/src/main/java/com/almostreliable/merequester/compat/wtlib/WirelessTerminalCompat.java
++++ b/src/main/java/com/almostreliable/merequester/compat/wtlib/WirelessTerminalCompat.java
+@@ -11,7 +11,7 @@ import net.minecraft.world.level.ItemLike;
+ import net.neoforged.fml.ModList;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import appeng.client.InitScreens;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+ 
+ import appeng.api.features.GridLinkables;
+@@ -36,9 +36,9 @@ public final class WirelessTerminalCompat {
+         }
+     }
+ 
+-    public void initClient(RegisterMenuScreensEvent event) {
++    public void initClient(InitScreens.ScreenRegistrar registrar) {
+         if (isLoaded()) {
+-            GuardClient.init(event);
++            GuardClient.init(registrar);
+         }
+     }
+ 
+@@ -118,9 +118,9 @@ public final class WirelessTerminalCompat {
+ 
+     private static final class GuardClient {
+ 
+-        private static void init(RegisterMenuScreensEvent event) {
++        private static void init(InitScreens.ScreenRegistrar registrar) {
+             InitScreens.register(
+-                event,
++                registrar,
+                 ReqWirelessTerminalMenu.TYPE,
+                 ReqWirelessTerminalScreen::new,
+                 String.format("/screens/%s.json", TERMINAL_ID)
+diff --git a/src/main/java/com/almostreliable/merequester/core/Config.java b/src/main/java/com/almostreliable/merequester/core/Config.java
+index 14339e5..392e2a7 100644
+--- a/src/main/java/com/almostreliable/merequester/core/Config.java
++++ b/src/main/java/com/almostreliable/merequester/core/Config.java
+@@ -20,7 +20,7 @@ public final class Config {
+     private Config() {}
+ 
+     public static void init(ModContainer modContainer) {
+-        modContainer.registerConfig(ModConfig.Type.COMMON, COMMON_SPEC);
++        modContainer.registerConfig(ModConfig.Type.LOCAL, COMMON_SPEC, "merequester-common.toml");
+     }
+ 
+     public static final class CommonConfig {
+diff --git a/src/main/java/com/almostreliable/merequester/network/RequesterSyncPacket.java b/src/main/java/com/almostreliable/merequester/network/RequesterSyncPacket.java
+index 1abcf23..f584262 100644
+--- a/src/main/java/com/almostreliable/merequester/network/RequesterSyncPacket.java
++++ b/src/main/java/com/almostreliable/merequester/network/RequesterSyncPacket.java
+@@ -46,7 +46,7 @@ public record RequesterSyncPacket(boolean clearData, long requesterId, Payload d
+     }
+ 
+     public static void handle(RequesterSyncPacket payload, IPayloadContext ignoredContext) {
+-        if (Minecraft.getInstance().screen instanceof AbstractRequesterScreen<?> screen) {
++        if (Minecraft.getInstance().gui.screen() instanceof AbstractRequesterScreen<?> screen) {
+             screen.updateFromMenu(payload.clearData, payload.requesterId, payload.data);
+         }
+     }
+diff --git a/src/main/java/com/almostreliable/merequester/requester/Request.java b/src/main/java/com/almostreliable/merequester/requester/Request.java
+index 2d51a95..1a14489 100644
+--- a/src/main/java/com/almostreliable/merequester/requester/Request.java
++++ b/src/main/java/com/almostreliable/merequester/requester/Request.java
+@@ -111,7 +111,7 @@ public final class Request implements ValueIOSerializable {
+ 
+     public void updateBatch(long batch) {
+         var oldBatch = this.batch;
+-        this.batch = Mth.clamp(batch, 1, batch);
++        this.batch = Math.clamp(batch, 1, batch);
+         if (oldBatch != this.batch && host != null) host.requestChanged(index);
+     }
+ 
