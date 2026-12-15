@@ -833,3 +833,15 @@ La pack 1.21.1 resta completamente invariata.
   - `repurposed_structures`: diagnosticato e documentato in `port/patches/repurposed-structures-forge/README.md` (`ChunkGenerator.createReferences` `IllegalStateException` su NeoForge `26.4.0.32-beta`).
 - **QA Patch**: **97/97** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
 - **Google Drive (`ludovicoenator@gmail.com`)**: cartella `OalgoCraft-26.4-Jars` (`https://drive.google.com/drive/folders/1gi4HkYCKOFced6Ahj64qtVBNUGlArfaj`) sincronizzata con tutti i jar MC 26.4.
+
+### Risultati Wave 11 — Nuove Suite + Boot Finale Solo JDK 26 & AOT (2026-12-15)
+- **Nuove suite mergiate (0 split packages, 0 collisioni → `_build/port-26-merged/` e Drive `02-merged-suites`)**:
+  - `McJty-Suite-26.4.jar` (5 mod: `mcjtylib`, `rftoolsbase`, `rftoolsbuilder`, `rftoolsutility`, `xnet`, `4.41 MB`).
+  - `Cucumber-Suite-26.4.jar` (3 mod: `Cucumber`, `ExtendedCrafting`, `IronJetpacks`, `1.08 MB`).
+- **Test integrazione server solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W11_JDK26.md`)**: **PASS (`rc=0`)** con **126 jar / 145 `modId` unici** (**+20 jar** rispetto a Wave 8, **8.462 advancement** vs 7.739, **10/12 suite** attive inclusa `Sophisticated-Suite` ricostruita, tutti i 4 fix di Wave 8 verdi: `immersive_optimization`, `alternate_current`, `Aquaculture`, `battle-towers` + `mcjtylib` e 14 nuovi jar W9/W10).
+  - Cold boot (fresh world): Wall-to-`Done` **`65.025s`**, MC `Done` **`9.510s`**, Total `68.118s`, RSS **`3498.9 MB`**.
+  - AOT Train (`w11_jdk26.aot` = `197.1 MB`): Wall-to-`Done` `71.313s`, MC `Done` `2.466s`, Total `94.828s`, RSS `3266.4 MB`.
+  - **AOT Run (warm world):** Wall-to-`Done` **`51.162s` (−21.3%)**, MC `Done` **`1.172s`**, Total **`54.302s`**, RSS **`3963.0 MB`**.
+- **Comandi verificati** (cold & AOT): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **`AE2-Suite-26.4.candidate.jar` NON promossa** (mantenuta la `AE2-Suite-26.4.jar` di Wave 8): 4 nuovi addon (`megacells`, `appflux`, `merequester`, `aeinfinitybooster`) usano `"recipe"` invece di `"recipes"` in `minecraft:recipe_unlocked`.
+- **Google Drive (`ludovicoenator@gmail.com`)**: `02-merged-suites` ora **20** file (**247 file unici totali**: 90 `01-ported-jars`, 20 `02-merged-suites`, 108 `03-bump-official`, 29 `04-bump-extra`).
