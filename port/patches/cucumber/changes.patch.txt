@@ -962,6 +962,82 @@ index 7d99a5b..89d186f 100644
          this.attackDamage = attackDamage + material.attackDamageBonus();
          this.attackSpeed = attackSpeed;
      }
+diff --git a/src/main/java/com/blakebr0/cucumber/mixin/RecipeManagerMixin.java b/src/main/java/com/blakebr0/cucumber/mixin/RecipeManagerMixin.java
+index 784fda7..93f51ad 100644
+--- a/src/main/java/com/blakebr0/cucumber/mixin/RecipeManagerMixin.java
++++ b/src/main/java/com/blakebr0/cucumber/mixin/RecipeManagerMixin.java
+@@ -1,38 +1,57 @@
+ package com.blakebr0.cucumber.mixin;
+ 
+ import com.blakebr0.cucumber.helper.RecipeHelper;
+-import com.llamalad7.mixinextras.sugar.Local;
+ import net.minecraft.core.HolderLookup;
+-import net.minecraft.server.packs.resources.ResourceManager;
+-import net.minecraft.util.profiling.ProfilerFiller;
++import net.minecraft.resources.ResourceKey;
++import net.minecraft.world.item.crafting.Recipe;
+ import net.minecraft.world.item.crafting.RecipeHolder;
+ import net.minecraft.world.item.crafting.RecipeManager;
+ import net.minecraft.world.item.crafting.RecipeMap;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.Mutable;
+ import org.spongepowered.asm.mixin.Shadow;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ 
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.LinkedHashMap;
+ import java.util.List;
++import java.util.stream.Collectors;
+ 
+ @Mixin(RecipeManager.class)
+ public class RecipeManagerMixin {
+     @Shadow
+     @Final
+-    private HolderLookup.Provider registries;
++    @Mutable
++    private RecipeMap recipes;
++
++    @Shadow
++    @Final
++    @Mutable
++    private Collection<RecipeHolder<?>> learnableRecipes;
+ 
+     @Inject(
+-            at = @At(value = "INVOKE", shift = At.Shift.AFTER, target = "Ljava/util/SortedMap;forEach(Ljava/util/function/BiConsumer;)V"),
+-            method = "prepare(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)Lnet/minecraft/world/item/crafting/RecipeMap;"
++            at = @At("RETURN"),
++            method = "<init>(Lnet/minecraft/core/HolderLookup$Provider;)V"
+     )
+-    public void cucumber$prepare(
+-            ResourceManager manager,
+-            ProfilerFiller profiler,
+-            CallbackInfoReturnable<RecipeMap> cir,
+-            @Local(name = "recipeHolders") List<RecipeHolder<?>> recipeHolders
+-    ) {
+-        RecipeHelper.fireRecipeManagerLoadingEvent((RecipeManager) (Object) this, this.registries, recipeHolders);
++    public void cucumber$init(HolderLookup.Provider registries, CallbackInfo ci) {
++        List<RecipeHolder<?>> addedRecipes = new ArrayList<>();
++        RecipeHelper.fireRecipeManagerLoadingEvent((RecipeManager) (Object) this, registries, addedRecipes);
++        if (!addedRecipes.isEmpty()) {
++            LinkedHashMap<ResourceKey<Recipe<?>>, RecipeHolder<?>> merged = new LinkedHashMap<>();
++            for (RecipeHolder<?> holder : this.recipes.values()) {
++                merged.put(holder.id(), holder);
++            }
++            for (RecipeHolder<?> holder : addedRecipes) {
++                merged.put(holder.id(), holder);
++            }
++            this.recipes = RecipeMap.createClient(new ArrayList<>(merged.values()));
++            this.learnableRecipes = this.recipes.values().stream()
++                    .filter(r -> !r.value().isSpecial())
++                    .collect(Collectors.toUnmodifiableList());
++        }
+     }
+ }
 diff --git a/src/main/java/com/blakebr0/cucumber/tileentity/BaseTileEntity.java b/src/main/java/com/blakebr0/cucumber/tileentity/BaseTileEntity.java
 index 32e7f12..ff395e9 100644
 --- a/src/main/java/com/blakebr0/cucumber/tileentity/BaseTileEntity.java

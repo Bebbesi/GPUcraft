@@ -845,3 +845,20 @@ La pack 1.21.1 resta completamente invariata.
 - **Comandi verificati** (cold & AOT): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
 - **`AE2-Suite-26.4.candidate.jar` NON promossa** (mantenuta la `AE2-Suite-26.4.jar` di Wave 8): 4 nuovi addon (`megacells`, `appflux`, `merequester`, `aeinfinitybooster`) usano `"recipe"` invece di `"recipes"` in `minecraft:recipe_unlocked`.
 - **Google Drive (`ludovicoenator@gmail.com`)**: `02-merged-suites` ora **20** file (**247 file unici totali**: 90 `01-ported-jars`, 20 `02-merged-suites`, 108 `03-bump-official`, 29 `04-bump-extra`).
+
+### Risultati Wave 12 — Rifinitura Finale, Suite Addon→Master & Boot JDK 26 + AOT (2026-12-15)
+- **Suite Master aggiornate/nuove (`_build/port-26-merged/`, 0 split packages)**:
+  - **`AE2-Suite-26.4.jar` PROMOSSA (7 mod, 2.191 classi)**: `ae2`, `ae2wtlib`, `aeinfinitybooster`, `appflux`, `glodium`, `megacells`, `merequester` (183 `minecraft:recipe_unlocked` convertiti a `"recipes": [...]`, `bad_recipe_key = 0`; `.candidate.jar` rimossa).
+  - **`Immersive-Suite-26.4.jar` NUOVA (4 mod, 411 classi)**: `immersive_aircraft`, `immersive_armors`, `immersive_machinery`, `immersive_optimization`.
+  - **`Moogs-Suite-26.4.jar` espansa (3→4 mod, 193 classi)**: aggiunta `MoogsNetherStructures`.
+  - **`Mekanism-Suite-26.4.jar` (6 mod, 3.610 classi)**: `mekanismcurios` range fixato + 55 ricette `morenucleosynthesizerrecipes` convertite allo schema Mekanism 10.8 26.4.
+  - **`McJty-Suite-26.4.jar` (5 mod, 1.363 classi)**: 16 guard `dist.isClient()` aggiunti su `MENU_SCREEN` + range `rftoolsbuilder`.
+  - **`Cucumber-Suite-26.4.jar` (3 mod, 359 classi)**: riscritto `RecipeManagerMixin` di `Cucumber` per MC 26.4 + range `IronJetpacks`.
+- **Test integrazione finale solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W12_JDK26.md`)**: **PASS (`rc=0`)** con **130 jar** (**142** entry FML, **10/13 suite master attive**, **8.746 advancement** [+284 vs W11, +1.007 vs W8]).
+  - Cold boot (fresh world): Wall-to-`Done` **`57.068s`**, MC `Done` **`7.738s`**, Total `61.608s`, RSS **`4657.3 / 4690.7 MB`**.
+  - AOT Train (`w12_jdk26.aot` = `198.4 MB`): Wall-to-`Done` `67.554s`, MC `Done` `2.952s`, Total `89.832s`, RSS `3680.3 / 3689.9 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`46.891s` (−10.18s / −17.8%)**, MC `Done` **`1.168s`**, Total **`51.293s`**, RSS **`4613.1 / 4711.2 MB`**.
+- **Nuovi verdi W12**: `Immersive-Suite` (4), `Moogs-Suite` (4 incl. `mns`), `AE2-Suite` (7 mod), `morenucleosynthesizerrecipes`, `rftoolsbase`, `rftoolsbuilder`, `comforts`, `mcw-paths`.
+- **Comandi verificati** (cold & AOT): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **QA Patch**: **97/97** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+- **Google Drive (`ludovicoenator@gmail.com`)**: `OalgoCraft-26.4-Jars` (`https://drive.google.com/drive/folders/1gi4HkYCKOFced6Ahj64qtVBNUGlArfaj`) sincronizzata (**247 file unici**: 90 `01-ported-jars`, 20 `02-merged-suites`, 108 `03-bump-official`, 29 `04-bump-extra`).
