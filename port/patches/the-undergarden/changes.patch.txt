@@ -1,5 +1,5 @@
 diff --git a/build.gradle b/build.gradle
-index ee9dd65..2b8fde7 100644
+index ee9dd65..bc106a2 100644
 --- a/build.gradle
 +++ b/build.gradle
 @@ -6,7 +6,7 @@ plugins {
@@ -20,7 +20,20 @@ index ee9dd65..2b8fde7 100644
  	options.encoding = 'UTF-8'
  }
  
-@@ -69,7 +69,7 @@ neoForge {
+@@ -48,6 +48,12 @@ base {
+ }
+ 
+ sourceSets {
++	main {
++		java {
++			exclude 'quek/undergarden/compat/jade/**'
++			exclude 'quek/undergarden/compat/jei/**'
++		}
++	}
+ 	data {
+ 		compileClasspath += main.compileClasspath + main.output
+ 
+@@ -69,7 +75,7 @@ neoForge {
  	evaluationDependsOnChildren()
  
  	version = project.neo_version
@@ -29,7 +42,7 @@ index ee9dd65..2b8fde7 100644
  
  	addModdingDependenciesTo sourceSets.data
  
-@@ -150,24 +150,13 @@ repositories {
+@@ -150,24 +156,13 @@ repositories {
  }
  
  dependencies {
@@ -78,3 +91,880 @@ index b14c9a7..260c6f5 100644
  
  # Deps
  emi_version=1.1.22+1.21.1
+diff --git a/src/main/java/quek/undergarden/block/BasicDeepturfBlock.java b/src/main/java/quek/undergarden/block/BasicDeepturfBlock.java
+index ca6ec30..834a669 100644
+--- a/src/main/java/quek/undergarden/block/BasicDeepturfBlock.java
++++ b/src/main/java/quek/undergarden/block/BasicDeepturfBlock.java
+@@ -1,13 +1,13 @@
+ package quek.undergarden.block;
+ 
+ import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
+ import net.minecraft.util.RandomSource;
+-import net.minecraft.world.item.HoeItem;
+ import net.minecraft.world.item.context.UseOnContext;
+ import net.minecraft.world.level.WorldGenLevel;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.state.BlockState;
+-import net.minecraft.world.level.levelgen.feature.configurations.TreeConfiguration;
++import net.minecraft.world.level.levelgen.feature.TreeFeature;
+ import net.neoforged.neoforge.common.ItemAbilities;
+ import net.neoforged.neoforge.common.ItemAbility;
+ import org.jspecify.annotations.Nullable;
+@@ -22,14 +22,14 @@ public class BasicDeepturfBlock extends Block {
+ 	}
+ 
+ 	@Override
+-	public boolean onTreeGrow(BlockState state, WorldGenLevel level, BiConsumer<BlockPos, BlockState> placeFunction, RandomSource randomSource, BlockPos pos, TreeConfiguration config) {
++	public boolean onTreeGrow(BlockState state, WorldGenLevel level, BiConsumer<BlockPos, BlockState> placeFunction, RandomSource randomSource, BlockPos pos, TreeFeature tree) {
+ 		placeFunction.accept(pos, UGBlocks.DEEPSOIL.get().defaultBlockState());
+ 		return true;
+ 	}
+ 
+ 	@Override
+ 	public @Nullable BlockState getToolModifiedState(BlockState state, UseOnContext context, ItemAbility ability, boolean simulate) {
+-		if (ability.equals(ItemAbilities.HOE_TILL) && HoeItem.onlyIfAirAbove(context)) {
++		if (ability.equals(ItemAbilities.HOE_TILL) && context.getClickedFace() != Direction.DOWN && context.getLevel().getBlockState(context.getClickedPos().above()).isAir()) {
+ 			return UGBlocks.DEEPSOIL_FARMLAND.get().defaultBlockState();
+ 		}
+ 		return super.getToolModifiedState(state, context, ability, simulate);
+diff --git a/src/main/java/quek/undergarden/block/CarvedGloomgourdBlock.java b/src/main/java/quek/undergarden/block/CarvedGloomgourdBlock.java
+index cac7ab1..d41e6ec 100644
+--- a/src/main/java/quek/undergarden/block/CarvedGloomgourdBlock.java
++++ b/src/main/java/quek/undergarden/block/CarvedGloomgourdBlock.java
+@@ -1,6 +1,6 @@
+ package quek.undergarden.block;
+ 
+-import net.minecraft.advancements.CriteriaTriggers;
++import net.minecraft.advancements.triggers.CriteriaTriggers;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.entity.EntitySpawnReason;
+diff --git a/src/main/java/quek/undergarden/block/DeepsoilBlock.java b/src/main/java/quek/undergarden/block/DeepsoilBlock.java
+index b459a7c..299cf68 100644
+--- a/src/main/java/quek/undergarden/block/DeepsoilBlock.java
++++ b/src/main/java/quek/undergarden/block/DeepsoilBlock.java
+@@ -1,7 +1,7 @@
+ package quek.undergarden.block;
+ 
++import net.minecraft.core.Direction;
+ import net.minecraft.core.Holder;
+-import net.minecraft.world.item.HoeItem;
+ import net.minecraft.world.item.context.UseOnContext;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.state.BlockState;
+@@ -20,7 +20,7 @@ public class DeepsoilBlock extends Block {
+ 
+ 	@Override
+ 	public @Nullable BlockState getToolModifiedState(BlockState state, UseOnContext context, ItemAbility ability, boolean simulate) {
+-		if (ability.equals(ItemAbilities.HOE_TILL) && HoeItem.onlyIfAirAbove(context)) {
++		if (ability.equals(ItemAbilities.HOE_TILL) && context.getClickedFace() != Direction.DOWN && context.getLevel().getBlockState(context.getClickedPos().above()).isAir()) {
+ 			return this.tillInto.value().defaultBlockState();
+ 		}
+ 		return super.getToolModifiedState(state, context, ability, simulate);
+diff --git a/src/main/java/quek/undergarden/block/SpreadingDeepturfBlock.java b/src/main/java/quek/undergarden/block/SpreadingDeepturfBlock.java
+index dfee380..69b1c06 100644
+--- a/src/main/java/quek/undergarden/block/SpreadingDeepturfBlock.java
++++ b/src/main/java/quek/undergarden/block/SpreadingDeepturfBlock.java
+@@ -2,9 +2,9 @@ package quek.undergarden.block;
+ 
+ import com.mojang.serialization.MapCodec;
+ import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.util.RandomSource;
+-import net.minecraft.world.item.HoeItem;
+ import net.minecraft.world.item.context.UseOnContext;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.LevelReader;
+@@ -12,7 +12,7 @@ import net.minecraft.world.level.WorldGenLevel;
+ import net.minecraft.world.level.block.BonemealableBlock;
+ import net.minecraft.world.level.block.SpreadingSnowyBlock;
+ import net.minecraft.world.level.block.state.BlockState;
+-import net.minecraft.world.level.levelgen.feature.configurations.TreeConfiguration;
++import net.minecraft.world.level.levelgen.feature.TreeFeature;
+ import net.neoforged.neoforge.common.ItemAbilities;
+ import net.neoforged.neoforge.common.ItemAbility;
+ import org.jspecify.annotations.Nullable;
+@@ -34,14 +34,14 @@ public class SpreadingDeepturfBlock extends SpreadingSnowyBlock implements Bonem
+ 	}
+ 
+ 	@Override
+-	public boolean onTreeGrow(BlockState state, WorldGenLevel level, BiConsumer<BlockPos, BlockState> placeFunction, RandomSource randomSource, BlockPos pos, TreeConfiguration config) {
++	public boolean onTreeGrow(BlockState state, WorldGenLevel level, BiConsumer<BlockPos, BlockState> placeFunction, RandomSource randomSource, BlockPos pos, TreeFeature tree) {
+ 		placeFunction.accept(pos, UGBlocks.DEEPSOIL.get().defaultBlockState());
+ 		return true;
+ 	}
+ 
+ 	@Override
+ 	public @Nullable BlockState getToolModifiedState(BlockState state, UseOnContext context, ItemAbility ability, boolean simulate) {
+-		if (ability.equals(ItemAbilities.HOE_TILL) && HoeItem.onlyIfAirAbove(context)) {
++		if (ability.equals(ItemAbilities.HOE_TILL) && context.getClickedFace() != Direction.DOWN && context.getLevel().getBlockState(context.getClickedPos().above()).isAir()) {
+ 			return UGBlocks.DEEPSOIL_FARMLAND.get().defaultBlockState();
+ 		}
+ 		return super.getToolModifiedState(state, context, ability, simulate);
+diff --git a/src/main/java/quek/undergarden/block/UGMushroomBlock.java b/src/main/java/quek/undergarden/block/UGMushroomBlock.java
+index 76eddda..194f135 100644
+--- a/src/main/java/quek/undergarden/block/UGMushroomBlock.java
++++ b/src/main/java/quek/undergarden/block/UGMushroomBlock.java
+@@ -7,7 +7,7 @@ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.MushroomBlock;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.block.state.BlockState;
+-import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
++import net.minecraft.world.level.levelgen.feature.Feature;
+ import net.minecraft.world.phys.shapes.CollisionContext;
+ import net.minecraft.world.phys.shapes.VoxelShape;
+ 
+@@ -15,7 +15,7 @@ public class UGMushroomBlock extends MushroomBlock {
+ 
+ 	protected static final VoxelShape SHAPE = Block.box(2.0D, 0.0D, 2.0D, 14.0D, 12.0D, 14.0D);
+ 
+-	public UGMushroomBlock(ResourceKey<ConfiguredFeature<?, ?>> giantMushroom, BlockBehaviour.Properties properties) {
++	public UGMushroomBlock(ResourceKey<Feature> giantMushroom, BlockBehaviour.Properties properties) {
+ 		super(giantMushroom, properties);
+ 	}
+ 
+diff --git a/src/main/java/quek/undergarden/block/fluid/VirulentMixFluid.java b/src/main/java/quek/undergarden/block/fluid/VirulentMixFluid.java
+index 5c194fb..d4a9f82 100644
+--- a/src/main/java/quek/undergarden/block/fluid/VirulentMixFluid.java
++++ b/src/main/java/quek/undergarden/block/fluid/VirulentMixFluid.java
+@@ -9,13 +9,25 @@ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.material.Fluid;
+ import net.minecraft.world.level.material.FluidState;
+ import net.neoforged.neoforge.fluids.BaseFlowingFluid;
++import quek.undergarden.registry.UGBlocks;
++import quek.undergarden.registry.UGFluids;
+ import quek.undergarden.registry.UGParticleTypes;
+ import quek.undergarden.registry.UGSoundEvents;
+ 
+ public abstract class VirulentMixFluid extends BaseFlowingFluid {
+ 
+-	public VirulentMixFluid(Properties properties) {
+-		super(properties);
++	public VirulentMixFluid(Fluid.Properties properties) {
++		super(properties, UGBlocks.VIRULENT_MIX);
++	}
++
++	@Override
++	public Fluid getFlowing() {
++		return UGFluids.VIRULENT_MIX_FLOWING.get();
++	}
++
++	@Override
++	public Fluid getSource() {
++		return UGFluids.VIRULENT_MIX_SOURCE.get();
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/quek/undergarden/client/UGRenderTypes.java b/src/main/java/quek/undergarden/client/UGRenderTypes.java
+index 578cb7b..2aacb99 100644
+--- a/src/main/java/quek/undergarden/client/UGRenderTypes.java
++++ b/src/main/java/quek/undergarden/client/UGRenderTypes.java
+@@ -7,7 +7,7 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
+ import com.mojang.blaze3d.platform.CompareOp;
+ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+ import com.mojang.blaze3d.vertex.VertexFormat;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.renderer.pipeline.RenderPipelines;
+ import net.minecraft.client.renderer.rendertype.RenderSetup;
+ import net.minecraft.client.renderer.rendertype.RenderType;
+ import net.minecraft.resources.Identifier;
+diff --git a/src/main/java/quek/undergarden/client/event/UGOverlayEvents.java b/src/main/java/quek/undergarden/client/event/UGOverlayEvents.java
+index f7efd78..81a8391 100644
+--- a/src/main/java/quek/undergarden/client/event/UGOverlayEvents.java
++++ b/src/main/java/quek/undergarden/client/event/UGOverlayEvents.java
+@@ -4,7 +4,7 @@ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.Gui;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.player.LocalPlayer;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.renderer.pipeline.RenderPipelines;
+ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.ARGB;
+@@ -13,8 +13,8 @@ import net.minecraft.util.Util;
+ import net.minecraft.world.entity.player.Player;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.neoforge.client.event.PlayerHeartTypeEvent;
+-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
++import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
++import net.neoforged.neoforge.client.gui.VanillaHudLayers;
+ import net.neoforged.neoforge.common.NeoForge;
+ import quek.undergarden.Undergarden;
+ import quek.undergarden.UndergardenConfig;
+@@ -54,8 +54,8 @@ public class UGOverlayEvents {
+ 		}
+ 	}
+ 
+-	private static void registerOverlays(RegisterGuiLayersEvent event) {
+-		event.registerAbove(VanillaGuiLayers.ARMOR_LEVEL, Undergarden.prefix("brittleness_armor"), (guiGraphics, deltaTracker) -> {
++	private static void registerOverlays(RegisterHudLayersEvent event) {
++		event.registerAbove(VanillaHudLayers.ARMOR_LEVEL, Undergarden.prefix("brittleness_armor"), (guiGraphics, deltaTracker) -> {
+ 			Minecraft minecraft = Minecraft.getInstance();
+ 			LocalPlayer player = minecraft.player;
+ 			if (player != null && player.hasEffect(UGEffects.BRITTLENESS) && minecraft.gameMode.canHurtPlayer()) {
+@@ -77,7 +77,7 @@ public class UGOverlayEvents {
+ 				renderUthericInfectionBar(gui.guiWidth(), gui.guiHeight(), gui, minecraft.gui, player);
+ 			}
+ 		});
+-		event.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Undergarden.prefix("utheric_infection_vignette"), ((guiGraphics, deltaTracker) -> {
++		event.registerAbove(VanillaHudLayers.CAMERA_OVERLAYS, Undergarden.prefix("utheric_infection_vignette"), ((guiGraphics, deltaTracker) -> {
+ 			if (UndergardenConfig.Client.toggle_utheric_infection_overlay.get()) {
+ 				Minecraft minecraft = Minecraft.getInstance();
+ 				LocalPlayer player = minecraft.player;
+diff --git a/src/main/java/quek/undergarden/client/gui/screen/UndergardenReceivingLevelScreen.java b/src/main/java/quek/undergarden/client/gui/screen/UndergardenReceivingLevelScreen.java
+index c923c3c..f295f4c 100644
+--- a/src/main/java/quek/undergarden/client/gui/screen/UndergardenReceivingLevelScreen.java
++++ b/src/main/java/quek/undergarden/client/gui/screen/UndergardenReceivingLevelScreen.java
+@@ -3,7 +3,7 @@ package quek.undergarden.client.gui.screen;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.LevelLoadingScreen;
+ import net.minecraft.client.multiplayer.LevelLoadTracker;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.renderer.pipeline.RenderPipelines;
+ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+ import org.jspecify.annotations.Nullable;
+ import quek.undergarden.registry.UGBlocks;
+diff --git a/src/main/java/quek/undergarden/client/gui/screen/inventory/InfuserScreen.java b/src/main/java/quek/undergarden/client/gui/screen/inventory/InfuserScreen.java
+index 341d2f3..1229963 100644
+--- a/src/main/java/quek/undergarden/client/gui/screen/inventory/InfuserScreen.java
++++ b/src/main/java/quek/undergarden/client/gui/screen/inventory/InfuserScreen.java
+@@ -3,7 +3,7 @@ package quek.undergarden.client.gui.screen.inventory;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.navigation.ScreenPosition;
+ import net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.renderer.pipeline.RenderPipelines;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.Mth;
+diff --git a/src/main/java/quek/undergarden/compat/IrisCompat.java b/src/main/java/quek/undergarden/compat/IrisCompat.java
+index a814b49..5a5efb2 100644
+--- a/src/main/java/quek/undergarden/compat/IrisCompat.java
++++ b/src/main/java/quek/undergarden/compat/IrisCompat.java
+@@ -1,35 +1,13 @@
+ package quek.undergarden.compat;
+ 
+-import net.irisshaders.iris.api.v0.IrisApi;
+-import net.irisshaders.iris.api.v0.IrisProgram;
+-import net.irisshaders.iris.api.v0.IrisShadowProgram;
+-import net.neoforged.fml.ModList;
+-import quek.undergarden.Undergarden;
+-import quek.undergarden.client.UGRenderTypes;
+-
+-public class IrisCompat {
+-
+-	public static boolean isIrisLoaded() {
+-		return ModList.get().isLoaded("iris");
+-	}
+-
+-	public static boolean areShadersLoaded() {
+-		return isIrisLoaded() && IrisApi.getInstance().isShaderPackInUse();
++public final class IrisCompat {
++	private IrisCompat() {
+ 	}
+ 
+ 	public static void init() {
+-		if (!isIrisLoaded()) return;
+-		IrisApi api = IrisApi.getInstance();
+-		api.assignPipeline(UGRenderTypes.DECAL_PIPELINE, IrisProgram.ENTITIES_TRANSLUCENT);
+-		try {
+-			assignShadowPipelines(api);
+-		} catch (LinkageError e) {
+-			Undergarden.LOGGER.warn("This Iris version has no shadow pipeline API, skipping shadow pass compatibility");
+-		}
+ 	}
+ 
+-	// Older iris versions don't have this
+-	private static void assignShadowPipelines(IrisApi api) {
+-		api.assignPipelineShadow(UGRenderTypes.DECAL_PIPELINE, IrisShadowProgram.SHADOW_ENTITIES);
++	public static boolean areShadersLoaded() {
++		return false;
+ 	}
+ }
+diff --git a/src/main/java/quek/undergarden/component/predicate/InfectionConsumeEffectPredicate.java b/src/main/java/quek/undergarden/component/predicate/InfectionConsumeEffectPredicate.java
+index 871d649..f43406a 100644
+--- a/src/main/java/quek/undergarden/component/predicate/InfectionConsumeEffectPredicate.java
++++ b/src/main/java/quek/undergarden/component/predicate/InfectionConsumeEffectPredicate.java
+@@ -2,8 +2,8 @@ package quek.undergarden.component.predicate;
+ 
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+-import net.minecraft.advancements.criterion.MinMaxBounds;
+-import net.minecraft.advancements.criterion.SingleComponentItemPredicate;
++import net.minecraft.advancements.predicates.MinMaxBounds;
++import net.minecraft.advancements.predicates.SingleComponentItemPredicate;
+ import net.minecraft.core.component.DataComponentType;
+ import net.minecraft.core.component.DataComponents;
+ import net.minecraft.world.item.component.Consumable;
+diff --git a/src/main/java/quek/undergarden/criterion/DenizenCampfireDestroyedTrigger.java b/src/main/java/quek/undergarden/criterion/DenizenCampfireDestroyedTrigger.java
+index 6485103..d997101 100644
+--- a/src/main/java/quek/undergarden/criterion/DenizenCampfireDestroyedTrigger.java
++++ b/src/main/java/quek/undergarden/criterion/DenizenCampfireDestroyedTrigger.java
+@@ -2,15 +2,14 @@ package quek.undergarden.criterion;
+ 
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+-import net.minecraft.advancements.Criterion;
+-import net.minecraft.advancements.criterion.ContextAwarePredicate;
+-import net.minecraft.advancements.criterion.EntityPredicate;
+-import net.minecraft.advancements.criterion.SimpleCriterionTrigger;
++import net.minecraft.advancements.triggers.Criterion;
++import net.minecraft.advancements.triggers.SimpleCriterionTrigger;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+ import quek.undergarden.registry.UGCriteria;
+ 
+ import java.util.Optional;
+@@ -25,9 +24,9 @@ public class DenizenCampfireDestroyedTrigger extends SimpleCriterionTrigger<Deni
+ 		this.trigger(player, triggerInstance -> triggerInstance.matches(state));
+ 	}
+ 
+-	public record TriggerInstance(Optional<ContextAwarePredicate> player, Optional<Holder<Block>> block) implements SimpleInstance {
++	public record TriggerInstance(Optional<Holder<LootItemCondition>> player, Optional<Holder<Block>> block) implements SimpleInstance {
+ 		public static final Codec<TriggerInstance> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+-				EntityPredicate.ADVANCEMENT_CODEC.optionalFieldOf("player").forGetter(TriggerInstance::player),
++				LootItemCondition.CODEC.optionalFieldOf("player").forGetter(TriggerInstance::player),
+ 				BuiltInRegistries.BLOCK.holderByNameCodec().optionalFieldOf("block").forGetter(TriggerInstance::block))
+ 			.apply(instance, TriggerInstance::new)
+ 		);
+diff --git a/src/main/java/quek/undergarden/criterion/SlingshotFireTrigger.java b/src/main/java/quek/undergarden/criterion/SlingshotFireTrigger.java
+index c0b7aff..b208755 100644
+--- a/src/main/java/quek/undergarden/criterion/SlingshotFireTrigger.java
++++ b/src/main/java/quek/undergarden/criterion/SlingshotFireTrigger.java
+@@ -2,16 +2,16 @@ package quek.undergarden.criterion;
+ 
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+-import net.minecraft.advancements.Criterion;
+-import net.minecraft.advancements.criterion.ContextAwarePredicate;
+-import net.minecraft.advancements.criterion.EntityPredicate;
+-import net.minecraft.advancements.criterion.ItemPredicate;
+-import net.minecraft.advancements.criterion.SimpleCriterionTrigger;
++import net.minecraft.advancements.triggers.Criterion;
++import net.minecraft.advancements.predicates.ItemPredicate;
++import net.minecraft.advancements.triggers.SimpleCriterionTrigger;
++import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderGetter;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.ItemLike;
++import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+ import quek.undergarden.registry.UGCriteria;
+ import quek.undergarden.registry.UGItems;
+ 
+@@ -28,10 +28,10 @@ public class SlingshotFireTrigger extends SimpleCriterionTrigger<SlingshotFireTr
+ 		this.trigger(shooter, instance -> instance.matches(slingshot, ammo));
+ 	}
+ 
+-	public record TriggerInstance(Optional<ContextAwarePredicate> player, Optional<ItemPredicate> slingshot,
++	public record TriggerInstance(Optional<Holder<LootItemCondition>> player, Optional<ItemPredicate> slingshot,
+ 								  Optional<ItemPredicate> ammo) implements SimpleInstance {
+ 		public static final Codec<SlingshotFireTrigger.TriggerInstance> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+-						EntityPredicate.ADVANCEMENT_CODEC.optionalFieldOf("player").forGetter(SlingshotFireTrigger.TriggerInstance::player),
++						LootItemCondition.CODEC.optionalFieldOf("player").forGetter(SlingshotFireTrigger.TriggerInstance::player),
+ 						ItemPredicate.CODEC.optionalFieldOf("slingshot").forGetter(SlingshotFireTrigger.TriggerInstance::slingshot),
+ 						ItemPredicate.CODEC.optionalFieldOf("ammo").forGetter(SlingshotFireTrigger.TriggerInstance::ammo))
+ 				.apply(instance, SlingshotFireTrigger.TriggerInstance::new));
+diff --git a/src/main/java/quek/undergarden/criterion/StonebornTradeTrigger.java b/src/main/java/quek/undergarden/criterion/StonebornTradeTrigger.java
+index ebb67cb..76152c3 100644
+--- a/src/main/java/quek/undergarden/criterion/StonebornTradeTrigger.java
++++ b/src/main/java/quek/undergarden/criterion/StonebornTradeTrigger.java
+@@ -2,14 +2,15 @@ package quek.undergarden.criterion;
+ 
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+-import net.minecraft.advancements.Criterion;
+-import net.minecraft.advancements.criterion.ContextAwarePredicate;
+-import net.minecraft.advancements.criterion.EntityPredicate;
+-import net.minecraft.advancements.criterion.ItemPredicate;
+-import net.minecraft.advancements.criterion.SimpleCriterionTrigger;
++import net.minecraft.advancements.triggers.Criterion;
++import net.minecraft.advancements.predicates.entity.EntityPredicate;
++import net.minecraft.advancements.predicates.ItemPredicate;
++import net.minecraft.advancements.triggers.SimpleCriterionTrigger;
++import net.minecraft.core.Holder;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.storage.loot.LootContext;
++import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+ import quek.undergarden.entity.monster.stoneborn.Stoneborn;
+ import quek.undergarden.registry.UGCriteria;
+ 
+@@ -27,11 +28,11 @@ public class StonebornTradeTrigger extends SimpleCriterionTrigger<StonebornTrade
+ 		this.trigger(player, instance -> instance.matches(lootcontext, stack));
+ 	}
+ 
+-	public record TriggerInstance(Optional<ContextAwarePredicate> player, Optional<ContextAwarePredicate> stoneborn,
++	public record TriggerInstance(Optional<Holder<LootItemCondition>> player, Optional<Holder<LootItemCondition>> stoneborn,
+ 								  Optional<ItemPredicate> item) implements SimpleCriterionTrigger.SimpleInstance {
+ 		public static final Codec<TriggerInstance> CODEC = RecordCodecBuilder.create(p_311449_ -> p_311449_.group(
+-						EntityPredicate.ADVANCEMENT_CODEC.optionalFieldOf("player").forGetter(TriggerInstance::player),
+-						EntityPredicate.ADVANCEMENT_CODEC.optionalFieldOf("stoneborn").forGetter(TriggerInstance::stoneborn),
++						LootItemCondition.CODEC.optionalFieldOf("player").forGetter(TriggerInstance::player),
++						LootItemCondition.CODEC.optionalFieldOf("stoneborn").forGetter(TriggerInstance::stoneborn),
+ 						ItemPredicate.CODEC.optionalFieldOf("item").forGetter(TriggerInstance::item))
+ 				.apply(p_311449_, TriggerInstance::new)
+ 		);
+@@ -41,7 +42,7 @@ public class StonebornTradeTrigger extends SimpleCriterionTrigger<StonebornTrade
+ 		}
+ 
+ 		public boolean matches(LootContext context, ItemStack stack) {
+-			if (this.stoneborn().isPresent() && !this.stoneborn().get().matches(context)) {
++			if (this.stoneborn().isPresent() && !this.stoneborn().get().value().test(context)) {
+ 				return false;
+ 			}
+ 			return this.item().isEmpty() || this.item().get().test(stack);
+diff --git a/src/main/java/quek/undergarden/criterion/UthericInfectionTrigger.java b/src/main/java/quek/undergarden/criterion/UthericInfectionTrigger.java
+index c97fdae..8ce83fd 100644
+--- a/src/main/java/quek/undergarden/criterion/UthericInfectionTrigger.java
++++ b/src/main/java/quek/undergarden/criterion/UthericInfectionTrigger.java
+@@ -2,12 +2,12 @@ package quek.undergarden.criterion;
+ 
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+-import net.minecraft.advancements.Criterion;
+-import net.minecraft.advancements.criterion.ContextAwarePredicate;
+-import net.minecraft.advancements.criterion.EntityPredicate;
+-import net.minecraft.advancements.criterion.MinMaxBounds;
+-import net.minecraft.advancements.criterion.SimpleCriterionTrigger;
++import net.minecraft.advancements.triggers.Criterion;
++import net.minecraft.advancements.predicates.MinMaxBounds;
++import net.minecraft.advancements.triggers.SimpleCriterionTrigger;
++import net.minecraft.core.Holder;
+ import net.minecraft.server.level.ServerPlayer;
++import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+ import quek.undergarden.registry.UGCriteria;
+ 
+ import java.util.Optional;
+@@ -22,9 +22,9 @@ public class UthericInfectionTrigger extends SimpleCriterionTrigger<UthericInfec
+ 		this.trigger(player, triggerInstance -> triggerInstance.matches(infectionLevel));
+ 	}
+ 
+-	public record TriggerInstance(Optional<ContextAwarePredicate> player, Optional<MinMaxBounds.Doubles> infectionLevel) implements SimpleCriterionTrigger.SimpleInstance {
++	public record TriggerInstance(Optional<Holder<LootItemCondition>> player, Optional<MinMaxBounds.Doubles> infectionLevel) implements SimpleCriterionTrigger.SimpleInstance {
+ 		public static final Codec<TriggerInstance> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+-				EntityPredicate.ADVANCEMENT_CODEC.optionalFieldOf("player").forGetter(TriggerInstance::player),
++				LootItemCondition.CODEC.optionalFieldOf("player").forGetter(TriggerInstance::player),
+ 				MinMaxBounds.Doubles.CODEC.optionalFieldOf("infectionLevel").forGetter(TriggerInstance::infectionLevel))
+ 			.apply(instance, TriggerInstance::new)
+ 		);
+diff --git a/src/main/java/quek/undergarden/entity/Minion.java b/src/main/java/quek/undergarden/entity/Minion.java
+index a50d070..d71c051 100644
+--- a/src/main/java/quek/undergarden/entity/Minion.java
++++ b/src/main/java/quek/undergarden/entity/Minion.java
+@@ -19,7 +19,7 @@ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.Level;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.minecraft.world.level.material.Fluid;
+ import quek.undergarden.entity.projectile.MinionProjectile;
+ import quek.undergarden.registry.UGEntityTypes;
+ import quek.undergarden.registry.UGItems;
+@@ -87,7 +87,7 @@ public class Minion extends AbstractGolem implements RangedAttackMob {
+ 	}
+ 
+ 	@Override
+-	public boolean canDrownInFluidType(FluidType type) {
+-		return false;
++	public boolean canBreatheUnderFluid(Fluid fluid) {
++		return true;
+ 	}
+ }
+\ No newline at end of file
+diff --git a/src/main/java/quek/undergarden/entity/animal/Gwib.java b/src/main/java/quek/undergarden/entity/animal/Gwib.java
+index f6a99e6..c6d5118 100644
+--- a/src/main/java/quek/undergarden/entity/animal/Gwib.java
++++ b/src/main/java/quek/undergarden/entity/animal/Gwib.java
+@@ -15,7 +15,8 @@ import net.minecraft.world.entity.ai.control.SmoothSwimmingLookControl;
+ import net.minecraft.world.entity.ai.control.SmoothSwimmingMoveControl;
+ import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+ import net.minecraft.world.entity.ai.goal.RandomSwimmingGoal;
+-import net.minecraft.world.entity.ai.goal.TryFindWaterGoal;
++import net.minecraft.tags.FluidTags;
++import net.minecraft.world.entity.ai.goal.TryFindLiquidGoal;
+ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+ import net.minecraft.world.entity.ai.navigation.PathNavigation;
+ import net.minecraft.world.entity.ai.navigation.WaterBoundPathNavigation;
+@@ -39,7 +40,7 @@ public class Gwib extends WaterAnimal implements Enemy {
+ 
+ 	@Override
+ 	protected void registerGoals() {
+-		this.goalSelector.addGoal(0, new TryFindWaterGoal(this));
++		this.goalSelector.addGoal(0, new TryFindLiquidGoal(this, FluidTags.WATER));
+ 		this.goalSelector.addGoal(1, new GwibAttackGoal(this, 1.5D, false));
+ 		this.goalSelector.addGoal(2, new RandomSwimmingGoal(this, 1.5D, 120));
+ 		this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, true));
+diff --git a/src/main/java/quek/undergarden/entity/animal/Mog.java b/src/main/java/quek/undergarden/entity/animal/Mog.java
+index 5b119c2..d578727 100644
+--- a/src/main/java/quek/undergarden/entity/animal/Mog.java
++++ b/src/main/java/quek/undergarden/entity/animal/Mog.java
+@@ -26,8 +26,8 @@ import net.minecraft.world.level.ServerLevelAccessor;
+ import net.minecraft.world.level.storage.ValueInput;
+ import net.minecraft.world.level.storage.ValueOutput;
+ import net.minecraft.world.level.storage.loot.LootTable;
++import net.minecraft.world.level.material.Fluid;
+ import net.neoforged.neoforge.common.IShearable;
+-import net.neoforged.neoforge.fluids.FluidType;
+ import org.jspecify.annotations.Nullable;
+ import quek.undergarden.registry.UGBuiltinLootTables;
+ import quek.undergarden.registry.UGEntityTypes;
+@@ -82,8 +82,8 @@ public class Mog extends Animal implements IShearable {
+ 	}
+ 
+ 	@Override
+-	public boolean canDrownInFluidType(FluidType type) {
+-		return false;
++	public boolean canBreatheUnderFluid(Fluid fluid) {
++		return true;
+ 	}
+ 
+ 	@Nullable
+diff --git a/src/main/java/quek/undergarden/entity/animal/Undergar.java b/src/main/java/quek/undergarden/entity/animal/Undergar.java
+index a76d1e0..2d04a6e 100644
+--- a/src/main/java/quek/undergarden/entity/animal/Undergar.java
++++ b/src/main/java/quek/undergarden/entity/animal/Undergar.java
+@@ -15,7 +15,8 @@ import net.minecraft.world.entity.ai.control.SmoothSwimmingLookControl;
+ import net.minecraft.world.entity.ai.control.SmoothSwimmingMoveControl;
+ import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+ import net.minecraft.world.entity.ai.goal.RandomSwimmingGoal;
+-import net.minecraft.world.entity.ai.goal.TryFindWaterGoal;
++import net.minecraft.tags.FluidTags;
++import net.minecraft.world.entity.ai.goal.TryFindLiquidGoal;
+ import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+ import net.minecraft.world.entity.ai.goal.target.ResetUniversalAngerTargetGoal;
+@@ -49,7 +50,7 @@ public class Undergar extends WaterAnimal implements NeutralMob {
+ 
+ 	@Override
+ 	protected void registerGoals() {
+-		this.goalSelector.addGoal(0, new TryFindWaterGoal(this));
++		this.goalSelector.addGoal(0, new TryFindLiquidGoal(this, FluidTags.WATER));
+ 		this.goalSelector.addGoal(1, new UndergarAttackGoal(this, 1.5D, false));
+ 		this.goalSelector.addGoal(2, new RandomSwimmingGoal(this, 1.0D, 120));
+ 		this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+diff --git a/src/main/java/quek/undergarden/entity/monster/boss/ForgottenGuardian.java b/src/main/java/quek/undergarden/entity/monster/boss/ForgottenGuardian.java
+index 2ff47ad..c45f9bd 100644
+--- a/src/main/java/quek/undergarden/entity/monster/boss/ForgottenGuardian.java
++++ b/src/main/java/quek/undergarden/entity/monster/boss/ForgottenGuardian.java
+@@ -16,7 +16,7 @@ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.entity.Mob;
+ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+ import net.minecraft.world.entity.ai.attributes.Attributes;
+-import net.minecraft.world.entity.ai.control.LookControl;
++import net.minecraft.world.entity.ai.control.StandardLookControl;
+ import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+ import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+ import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+@@ -35,7 +35,7 @@ import net.minecraft.world.level.pathfinder.PathfindingContext;
+ import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+ import net.minecraft.world.phys.AABB;
+ import net.neoforged.neoforge.event.EventHooks;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.minecraft.world.level.material.Fluid;
+ import quek.undergarden.registry.UGSoundEvents;
+ 
+ import java.util.Set;
+@@ -191,8 +191,8 @@ public class ForgottenGuardian extends Monster {
+ 	}
+ 
+ 	@Override
+-	public boolean canDrownInFluidType(FluidType type) {
+-		return false;
++	public boolean canBreatheUnderFluid(Fluid fluid) {
++		return true;
+ 	}
+ 
+ 	@Override
+@@ -201,7 +201,7 @@ public class ForgottenGuardian extends Monster {
+ 	}
+ 
+ 	@Override
+-	public boolean isPushedByFluid(FluidType type) {
++	public boolean isPushedByFluid(Fluid fluid) {
+ 		return false;
+ 	}
+ 
+@@ -237,7 +237,7 @@ public class ForgottenGuardian extends Monster {
+ 		}
+ 	}
+ 
+-	static class GuardianLookControl extends LookControl {
++	static class GuardianLookControl extends StandardLookControl {
+ 
+ 		public GuardianLookControl(Mob mob) {
+ 			super(mob);
+diff --git a/src/main/java/quek/undergarden/entity/monster/stoneborn/Stoneborn.java b/src/main/java/quek/undergarden/entity/monster/stoneborn/Stoneborn.java
+index d858f38..801717b 100644
+--- a/src/main/java/quek/undergarden/entity/monster/stoneborn/Stoneborn.java
++++ b/src/main/java/quek/undergarden/entity/monster/stoneborn/Stoneborn.java
+@@ -43,7 +43,7 @@ import net.minecraft.world.level.storage.loot.LootContext;
+ import net.minecraft.world.level.storage.loot.LootParams;
+ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.minecraft.world.level.material.Fluid;
+ import org.jspecify.annotations.Nullable;
+ import quek.undergarden.UGRegistries;
+ import quek.undergarden.Undergarden;
+@@ -101,8 +101,8 @@ public class Stoneborn extends Monster implements NeutralMob, Npc, Merchant {
+ 	}
+ 
+ 	@Override
+-	public boolean canDrownInFluidType(FluidType type) {
+-		return false;
++	public boolean canBreatheUnderFluid(Fluid fluid) {
++		return true;
+ 	}
+ 
+ 	@Nullable
+diff --git a/src/main/java/quek/undergarden/entity/monster/stoneborn/trading/StonebornTrade.java b/src/main/java/quek/undergarden/entity/monster/stoneborn/trading/StonebornTrade.java
+index 54976b9..8f844fa 100644
+--- a/src/main/java/quek/undergarden/entity/monster/stoneborn/trading/StonebornTrade.java
++++ b/src/main/java/quek/undergarden/entity/monster/stoneborn/trading/StonebornTrade.java
+@@ -15,41 +15,41 @@ import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
+ import net.minecraft.world.level.storage.loot.functions.LootItemFunctions;
+ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
+-import net.minecraft.world.level.storage.loot.providers.number.NumberProvider;
+-import net.minecraft.world.level.storage.loot.providers.number.NumberProviders;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ConstantValue;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProvider;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders;
+ import org.jspecify.annotations.Nullable;
+ 
+ import java.util.List;
+ import java.util.Optional;
+ 
+-public record StonebornTrade(TradeCost wants, Optional<TradeCost> additionalWants, ItemStackTemplate gives, NumberProvider maxUses, NumberProvider xp, Optional<LootItemCondition> merchantPredicate, List<LootItemFunction> givenItemModifiers) implements Validatable {
++public record StonebornTrade(TradeCost wants, Optional<TradeCost> additionalWants, ItemStackTemplate gives, ContextIntProvider maxUses, ContextIntProvider xp, Optional<LootItemCondition> merchantPredicate, List<LootItemFunction> givenItemModifiers) implements Validatable {
+ 
+ 	public static final Codec<StonebornTrade> CODEC = RecordCodecBuilder.<StonebornTrade>create(i -> i.group(
+ 			TradeCost.CODEC.fieldOf("wants").forGetter(StonebornTrade::wants),
+ 			TradeCost.CODEC.optionalFieldOf("additional_wants").forGetter(StonebornTrade::additionalWants),
+ 			ItemStackTemplate.CODEC.fieldOf("gives").forGetter(StonebornTrade::gives),
+-			NumberProviders.CODEC.lenientOptionalFieldOf("max_uses", ConstantValue.exactly(4.0F)).forGetter(StonebornTrade::maxUses),
+-			NumberProviders.CODEC.lenientOptionalFieldOf("xp", ConstantValue.exactly(1.0F)).forGetter(StonebornTrade::xp),
++			ContextIntProviders.CODEC.lenientOptionalFieldOf("max_uses", new ConstantValue(4)).forGetter(StonebornTrade::maxUses),
++			ContextIntProviders.CODEC.lenientOptionalFieldOf("xp", new ConstantValue(1)).forGetter(StonebornTrade::xp),
+ 			LootItemCondition.DIRECT_CODEC.optionalFieldOf("merchant_predicate").forGetter(StonebornTrade::merchantPredicate),
+ 			LootItemFunctions.ROOT_CODEC.listOf().optionalFieldOf("given_item_modifiers", List.of()).forGetter(StonebornTrade::givenItemModifiers)
+ 		).apply(i, StonebornTrade::new))
+ 		.validate(Validatable.validatorForContext(LootContextParamSets.VILLAGER_TRADE));
+ 
+ 	public StonebornTrade(TradeCost wants, Optional<TradeCost> additionalWants, ItemStackTemplate gives, int maxUses, int xp, Optional<LootItemCondition> merchantPredicate, List<LootItemFunction> givenItemModifiers) {
+-		this(wants, additionalWants, gives, ConstantValue.exactly(maxUses), ConstantValue.exactly(xp), merchantPredicate, givenItemModifiers);
++		this(wants, additionalWants, gives, new ConstantValue(maxUses), new ConstantValue(xp), merchantPredicate, givenItemModifiers);
+ 	}
+ 
+ 	public StonebornTrade(TradeCost wants, Optional<TradeCost> additionalWants, ItemStackTemplate gives, int maxUses, int xp, Optional<LootItemCondition> merchantPredicate) {
+-		this(wants, additionalWants, gives, ConstantValue.exactly(maxUses), ConstantValue.exactly(xp), merchantPredicate, List.of());
++		this(wants, additionalWants, gives, new ConstantValue(maxUses), new ConstantValue(xp), merchantPredicate, List.of());
+ 	}
+ 
+ 	public StonebornTrade(TradeCost wants, ItemStackTemplate gives, int maxUses, int xp, Optional<LootItemCondition> merchantPredicate) {
+-		this(wants, Optional.empty(), gives, ConstantValue.exactly(maxUses), ConstantValue.exactly(xp), merchantPredicate, List.of());
++		this(wants, Optional.empty(), gives, new ConstantValue(maxUses), new ConstantValue(xp), merchantPredicate, List.of());
+ 	}
+ 
+ 	public StonebornTrade(TradeCost wants, ItemStackTemplate gives, int maxUses, int xp) {
+-		this(wants, Optional.empty(), gives, ConstantValue.exactly(maxUses), ConstantValue.exactly(xp), Optional.empty(), List.of());
++		this(wants, Optional.empty(), gives, new ConstantValue(maxUses), new ConstantValue(xp), Optional.empty(), List.of());
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/quek/undergarden/entity/monster/stoneborn/trading/StonebornTradeSet.java b/src/main/java/quek/undergarden/entity/monster/stoneborn/trading/StonebornTradeSet.java
+index 0ee8915..01a4ce8 100644
+--- a/src/main/java/quek/undergarden/entity/monster/stoneborn/trading/StonebornTradeSet.java
++++ b/src/main/java/quek/undergarden/entity/monster/stoneborn/trading/StonebornTradeSet.java
+@@ -3,21 +3,21 @@ package quek.undergarden.entity.monster.stoneborn.trading;
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import net.minecraft.core.HolderSet;
+-import net.minecraft.core.RegistryCodecs;
++import net.minecraft.core.registries.codec.RegistryCodecs;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.storage.loot.LootContext;
+-import net.minecraft.world.level.storage.loot.providers.number.NumberProvider;
+-import net.minecraft.world.level.storage.loot.providers.number.NumberProviders;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProvider;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders;
+ import quek.undergarden.UGRegistries;
+ 
+ import java.util.Optional;
+ 
+-public record StonebornTradeSet(HolderSet<StonebornTrade> trades, NumberProvider amount, boolean allowDuplicates, Optional<Identifier> randomSequence) {
++public record StonebornTradeSet(HolderSet<StonebornTrade> trades, ContextIntProvider amount, boolean allowDuplicates, Optional<Identifier> randomSequence) {
+ 
+ 	public static final Codec<StonebornTradeSet> CODEC = RecordCodecBuilder.create(
+ 		i -> i.group(
+ 			RegistryCodecs.homogeneousList(UGRegistries.Keys.STONEBORN_TRADE).fieldOf("trades").forGetter(StonebornTradeSet::trades),
+-			NumberProviders.CODEC.fieldOf("amount").forGetter(StonebornTradeSet::amount),
++			ContextIntProviders.CODEC.fieldOf("amount").forGetter(StonebornTradeSet::amount),
+ 			Codec.BOOL.optionalFieldOf("allow_duplicates", false).forGetter(StonebornTradeSet::allowDuplicates),
+ 			Identifier.CODEC.optionalFieldOf("random_sequence").forGetter(StonebornTradeSet::randomSequence)
+ 		).apply(i, StonebornTradeSet::new));
+diff --git a/src/main/java/quek/undergarden/entity/projectile/slingshot/effect/entity/HealHitEffect.java b/src/main/java/quek/undergarden/entity/projectile/slingshot/effect/entity/HealHitEffect.java
+index 1ff196c..c65e8b1 100644
+--- a/src/main/java/quek/undergarden/entity/projectile/slingshot/effect/entity/HealHitEffect.java
++++ b/src/main/java/quek/undergarden/entity/projectile/slingshot/effect/entity/HealHitEffect.java
+@@ -4,7 +4,7 @@ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderSet;
+-import net.minecraft.core.RegistryCodecs;
++import net.minecraft.core.registries.codec.RegistryCodecs;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.network.RegistryFriendlyByteBuf;
+ import net.minecraft.network.codec.ByteBufCodecs;
+diff --git a/src/main/java/quek/undergarden/event/UndergardenCommonEvents.java b/src/main/java/quek/undergarden/event/UndergardenCommonEvents.java
+index e05a296..ecd74d3 100644
+--- a/src/main/java/quek/undergarden/event/UndergardenCommonEvents.java
++++ b/src/main/java/quek/undergarden/event/UndergardenCommonEvents.java
+@@ -9,7 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.tags.DamageTypeTags;
+ import net.minecraft.world.damagesource.DamageSource;
+ import net.minecraft.world.entity.*;
+-import net.minecraft.world.entity.monster.EnderMan;
++import net.minecraft.world.entity.monster.Enderman;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.Items;
+ import net.minecraft.world.item.alchemy.PotionBrewing;
+@@ -34,7 +34,8 @@ import net.neoforged.neoforge.event.RegisterTooltipAppendersEvent;
+ import net.neoforged.neoforge.event.brewing.RegisterBrewingRecipesEvent;
+ import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+ import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
+-import net.neoforged.neoforge.event.entity.living.EnderManAngerEvent;
++import net.minecraft.world.level.material.Fluids;
++import net.neoforged.neoforge.event.entity.living.EndermanAngerEvent;
+ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+ import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
+ import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
+@@ -42,7 +43,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+ import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+ import net.neoforged.neoforge.fluids.FluidInteractionRegistry;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.neoforged.neoforge.fluids.FluidInstance;
+ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+ import net.neoforged.neoforge.registries.DataPackRegistryEvent;
+@@ -116,7 +117,7 @@ public class UndergardenCommonEvents {
+ 	}
+ 
+ 	private static void registerCapabilities(RegisterCapabilitiesEvent event) {
+-		event.registerItem(Capabilities.Fluid.ITEM, (object, context) -> new ItemAccessBucketHandler(context, UGDataComponents.STORED_FLUID.get(), FluidType.BUCKET_VOLUME), UGItems.CLOGGRUM_BUCKET);
++		event.registerItem(Capabilities.Fluid.ITEM, (object, context) -> new ItemAccessBucketHandler(context, UGDataComponents.STORED_FLUID.get(), FluidInstance.BUCKET_VOLUME), UGItems.CLOGGRUM_BUCKET);
+ 	}
+ 
+ 	private static void registerBETypes(BlockEntityTypeAddBlocksEvent event) {
+@@ -134,12 +135,12 @@ public class UndergardenCommonEvents {
+ 	}
+ 
+ 	private static void setup(FMLCommonSetupEvent event) {
+-		FluidInteractionRegistry.addInteraction(NeoForgeMod.WATER_TYPE.value(), new FluidInteractionRegistry.InteractionInformation(
+-			UGFluids.VIRULENT_MIX_TYPE.get(),
++		FluidInteractionRegistry.addInteraction(Fluids.WATER, new FluidInteractionRegistry.InteractionInformation(
++			UGFluids.VIRULENT_MIX_SOURCE.get(),
+ 			UGBlocks.DEPTHROCK.get().defaultBlockState()
+ 		));
+-		FluidInteractionRegistry.addInteraction(NeoForgeMod.LAVA_TYPE.value(), new FluidInteractionRegistry.InteractionInformation(
+-			UGFluids.VIRULENT_MIX_TYPE.get(),
++		FluidInteractionRegistry.addInteraction(Fluids.LAVA, new FluidInteractionRegistry.InteractionInformation(
++			UGFluids.VIRULENT_MIX_SOURCE.get(),
+ 			fluidState -> fluidState.isSource() ? Blocks.OBSIDIAN.defaultBlockState() : UGBlocks.SHIVERSTONE.get().defaultBlockState()
+ 		));
+ 		event.enqueueWork(() -> {
+@@ -319,12 +320,12 @@ public class UndergardenCommonEvents {
+ 		}
+ 	}
+ 
+-	private static void lookedAtEndermanWithGloomgourd(EnderManAngerEvent event) {
++	private static void lookedAtEndermanWithGloomgourd(EndermanAngerEvent event) {
+ 		if (!event.isCanceled() && event.getEntity().level() instanceof ServerLevel level) {
+-			EnderMan enderMan = event.getEntity();
++			Enderman enderMan = event.getEntity();
+ 			Player player = event.getPlayer();
+ 			if (!player.isCreative() && player.getItemBySlot(EquipmentSlot.HEAD).is(UGBlocks.CARVED_GLOOMGOURD.asItem()) && !event.getEntity().isAngryAt(player, level) && enderMan.isLookingAtMe(player, 0.025, true, false, enderMan.getEyeY())) {
+-				level.getEntitiesOfClass(EnderMan.class, event.getEntity().getBoundingBox().inflate(64.0F), checked -> checked.hasLineOfSight(event.getPlayer())).forEach(checked -> checked.setTarget(player));
++				level.getEntitiesOfClass(Enderman.class, event.getEntity().getBoundingBox().inflate(64.0F), checked -> checked.hasLineOfSight(event.getPlayer())).forEach(checked -> checked.setTarget(player));
+ 			}
+ 		}
+ 	}
+diff --git a/src/main/java/quek/undergarden/registry/UGCriteria.java b/src/main/java/quek/undergarden/registry/UGCriteria.java
+index 3307541..388b2e3 100644
+--- a/src/main/java/quek/undergarden/registry/UGCriteria.java
++++ b/src/main/java/quek/undergarden/registry/UGCriteria.java
+@@ -1,6 +1,6 @@
+ package quek.undergarden.registry;
+ 
+-import net.minecraft.advancements.CriterionTrigger;
++import net.minecraft.advancements.triggers.CriterionTrigger;
+ import net.minecraft.core.registries.Registries;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+diff --git a/src/main/java/quek/undergarden/registry/UGFluids.java b/src/main/java/quek/undergarden/registry/UGFluids.java
+index 38552fd..b98e82a 100644
+--- a/src/main/java/quek/undergarden/registry/UGFluids.java
++++ b/src/main/java/quek/undergarden/registry/UGFluids.java
+@@ -5,35 +5,29 @@ import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.world.level.block.PointedDripstoneBlock;
+ import net.minecraft.world.level.material.Fluid;
+ import net.neoforged.neoforge.common.SoundActions;
+-import net.neoforged.neoforge.fluids.BaseFlowingFluid;
+-import net.neoforged.neoforge.fluids.FluidType;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+-import net.neoforged.neoforge.registries.NeoForgeRegistries;
+ import quek.undergarden.Undergarden;
+ import quek.undergarden.block.fluid.VirulentMixFluid;
+ 
+ public class UGFluids {
+ 
+ 	public static final DeferredRegister<Fluid> FLUIDS = DeferredRegister.create(Registries.FLUID, Undergarden.MODID);
+-	public static final DeferredRegister<FluidType> TYPES = DeferredRegister.create(NeoForgeRegistries.Keys.FLUID_TYPES, Undergarden.MODID);
+ 
+-	public static final DeferredHolder<FluidType, FluidType> VIRULENT_MIX_TYPE = TYPES.register("virulent_mix", () -> new FluidType(FluidType.Properties.create()
+-		.descriptionId("block.undergarden.virulent_mix")
+-		.motionScale(0.00116666666)
+-		.canExtinguish(true)
+-		.supportsBoating(true)
+-		.lightLevel(10)
+-		.density(1500)
+-		.temperature(600)
+-		.viscosity(1000)
+-		.isWaterLike(true)
+-		.sound(SoundActions.BUCKET_EMPTY, UGSoundEvents.BUCKET_EMPTY_VIRULENT.get())
+-		.sound(SoundActions.BUCKET_FILL, UGSoundEvents.BUCKET_FILL_VIRULENT.get())
+-		.addDripstoneDripping(PointedDripstoneBlock.LAVA_TRANSFER_PROBABILITY_PER_RANDOM_TICK, UGParticleTypes.DRIPPING_VIRULENT.get(), UGBlocks.VIRULENT_MIX_CAULDRON.get(), SoundEvents.POINTED_DRIPSTONE_DRIP_LAVA_INTO_CAULDRON))
+-	);
+-	public static final DeferredHolder<Fluid, VirulentMixFluid.Source> VIRULENT_MIX_SOURCE = FLUIDS.register("virulent_mix_source", () -> new VirulentMixFluid.Source(UGFluids.VIRULENT_MIX_PROPERTIES));
+-	public static final DeferredHolder<Fluid, VirulentMixFluid.Flowing> VIRULENT_MIX_FLOWING = FLUIDS.register("virulent_mix_flowing", () -> new VirulentMixFluid.Flowing(UGFluids.VIRULENT_MIX_PROPERTIES));
++	public static final DeferredHolder<Fluid, VirulentMixFluid.Source> VIRULENT_MIX_SOURCE = FLUIDS.register("virulent_mix_source", () -> new VirulentMixFluid.Source(virulentMixProperties()));
++	public static final DeferredHolder<Fluid, VirulentMixFluid.Flowing> VIRULENT_MIX_FLOWING = FLUIDS.register("virulent_mix_flowing", () -> new VirulentMixFluid.Flowing(virulentMixProperties()));
+ 
+-	public static final BaseFlowingFluid.Properties VIRULENT_MIX_PROPERTIES = new BaseFlowingFluid.Properties(VIRULENT_MIX_TYPE, VIRULENT_MIX_SOURCE, VIRULENT_MIX_FLOWING).bucket(UGItems.VIRULENT_MIX_BUCKET).block(UGBlocks.VIRULENT_MIX);
++	private static Fluid.Properties virulentMixProperties() {
++		return Fluid.Properties.of()
++			.bucketItem(UGItems.VIRULENT_MIX_BUCKET.getKey())
++			.descriptionId("block.undergarden.virulent_mix")
++			.canExtinguish(true)
++			.supportsBoating(true)
++			.lightEmission(10)
++			.sound(SoundActions.BUCKET_EMPTY, UGSoundEvents.BUCKET_EMPTY_VIRULENT.get())
++			.sound(SoundActions.BUCKET_FILL, UGSoundEvents.BUCKET_FILL_VIRULENT.get())
++			.soundEvent(UGSoundEvents.BUCKET_FILL_VIRULENT.get())
++			.dripParticle(UGParticleTypes.DRIPPING_VIRULENT.get())
++			.dripstoneTransfer(PointedDripstoneBlock.LAVA_TRANSFER_PROBABILITY_PER_RANDOM_TICK, UGParticleTypes.DRIPPING_VIRULENT.get(), UGBlocks.VIRULENT_MIX_CAULDRON, SoundEvents.POINTED_DRIPSTONE_DRIP_LAVA_INTO_CAULDRON);
++	}
+ }
+\ No newline at end of file

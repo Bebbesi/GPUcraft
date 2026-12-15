@@ -1,0 +1,184 @@
+diff --git a/common/build.gradle.kts b/common/build.gradle.kts
+index c4d76ff..25d8a6b 100644
+--- a/common/build.gradle.kts
++++ b/common/build.gradle.kts
+@@ -4,7 +4,7 @@ plugins {
+ 
+ common {
+     //pinned so the build doesn't need to hit maven.neoforged.net to list versions
+-    neoformVersion = "26.1.2-1"
++    neoformVersion = "26.4-1"
+     accessWidener()
+ }
+ 
+diff --git a/common/src/main/java/net/mehvahdjukaar/moonlight/api/client/texture_renderer/RenderableDynamicTexture.java b/common/src/main/java/net/mehvahdjukaar/moonlight/api/client/texture_renderer/RenderableDynamicTexture.java
+index 1fc7bc0..775caa6 100644
+--- a/common/src/main/java/net/mehvahdjukaar/moonlight/api/client/texture_renderer/RenderableDynamicTexture.java
++++ b/common/src/main/java/net/mehvahdjukaar/moonlight/api/client/texture_renderer/RenderableDynamicTexture.java
+@@ -19,7 +19,6 @@ import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.ApiStatus;
+ import org.jetbrains.annotations.NotNull;
+ import org.jetbrains.annotations.Nullable;
+-import org.lwjgl.opengl.GL11;
+ 
+ import java.nio.ByteBuffer;
+ import java.util.function.Consumer;
+@@ -155,7 +154,6 @@ public class RenderableDynamicTexture extends AbstractTexture implements Tickabl
+ 
+     private static void awaitGpu(CommandEncoder encoder) {
+         try (GpuFence fence = encoder.createFence()) {
+-            GL11.glFlush();
+             //noinspection StatementWithEmptyBody
+             while (!fence.awaitCompletion(1_000_000_000L)) {
+             }
+diff --git a/common/src/main/resources/moonlight.accesswidener b/common/src/main/resources/moonlight.accesswidener
+index 53e4db8..f504647 100644
+--- a/common/src/main/resources/moonlight.accesswidener
++++ b/common/src/main/resources/moonlight.accesswidener
+@@ -2,7 +2,8 @@ accessWidener v2 official
+ 
+ transitive-accessible class net/minecraft/client/gui/screens/MenuScreens$ScreenConstructor
+ 
+-transitive-accessible method net/minecraft/client/gui/screens/MenuScreens register (Lnet/minecraft/world/inventory/MenuType;Lnet/minecraft/client/gui/screens/MenuScreens$ScreenConstructor;)V
++# MenuScreens.register now takes WritableRegistry; use BuiltInClientRegistries.MENU_SCREEN / RegisterMenuScreensEvent
++# transitive-accessible method net/minecraft/client/gui/screens/MenuScreens register (Lnet/minecraft/world/inventory/MenuType;Lnet/minecraft/client/gui/screens/MenuScreens$ScreenConstructor;)V
+ 
+ transitive-accessible class net/minecraft/world/inventory/MenuType$MenuSupplier
+ 
+@@ -25,22 +26,22 @@ accessible field net/minecraft/world/level/block/Block item Lnet/minecraft/world
+ #block key
+ accessible field net/minecraft/world/level/block/state/BlockBehaviour$Properties id Lnet/minecraft/resources/ResourceKey;
+ 
+-#boat wood type
+-accessible field net/minecraft/world/item/BoatItem entityType Lnet/minecraft/world/entity/EntityType;
++#boat wood type (removed in 26.4; uses TypedEntityData.getType(itemStack))
++# accessible field net/minecraft/world/item/BoatItem entityType Lnet/minecraft/world/entity/EntityType;
+ 
+ # fluid holder hacks
+ accessible field net/minecraft/core/Holder$Reference owner Lnet/minecraft/core/HolderOwner;
+ accessible method net/minecraft/core/Holder$Reference bindTags (Ljava/util/Collection;)V
+ 
+-#fabric reg oreder
+-accessible field net/minecraft/core/registries/BuiltInRegistries LOADERS Ljava/util/Map;
++#fabric reg oreder (removed in 26.4)
++# accessible field net/minecraft/core/registries/BuiltInRegistries LOADERS Ljava/util/Map;
+ 
+ accessible field net/minecraft/world/entity/projectile/Projectile leftOwner Z
+ accessible method net/minecraft/world/entity/Entity collide (Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;
+ 
+-#hand stuff
+-transitive-accessible method net/minecraft/client/renderer/ItemInHandRenderer applyItemArmTransform (Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/entity/HumanoidArm;F)V
+-transitive-accessible method net/minecraft/client/renderer/ItemInHandRenderer applyItemArmAttackTransform (Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/entity/HumanoidArm;F)V
++#hand stuff (moved from ItemInHandRenderer to FirstPersonHandsAndItemsRenderer in 26.4)
++transitive-accessible method net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer applyItemArmTransform (Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/entity/HumanoidArm;F)V
++transitive-accessible method net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer applyItemArmAttackTransform (Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/entity/HumanoidArm;F)V
+ 
+ #lighting
+ accessible field com/mojang/blaze3d/platform/Lighting DIFFUSE_LIGHT_0 Lorg/joml/Vector3f;
+@@ -54,9 +55,10 @@ accessible field com/mojang/blaze3d/platform/Lighting NETHER_DIFFUSE_LIGHT_1 Lor
+ mutable field com/mojang/blaze3d/platform/Lighting NETHER_DIFFUSE_LIGHT_1 Lorg/joml/Vector3f;
+ 
+ #gui light directions are baked in the lighting ubo, shade fix has to push them again
+-accessible method com/mojang/blaze3d/platform/Lighting updateBuffer (Lcom/mojang/blaze3d/platform/Lighting$Entry;Lorg/joml/Vector3f;Lorg/joml/Vector3f;)V
+-transitive-accessible method net/minecraft/world/level/block/state/properties/BlockSetType register (Lnet/minecraft/world/level/block/state/properties/BlockSetType;)Lnet/minecraft/world/level/block/state/properties/BlockSetType;
+-transitive-accessible method net/minecraft/world/level/block/state/properties/WoodType register (Lnet/minecraft/world/level/block/state/properties/WoodType;)Lnet/minecraft/world/level/block/state/properties/WoodType;
++accessible method com/mojang/blaze3d/platform/Lighting updateBuffer (Lcom/mojang/blaze3d/platform/Lighting$Entry;Lorg/joml/Vector3fc;Lorg/joml/Vector3fc;)V
++# BlockSetType/WoodType register removed in 26.4
++# transitive-accessible method net/minecraft/world/level/block/state/properties/BlockSetType register (Lnet/minecraft/world/level/block/state/properties/BlockSetType;)Lnet/minecraft/world/level/block/state/properties/BlockSetType;
++# transitive-accessible method net/minecraft/world/level/block/state/properties/WoodType register (Lnet/minecraft/world/level/block/state/properties/WoodType;)Lnet/minecraft/world/level/block/state/properties/WoodType;
+ 
+ transitive-accessible method net/minecraft/world/level/block/DoorBlock <init> (Lnet/minecraft/world/level/block/state/properties/BlockSetType;Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)V
+ transitive-accessible method net/minecraft/world/level/block/TrapDoorBlock <init> (Lnet/minecraft/world/level/block/state/properties/BlockSetType;Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)V
+@@ -108,9 +110,9 @@ transitive-accessible field net/minecraft/client/KeyMapping key Lcom/mojang/blaz
+ 
+ transitive-accessible method net/minecraft/client/renderer/texture/SpriteContents getFrameCount ()I
+ 
+-#paletted permutations: rebuild virtual repaletted sprites at gen time
+-accessible method net/minecraft/client/renderer/texture/atlas/sources/PalettedPermutations createPaletteMapping ([I[I)Ljava/util/function/IntUnaryOperator;
+-accessible method net/minecraft/client/renderer/texture/atlas/sources/PalettedPermutations loadPaletteEntryFromImage (Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/resources/Identifier;)[I
++#paletted permutations: rebuild virtual repaletted sprites at gen time (26.4: PaletteMapping.create & public loadPaletteEntryFromImage)
++# accessible method net/minecraft/client/renderer/texture/atlas/sources/PalettedPermutations createPaletteMapping ([I[I)Ljava/util/function/IntUnaryOperator;
++# accessible method net/minecraft/client/renderer/texture/atlas/sources/PalettedPermutations loadPaletteEntryFromImage (Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/resources/Identifier;)[I
+ 
+ #fabric texture stuff
+ accessible field net/minecraft/client/renderer/texture/SpriteContents originalImage Lcom/mojang/blaze3d/platform/NativeImage;
+@@ -124,7 +126,8 @@ accessible field net/minecraft/world/item/crafting/ShapelessRecipe ingredients L
+ accessible field net/minecraft/world/item/crafting/ShapelessRecipe result Lnet/minecraft/world/item/ItemStackTemplate;
+ accessible method net/minecraft/world/item/crafting/SingleItemRecipe result ()Lnet/minecraft/world/item/ItemStackTemplate;
+ 
+-accessible field net/minecraft/world/item/AxeItem STRIPPABLES Ljava/util/Map;
++# AxeItem removed in 26.4
++# accessible field net/minecraft/world/item/AxeItem STRIPPABLES Ljava/util/Map;
+ accessible method net/minecraft/world/level/block/FireBlock setFlammable (Lnet/minecraft/world/level/block/Block;II)V
+ 
+ #sensor type constructor fabric
+@@ -146,13 +149,14 @@ accessible class net/minecraft/client/gui/components/MultilineTextField$StringVi
+ accessible method net/minecraft/client/gui/components/MultilineTextField$StringView <init> (II)V
+ accessible field net/minecraft/client/gui/components/EditBox SPRITES Lnet/minecraft/client/gui/components/WidgetSprites;
+ accessible field net/minecraft/client/gui/screens/Screen INWORLD_MENU_BACKGROUND Lnet/minecraft/resources/Identifier;
+-accessible field net/minecraft/client/gui/components/AbstractSelectionList MENU_LIST_BACKGROUND Lnet/minecraft/resources/Identifier;
+-accessible field net/minecraft/client/gui/components/AbstractSelectionList INWORLD_MENU_LIST_BACKGROUND Lnet/minecraft/resources/Identifier;
+-
+-#render pipelines for our mipmapped/additive render types
+-accessible field net/minecraft/client/renderer/RenderPipelines TEXT_SNIPPET Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
+-accessible field net/minecraft/client/renderer/RenderPipelines FOG_SNIPPET Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
+-accessible field net/minecraft/client/renderer/RenderPipelines PARTICLE_SNIPPET Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
++# MENU_LIST_BACKGROUND & INWORLD_MENU_LIST_BACKGROUND moved to Screen (already public) in 26.4
++# accessible field net/minecraft/client/gui/components/AbstractSelectionList MENU_LIST_BACKGROUND Ljava/net/minecraft/resources/Identifier;
++# accessible field net/minecraft/client/gui/components/AbstractSelectionList INWORLD_MENU_LIST_BACKGROUND Ljava/net/minecraft/resources/Identifier;
++
++#render pipelines for our mipmapped/additive render types (refactored to pipeline.RenderPipelines in 26.4)
++# accessible field net/minecraft/client/renderer/RenderPipelines TEXT_SNIPPET Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
++# accessible field net/minecraft/client/renderer/RenderPipelines FOG_SNIPPET Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
++# accessible field net/minecraft/client/renderer/RenderPipelines PARTICLE_SNIPPET Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
+ accessible method net/minecraft/client/renderer/rendertype/RenderType create (Ljava/lang/String;Lnet/minecraft/client/renderer/rendertype/RenderSetup;)Lnet/minecraft/client/renderer/rendertype/RenderType;
+ 
+ #item carousel. getItemModel would return the missing model, we need to know if there is none
+@@ -168,6 +172,6 @@ accessible field net/minecraft/client/gui/GuiGraphicsExtractor guiRenderState Ln
+ accessible class net/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack
+ accessible field net/minecraft/client/gui/GuiGraphicsExtractor scissorStack Lnet/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack;
+ accessible method net/minecraft/client/gui/GuiGraphicsExtractor$ScissorStack peek ()Lnet/minecraft/client/gui/navigation/ScreenRectangle;
+-#item tints
+-accessible field net/minecraft/client/color/item/ItemTintSources ID_MAPPER Lnet/minecraft/util/ExtraCodecs$LateBoundIdMapper;
+-accessible field net/minecraft/client/renderer/item/ItemModels ID_MAPPER Lnet/minecraft/util/ExtraCodecs$LateBoundIdMapper;
++#item tints (replaced by BuiltInClientRegistries.ITEM_TINT_SOURCE_TYPE / ITEM_MODEL_TYPE in 26.4)
++# accessible field net/minecraft/client/color/item/ItemTintSources ID_MAPPER Lnet/minecraft/util/ExtraCodecs$LateBoundIdMapper;
++# accessible field net/minecraft/client/renderer/item/ItemModels ID_MAPPER Lnet/minecraft/util/ExtraCodecs$LateBoundIdMapper;
+diff --git a/gradle.properties b/gradle.properties
+index b87c5f4..5a83a16 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -25,12 +25,12 @@ repository = mehvahdjukaar/moonlight
+ curseforge_project_id = 499980
+ modrinth_project_id = moonlight
+ 
+-mc_version = 26.1.2
++mc_version = 26.4
+ 
+ 
+-neoforge_version = 26.1.2.94
++neoforge_version = 26.4.0.32-beta
+ # NFRT 2.0.18 bundled by the convention plugin can't compile with --release 25
+-neoForge.neoFormRuntime.version = 2.0.25
++neoForge.neoFormRuntime.version = 2.0.31
+ 
+ 
+ fabric_loader_version = 0.19.3
+@@ -49,4 +49,4 @@ cca_version = 5.2.1
+ modmenu_version = 18.0.0
+ 
+ # Declarative codec schema API (standalone lib, published to mavenLocal from ../codecui)
+-codecui_version = 26.1.2-1.4.7
++codecui_version = 26.4-1.4.12
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index daf727a..15a8898 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -16,4 +16,4 @@ configure<HelperExtension> {
+     versionStrategy.set(ResolutionStrategy.NONE)
+ }
+ 
+-include("common", "fabric", "neoforge")
+\ No newline at end of file
++include("common", "neoforge")
+\ No newline at end of file

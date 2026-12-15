@@ -1006,3 +1006,24 @@ La pack 1.21.1 resta completamente invariata.
   - **Warm AOT Run:** Wall-to-`Done` **`55.555s`** (**−8.0% vs cold**), MC `Done` **`0.867s`** (**−74.0%**), Total **`58.316s`**, RSS **`3583.7 MB`**.
 - **Comandi verificati su `drake666`**: `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`), `POSTCHECK_JAVA_PIDS=0`.
 - **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+
+### Risultati Wave 25 + Wave 26 Mega-Swarm — **`162` jar LIVE / `217 modId` unici / `17/18` Suite Verdi / `12.085` Advancement** + **`ftb-quests` & `refined-storage` compilati!** (2026-12-15)
+- **Wave 25 — `Titanium-Suite-26.4.jar` (3 mod) PROMOSSA A LIVE (`17/18`!):**
+  - Wrap di tutte e 4 le lambda `.suggests(...)` in `RewardCommand.java` e `RewardGrantCommand.java` con `ServerOnlyCustomSuggestion`.
+  - `Yungs-Suite`: tutti e 10 i JSON advancement migrati allo schema MC 26.4 (superati in `RegistryDataLoader`; resta 1 sola classe `EndIslandCommand.class` con `BoolArgumentType`).
+  - `kubejs`: `ReloadableServerResourcesMixin.kjs$init` fixato + audit di tutti i 55 `@Inject` (`0` errori; `BATIcons` risolto aggiungendo `better-advanced-tooltips`; resta 1 riga `PermissionProviderCheck` in `KubeJSCommands`).
+  - Benchmark JDK 26 + AOT esclusivo su `drake666` (`port/INTEGRATION_TEST_W25_JDK26.md`): **160/163 jar / 215 `modId` unici / 17/18 suite / 12.085 advancement (+260!) / 135 compression chain**; Warm AOT **`54.862s`** (**−10.0%** vs cold `60.960s`, MC `Done` **`0.573s`** / **−83.8%**).
+- **Wave 26 Mega-Swarm (18 worker paralleli) — 6 nuovi jar MC 26.4 compilati (tutti `0/0/0/0/0` GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`)**:
+  - **`ftb-quests-neoforge-26.4.0.10.jar`** (`1.693.171` B, pubblicato su `mavenLocal()` — **#1 pack blocker compilato!**)
+  - **`refinedstorage-neoforge-3.2.1-26.4.jar`** (`4.511.094` B, **1.538 classi**, 448 → 0 errori!)
+  - **`AE2NetworkAnalyzer-26.4-1.0.1-neoforge.jar`** (`1.686.818` B, 71 → 0 errori, native RenderPearl; **espansa `AE2-Suite-26.4.jar` a 9 mod**, `2.639` classi, `0` split packages)
+  - **`bettercombat-neoforge-3.2.2+26.4.jar`** (`1.044.696` B, 164 classi)
+  - **`tectonic-3.0.1-neoforge-26.4.jar`** (`280.159` B, 32 classi)
+  - **`ToastControl-26.4-10.0.0.jar`** (`21.039` B, 5 classi — **LIVE!**)
+  - **Progressi parziali salvati come patch pulite:** `moonlight` (tutti e 18 gli AT fixati, `createMinecraftArtifacts` OK), `registrate` (50 errori rimasti), `super-factory-manager` (247 → 71 errori, `0/0/0/0/0` GL), `immersive-vehicles` (234 → 155 errori, `0/0/0/0/0` GL), `the-undergarden` (30 file, `0/0/0/0/0` GL), `nourished` (49 file, `0/0/0/0/0` GL, `Marieslib` compilato), `flux-networks` (50 file, MDG 2.0.150), `oritech` (deps OK, `0/0/0/0/0` GL), `platform` (MDG 2.0.150 + AT).
+- **Benchmark finale JDK 26 + AOT esclusivo su `drake666` (`port/INTEGRATION_TEST_W26_JDK26.md`)**: **PASS (`rc=0`)** con **`162` jar / `217` `modId` unici (+2 lib) / `17/18` suite master / `12.085` advancement / `135` compression chain** (**+`better-advanced-tooltips` e `ToastControl` nuovi verdi!**):
+  - Cold (fresh world, `level-seed=2026`): Wall-to-`Done` **`58.926s`**, MC `Done` **`3.487s`**, Total `61.596s`, RSS `3730.8 MB`.
+  - AOT Train (`w26_jdk26.aot` = `226.6 MB`): Wall-to-`Done` `62.494s`, MC `Done` `0.986s`, Total `76.656s`, RSS `3133.5 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`55.833s`** (**−5.2% vs cold, −10.7% vs train**), MC `Done` **`0.655s`** (**−81.2%!**), Total `58.417s`, RSS `3719.2 MB`.
+- **Follow-up rapidi W27 (7 micro-fix da 1 riga ciascuno):** `kubejs` (`KubeJSCommands` `PermissionProviderCheck`), `Yungs-Suite` (`EndIslandCommand.class` `BoolArgumentType`), `AE2NetworkAnalyzer` (guard client-dist su `AEAnalyser.guiRegister`), `refinedstorage` (`"recipe"`→`"recipes"` + tag `#refinedstorage:controller`), `tectonic` (`WorldCarverMixin`), `ftb-quests` (`>= 2604.0` version match), `bettercombat` (`player_animation_library` vs `playeranimator`).
+- **QA Patch**: **134/134** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows (`BAD=0`, `CRLF=0`).

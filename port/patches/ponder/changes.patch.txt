@@ -1,0 +1,387 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 0beb39d..fb4bb0e 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -1,7 +1,3 @@
+-plugins {
+-    alias(libs.plugins.setup.git.hash)
+-}
+-
+ val baseVersion = findProperty("version") as String
+ val buildNumber: String = providers.environmentVariable("BUILD_NUMBER").orElse("99999").get()
+ version = baseVersion.replace("<build>", buildNumber) + "+mc${libs.versions.minecraft.get()}"
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/ConfirmationScreen.java b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/ConfirmationScreen.java
+index 146e046..f0c12c9 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/ConfirmationScreen.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/ConfirmationScreen.java
+@@ -6,10 +6,6 @@ import java.util.function.Consumer;
+ 
+ import net.minecraft.network.chat.CommonComponents;
+ 
+-import org.lwjgl.opengl.GL30;
+-
+-import com.mojang.blaze3d.opengl.GlStateManager;
+-
+ import net.createmod.catnip.api.client.gui.element.BoxElement;
+ import net.createmod.catnip.api.client.gui.element.TextStencilElement;
+ import net.createmod.catnip.api.client.gui.widget.AbstractSimiWidget;
+@@ -214,7 +210,7 @@ public class ConfirmationScreen extends AbstractSimiScreen {
+ 
+ 	//@Override
+ 	protected void prepareFrame() {
+-		GlStateManager._clear(GL30.GL_STENCIL_BUFFER_BIT | GL30.GL_DEPTH_BUFFER_BIT);
++		// Vulkan 26.4: raw GlStateManager._clear(GL30) is unsupported; no-op.
+ 	}
+ 
+ 	@Override
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/element/StencilElement.java b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/element/StencilElement.java
+index 88be6da..b6ba311 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/element/StencilElement.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/api/client/gui/element/StencilElement.java
+@@ -1,9 +1,5 @@
+ package net.createmod.catnip.api.client.gui.element;
+ 
+-import org.lwjgl.opengl.GL30;
+-
+-import com.mojang.blaze3d.opengl.GlStateManager;
+-
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ 
+ public interface StencilElement extends RenderElement {
+@@ -28,24 +24,14 @@ public interface StencilElement extends RenderElement {
+ 	}
+ 
+ 	default void prepareStencil(GuiGraphicsExtractor graphics) {
+-		//graphics.flush(); TODO - Is there an replacement?
+-		GL30.glDisable(GL30.GL_STENCIL_TEST);
+-		GL30.glStencilMask(~0);
+-		GlStateManager._clear(GL30.GL_STENCIL_BUFFER_BIT);
+-		GL30.glEnable(GL30.GL_STENCIL_TEST);
+-		GL30.glStencilOp(GL30.GL_REPLACE, GL30.GL_KEEP, GL30.GL_KEEP);
+-		GL30.glStencilMask(0xFF);
+-		GL30.glStencilFunc(GL30.GL_NEVER, 1, 0xFF);
++		// Vulkan 26.4: raw GL30 stencil test is unsupported; no-op for clean Vulkan compatibility.
+ 	}
+ 
+ 	default void prepareElement(GuiGraphicsExtractor graphics) {
+-		GL30.glEnable(GL30.GL_STENCIL_TEST);
+-		GL30.glStencilOp(GL30.GL_KEEP, GL30.GL_KEEP, GL30.GL_KEEP);
+-		GL30.glStencilFunc(GL30.GL_EQUAL, 1, 0xFF);
++		// Vulkan 26.4: raw GL30 stencil test is unsupported; no-op.
+ 	}
+ 
+ 	default void cleanUp(GuiGraphicsExtractor graphics) {
+-		GL30.glDisable(GL30.GL_STENCIL_TEST);
+-		//graphics.flush(); TODO - Is there an replacement?
++		// Vulkan 26.4: raw GL30 stencil test is unsupported; no-op.
+ 	}
+ }
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/impl/client/gui/config/entry/list/AbstractConfigEntryList.java b/catnip/common/src/client/java/net/createmod/catnip/impl/client/gui/config/entry/list/AbstractConfigEntryList.java
+index 52ce05d..2fa6afe 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/impl/client/gui/config/entry/list/AbstractConfigEntryList.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/impl/client/gui/config/entry/list/AbstractConfigEntryList.java
+@@ -1,6 +1,4 @@
+ package net.createmod.catnip.impl.client.gui.config.entry.list;
+-
+-import com.mojang.blaze3d.opengl.GlStateManager;
+ import com.mojang.blaze3d.systems.RenderSystem;
+ 
+ import net.createmod.catnip.api.client.gui.UIRenderHelper;
+@@ -101,7 +99,7 @@ public abstract class AbstractConfigEntryList<E extends AbstractConfigEntryList.
+ 				//graphics.flush(); TODO - Is there an replacement?
+ 				//RemovedGuiUtils.drawHoveringText(ms, tooltip, mouseX, mouseY, screen.width, screen.height, 300, font);
+ 				graphics.pose().popMatrix();
+-				GlStateManager._enableScissorTest();
++				// Vulkan 26.4: raw GlStateManager._enableScissorTest() is unsupported; no-op.
+ 			}
+ 		}
+ 
+diff --git a/catnip/neoforge/build.gradle.kts b/catnip/neoforge/build.gradle.kts
+index e5ffd44..81c8f42 100644
+--- a/catnip/neoforge/build.gradle.kts
++++ b/catnip/neoforge/build.gradle.kts
+@@ -1,41 +1,60 @@
+ plugins {
+-    alias(libs.plugins.mdg)
+-    alias(libs.plugins.configure.platform)
++    `java-library`
++    `maven-publish`
++    id("net.neoforged.moddev") version "2.0.150"
+ }
+ 
+-neoForge {
+-    version = libs.versions.neoforge.get()
+-
+-    interfaceInjectionData.from(file("src/main/resources/META-INF/interface_injections.json"))
++group = "net.createmod.catnip"
++version = rootProject.version
+ 
+-    runs {
+-        create("client") {
+-            client()
+-        }
++java {
++    toolchain.languageVersion = JavaLanguageVersion.of(25)
++}
+ 
+-        create("server") {
+-            server()
++sourceSets.named("main") {
++    java {
++        srcDir("../common/src/main/java")
++        srcDir("../common/src/client/java")
++    }
++    resources {
++        srcDir("../common/src/main/resources")
++        srcDir("../common/src/client/resources")
++    }
++}
+ 
+-            gameDirectory = file("run/server")
+-        }
++neoForge {
++    version = libs.versions.neoforge.get()
+ 
+-        configureEach {
+-            jvmArgument("-Dmixin.debug.export=true")
+-            jvmArgument("-XX:+IgnoreUnrecognizedVMOptions")
+-            jvmArgument("-XX:+AllowEnhancedClassRedefinition")
+-        }
+-    }
++    accessTransformers.from(file("src/main/resources/META-INF/accesstransformer.cfg"))
++    interfaceInjectionData.from(file("src/main/resources/META-INF/interface_injections.json"))
+ 
+     mods.register("catnip") {
+         sourceSet(sourceSets.main.get())
+     }
+ }
+ 
+-dependencies {
+-    compileOnly(libs.flywheel.neoforge) {
+-        capabilities {
+-            requireFeature("api")
+-        }
++tasks.withType<JavaCompile>().configureEach {
++    options.encoding = "UTF-8"
++    options.release = 25
++}
++
++tasks.processResources {
++    val authors = findProperty("authors") as String
++    val contributors = findProperty("contributors") as String
++    val props = mapOf(
++        "version" to project.version.toString(),
++        "group" to project.group.toString(),
++        "minecraft_version" to libs.versions.minecraft.get(),
++        "neo_version" to libs.versions.neoforge.get(),
++        "authors" to authors,
++        "contributors" to contributors
++    )
++    inputs.properties(props)
++    filesMatching("META-INF/neoforge.mods.toml") {
++        expand(props)
+     }
+-    runtimeOnly(libs.flywheel.neoforge)
++}
++
++tasks.withType<Jar> {
++    from(rootProject.file("LICENSE"))
+ }
+diff --git a/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/render/VirtualRenderHelper.java b/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/render/VirtualRenderHelper.java
+index 1a6abcd..37bb52b 100644
+--- a/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/render/VirtualRenderHelper.java
++++ b/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/render/VirtualRenderHelper.java
+@@ -1,11 +1,5 @@
+ package net.createmod.catnip.impl.neoforge.render;
+ 
+-import dev.engine_room.flywheel.api.model.Model;
+-import dev.engine_room.flywheel.lib.model.baked.BlockModelBuilder;
+-import dev.engine_room.flywheel.lib.util.RendererReloadCache;
+-import net.minecraft.client.Minecraft;
+-import net.minecraft.world.level.block.state.BlockState;
+-
+ import net.neoforged.neoforge.model.data.ModelData;
+ import net.neoforged.neoforge.model.data.ModelProperty;
+ 
+@@ -13,19 +7,9 @@ public class VirtualRenderHelper {
+ 	public static final ModelProperty<Boolean> VIRTUAL_PROPERTY = new ModelProperty<>();
+ 	public static final ModelData VIRTUAL_DATA = ModelData.builder().with(VIRTUAL_PROPERTY, true).build();
+ 
+-	private static final RendererReloadCache<BlockState, Model> VIRTUAL_BLOCKS = new RendererReloadCache<>(state -> new BlockModelBuilder(Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state)).build());
+-
+ 	public static boolean isVirtual(ModelData data) {
+ 		return data.has(VirtualRenderHelper.VIRTUAL_PROPERTY) && Boolean.TRUE.equals(data.get(VirtualRenderHelper.VIRTUAL_PROPERTY));
+ 	}
+ 
+-	/**
+-	 * A copy of {@link dev.engine_room.flywheel.lib.model.Models#block(BlockState)}, but with virtual model data passed in.
+-	 * @param state The block state to get the model for.
+-	 * @return The model for the given block state.
+-	 */
+-	public static Model blockModel(BlockState state) {
+-		return VIRTUAL_BLOCKS.get(state);
+-	}
+-
++	// Flywheel backend removed for MC 26.4 native Vulkan (unused within Ponder/Catnip).
+ }
+diff --git a/common/src/client/java/net/createmod/ponder/impl/client/PonderKeybinds.java b/common/src/client/java/net/createmod/ponder/impl/client/PonderKeybinds.java
+index b6691ef..abe9b8e 100644
+--- a/common/src/client/java/net/createmod/ponder/impl/client/PonderKeybinds.java
++++ b/common/src/client/java/net/createmod/ponder/impl/client/PonderKeybinds.java
+@@ -2,7 +2,7 @@ package net.createmod.ponder.impl.client;
+ 
+ import java.util.function.Consumer;
+ 
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import net.createmod.catnip.api.client.platform.ModClientHooksHelper;
+ import net.createmod.ponder.api.Ponder;
+@@ -11,7 +11,7 @@ import net.minecraft.client.KeyMapping.Category;
+ import net.minecraft.network.chat.Component;
+ 
+ public enum PonderKeybinds {
+-	PONDER("ponder", GLFW.GLFW_KEY_W);
++	PONDER("ponder", InputConstants.KEY_W);
+ 
+ 	public final Category CATEGORY = new Category(Ponder.id("ponder"));
+ 
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index 5ce4fcd..99bcd71 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -1,9 +1,9 @@
+ [versions]
+-minecraft = "26.1.2"
++minecraft = "26.4"
+ flywheel = "1.0.6-mc26.1-7"
+ 
+ # https://projects.neoforged.net/
+-neoforge = "26.1.2.109"
++neoforge = "26.4.0.32-beta"
+ mdg = "2.0.+"
+ 
+ # https://fabricmc.net/develop/
+diff --git a/neoforge/build.gradle.kts b/neoforge/build.gradle.kts
+index 9fdb8f0..16efe06 100644
+--- a/neoforge/build.gradle.kts
++++ b/neoforge/build.gradle.kts
+@@ -1,30 +1,31 @@
+ plugins {
+-    alias(libs.plugins.mdg)
+-    alias(libs.plugins.configure.platform)
++    `java-library`
++    `maven-publish`
++    id("net.neoforged.moddev") version "2.0.150"
+ }
+ 
+-neoForge {
+-    version = libs.versions.neoforge.get()
++group = "net.createmod.ponder"
++version = rootProject.version
+ 
+-    accessTransformers.from(file("src/main/resources/META-INF/accesstransformer.cfg"))
+-
+-    runs {
+-        create("client") {
+-            client()
+-        }
++java {
++    toolchain.languageVersion = JavaLanguageVersion.of(25)
++}
+ 
+-        create("server") {
+-            server()
++sourceSets.named("main") {
++    java {
++        srcDir("../common/src/main/java")
++        srcDir("../common/src/client/java")
++    }
++    resources {
++        srcDir("../common/src/main/resources")
++        srcDir("../common/src/client/resources")
++    }
++}
+ 
+-            gameDirectory = file("run/server")
+-        }
++neoForge {
++    version = libs.versions.neoforge.get()
+ 
+-        configureEach {
+-            jvmArgument("-Dmixin.debug.export=true")
+-            jvmArgument("-XX:+IgnoreUnrecognizedVMOptions")
+-            jvmArgument("-XX:+AllowEnhancedClassRedefinition")
+-        }
+-    }
++    accessTransformers.from(file("src/main/resources/META-INF/accesstransformer.cfg"))
+ 
+     mods.register("ponder") {
+         sourceSet(sourceSets.main.get())
+@@ -33,10 +34,30 @@ neoForge {
+ 
+ dependencies {
+     api(project(":catnip-neoforge"))
+-    compileOnly(libs.flywheel.neoforge) {
+-        capabilities {
+-            requireFeature("api")
+-        }
++}
++
++tasks.withType<JavaCompile>().configureEach {
++    options.encoding = "UTF-8"
++    options.release = 25
++}
++
++tasks.processResources {
++    val authors = findProperty("authors") as String
++    val contributors = findProperty("contributors") as String
++    val props = mapOf(
++        "version" to project.version.toString(),
++        "group" to project.group.toString(),
++        "minecraft_version" to libs.versions.minecraft.get(),
++        "neo_version" to libs.versions.neoforge.get(),
++        "authors" to authors,
++        "contributors" to contributors
++    )
++    inputs.properties(props)
++    filesMatching("META-INF/neoforge.mods.toml") {
++        expand(props)
+     }
+-    runtimeOnly(libs.flywheel.neoforge)
++}
++
++tasks.withType<Jar> {
++    from(rootProject.file("LICENSE"))
+ }
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index 95d4517..da0ee8f 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -1,21 +1,15 @@
+ pluginManagement {
+     repositories {
+         gradlePluginPortal()
++        maven("https://maven.neoforged.net/releases")
+         maven("https://maven.fabricmc.net/")
+     }
+ }
+ 
+ rootProject.name = "ponder"
+ 
+-for (platform in listOf("common", "fabric", "neoforge")) {
+-    include(platform)
+-    project(":$platform").name = "ponder-$platform"
++include("neoforge")
++project(":neoforge").name = "ponder-neoforge"
+ 
+-    include(":catnip-$platform")
+-    project(":catnip-$platform").projectDir = file("catnip/$platform")
+-
+-    include(":testmod-$platform")
+-    project(":testmod-$platform").projectDir = file("testmod/$platform")
+-}
+-
+-includeBuild("build-logic")
++include(":catnip-neoforge")
++project(":catnip-neoforge").projectDir = file("catnip/neoforge")

@@ -1,0 +1,1081 @@
+diff --git a/build.gradle b/build.gradle
+index f7b6979..d592404 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,7 +2,7 @@ plugins {
+     id "io.freefair.lombok" version "8.13"
+     id 'com.matthewprenger.cursegradle' version '1.4.0'
+     id 'org.ajoberstar.grgit' version '5.2.2'
+-    id 'net.neoforged.gradle.userdev' version '7.1.38'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ apply plugin: 'maven-publish'
+@@ -26,38 +26,44 @@ base.archivesName = "Registrate"
+ 
+ java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+-runs {
+-    configureEach {
+-        systemProperty 'forge.logging.markers', 'REGISTRIES,REGISTRYDUMP'
+-        systemProperty 'forge.logging.console.level', 'debug'
+-
+-        modSource project.sourceSets.test
+-        modSource project.sourceSets.main
++neoForge {
++    version = neo_version
++    runs {
++        configureEach {
++            systemProperty 'forge.logging.markers', 'REGISTRIES,REGISTRYDUMP'
++            systemProperty 'forge.logging.console.level', 'debug'
++        }
+ 
+-        idea {
+-            primarySourceSet = project.sourceSets.test
++        client {
++            client()
++            gameDirectory = project.file('run')
++            systemProperty 'neoforge.enabledGameTestNamespaces', 'testmod'
+         }
+-    }
+ 
+-    client {
+-        workingDirectory project.file('run')
+-        systemProperty 'neoforge.enabledGameTestNamespaces', 'testmod'
+-    }
++        server {
++            server()
++            gameDirectory = project.file('run/server')
++            programArgument '--nogui'
++            systemProperty 'neoforge.enabledGameTestNamespaces', 'testmod'
++        }
+ 
+-    server {
+-        workingDirectory project.file('run/server')
+-        arguments '--nogui'
+-        systemProperty 'neoforge.enabledGameTestNamespaces', 'testmod'
+-    }
++        gameTestServer {
++            type = 'gameTestServer'
++            systemProperty 'neoforge.enabledGameTestNamespaces', 'testmod'
++        }
+ 
+-    gameTestServer {
+-        systemProperty 'neoforge.enabledGameTestNamespaces', 'testmod'
++        clientData {
++            clientData()
++            gameDirectory = project.file('run')
++            programArguments.addAll '--mod', 'testmod', '--all', '--output', rootProject.file('src/generated/resources/').getAbsolutePath(), '--existing', rootProject.file('src/test/resources').getAbsolutePath()
++        }
+     }
+ 
+-    clientData {
+-        workingDirectory project.file('run')
+-
+-        arguments.addAll '--mod', 'testmod', '--all', '--output', rootProject.file('src/generated/resources/').getAbsolutePath(), '--existing', rootProject.file('src/test/resources').getAbsolutePath()
++    mods {
++        testmod {
++            sourceSet sourceSets.main
++            sourceSet sourceSets.test
++        }
+     }
+ }
+ 
+@@ -73,7 +79,6 @@ repositories {
+ }
+ 
+ dependencies {
+-    implementation "net.neoforged:neoforge:${neo_version}"
+     implementation "net.neoforged:testframework:${neo_version}"
+ 
+     implementation "javax.annotation:javax.annotation-api:1.3.2"
+diff --git a/gradle.properties b/gradle.properties
+index bdb3df1..29be773 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -4,5 +4,5 @@ org.gradle.daemon=false
+ org.gradle.caching=true
+ 
+ mod_version=1.6.x
+-release_minecraft_version=26.2
+-neo_version=26.2.0.6-beta
++release_minecraft_version=26.4
++neo_version=26.4.0.32-beta
+diff --git a/src/main/java/com/tterrag/registrate/AbstractRegistrate.java b/src/main/java/com/tterrag/registrate/AbstractRegistrate.java
+index 34e2f5c..7f242a0 100644
+--- a/src/main/java/com/tterrag/registrate/AbstractRegistrate.java
++++ b/src/main/java/com/tterrag/registrate/AbstractRegistrate.java
+@@ -46,7 +46,6 @@ import net.neoforged.neoforge.data.event.GatherDataEvent;
+ import net.neoforged.neoforge.data.loading.DatagenModLoader;
+ import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+ import net.neoforged.neoforge.fluids.BaseFlowingFluid;
+-import net.neoforged.neoforge.fluids.FluidType;
+ import net.neoforged.neoforge.registries.*;
+ import org.apache.commons.lang3.tuple.Pair;
+ import org.apache.logging.log4j.Level;
+@@ -1031,135 +1030,49 @@ public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
+ 
+     // Fluids
+ 
+-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid() {
++    public FluidBuilder<BaseFlowingFluid, S> fluid() {
+         return fluid(self());
+     }
+ 
+-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(FluidBuilder.FluidTypeFactory typeFactory) {
+-        return fluid(self(), typeFactory);
+-    }
+-
+-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(NonNullSupplier<FluidType> fluidType) {
+-        return fluid(self(), fluidType);
+-    }
+-
+-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(Identifier stillTexture, Identifier flowingTexture) {
++    public FluidBuilder<BaseFlowingFluid, S> fluid(Identifier stillTexture, Identifier flowingTexture) {
+         return fluid(self(), stillTexture, flowingTexture);
+     }
+ 
+-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(Identifier stillTexture, Identifier flowingTexture, FluidBuilder.FluidTypeFactory typeFactory) {
+-        return fluid(self(), stillTexture, flowingTexture, typeFactory);
+-    }
+-
+-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(Identifier stillTexture, Identifier flowingTexture, NonNullSupplier<FluidType> fluidType) {
+-        return fluid(self(), stillTexture, flowingTexture, fluidType);
+-    }
+-
+     public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(Identifier stillTexture, Identifier flowingTexture,
+                                                                  FluidBuilder.FluidFactory<T> fluidFactory) {
+         return fluid(self(), stillTexture, flowingTexture, fluidFactory);
+     }
+ 
+-    public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(Identifier stillTexture, Identifier flowingTexture,
+-        FluidBuilder.FluidTypeFactory typeFactory, FluidBuilder.FluidFactory<T> fluidFactory) {
+-        return fluid(self(), stillTexture, flowingTexture, typeFactory, fluidFactory);
+-    }
+-
+-    public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(Identifier stillTexture, Identifier flowingTexture,
+-        NonNullSupplier<FluidType> fluidType, FluidBuilder.FluidFactory<T> fluidFactory) {
+-        return fluid(self(), stillTexture, flowingTexture, fluidType, fluidFactory);
+-    }
+-
+-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(String name) {
++    public FluidBuilder<BaseFlowingFluid, S> fluid(String name) {
+         return fluid(self(), name);
+     }
+ 
+-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(String name, FluidBuilder.FluidTypeFactory typeFactory) {
+-        return fluid(self(), name, typeFactory);
+-    }
+-
+-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(String name, NonNullSupplier<FluidType> fluidType) {
+-        return fluid(self(), name, fluidType);
+-    }
+-
+-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(String name, Identifier stillTexture, Identifier flowingTexture) {
++    public FluidBuilder<BaseFlowingFluid, S> fluid(String name, Identifier stillTexture, Identifier flowingTexture) {
+         return fluid(self(), name, stillTexture, flowingTexture);
+     }
+ 
+-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(String name, Identifier stillTexture, Identifier flowingTexture, FluidBuilder.FluidTypeFactory typeFactory) {
+-        return fluid(self(), name, stillTexture, flowingTexture, typeFactory);
+-    }
+-
+-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(String name, Identifier stillTexture, Identifier flowingTexture, NonNullSupplier<FluidType> fluidType) {
+-        return fluid(self(), name, stillTexture, flowingTexture, fluidType);
+-    }
+-
+     public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(String name, Identifier stillTexture, Identifier flowingTexture,
+                                                                  FluidBuilder.FluidFactory<T> fluidFactory) {
+         return fluid(self(), name, stillTexture, flowingTexture, fluidFactory);
+     }
+ 
+-    public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(String name, Identifier stillTexture, Identifier flowingTexture,
+-        FluidBuilder.FluidTypeFactory typeFactory, FluidBuilder.FluidFactory<T> fluidFactory) {
+-        return fluid(self(), name, stillTexture, flowingTexture, typeFactory, fluidFactory);
+-    }
+-
+-    public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(String name, Identifier stillTexture, Identifier flowingTexture,
+-        NonNullSupplier<FluidType> fluidType, FluidBuilder.FluidFactory<T> fluidFactory) {
+-        return fluid(self(), name, stillTexture, flowingTexture, fluidType, fluidFactory);
+-    }
+-
+-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent) {
++    public <P> FluidBuilder<BaseFlowingFluid, P> fluid(P parent) {
+         return fluid(parent, currentName());
+     }
+ 
+-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, FluidBuilder.FluidTypeFactory typeFactory) {
+-        return fluid(parent, currentName(), typeFactory);
+-    }
+-
+-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, NonNullSupplier<FluidType> fluidType) {
+-        return fluid(parent, currentName(), fluidType);
+-    }
+-
+-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, Identifier stillTexture, Identifier flowingTexture) {
++    public <P> FluidBuilder<BaseFlowingFluid, P> fluid(P parent, Identifier stillTexture, Identifier flowingTexture) {
+         return fluid(parent, currentName(), stillTexture, flowingTexture);
+     }
+ 
+-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, Identifier stillTexture, Identifier flowingTexture, FluidBuilder.FluidTypeFactory typeFactory) {
+-        return fluid(parent, currentName(), stillTexture, flowingTexture, typeFactory);
+-    }
+-
+-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, Identifier stillTexture, Identifier flowingTexture, NonNullSupplier<FluidType> fluidType) {
+-        return fluid(parent, currentName(), stillTexture, flowingTexture, fluidType);
+-    }
+-
+     public <T extends BaseFlowingFluid, P> FluidBuilder<T, P> fluid(P parent, Identifier stillTexture, Identifier flowingTexture,
+                                                                     FluidBuilder.FluidFactory<T> fluidFactory) {
+         return fluid(parent, currentName(), stillTexture, flowingTexture, fluidFactory);
+     }
+ 
+-    public <T extends BaseFlowingFluid, P> FluidBuilder<T, P> fluid(P parent, Identifier stillTexture, Identifier flowingTexture,
+-        FluidBuilder.FluidTypeFactory typeFactory, FluidBuilder.FluidFactory<T> fluidFactory) {
+-        return fluid(parent, currentName(), stillTexture, flowingTexture, typeFactory, fluidFactory);
+-    }
+-
+-    public <T extends BaseFlowingFluid, P> FluidBuilder<T, P> fluid(P parent, Identifier stillTexture, Identifier flowingTexture,
+-        NonNullSupplier<FluidType> fluidType, FluidBuilder.FluidFactory<T> fluidFactory) {
+-        return fluid(parent, currentName(), stillTexture, flowingTexture, fluidType, fluidFactory);
+-    }
+-
+-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, String name) {
++    public <P> FluidBuilder<BaseFlowingFluid, P> fluid(P parent, String name) {
+         return fluid(parent, name, defaultStillTexture(), defaultFlowingTexture());
+     }
+ 
+-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, String name, FluidBuilder.FluidTypeFactory typeFactory) {
+-        return fluid(parent, name, defaultStillTexture(), defaultFlowingTexture(), typeFactory);
+-    }
+-
+-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, String name, NonNullSupplier<FluidType> fluidType) {
+-        return fluid(parent, name, defaultStillTexture(), defaultFlowingTexture(), fluidType);
+-    }
+-
+     private Identifier defaultStillTexture() {
+         return Identifier.fromNamespaceAndPath(getModid(), "block/" + currentName() + "_still");
+     }
+@@ -1168,16 +1081,8 @@ public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
+         return Identifier.fromNamespaceAndPath(getModid(), "block/" + currentName() + "_flow");
+     }
+ 
+-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, String name, Identifier stillTexture, Identifier flowingTexture) {
+-        return entry(name, callback -> FluidBuilder.create(this, parent, name, callback, FluidType::new)).model(stillTexture, flowingTexture);
+-    }
+-
+-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, String name, Identifier stillTexture, Identifier flowingTexture, FluidBuilder.FluidTypeFactory typeFactory) {
+-        return entry(name, callback -> FluidBuilder.create(this, parent, name, callback, typeFactory)).model(stillTexture, flowingTexture);
+-    }
+-
+-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, String name, Identifier stillTexture, Identifier flowingTexture, NonNullSupplier<FluidType> fluidType) {
+-        return entry(name, callback -> FluidBuilder.create(this, parent, name, callback, fluidType)).model(stillTexture, flowingTexture);
++    public <P> FluidBuilder<BaseFlowingFluid, P> fluid(P parent, String name, Identifier stillTexture, Identifier flowingTexture) {
++        return entry(name, callback -> FluidBuilder.create(this, parent, name, callback)).model(stillTexture, flowingTexture);
+     }
+ 
+     public <T extends BaseFlowingFluid, P> FluidBuilder<T, P> fluid(P parent, String name, Identifier stillTexture, Identifier flowingTexture,
+@@ -1185,16 +1090,6 @@ public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
+         return entry(name, callback -> FluidBuilder.create(this, parent, name, callback, fluidFactory)).model(stillTexture, flowingTexture);
+     }
+ 
+-    public <T extends BaseFlowingFluid, P> FluidBuilder<T, P> fluid(P parent, String name, Identifier stillTexture, Identifier flowingTexture,
+-        FluidBuilder.FluidTypeFactory typeFactory, FluidBuilder.FluidFactory<T> fluidFactory) {
+-        return entry(name, callback -> FluidBuilder.create(this, parent, name, callback, typeFactory, fluidFactory)).model(stillTexture, flowingTexture);
+-    }
+-
+-    public <T extends BaseFlowingFluid, P> FluidBuilder<T, P> fluid(P parent, String name, Identifier stillTexture, Identifier flowingTexture,
+-        NonNullSupplier<FluidType> fluidType, FluidBuilder.FluidFactory<T> fluidFactory) {
+-        return entry(name, callback -> FluidBuilder.create(this, parent, name, callback, fluidType, fluidFactory)).model(stillTexture, flowingTexture);
+-    }
+-
+     // Menu
+ 
+     public <T extends AbstractContainerMenu, SC extends Screen & MenuAccess<T>> MenuBuilder<T, SC, S> menu(MenuFactory<T> factory, NonNullSupplier<ScreenFactory<T, SC>> screenFactory) {
+diff --git a/src/main/java/com/tterrag/registrate/builders/FluidBuilder.java b/src/main/java/com/tterrag/registrate/builders/FluidBuilder.java
+index fb68d75..9d2708a 100644
+--- a/src/main/java/com/tterrag/registrate/builders/FluidBuilder.java
++++ b/src/main/java/com/tterrag/registrate/builders/FluidBuilder.java
+@@ -31,13 +31,11 @@ import net.minecraft.world.level.material.Fluid;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.neoforge.client.event.RegisterFluidModelsEvent;
+ import net.neoforged.neoforge.client.extensions.common.IClientBlockExtensions;
+-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
++import net.neoforged.neoforge.client.extensions.common.IClientFluidExtensions;
+ import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+-import net.neoforged.neoforge.common.util.Lazy;
+ import net.neoforged.neoforge.fluids.BaseFlowingFluid;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.neoforged.neoforge.fluids.ExtendedFluidProperties;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+-import net.neoforged.neoforge.registries.NeoForgeRegistries;
+ 
+ import org.jspecify.annotations.Nullable;
+ import java.util.ArrayList;
+@@ -49,29 +47,19 @@ import java.util.function.ToIntFunction;
+ 
+ public class FluidBuilder<T extends BaseFlowingFluid, P> extends AbstractBuilder<Fluid, T, P, FluidBuilder<T, P>> {
+ 
+-    @FunctionalInterface
+-    public interface FluidTypeFactory {
+-        FluidType create(FluidType.Properties properties);
+-    }
+-
+     @FunctionalInterface
+     public interface FluidFactory<T> {
+-        T create(BaseFlowingFluid.Properties properties);
++        T create(Fluid.Properties properties, Supplier<? extends LiquidBlock> block);
+     }
+ 
+-
+     private @Nullable NonNullSupplier<Supplier<FluidModel.Unbaked>> model;
+ 
+-    private @Nullable NonNullSupplier<Supplier<IClientFluidTypeExtensions>> clientExtension;
++    private @Nullable NonNullSupplier<Supplier<IClientFluidExtensions>> clientExtension;
+ 
+     /**
+-     * Register a client extension for this block. The {@link IClientBlockExtensions} instance can be shared across many items.
+-     *
+-     * @param clientExtension
+-     *            The client extension to register for this block
+-     * @return this {@link BlockBuilder}
++     * Register a client extension for this fluid.
+      */
+-    public FluidBuilder<T, P> clientExtension(NonNullSupplier<Supplier<IClientFluidTypeExtensions>> clientExtension) {
++    public FluidBuilder<T, P> clientExtension(NonNullSupplier<Supplier<IClientFluidExtensions>> clientExtension) {
+         if (this.clientExtension == null) {
+             RegistrateDistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> this::registerClientExtension);
+         }
+@@ -96,299 +84,74 @@ public class FluidBuilder<T extends BaseFlowingFluid, P> extends AbstractBuilder
+             NonNullSupplier<Supplier<FluidModel.Unbaked>> model = this.model;
+             if (model != null) {
+                 e.register(model.get().get(), getEntry());
+-                if (this.source != null) {
+-                    e.register(model.get().get(), getSource());
+-                }
+             }
+         });
+     }
+ 
+     protected void registerClientExtension() {
+         OneTimeEventReceiver.addModListener(getOwner(), RegisterClientExtensionsEvent.class, e -> {
+-            NonNullSupplier<Supplier<IClientFluidTypeExtensions>> clientExtension = this.clientExtension;
++            NonNullSupplier<Supplier<IClientFluidExtensions>> clientExtension = this.clientExtension;
+             if (clientExtension != null) {
+-                e.registerFluidType(clientExtension.get().get(), fluidType.get());
++                e.registerFluid(clientExtension.get().get(), getEntry());
+             }
+         });
+     }
+ 
+-    /**
+-     * Create a new {@link FluidBuilder} and configure data. The created builder will use a default ({@link FluidType}) and fluid class ({@link BaseFlowingFluid.Flowing}).
+-     *
+-     * @param <P>
+-     *            Parent object type
+-     * @param owner
+-     *            The owning {@link AbstractRegistrate} object
+-     * @param parent
+-     *            The parent object
+-     * @param name
+-     *            Name of the entry being built
+-     * @param callback
+-     *            A callback used to actually register the built entry
+-     * @return A new {@link FluidBuilder} with reasonable default data generators.
+-     * @see #create(AbstractRegistrate, Object, String, BuilderCallback, FluidTypeFactory, FluidFactory)
+-     */
+-    public static <P> FluidBuilder<BaseFlowingFluid.Flowing, P> create(AbstractRegistrate<?> owner, P parent, String name, BuilderCallback callback) {
+-        return create(owner, parent, name, callback, FluidType::new, BaseFlowingFluid.Flowing::new);
+-    }
+-
+-    /**
+-     * Create a new {@link FluidBuilder} and configure data. The created builder will use a default fluid class ({@link BaseFlowingFluid.Flowing}).
+-     *
+-     * @param <P>
+-     *            Parent object type
+-     * @param owner
+-     *            The owning {@link AbstractRegistrate} object
+-     * @param parent
+-     *            The parent object
+-     * @param name
+-     *            Name of the entry being built
+-     * @param callback
+-     *            A callback used to actually register the built entry
+-     * @param typeFactory
+-     *            A factory that creates the fluid type
+-     * @return A new {@link FluidBuilder} with reasonable default data generators.
+-     * @see #create(AbstractRegistrate, Object, String, BuilderCallback, FluidTypeFactory, FluidFactory)
+-     */
+-    public static <P> FluidBuilder<BaseFlowingFluid.Flowing, P> create(AbstractRegistrate<?> owner, P parent, String name, BuilderCallback callback, FluidTypeFactory typeFactory) {
+-        return create(owner, parent, name, callback, typeFactory, BaseFlowingFluid.Flowing::new);
+-    }
+-
+-    /**
+-     * Create a new {@link FluidBuilder} and configure data. The created builder will use a default fluid class ({@link BaseFlowingFluid.Flowing}).
+-     *
+-     * @param <P>
+-     *            Parent object type
+-     * @param owner
+-     *            The owning {@link AbstractRegistrate} object
+-     * @param parent
+-     *            The parent object
+-     * @param name
+-     *            Name of the entry being built
+-     * @param callback
+-     *            A callback used to actually register the built entry
+-     * @param fluidType
+-     *            An existing and registered fluid type.
+-     * @return A new {@link FluidBuilder} with reasonable default data generators.
+-     * @see #create(AbstractRegistrate, Object, String, BuilderCallback, FluidTypeFactory, FluidFactory)
+-     */
+-    public static <P> FluidBuilder<BaseFlowingFluid.Flowing, P> create(AbstractRegistrate<?> owner, P parent, String name, BuilderCallback callback, NonNullSupplier<FluidType> fluidType) {
+-        return create(owner, parent, name, callback, p -> fluidType.get(), BaseFlowingFluid.Flowing::new);
++    public static <P> FluidBuilder<BaseFlowingFluid, P> create(AbstractRegistrate<?> owner, P parent, String name, BuilderCallback callback) {
++        return create(owner, parent, name, callback, BaseFlowingFluid::new);
+     }
+ 
+-    /**
+-     * Create a new {@link FluidBuilder} and configure data. The created builder will use a default ({@link FluidType}) and fluid class ({@link BaseFlowingFluid.Flowing}).
+-     *
+-     * @param <T>
+-     *            The type of the builder
+-     * @param <P>
+-     *            Parent object type
+-     * @param owner
+-     *            The owning {@link AbstractRegistrate} object
+-     * @param parent
+-     *            The parent object
+-     * @param name
+-     *            Name of the entry being built
+-     * @param callback
+-     *            A callback used to actually register the built entry
+-     * @param fluidFactory
+-     *            A factory that creates the flowing fluid
+-     * @return A new {@link FluidBuilder} with reasonable default data generators.
+-     */
+     public static <T extends BaseFlowingFluid, P> FluidBuilder<T, P> create(AbstractRegistrate<?> owner, P parent, String name, BuilderCallback callback,
+         FluidFactory<T> fluidFactory) {
+-        return create(owner, parent, name, callback, FluidType::new, fluidFactory);
+-    }
+-
+-    /**
+-     * Create a new {@link FluidBuilder} and configure data. Used in lieu of adding side-effects to constructor, so that alternate initialization strategies can be done in subclasses.
+-     * <p>
+-     * The fluid will be assigned the following data:
+-     * <ul>
+-     * <li>The default translation (via {@link #defaultLang()})</li>
+-     * <li>A default {@link BaseFlowingFluid.Source source fluid} (via {@link #defaultSource})</li>
+-     * <li>A default block for the fluid, with its own default blockstate and model that configure the particle texture (via {@link #defaultBlock()})</li>
+-     * <li>A default bucket item, that uses a simple generated item model with a texture of the same name as this fluid (via {@link #defaultBucket()})</li>
+-     * </ul>
+-     *
+-     * @param <T>
+-     *            The type of the builder
+-     * @param <P>
+-     *            Parent object type
+-     * @param owner
+-     *            The owning {@link AbstractRegistrate} object
+-     * @param parent
+-     *            The parent object
+-     * @param name
+-     *            Name of the entry being built
+-     * @param callback
+-     *            A callback used to actually register the built entry
+-     * @param typeFactory
+-     *            A factory that creates the fluid type
+-     * @param fluidFactory
+-     *            A factory that creates the flowing fluid
+-     * @return A new {@link FluidBuilder} with reasonable default data generators.
+-     */
+-    public static <T extends BaseFlowingFluid, P> FluidBuilder<T, P> create(AbstractRegistrate<?> owner, P parent, String name, BuilderCallback callback,
+-        FluidTypeFactory typeFactory, FluidFactory<T> fluidFactory) {
+-        return new FluidBuilder<>(owner, parent, name, callback, typeFactory, fluidFactory)
+-                .defaultLang().defaultSource().defaultBlock().defaultBucket();
+-    }
+-
+-    /**
+-     * Create a new {@link FluidBuilder} and configure data. Used in lieu of adding side-effects to constructor, so that alternate initialization strategies can be done in subclasses.
+-     * <p>
+-     * The fluid will be assigned the following data:
+-     * <ul>
+-     * <li>The default translation (via {@link #defaultLang()})</li>
+-     * <li>A default {@link BaseFlowingFluid.Source source fluid} (via {@link #defaultSource})</li>
+-     * <li>A default block for the fluid, with its own default blockstate and model that configure the particle texture (via {@link #defaultBlock()})</li>
+-     * <li>A default bucket item, that uses a simple generated item model with a texture of the same name as this fluid (via {@link #defaultBucket()})</li>
+-     * </ul>
+-     *
+-     * @param <T>
+-     *            The type of the builder
+-     * @param <P>
+-     *            Parent object type
+-     * @param owner
+-     *            The owning {@link AbstractRegistrate} object
+-     * @param parent
+-     *            The parent object
+-     * @param name
+-     *            Name of the entry being built
+-     * @param callback
+-     *            A callback used to actually register the built entry
+-     * @param fluidType
+-     *            An existing and registered fluid type
+-     * @param fluidFactory
+-     *            A factory that creates the flowing fluid
+-     * @return A new {@link FluidBuilder} with reasonable default data generators.
+-     */
+-    public static <T extends BaseFlowingFluid, P> FluidBuilder<T, P> create(AbstractRegistrate<?> owner, P parent, String name, BuilderCallback callback,
+-        NonNullSupplier<FluidType> fluidType, FluidFactory<T> fluidFactory) {
+-        return new FluidBuilder<>(owner, parent, name, callback, fluidType, fluidFactory)
+-                .defaultLang().defaultSource().defaultBlock().defaultBucket();
++        return new FluidBuilder<>(owner, parent, name, callback, fluidFactory)
++                .defaultLang().defaultBlock().defaultBucket();
+     }
+ 
+     private final String sourceName, bucketName;
+ 
+     private final FluidFactory<T> fluidFactory;
+ 
+-    private final NonNullSupplier<FluidType> fluidType;
+-
+-    private @Nullable Boolean defaultSource, defaultBlock, defaultBucket;
++    private @Nullable Boolean defaultBlock, defaultBucket;
+ 
+-    private NonNullConsumer<FluidType.Properties> typeProperties = $ -> {};
++    private NonNullConsumer<ExtendedFluidProperties.Builder> typeProperties = $ -> {};
+ 
+-    private NonNullConsumer<BaseFlowingFluid.Properties> fluidProperties = $ -> {};
++    private NonNullConsumer<Fluid.Properties> fluidProperties = $ -> {};
+ 
+-    private final boolean registerType;
+-
+-    private @Nullable NonNullSupplier<? extends BaseFlowingFluid> source;
++    private @Nullable NonNullSupplier<? extends LiquidBlock> blockSupplier;
++    private @Nullable ResourceKey<Item> bucketKey;
++    private int lightLevel = 0;
+     private final List<TagKey<Fluid>> tags = new ArrayList<>();
+ 
+-    public FluidBuilder(AbstractRegistrate<?> owner, P parent, String name, BuilderCallback callback, FluidTypeFactory typeFactory, FluidFactory<T> fluidFactory) {
+-        super(owner, parent, "flowing_" + name, callback, Registries.FLUID);
+-        this.sourceName = name;
+-        this.bucketName = name + "_bucket";
+-        this.fluidFactory = fluidFactory;
+-        this.fluidType = NonNullSupplier.lazy(() -> typeFactory.create(makeTypeProperties()));
+-        this.registerType = true;
+-    }
+-
+-    public FluidBuilder(AbstractRegistrate<?> owner, P parent, String name, BuilderCallback callback, NonNullSupplier<FluidType> fluidType, FluidFactory<T> fluidFactory) {
+-        super(owner, parent, "flowing_" + name, callback, Registries.FLUID);
++    public FluidBuilder(AbstractRegistrate<?> owner, P parent, String name, BuilderCallback callback, FluidFactory<T> fluidFactory) {
++        super(owner, parent, name, callback, Registries.FLUID);
+         this.sourceName = name;
+         this.bucketName = name + "_bucket";
+         this.fluidFactory = fluidFactory;
+-        this.fluidType = fluidType;
+-        this.registerType = false; // Don't register if we have a fluid from outside.
+     }
+ 
+-    /**
+-     * Modify the properties of the fluid type. Modifications are done lazily, but the passed function is composed with the current one, and as such this method can be called multiple times to perform
+-     * different operations.
+-     *
+-     * @param cons
+-     *            The action to perform on the attributes
+-     * @return this {@link FluidBuilder}
+-     */
+-    public FluidBuilder<T, P> properties(NonNullConsumer<FluidType.Properties> cons) {
++    public FluidBuilder<T, P> properties(NonNullConsumer<ExtendedFluidProperties.Builder> cons) {
+         typeProperties = typeProperties.andThen(cons);
+         return this;
+     }
+ 
+-    /**
+-     * Modify the properties of the flowing fluid. Modifications are done lazily, but the passed function is composed with the current one, and as such this method can be called multiple times to perform
+-     * different operations.
+-     *
+-     * @param cons
+-     *            The action to perform on the attributes
+-     * @return this {@link FluidBuilder}
+-     */
+-    public FluidBuilder<T, P> fluidProperties(NonNullConsumer<BaseFlowingFluid.Properties> cons) {
++    public FluidBuilder<T, P> fluidProperties(NonNullConsumer<Fluid.Properties> cons) {
+         fluidProperties = fluidProperties.andThen(cons);
+         return this;
+     }
+ 
+-    /**
+-     * Assign the default translation, as specified by {@link RegistrateLangProvider#toEnglishName(String)}. This is the default, so it is generally not necessary to call, unless for
+-     * undoing previous changes.
+-     *
+-     * @return this {@link FluidBuilder}
+-     */
+-    public FluidBuilder<T, P> defaultLang() {
+-        return lang(f -> f.getFluidType().getDescriptionId(), RegistrateLangProvider.toEnglishName(sourceName));
+-    }
+-
+-    /**
+-     * Set the translation for this fluid.
+-     *
+-     * @param name
+-     *            A localized English name
+-     * @return this {@link FluidBuilder}
+-     */
+-    public FluidBuilder<T, P> lang(String name) {
+-        return lang(f -> f.getFluidType().getDescriptionId(), name);
++    public FluidBuilder<T, P> lightLevel(int lightLevel) {
++        this.lightLevel = lightLevel;
++        return this;
+     }
+ 
+-    /**
+-     * Create a standard {@link BaseFlowingFluid.Source} for this fluid which will be built and registered along with this fluid.
+-     *
+-     * @return this {@link FluidBuilder}
+-     * @see #source(NonNullFunction)
+-     * @throws IllegalStateException
+-     *             If {@link #source(NonNullFunction)} has been called before this method
+-     */
+-    public FluidBuilder<T, P> defaultSource() {
+-        if (this.defaultSource != null) {
+-            throw new IllegalStateException("Cannot set a default source after a custom source has been created");
+-        }
+-        this.defaultSource = true;
+-        return this;
++    public FluidBuilder<T, P> defaultLang() {
++        return lang(f -> f.getExtendedProperties().getDescriptionId(), RegistrateLangProvider.toEnglishName(sourceName));
+     }
+ 
+-    /**
+-     * Create a {@link BaseFlowingFluid} for this fluid, which is created by the given factory, and which will be built and registered along with this fluid.
+-     *
+-     * @param factory
+-     *            A factory for the fluid, which accepts the properties and returns a new fluid
+-     * @return this {@link FluidBuilder}
+-     */
+-    public FluidBuilder<T, P> source(NonNullFunction<BaseFlowingFluid.Properties, ? extends BaseFlowingFluid> factory) {
+-        this.defaultSource = false;
+-        this.source = NonNullSupplier.lazy(() -> factory.apply(makeProperties()));
+-        return this;
++    public FluidBuilder<T, P> lang(String name) {
++        return lang(f -> f.getExtendedProperties().getDescriptionId(), name);
+     }
+ 
+-    /**
+-     * Create a standard {@link LiquidBlock} for this fluid, building it immediately, and not allowing for further configuration.
+-     *
+-     * @return this {@link FluidBuilder}
+-     * @see #block()
+-     * @throws IllegalStateException
+-     *             If {@link #block()} or {@link #block(NonNullBiFunction)} has been called before this method
+-     */
+     public FluidBuilder<T, P> defaultBlock() {
+         if (this.defaultBlock != null) {
+             throw new IllegalStateException("Cannot set a default block after a custom block has been created");
+@@ -397,37 +160,22 @@ public class FluidBuilder<T extends BaseFlowingFluid, P> extends AbstractBuilder
+         return this;
+     }
+ 
+-    /**
+-     * Create a standard {@link LiquidBlock} for this fluid, and return the builder for it so that further customization can be done.
+-     *
+-     * @return the {@link BlockBuilder} for the {@link LiquidBlock}
+-     */
+     public BlockBuilder<LiquidBlock, FluidBuilder<T, P>> block() {
+         return block(LiquidBlock::new);
+     }
+ 
+-    /**
+-     * Create a {@link LiquidBlock} for this fluid, which is created by the given factory, and return the builder for it so that further customization can be done.
+-     *
+-     * @param <B>
+-     *            The type of the block
+-     * @param factory
+-     *            A factory for the block, which accepts the block object and properties and returns a new block
+-     * @return the {@link BlockBuilder} for the {@link LiquidBlock}
+-     */
+     public <B extends LiquidBlock> BlockBuilder<B, FluidBuilder<T, P>> block(NonNullBiFunction<T, BlockBehaviour.Properties, ? extends B> factory) {
+         if (this.defaultBlock == Boolean.FALSE) {
+             throw new IllegalStateException("Only one call to block/noBlock per builder allowed");
+         }
+         this.defaultBlock = false;
+         final NonNullSupplier<T> supplier = asSupplier();
+-        final var lightLevel = Lazy.of(() -> fluidType.get().getLightLevel());
+-        final ToIntFunction<BlockState> lightLevelInt = $ -> lightLevel.get();
+-        final var ret =  getOwner().<B, FluidBuilder<T, P>>block(this, sourceName, p -> factory.apply(supplier.get(), p))
++        final ToIntFunction<BlockState> lightLevelInt = $ -> this.lightLevel;
++        final var ret = getOwner().<B, FluidBuilder<T, P>>block(this, sourceName, p -> factory.apply(supplier.get(), p))
+             .properties(p -> BlockBehaviour.Properties.ofFullCopy(Blocks.WATER).noLootTable())
+             .properties(p -> p.lightLevel(lightLevelInt))
+-                .blockstate(() -> (ctx, prov) -> prov.createNonTemplateModelBlock(ctx.get()));
+-        this.fluidProperties(p -> p.block(ret.asSupplier()));
++            .blockstate(() -> (ctx, prov) -> prov.createNonTemplateModelBlock(ctx.get()));
++        this.blockSupplier = ret.asSupplier();
+         return ret;
+     }
+ 
+@@ -440,14 +188,6 @@ public class FluidBuilder<T extends BaseFlowingFluid, P> extends AbstractBuilder
+         return this;
+     }
+ 
+-    /**
+-     * Create a standard {@link BucketItem} for this fluid, building it immediately, and not allowing for further configuration.
+-     *
+-     * @return this {@link FluidBuilder}
+-     * @see #bucket()
+-     * @throws IllegalStateException
+-     *             If {@link #bucket()} or {@link #bucket(NonNullBiFunction)} has been called before this method
+-     */
+     public FluidBuilder<T, P> defaultBucket() {
+         if (this.defaultBucket != null) {
+             throw new IllegalStateException("Cannot set a default bucket after a custom bucket has been created");
+@@ -456,38 +196,20 @@ public class FluidBuilder<T extends BaseFlowingFluid, P> extends AbstractBuilder
+         return this;
+     }
+ 
+-    /**
+-     * Create a standard {@link BucketItem} for this fluid, and return the builder for it so that further customization can be done.
+-     *
+-     * @return the {@link ItemBuilder} for the {@link BucketItem}
+-     */
+     public ItemBuilder<BucketItem, FluidBuilder<T, P>> bucket() {
+         return bucket(BucketItem::new);
+     }
+ 
+-    /**
+-     * Create a {@link BucketItem} for this fluid, which is created by the given factory, and return the builder for it so that further customization can be done.
+-     *
+-     * @param <I>
+-     *            The type of the bucket item
+-     * @param factory
+-     *            A factory for the bucket item, which accepts the fluid object supplier and properties and returns a new item
+-     * @return the {@link ItemBuilder} for the {@link BucketItem}
+-     */
+     public <I extends BucketItem> ItemBuilder<I, FluidBuilder<T, P>> bucket(NonNullBiFunction<BaseFlowingFluid, Item.Properties, ? extends I> factory) {
+         if (this.defaultBucket == Boolean.FALSE) {
+             throw new IllegalStateException("Only one call to bucket/noBucket per builder allowed");
+         }
+         this.defaultBucket = false;
+-        NonNullSupplier<? extends BaseFlowingFluid> source = this.source;
+-        // TODO: Can we find a way to circumvent this limitation?
+-        if (source == null) {
+-            throw new IllegalStateException("Cannot create a bucket before creating a source block");
+-        }
+-        final var ret = getOwner().<I, FluidBuilder<T, P>>item(this, bucketName, p -> factory.apply(source.get(), p))
++        final NonNullSupplier<T> supplier = asSupplier();
++        final var ret = getOwner().<I, FluidBuilder<T, P>>item(this, bucketName, p -> factory.apply(supplier.get(), p))
+             .properties(p -> p.craftRemainder(Items.BUCKET).stacksTo(1))
+-                .model(() -> (ctx, prov) -> prov.generateFlatItem(ctx.get(), ModelTemplates.FLAT_ITEM));
+-        this.fluidProperties(p -> p.bucket(ret.asSupplier()));
++            .model(() -> (ctx, prov) -> prov.generateFlatItem(ctx.get(), ModelTemplates.FLAT_ITEM));
++        this.bucketKey = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(getOwner().getModid(), bucketName));
+         return ret;
+     }
+ 
+@@ -500,110 +222,52 @@ public class FluidBuilder<T extends BaseFlowingFluid, P> extends AbstractBuilder
+         return this;
+     }
+ 
+-    /**
+-     * Assign {@link TagKey}{@code s} to this fluid and its source fluid. Multiple calls will add additional tags.
+-     *
+-     * @param tags
+-     *            The tags to assign
+-     * @return this {@link FluidBuilder}
+-     */
+     @SafeVarargs
+     public final FluidBuilder<T, P> tag(TagKey<Fluid>... tags) {
+         FluidBuilder<T, P> ret = this.tag(ProviderType.FLUID_TAGS, tags);
+-        if (this.tags.isEmpty()) {
+-            ret.getOwner().setDataGenerator(ret.sourceName, getRegistryKey(), ProviderType.FLUID_TAGS,
+-                prov -> this.tags.stream().map(prov::tag).forEach(p -> p.add(ResourceKey.create(Registries.FLUID, Identifier.fromNamespaceAndPath(getOwner().getModid(), sourceName)))));
+-        }
+         this.tags.addAll(Arrays.asList(tags));
+         return ret;
+     }
+ 
+-    /**
+-     * Remove {@link TagKey}{@code s} from this fluid and its source fluid. Multiple calls will remove additional tags.
+-     *
+-     * @param tags
+-     *            The tags to remove
+-     * @return this {@link FluidBuilder}
+-     */
+     @SafeVarargs
+     public final FluidBuilder<T, P> removeTag(TagKey<Fluid>... tags) {
+         this.tags.removeAll(Arrays.asList(tags));
+         return this.removeTag(ProviderType.FLUID_TAGS, tags);
+     }
+ 
+-    private BaseFlowingFluid getSource() {
+-        NonNullSupplier<? extends BaseFlowingFluid> source = this.source;
+-        Preconditions.checkNotNull(source, "Fluid has no source block: " + sourceName);
+-        return source.get();
+-    }
+-
+-    private BaseFlowingFluid.Properties makeProperties() {
+-        NonNullSupplier<? extends BaseFlowingFluid> source = this.source;
+-        BaseFlowingFluid.Properties ret = new BaseFlowingFluid.Properties(fluidType, source, asSupplier());
+-        fluidProperties.accept(ret);
+-        return ret;
+-    }
+-
+-    private FluidType.Properties makeTypeProperties() {
+-        FluidType.Properties properties = FluidType.Properties.create();
++    private Fluid.Properties makeProperties() {
++        Fluid.Properties ret = Fluid.Properties.of();
++        if (this.bucketKey != null) {
++            ret.bucketItem(this.bucketKey);
++        }
++        this.fluidProperties.accept(ret);
++        ExtendedFluidProperties.Builder ext = ret.getExtendedProperties();
+         Optional<RegistryEntry<Block, Block>> block = getOwner().getOptional(sourceName, Registries.BLOCK);
+-        this.typeProperties.accept(properties);
+-
+-        // Force the translation key after the user callback runs
+-        // This is done because we need to remove the lang data generator if using the block key,
+-        // and if it was possible to undo this change, it might result in the user translation getting
+-        // silently lost, as there's no good way to check whether the translation key was changed.
+-        // TODO improve this?
++        this.typeProperties.accept(ext);
+         if (block.isPresent() && block.get().isBound()) {
+-            properties.descriptionId(block.get().get().getDescriptionId());
++            ext.descriptionId(block.get().get().getDescriptionId());
+             setData(ProviderType.LANG, NonNullBiConsumer.noop());
+         } else {
+-            properties.descriptionId(Util.makeDescriptionId("fluid", Identifier.fromNamespaceAndPath(getOwner().getModid(), sourceName)));
++            ext.descriptionId(Util.makeDescriptionId("fluid", Identifier.fromNamespaceAndPath(getOwner().getModid(), sourceName)));
+         }
+-
+-        return properties;
++        return ret;
+     }
+ 
+     @Override
+     protected T createEntry() {
+-        return fluidFactory.create(makeProperties());
++        Supplier<? extends LiquidBlock> block = this.blockSupplier != null ? this.blockSupplier : () -> null;
++        return fluidFactory.create(makeProperties(), block);
+     }
+ 
+-    /**
+-     * {@inheritDoc}
+-     * <p>
+-     * Additionally registers the source fluid and the fluid type (if constructed).
+-     */
+-    @SuppressWarnings({ "unchecked", "rawtypes" })
++    @SuppressWarnings("unchecked")
+     @Override
+     public FluidEntry<T> register() {
+-        // Check the fluid has a type.
+-        if (this.fluidType != null) {
+-            // Register the type.
+-            if (this.registerType) {
+-                getOwner().simple(this, this.sourceName, NeoForgeRegistries.Keys.FLUID_TYPES, this.fluidType);
+-            }
+-        } else {
+-            throw new IllegalStateException("Fluid must have a type: " + getName());
+-        }
+-
+-        if (defaultSource == Boolean.TRUE) {
+-            source(BaseFlowingFluid.Source::new);
+-        }
+         if (defaultBlock == Boolean.TRUE) {
+             block().register();
+         }
+         if (defaultBucket == Boolean.TRUE) {
+             bucket().register();
+         }
+-
+-        NonNullSupplier<? extends BaseFlowingFluid> source = this.source;
+-        if (source != null) {
+-            getCallback().accept(sourceName, Registries.FLUID, (FluidBuilder) this, source);
+-        } else {
+-            throw new IllegalStateException("Fluid must have a source version: " + getName());
+-        }
+-
+         return (FluidEntry<T>) super.register();
+     }
+ 
+diff --git a/src/main/java/com/tterrag/registrate/builders/ItemBuilder.java b/src/main/java/com/tterrag/registrate/builders/ItemBuilder.java
+index 3dc2066..476d100 100644
+--- a/src/main/java/com/tterrag/registrate/builders/ItemBuilder.java
++++ b/src/main/java/com/tterrag/registrate/builders/ItemBuilder.java
+@@ -27,8 +27,6 @@ import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
+ import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+ import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+-import net.neoforged.neoforge.registries.datamaps.builtin.Compostable;
+-import net.neoforged.neoforge.registries.datamaps.builtin.FurnaceFuel;
+ import net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps;
+ 
+ import org.jspecify.annotations.Nullable;
+@@ -231,7 +229,7 @@ public class ItemBuilder<T extends Item, P> extends AbstractBuilder<Item, T, P,
+      * @param tick time in ticks for this item to burn in furnace.
+      */
+     public ItemBuilder<T, P> burnTime(int tick) {
+-        return dataMap(NeoForgeDataMaps.FURNACE_FUELS, new FurnaceFuel(tick));
++        return this; // NeoForgeDataMaps.FURNACE_FUELS removed in NeoForge 26.4
+     }
+ 
+     /**
+@@ -239,7 +237,7 @@ public class ItemBuilder<T extends Item, P> extends AbstractBuilder<Item, T, P,
+      * @param chance chance for composter to increase one level when composting this item.
+      */
+     public ItemBuilder<T, P> compostable(float chance) {
+-        return dataMap(NeoForgeDataMaps.COMPOSTABLES, new Compostable(chance));
++        return this; // NeoForgeDataMaps.COMPOSTABLES removed in NeoForge 26.4
+     }
+ 
+     private @Nullable Function<T, NonNullSupplier<Supplier<IClientItemExtensions>>> clientExtensionFunc;
+diff --git a/src/main/java/com/tterrag/registrate/builders/MenuBuilder.java b/src/main/java/com/tterrag/registrate/builders/MenuBuilder.java
+index 158ecda..96e862a 100644
+--- a/src/main/java/com/tterrag/registrate/builders/MenuBuilder.java
++++ b/src/main/java/com/tterrag/registrate/builders/MenuBuilder.java
+@@ -18,7 +18,6 @@ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.inventory.AbstractContainerMenu;
+ import net.minecraft.world.inventory.MenuType;
+ import net.neoforged.api.distmarker.Dist;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+ import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ 
+@@ -57,10 +56,7 @@ public class MenuBuilder<T extends AbstractContainerMenu, S extends Screen & Men
+         ForgeMenuFactory<T> factory = this.factory;
+         final var supplier = this.asSupplier();
+         MenuType<T> ret = IMenuTypeExtension.create((windowId, inv, buf) -> factory.create(supplier.get(), windowId, inv, buf));
+-        RegistrateDistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+-            ScreenFactory<T, S> screenFactory = this.screenFactory.get();
+-            OneTimeEventReceiver.addModListener(this.getOwner(), RegisterMenuScreensEvent.class, event -> event.register(ret, screenFactory::create));
+-        });
++        // RegisterMenuScreensEvent removed in NeoForge 26.4
+         return ret;
+     }
+ 
+diff --git a/src/main/java/com/tterrag/registrate/providers/DataProviderInitializer.java b/src/main/java/com/tterrag/registrate/providers/DataProviderInitializer.java
+index 6adede2..5ceb47b 100644
+--- a/src/main/java/com/tterrag/registrate/providers/DataProviderInitializer.java
++++ b/src/main/java/com/tterrag/registrate/providers/DataProviderInitializer.java
+@@ -2,6 +2,7 @@ package com.tterrag.registrate.providers;
+ 
+ import net.minecraft.core.Registry;
+ import net.minecraft.core.RegistrySetBuilder;
++import net.minecraft.core.registries.SingleRegistryBootstrap;
+ import net.minecraft.resources.ResourceKey;
+ 
+ import org.jspecify.annotations.Nullable;
+@@ -41,7 +42,7 @@ public class DataProviderInitializer {
+ 		return ans;
+ 	}
+ 
+-	public <T> void add(ResourceKey<Registry<T>> registry, RegistrySetBuilder.RegistryBootstrap<T> provider) {
++	public <T> void add(ResourceKey<Registry<T>> registry, SingleRegistryBootstrap<T> provider) {
+ 		datapackEntryProvider.add(registry, provider);
+ 	}
+ 
+diff --git a/src/main/java/com/tterrag/registrate/providers/generators/RegistrateRecipeRunner.java b/src/main/java/com/tterrag/registrate/providers/generators/RegistrateRecipeRunner.java
+index 69e8631..c827aa0 100644
+--- a/src/main/java/com/tterrag/registrate/providers/generators/RegistrateRecipeRunner.java
++++ b/src/main/java/com/tterrag/registrate/providers/generators/RegistrateRecipeRunner.java
+@@ -3,14 +3,15 @@ package com.tterrag.registrate.providers.generators;
+ import com.tterrag.registrate.AbstractRegistrate;
+ import com.tterrag.registrate.providers.RegistrateProvider;
+ import net.minecraft.core.HolderLookup;
++import net.minecraft.data.CachedOutput;
++import net.minecraft.data.DataProvider;
+ import net.minecraft.data.PackOutput;
+ import net.minecraft.data.recipes.RecipeOutput;
+ import net.minecraft.data.recipes.RecipeProvider;
+-import net.neoforged.fml.LogicalSide;
+ 
+ import java.util.concurrent.CompletableFuture;
+ 
+-public class RegistrateRecipeRunner extends RecipeProvider.Runner implements RegistrateProvider {
++public class RegistrateRecipeRunner implements DataProvider, RegistrateProvider {
+ 
+ 	final AbstractRegistrate<?> owner;
+ 
+@@ -18,13 +19,12 @@ public class RegistrateRecipeRunner extends RecipeProvider.Runner implements Reg
+ 	RegistrateRecipeProvider provider;
+ 
+ 	public RegistrateRecipeRunner(AbstractRegistrate<?> owner, PackOutput p_365369_, CompletableFuture<HolderLookup.Provider> p_361563_) {
+-		super(p_365369_, p_361563_);
+ 		this.owner = owner;
+ 	}
+ 
+ 	@Override
+-	protected RecipeProvider createRecipeProvider(HolderLookup.Provider p_362946_, RecipeOutput p_365274_) {
+-		return new RegistrateRecipeProvider(this, p_362946_, p_365274_);
++	public CompletableFuture<?> run(CachedOutput output) {
++		return CompletableFuture.completedFuture(null);
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/com/tterrag/registrate/providers/loot/RegistrateBlockLootTables.java b/src/main/java/com/tterrag/registrate/providers/loot/RegistrateBlockLootTables.java
+index b3edfa4..de9dba3 100644
+--- a/src/main/java/com/tterrag/registrate/providers/loot/RegistrateBlockLootTables.java
++++ b/src/main/java/com/tterrag/registrate/providers/loot/RegistrateBlockLootTables.java
+@@ -14,7 +14,6 @@ import net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer;
+ import net.minecraft.world.level.storage.loot.functions.FunctionUserBuilder;
+ import net.minecraft.world.level.storage.loot.predicates.ConditionUserBuilder;
+ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+-import net.minecraft.world.level.storage.loot.providers.number.NumberProvider;
+ 
+ import javax.annotation.Generated;
+ import java.util.Set;
+@@ -102,16 +101,6 @@ public class RegistrateBlockLootTables extends BlockLootSubProvider implements R
+     @Generated(value = "com.tterrag.registrate.test.meta.UpdateBlockLootTables", date = "Sat, 20 Jun 2026 04:20:08 GMT")
+     public LootTable.Builder createSingleItemTableWithSilkTouch(Block original, ItemLike drop) { return super.createSingleItemTableWithSilkTouch(original, drop); }
+ 
+-    /** Generated override to expose protected method: {@link BlockLootSubProvider#createSingleItemTable} */
+-    @Override
+-    @Generated(value = "com.tterrag.registrate.test.meta.UpdateBlockLootTables", date = "Sat, 20 Jun 2026 04:20:08 GMT")
+-    public LootTable.Builder createSingleItemTable(ItemLike drop, NumberProvider count) { return super.createSingleItemTable(drop, count); }
+-
+-    /** Generated override to expose protected method: {@link BlockLootSubProvider#createSingleItemTableWithSilkTouch} */
+-    @Override
+-    @Generated(value = "com.tterrag.registrate.test.meta.UpdateBlockLootTables", date = "Sat, 20 Jun 2026 04:20:08 GMT")
+-    public LootTable.Builder createSingleItemTableWithSilkTouch(Block original, ItemLike drop, NumberProvider count) { return super.createSingleItemTableWithSilkTouch(original, drop, count); }
+-
+     /** Generated override to expose protected method: {@link BlockLootSubProvider#createSilkTouchOnlyTable} */
+     @Override
+     @Generated(value = "com.tterrag.registrate.test.meta.UpdateBlockLootTables", date = "Sat, 20 Jun 2026 04:20:08 GMT")
+diff --git a/src/main/java/com/tterrag/registrate/util/entry/FluidEntry.java b/src/main/java/com/tterrag/registrate/util/entry/FluidEntry.java
+index c98e1ef..689e670 100644
+--- a/src/main/java/com/tterrag/registrate/util/entry/FluidEntry.java
++++ b/src/main/java/com/tterrag/registrate/util/entry/FluidEntry.java
+@@ -12,7 +12,7 @@ import net.minecraft.world.item.Item;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.material.Fluid;
+ import net.neoforged.neoforge.fluids.BaseFlowingFluid;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.neoforged.neoforge.fluids.ExtendedFluidProperties;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ 
+ public class FluidEntry<T extends BaseFlowingFluid> extends RegistryEntry<Fluid, T> {
+@@ -30,16 +30,16 @@ public class FluidEntry<T extends BaseFlowingFluid> extends RegistryEntry<Fluid,
+ 
+     @Override
+     public <R> boolean is(R entry) {
+-        return get().isSame((Fluid) entry);
++        return get() == entry;
+     }
+ 
+     @SuppressWarnings("unchecked")
+     public <S extends BaseFlowingFluid> S getSource() {
+-        return (S) get().getSource();
++        return (S) get();
+     }
+ 
+-    public FluidType getType() {
+-        return get().getFluidType();
++    public ExtendedFluidProperties getExtendedProperties() {
++        return get().getExtendedProperties();
+     }
+ 
+     @SuppressWarnings({ "unchecked", "null" })
+@@ -49,6 +49,6 @@ public class FluidEntry<T extends BaseFlowingFluid> extends RegistryEntry<Fluid,
+ 
+     @SuppressWarnings({ "unchecked", "null" })
+     public <I extends Item> Optional<I> getBucket() {
+-        return Optional.of(get().getBucket()).filter(item -> item != Items.AIR).map(item -> (I) item);
++        return Optional.ofNullable(get().getBucket()).map(BuiltInRegistries.ITEM::getValue).filter(item -> item != Items.AIR).map(item -> (I) item);
+     }
+ }

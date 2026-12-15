@@ -1,0 +1,244 @@
+diff --git a/build.gradle b/build.gradle
+index 9e90efc..7194e2b 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,84 +1,62 @@
+ plugins {
+-    id 'dev.architectury.loom' version '1.11-SNAPSHOT' apply false
+-    id 'architectury-plugin' version '3.4-SNAPSHOT'
+-    id 'com.github.johnrengelman.shadow' version '8.1.1' apply false
++    id 'java-library'
++    id 'maven-publish'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+-architectury {
+-    minecraft = project.minecraft_version
+-}
++group = rootProject.maven_group
++version = rootProject.mod_version
+ 
+-allprojects {
+-    group = rootProject.maven_group
+-    version = rootProject.mod_version
++base {
++    archivesName = "$rootProject.archives_name-neoforge-$rootProject.minecraft_version"
+ }
+ 
+-subprojects {
+-    apply plugin: 'dev.architectury.loom'
+-    apply plugin: 'architectury-plugin'
+-    apply plugin: 'maven-publish'
+-
+-    base {
+-        // Set up a suffixed format for the mod jar names, e.g. `example-fabric`.
+-        archivesName = "$rootProject.archives_name-$project.name-$project.minecraft_version"
+-        version = rootProject.mod_version
+-    }
+-
+-    repositories {
+-        mavenCentral()
+-        maven { url "https://maven.parchmentmc.org" }
+-        maven { url "https://jitpack.io" }
+-        maven { url "https://maven.gegy.dev" }
+-        maven { url "https://cursemaven.com" }
+-        flatDir { dirs "/libs" }
++java {
++    toolchain {
++        languageVersion = JavaLanguageVersion.of(25)
+     }
++}
+ 
+-    loom {
+-        silentMojangMappingsLicense()
+-    }
++repositories {
++    mavenCentral()
++    maven { url = 'https://maven.neoforged.net/releases' }
++}
+ 
+-    dependencies {
+-        minecraft "net.minecraft:minecraft:$rootProject.minecraft_version"
++neoForge {
++    version = rootProject.neoforge_version
+ 
+-        mappings loom.layered() {
+-            officialMojangMappings()
+-            parchment("org.parchmentmc.data:parchment-${rootProject.minecraft_version}:${rootProject.parchment_version}")
++    mods {
++        "${mod_id}" {
++            sourceSet(sourceSets.main)
+         }
+     }
++}
+ 
+-    java {
+-        // Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
+-        // if it is present.
+-        // If you remove this line, sources will not be generated.
+-//        withSourcesJar()
+-
+-        sourceCompatibility = JavaVersion.VERSION_21
+-        targetCompatibility = JavaVersion.VERSION_21
+-    }
+-
+-    tasks.withType(JavaCompile).configureEach {
+-        it.options.release = 21
+-    }
+-
+-    // Configure Maven publishing.
+-    publishing {
+-        publications {
+-            mavenJava(MavenPublication) {
+-                artifactId = "${rootProject.archives_name}-${project.name}-${project.minecraft_version}"
+-                from components.java
+-            }
++sourceSets {
++    main {
++        java {
++            srcDirs = ['common/src/main/java', 'neoforge/src/main/java']
+         }
++        resources {
++            srcDirs = ['common/src/main/resources', 'neoforge/src/main/resources']
++            exclude 'platform.accesswidener'
++            exclude 'architectury.common.json'
++            exclude 'fabric.mod.json'
++        }
++    }
++}
+ 
+-        // See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
+-        repositories {
+-            maven {
+-                url = rootProject.file("build/local-repo")
+-            }
++processResources {
++    inputs.property 'version', project.version
++    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+ 
+-            // Add repositories to publish to here.
+-            // Notice: This block does NOT have the same function as the block in the top level.
+-            // The repositories here will be used for publishing your artifact, not for
+-            // retrieving dependencies.
+-        }
++    filesMatching('META-INF/neoforge.mods.toml') {
++        expand version: project.version
+     }
+ }
++
++tasks.withType(JavaCompile).configureEach {
++    options.encoding = 'UTF-8'
++    options.release = 25
++    options.compilerArgs << '-Xmaxerrs' << '500'
++}
+diff --git a/common/src/main/resources/platform-common.mixins.json b/common/src/main/resources/platform-common.mixins.json
+index 3634279..6c68c16 100644
+--- a/common/src/main/resources/platform-common.mixins.json
++++ b/common/src/main/resources/platform-common.mixins.json
+@@ -1,7 +1,7 @@
+ {
+   "required": true,
+   "package": "com.blackgear.platform.core.mixin",
+-  "compatibilityLevel": "JAVA_21",
++  "compatibilityLevel": "JAVA_25",
+   "minVersion": "0.8",
+   "mixins": [
+     "access.ActivityAccessor",
+diff --git a/gradle.properties b/gradle.properties
+index c09b508..0f0f8d0 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,10 +1,11 @@
+-org.gradle.jvmargs=-Xmx2G -XX:+UseParallelGC -XX:MaxMetaspaceSize=512m
++org.gradle.jvmargs=-Xmx1536m -XX:+UseParallelGC -XX:MaxMetaspaceSize=512m
++org.gradle.daemon=false
+ org.gradle.parallel=true
+ org.gradle.caching=true
+ 
+ # Minecraft properties
+-minecraft_version = 1.21.1
+-enabled_platforms = fabric,neoforge
++minecraft_version = 26.4
++enabled_platforms = neoforge
+ 
+ # Mod properties
+ mod_version = 1.4.0.2640.1
+@@ -13,10 +14,4 @@ archives_name = Platform
+ mod_id = platform
+ 
+ # Dependencies
+-architectury_api_version = 13.0.8
+-parchment_version=2024.11.17
+-
+-fabric_loader_version = 0.16.12
+-fabric_api_version = 0.115.4+1.21.1
+-
+-neoforge_version = 21.1.248
+\ No newline at end of file
++neoforge_version = 26.4.0.32-beta
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 4f5eb9d..dbc3ce4 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.5-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.4.0-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/neoforge/src/main/resources/META-INF/neoforge.mods.toml b/neoforge/src/main/resources/META-INF/neoforge.mods.toml
+index 1983c1e..e300997 100644
+--- a/neoforge/src/main/resources/META-INF/neoforge.mods.toml
++++ b/neoforge/src/main/resources/META-INF/neoforge.mods.toml
+@@ -14,14 +14,14 @@ logoFile="icon.png"
+ [[dependencies.platform]]
+ modId = "neoforge"
+ type = "required"
+-versionRange = "[21.1,)"
++versionRange = "[26.4.0.32-beta,)"
+ ordering = "NONE"
+ side = "BOTH"
+ 
+ [[dependencies.platform]]
+ modId = "minecraft"
+ type = "required"
+-versionRange = "[1.21.1,)"
++versionRange = "[26.4,)"
+ ordering = "NONE"
+ side = "BOTH"
+ 
+diff --git a/neoforge/src/main/resources/platform.mixins.json b/neoforge/src/main/resources/platform.mixins.json
+index e0aacea..aeaf75b 100644
+--- a/neoforge/src/main/resources/platform.mixins.json
++++ b/neoforge/src/main/resources/platform.mixins.json
+@@ -1,7 +1,7 @@
+ {
+   "required": true,
+   "package": "com.blackgear.platform.core.mixin.neoforge",
+-  "compatibilityLevel": "JAVA_21",
++  "compatibilityLevel": "JAVA_25",
+   "minVersion": "0.8",
+   "mixins": [
+     "ComposterBlockMixin",
+diff --git a/settings.gradle b/settings.gradle
+index 5997762..59cd49b 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -1,14 +1,8 @@
+ pluginManagement {
+     repositories {
+-        maven { url "https://maven.fabricmc.net/" }
+-        maven { url "https://maven.architectury.dev/" }
+-        maven { url "https://files.minecraftforge.net/maven/" }
++        maven { url "https://maven.neoforged.net/releases/" }
+         gradlePluginPortal()
+     }
+ }
+ 
+ rootProject.name = 'platform'
+-
+-include 'common'
+-include 'fabric'
+-include 'neoforge'

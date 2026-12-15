@@ -822,10 +822,10 @@ index a5e0413..444e3c4 100644
  
      public float getTitleX(float xCenter) {
 diff --git a/src/main/java/com/hrznstudio/titanium/command/RewardCommand.java b/src/main/java/com/hrznstudio/titanium/command/RewardCommand.java
-index fe9c703..0f8e3f1 100644
+index fe9c703..27d83fe 100644
 --- a/src/main/java/com/hrznstudio/titanium/command/RewardCommand.java
 +++ b/src/main/java/com/hrznstudio/titanium/command/RewardCommand.java
-@@ -12,12 +12,12 @@ import com.hrznstudio.titanium.reward.RewardManager;
+@@ -12,12 +12,14 @@ import com.hrznstudio.titanium.reward.RewardManager;
  import com.hrznstudio.titanium.reward.RewardSyncMessage;
  import com.hrznstudio.titanium.reward.storage.RewardWorldStorage;
  import com.mojang.brigadier.CommandDispatcher;
@@ -833,58 +833,94 @@ index fe9c703..0f8e3f1 100644
 +import net.minecraft.commands.arguments.StringArgument;
  import com.mojang.brigadier.context.CommandContext;
  import com.mojang.brigadier.exceptions.CommandSyntaxException;
++import com.mojang.brigadier.suggestion.Suggestions;
  import net.minecraft.commands.CommandSourceStack;
  import net.minecraft.commands.Commands;
 -import net.minecraft.commands.SharedSuggestionProvider;
++import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
 +import net.minecraft.commands.suggestions.SuggestionContext;
  import net.minecraft.commands.arguments.IdentifierArgument;
  import net.minecraft.nbt.CompoundTag;
  import net.minecraft.network.chat.Component;
-@@ -32,14 +32,14 @@ public class RewardCommand {
+@@ -32,15 +34,21 @@ public class RewardCommand {
  
      public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
          dispatcher.register(Commands.literal("titanium-rewards")
 -                .then(Commands.argument("action", StringArgumentType.word())
-+                .then(Commands.argument("action", StringArgument.word())
-                         .suggests((context, builder) -> {
+-                        .suggests((context, builder) -> {
 -                            return SharedSuggestionProvider.suggest(new String[]{"enable", "disable"}, builder);
 -                        }).then(Commands.argument("reward", new IdentifierArgument())
-+                            return SuggestionContext.suggest(new String[]{"enable", "disable"}, builder);
-+                        }).then(Commands.argument("reward", IdentifierArgument.id())
-                                 .suggests((context, builder) -> {
+-                                .suggests((context, builder) -> {
 -                                    return SharedSuggestionProvider.suggest(getAvailableIdentifiers(context).stream().map(Identifier::toString), builder);
 -                                }).then(Commands.argument("option", StringArgumentType.word()).suggests((context, builder) -> {
 -                                return SharedSuggestionProvider.suggest(RewardManager.get().getReward(context.getArgument("reward", Identifier.class)).getOptions(), builder);
-+                                    return SuggestionContext.suggest(getAvailableIdentifiers(context).stream().map(Identifier::toString), builder);
-+                                }).then(Commands.argument("option", StringArgument.word()).suggests((context, builder) -> {
-+                                return SuggestionContext.suggest(RewardManager.get().getReward(context.getArgument("reward", Identifier.class)).getOptions(), builder);
-                                 })
+-                                })
++                .then(Commands.argument("action", StringArgument.word())
++                        .suggests(((ServerOnlyCustomSuggestion) (server, context, builder) ->
++                                SuggestionContext.suggest(new String[]{"enable", "disable"}, builder)).toBrigadier())
++                        .then(Commands.argument("reward", IdentifierArgument.id())
++                                .suggests(((ServerOnlyCustomSuggestion) (server, context, builder) -> {
++                                    if (context.getSource() instanceof CommandSourceStack source) {
++                                        return SuggestionContext.suggest(getAvailableIdentifiers(source).stream().map(Identifier::toString), builder);
++                                    }
++                                    return Suggestions.empty();
++                                }).toBrigadier())
++                                .then(Commands.argument("option", StringArgument.word())
++                                        .suggests(((ServerOnlyCustomSuggestion) (server, context, builder) -> {
++                                            var reward = RewardManager.get().getReward(context.getArgument("reward", Identifier.class));
++                                            return reward != null ? SuggestionContext.suggest(reward.getOptions(), builder) : Suggestions.empty();
++                                        }).toBrigadier())
                                          .executes(context -> {
                                              execute(context);
+                                             return 1;
+@@ -98,12 +106,11 @@ public class RewardCommand {
+         return false;
+     }
+ 
+-    private static List<Identifier> getAvailableIdentifiers(CommandContext<CommandSourceStack> context) {
+-        CommandSourceStack source = context.getSource();
++    private static List<Identifier> getAvailableIdentifiers(CommandSourceStack source) {
+         RewardWorldStorage rewardWorldStorage = RewardWorldStorage.get(source.getLevel());
+         List<Identifier> resourceLocations = new ArrayList<>(rewardWorldStorage.getFreeRewards());
+         try {
+-            resourceLocations.addAll(RewardManager.get().collectRewardsIdentifiers(context.getSource().getPlayerOrException().getUUID()));
++            resourceLocations.addAll(RewardManager.get().collectRewardsIdentifiers(source.getPlayerOrException().getUUID()));
+         } catch (CommandSyntaxException e) {
+             e.printStackTrace();
+         }
 diff --git a/src/main/java/com/hrznstudio/titanium/command/RewardGrantCommand.java b/src/main/java/com/hrznstudio/titanium/command/RewardGrantCommand.java
-index 3901275..84c7ae3 100644
+index 3901275..67a8f86 100644
 --- a/src/main/java/com/hrznstudio/titanium/command/RewardGrantCommand.java
 +++ b/src/main/java/com/hrznstudio/titanium/command/RewardGrantCommand.java
-@@ -15,7 +15,7 @@ import com.mojang.brigadier.context.CommandContext;
+@@ -13,9 +13,11 @@ import com.hrznstudio.titanium.reward.storage.RewardWorldStorage;
+ import com.mojang.brigadier.CommandDispatcher;
+ import com.mojang.brigadier.context.CommandContext;
  import com.mojang.brigadier.exceptions.CommandSyntaxException;
++import com.mojang.brigadier.suggestion.Suggestions;
  import net.minecraft.commands.CommandSourceStack;
  import net.minecraft.commands.Commands;
 -import net.minecraft.commands.SharedSuggestionProvider;
++import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
 +import net.minecraft.commands.suggestions.SuggestionContext;
  import net.minecraft.commands.arguments.IdentifierArgument;
  import net.minecraft.network.chat.Component;
  import net.minecraft.resources.Identifier;
-@@ -24,8 +24,8 @@ public class RewardGrantCommand {
+@@ -24,9 +26,12 @@ public class RewardGrantCommand {
  
      public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
          dispatcher.register(Commands.literal("titanium-rewards-grant")
 -            .then(Commands.argument("reward", new IdentifierArgument()).suggests((context, builder) -> {
 -                    return SharedSuggestionProvider.suggest(RewardManager.get().getGiver(context.getSource().getPlayerOrException().getUUID(), context.getSource().getTextName()).getRewards().stream().map(reward -> reward.getIdentifier().toString()), builder);
-+            .then(Commands.argument("reward", IdentifierArgument.id()).suggests((context, builder) -> {
-+                    return SuggestionContext.suggest(RewardManager.get().getGiver(context.getSource().getPlayerOrException().getUUID(), context.getSource().getTextName()).getRewards().stream().map(reward -> reward.getIdentifier().toString()), builder);
-                 })
+-                })
++            .then(Commands.argument("reward", IdentifierArgument.id()).suggests(((ServerOnlyCustomSuggestion) (server, context, builder) -> {
++                    if (context.getSource() instanceof CommandSourceStack source) {
++                        return SuggestionContext.suggest(RewardManager.get().getGiver(source.getPlayerOrException().getUUID(), source.getTextName()).getRewards().stream().map(reward -> reward.getIdentifier().toString()), builder);
++                    }
++                    return Suggestions.empty();
++                }).toBrigadier())
                          .executes(context -> {
                              execute(context);
+                             return 1;
 diff --git a/src/main/java/com/hrznstudio/titanium/component/bundle/LockableInventoryBundle.java b/src/main/java/com/hrznstudio/titanium/component/bundle/LockableInventoryBundle.java
 index 1ac28e1..65c2ec9 100644
 --- a/src/main/java/com/hrznstudio/titanium/component/bundle/LockableInventoryBundle.java
