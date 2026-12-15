@@ -317,11 +317,16 @@ class R2:
         with open(path, "rb") as f:
             status, data = self.request("PUT", key, body=f, length=size, payload_hash=sha256,
                                         headers={"content-type": content_type})
+        if status == 403:
+            raise R2Error("R2 refused to save it: these keys can only read. Make a token with "
+                          "Object Read & Write for this bucket and save it under Storage settings.")
         if status != 200:
             raise R2Error(self.error_text(status, data))
 
     def delete(self, key):
         status, data = self.request("DELETE", key)
+        if status == 403:
+            raise R2Error("R2 refused: these keys can only read. Make a token with Object Read & Write.")
         if status not in (200, 204):
             raise R2Error(self.error_text(status, data))
 
