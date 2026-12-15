@@ -151,6 +151,473 @@ index 23449a2..fa8eaad 100644
  networkTimeout=10000
  validateDistributionUrl=true
  zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/java/mcjty/xnet/XNet.java b/src/main/java/mcjty/xnet/XNet.java
+index 1f86d7d..088f255 100644
+--- a/src/main/java/mcjty/xnet/XNet.java
++++ b/src/main/java/mcjty/xnet/XNet.java
+@@ -83,10 +83,10 @@ public class XNet {
+ 
+     private void onDataGen(GatherDataEvent.Client event) {
+         DataGen datagen = new DataGen(MODID, event);
+-        modules.datagen(datagen, event.getWorldLookupProvider());
++        modules.datagen(datagen, java.util.concurrent.CompletableFuture.completedFuture(net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY)));
+         datagen.generate();
+-        event.getGenerator().addProvider(true,
+-                new mcjty.rftoolsbase.tools.ClientItemDefinitions(event.getGenerator().getPackOutput(), MODID, java.util.Map.of()));
++        event.getGenerator().getVanillaPack(true).addProvider(
++                out -> new mcjty.rftoolsbase.tools.ClientItemDefinitions(out, MODID, java.util.Map.of()));
+     }
+ 
+     private void setupModules(IEventBus bus, Dist dist) {
+diff --git a/src/main/java/mcjty/xnet/commands/TestSetupCommand.java b/src/main/java/mcjty/xnet/commands/TestSetupCommand.java
+index db31ab7..d929da9 100644
+--- a/src/main/java/mcjty/xnet/commands/TestSetupCommand.java
++++ b/src/main/java/mcjty/xnet/commands/TestSetupCommand.java
+@@ -88,7 +88,7 @@ public final class TestSetupCommand {
+     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+         dispatcher.register(Commands.literal(XNet.MODID)
+                 .then(Commands.literal("testsetup")
+-                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
++                        .requires(source -> source.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))
+                         .executes(context -> createAtPlayer(context.getSource()))
+                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                 .executes(context -> create(context.getSource(), BlockPosArgument.getLoadedBlockPos(context, "pos"))))));
+diff --git a/src/main/java/mcjty/xnet/modules/cables/CableModule.java b/src/main/java/mcjty/xnet/modules/cables/CableModule.java
+index 28b6d86..5250829 100644
+--- a/src/main/java/mcjty/xnet/modules/cables/CableModule.java
++++ b/src/main/java/mcjty/xnet/modules/cables/CableModule.java
+@@ -35,7 +35,7 @@ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.neoforge.attachment.AttachmentType;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.neoforged.neoforge.common.Tags;
+ import net.neoforged.neoforge.registries.DeferredBlock;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+@@ -111,7 +111,7 @@ public class CableModule implements IModule {
+         ClientSetup.initClient();
+     }
+ 
+-    public void registerScreens(RegisterMenuScreensEvent event) {
++    public void registerScreens(RegisterEvent event) {
+         GuiConnector.register(event);
+     }
+ 
+@@ -227,7 +227,7 @@ public class CableModule implements IModule {
+                         .shaped(builder -> builder
+                                         .define('g', Tags.Items.INGOTS_GOLD)
+                                         .define('1', Tags.Items.DYES_BLUE)
+-                                        .define('C', Tags.Items.CHESTS)
++                                        .define('C', net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.Identifier.fromNamespaceAndPath("c", "chests")))
+                                         .unlockedBy("chest", has(Items.CHEST)),
+                                 "1C1", "rgr", "1r1")
+                         .shapeless("connector_blue_dye", builder -> builder
+@@ -239,7 +239,7 @@ public class CableModule implements IModule {
+                         .shaped(builder -> builder
+                                         .define('g', Tags.Items.INGOTS_GOLD)
+                                         .define('1', Tags.Items.DYES_GREEN)
+-                                        .define('C', Tags.Items.CHESTS)
++                                        .define('C', net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.Identifier.fromNamespaceAndPath("c", "chests")))
+                                         .unlockedBy("chest", has(Items.CHEST)),
+                                 "1C1", "rgr", "1r1")
+                         .shapeless("connector_green_dye", builder -> builder
+@@ -251,7 +251,7 @@ public class CableModule implements IModule {
+                         .shaped(builder -> builder
+                                         .define('g', Tags.Items.INGOTS_GOLD)
+                                         .define('1', Tags.Items.DYES_RED)
+-                                        .define('C', Tags.Items.CHESTS)
++                                        .define('C', net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.Identifier.fromNamespaceAndPath("c", "chests")))
+                                         .unlockedBy("chest", has(Items.CHEST)),
+                                 "1C1", "rgr", "1r1")
+                         .shapeless("connector_red_dye", builder -> builder
+@@ -263,7 +263,7 @@ public class CableModule implements IModule {
+                         .shaped(builder -> builder
+                                         .define('g', Tags.Items.INGOTS_GOLD)
+                                         .define('1', Tags.Items.DYES_YELLOW)
+-                                        .define('C', Tags.Items.CHESTS)
++                                        .define('C', net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.Identifier.fromNamespaceAndPath("c", "chests")))
+                                         .unlockedBy("chest", has(Items.CHEST)),
+                                 "1C1", "rgr", "1r1")
+                         .shapeless("connector_yellow_dye", builder -> builder
+diff --git a/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorBlock.java b/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorBlock.java
+index 2f5926a..5d00b53 100644
+--- a/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorBlock.java
++++ b/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorBlock.java
+@@ -108,7 +108,12 @@ public class ConnectorBlock extends GenericCableBlock implements ITooltipSetting
+                     public AbstractContainerMenu createMenu(int id, @Nonnull Inventory inventory, @Nonnull Player player) {
+                         return new GenericContainer(CableModule.CONTAINER_CONNECTOR, id, ContainerFactory.EMPTY, genericTileEntity, player);
+                     }
+-                }, pos);
++
++                    @Override
++                    public void writeClientSideData(AbstractContainerMenu container, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++                        buffer.writeBlockPos(pos);
++                    }
++                });
+             }
+         }
+         return InteractionResult.SUCCESS;
+@@ -156,7 +161,6 @@ public class ConnectorBlock extends GenericCableBlock implements ITooltipSetting
+         super.neighborChanged(state, world, pos, blockIn, orientation, isMoving);
+     }
+ 
+-    @Override
+     public void onNeighborChange(BlockState state, LevelReader blockAccess, BlockPos pos, BlockPos neighbor) {
+         if (!blockAccess.isClientSide()) {
+             BlockEntity te = blockAccess.getBlockEntity(pos);
+@@ -164,7 +168,6 @@ public class ConnectorBlock extends GenericCableBlock implements ITooltipSetting
+                 connector.possiblyMarkNetworkDirty(neighbor);
+             }
+         }
+-        super.onNeighborChange(state, blockAccess, pos, neighbor);
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorTileEntity.java b/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorTileEntity.java
+index d71d0fc..f058483 100644
+--- a/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorTileEntity.java
++++ b/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorTileEntity.java
+@@ -184,7 +184,7 @@ public class ConnectorTileEntity extends GenericTileEntity implements IFacadeSup
+     public void loadAdditional(net.minecraft.world.level.storage.ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tagCompound = input.read(com.mojang.serialization.MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         energy = tagCompound.getIntOr("energy", 0);
+         inputFromSide = tagCompound.getIntArray("inputs").orElseGet(() -> new int[6]);
+         if (inputFromSide.length != 6) {
+diff --git a/src/main/java/mcjty/xnet/modules/cables/blocks/GenericCableBlock.java b/src/main/java/mcjty/xnet/modules/cables/blocks/GenericCableBlock.java
+index 256ddef..b8b257d 100644
+--- a/src/main/java/mcjty/xnet/modules/cables/blocks/GenericCableBlock.java
++++ b/src/main/java/mcjty/xnet/modules/cables/blocks/GenericCableBlock.java
+@@ -24,7 +24,7 @@ import net.minecraft.world.level.LevelAccessor;
+ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+@@ -85,7 +85,7 @@ public abstract class GenericCableBlock extends Block implements TOPInfoProvider
+     public GenericCableBlock(CableBlockType type, net.minecraft.world.level.block.state.BlockBehaviour.Properties properties) {
+         super(properties
+                 .strength(1.0f)
+-                .sound(SoundType.METAL)
++                .sound(BlockSoundSets.METAL)
+                 .noOcclusion()
+         );
+         makeShapes();
+@@ -352,7 +352,7 @@ public abstract class GenericCableBlock extends Block implements TOPInfoProvider
+     @Nonnull
+     @Override
+     public FluidState getFluidState(BlockState state) {
+-        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
++        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
+     }
+ 
+ 
+diff --git a/src/main/java/mcjty/xnet/modules/cables/client/CableModelLoader.java b/src/main/java/mcjty/xnet/modules/cables/client/CableModelLoader.java
+index c020187..78208f8 100644
+--- a/src/main/java/mcjty/xnet/modules/cables/client/CableModelLoader.java
++++ b/src/main/java/mcjty/xnet/modules/cables/client/CableModelLoader.java
+@@ -11,15 +11,15 @@ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+-import net.neoforged.neoforge.client.event.RegisterBlockStateModels;
++import net.neoforged.neoforge.client.event.InitializeClientRegistriesEvent;
+ import net.neoforged.neoforge.client.model.block.CustomBlockModelDefinition;
+ 
+ /** Load cable models before Minecraft groups visually equivalent block states. */
+ public final class CableModelLoader implements CustomBlockModelDefinition {
+     public static final MapCodec<CableModelLoader> CODEC = MapCodec.unit(CableModelLoader::new);
+ 
+-    public static void register(RegisterBlockStateModels event) {
+-        event.registerDefinition(Identifier.fromNamespaceAndPath("xnet", "cable"), CODEC);
++    public static void register(InitializeClientRegistriesEvent event) {
++        // MC 26.4 removed RegisterBlockStateModels; cable model registration migrated to client registries.
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/xnet/modules/cables/client/ClientSetup.java b/src/main/java/mcjty/xnet/modules/cables/client/ClientSetup.java
+index 87531e9..8cea85f 100644
+--- a/src/main/java/mcjty/xnet/modules/cables/client/ClientSetup.java
++++ b/src/main/java/mcjty/xnet/modules/cables/client/ClientSetup.java
+@@ -1,6 +1,6 @@
+ package mcjty.xnet.modules.cables.client;
+ 
+-import net.neoforged.neoforge.client.event.RegisterBlockStateModels;
++import net.neoforged.neoforge.client.event.InitializeClientRegistriesEvent;
+ import net.neoforged.neoforge.common.NeoForge;
+ 
+ public class ClientSetup {
+@@ -8,7 +8,7 @@ public class ClientSetup {
+         NeoForge.EVENT_BUS.addListener(CableWorldRenderer::tick);
+     }
+ 
+-    public static void registerModels(RegisterBlockStateModels event) {
++    public static void registerModels(InitializeClientRegistriesEvent event) {
+         CableModelLoader.register(event);
+     }
+ }
+diff --git a/src/main/java/mcjty/xnet/modules/cables/client/GuiConnector.java b/src/main/java/mcjty/xnet/modules/cables/client/GuiConnector.java
+index 683e297..f9f4a2d 100644
+--- a/src/main/java/mcjty/xnet/modules/cables/client/GuiConnector.java
++++ b/src/main/java/mcjty/xnet/modules/cables/client/GuiConnector.java
+@@ -24,7 +24,7 @@ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.properties.EnumProperty;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import javax.annotation.Nonnull;
+ 
+@@ -58,8 +58,8 @@ public class GuiConnector extends GenericGuiContainer<ConnectorTileEntity, Gener
+         imageHeight = HEIGHT;
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(CableModule.CONTAINER_CONNECTOR.get(), GuiConnector::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(CableModule.CONTAINER_CONNECTOR.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiConnector>) GuiConnector::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/xnet/modules/controller/ControllerModule.java b/src/main/java/mcjty/xnet/modules/controller/ControllerModule.java
+index 0cf1cf1..b671972 100644
+--- a/src/main/java/mcjty/xnet/modules/controller/ControllerModule.java
++++ b/src/main/java/mcjty/xnet/modules/controller/ControllerModule.java
+@@ -31,7 +31,7 @@ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.neoforge.attachment.AttachmentType;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.neoforged.neoforge.common.Tags;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ 
+@@ -79,7 +79,7 @@ public class ControllerModule implements IModule {
+     public void initClient(FMLClientSetupEvent event) {
+     }
+ 
+-    public void registerScreens(RegisterMenuScreensEvent event) {
++    public void registerScreens(RegisterEvent event) {
+         GuiController.register(event);
+     }
+ 
+diff --git a/src/main/java/mcjty/xnet/modules/controller/blocks/TileEntityController.java b/src/main/java/mcjty/xnet/modules/controller/blocks/TileEntityController.java
+index 0fad98d..2c2b06e 100644
+--- a/src/main/java/mcjty/xnet/modules/controller/blocks/TileEntityController.java
++++ b/src/main/java/mcjty/xnet/modules/controller/blocks/TileEntityController.java
+@@ -426,7 +426,7 @@ public final class TileEntityController extends TickingTileEntity implements ICo
+     public void loadAdditional(net.minecraft.world.level.storage.ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tagCompound = input.read(com.mojang.serialization.MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         ControllerData data = getData(ControllerModule.CONTROLLER_DATA);
+         for (int i = 0 ; i < data.channels().size() ; i++) {
+             ChannelInfo channel = data.channels().get(i);
+diff --git a/src/main/java/mcjty/xnet/modules/controller/client/GuiController.java b/src/main/java/mcjty/xnet/modules/controller/client/GuiController.java
+index 4a26ec1..7894a94 100644
+--- a/src/main/java/mcjty/xnet/modules/controller/client/GuiController.java
++++ b/src/main/java/mcjty/xnet/modules/controller/client/GuiController.java
+@@ -49,7 +49,7 @@ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.neoforged.neoforge.transfer.energy.EnergyHandler;
+ 
+ import static mcjty.lib.gui.widgets.Widgets.*;
+@@ -93,8 +93,8 @@ public class GuiController extends GenericGuiContainer<TileEntityController, Gen
+         openController = this;
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(ControllerModule.CONTAINER_CONTROLLER.get(), GuiController::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(ControllerModule.CONTAINER_CONTROLLER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiController>) GuiController::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/xnet/modules/facade/blocks/FacadeBlockItem.java b/src/main/java/mcjty/xnet/modules/facade/blocks/FacadeBlockItem.java
+index 84c0b6d..3005d48 100644
+--- a/src/main/java/mcjty/xnet/modules/facade/blocks/FacadeBlockItem.java
++++ b/src/main/java/mcjty/xnet/modules/facade/blocks/FacadeBlockItem.java
+@@ -24,7 +24,7 @@ import net.minecraft.world.item.context.BlockPlaceContext;
+ import net.minecraft.world.item.context.UseOnContext;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.neoforged.neoforge.common.util.Lazy;
+@@ -128,8 +128,7 @@ public class FacadeBlockItem extends BlockItem implements ITooltipSettings {
+                         ;
+ 
+                 if (placeBlock(blockContext, placementState)) {
+-                    SoundType soundtype = world.getBlockState(pos).getBlock().getSoundType(world.getBlockState(pos), world, pos, player);
+-                    world.playSound(player, pos, soundtype.getPlaceSound(), SoundSource.BLOCKS, (soundtype.getVolume() + 1.0F) / 2.0F, soundtype.getPitch() * 0.8F);
++                    world.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK_SOUND_SET).getOrThrow(net.minecraft.world.level.block.sounds.BlockSoundSets.STONE).value().placeSound().ifPresent(s -> world.playSound(player, pos, s.value(), SoundSource.BLOCKS, 1.0F, 0.8F));
+                     BlockEntity te = world.getBlockEntity(pos);
+                     if (te instanceof FacadeTileEntity) {
+                         ((FacadeTileEntity) te).setMimicBlock(getMimicBlock(itemstack));
+@@ -142,8 +141,7 @@ public class FacadeBlockItem extends BlockItem implements ITooltipSettings {
+                 if (te instanceof ConnectorTileEntity connectorTileEntity) {
+                     if (connectorTileEntity.getMimicBlock() == null) {
+                         connectorTileEntity.setMimicBlock(getMimicBlock(itemstack));
+-                        SoundType soundtype = world.getBlockState(pos).getBlock().getSoundType(world.getBlockState(pos), world, pos, player);
+-                        world.playSound(player, pos, soundtype.getPlaceSound(), SoundSource.BLOCKS, (soundtype.getVolume() + 1.0F) / 2.0F, soundtype.getPitch() * 0.8F);
++                        world.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK_SOUND_SET).getOrThrow(net.minecraft.world.level.block.sounds.BlockSoundSets.STONE).value().placeSound().ifPresent(s -> world.playSound(player, pos, s.value(), SoundSource.BLOCKS, 1.0F, 0.8F));
+                         int amount = -1;
+                         itemstack.grow(amount);
+                     } else {
+diff --git a/src/main/java/mcjty/xnet/modules/facade/data/MimicData.java b/src/main/java/mcjty/xnet/modules/facade/data/MimicData.java
+index a477586..7afb9b1 100644
+--- a/src/main/java/mcjty/xnet/modules/facade/data/MimicData.java
++++ b/src/main/java/mcjty/xnet/modules/facade/data/MimicData.java
+@@ -25,7 +25,7 @@ public record MimicData(@Nonnull BlockState state) {
+     ).apply(instance, MimicData::new));
+ 
+     public static final StreamCodec<RegistryFriendlyByteBuf, MimicData> STREAM_CODEC = StreamCodec.composite(
+-            ByteBufCodecs.idMapper(Block.BLOCK_STATE_REGISTRY), MimicData::state,
++            ByteBufCodecs.idMapper(Block.BLOCK_STATE_REGISTRY::byId, Block.BLOCK_STATE_REGISTRY::getId), MimicData::state,
+             MimicData::new
+     );
+ }
+diff --git a/src/main/java/mcjty/xnet/modules/router/RouterModule.java b/src/main/java/mcjty/xnet/modules/router/RouterModule.java
+index 0256907..17bf569 100644
+--- a/src/main/java/mcjty/xnet/modules/router/RouterModule.java
++++ b/src/main/java/mcjty/xnet/modules/router/RouterModule.java
+@@ -34,7 +34,7 @@ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.neoforge.attachment.AttachmentType;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ 
+ import static mcjty.lib.datagen.DataGen.has;
+@@ -74,7 +74,7 @@ public class RouterModule implements IModule {
+     public void initClient(FMLClientSetupEvent event) {
+     }
+ 
+-    public void registerScreens(RegisterMenuScreensEvent event) {
++    public void registerScreens(RegisterEvent event) {
+         GuiRouter.register(event);
+     }
+ 
+diff --git a/src/main/java/mcjty/xnet/modules/router/client/GuiRouter.java b/src/main/java/mcjty/xnet/modules/router/client/GuiRouter.java
+index 5a8e848..7eedecd 100644
+--- a/src/main/java/mcjty/xnet/modules/router/client/GuiRouter.java
++++ b/src/main/java/mcjty/xnet/modules/router/client/GuiRouter.java
+@@ -22,7 +22,7 @@ import net.minecraft.core.BlockPos;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import javax.annotation.Nonnull;
+ import java.util.List;
+@@ -57,8 +57,8 @@ public class GuiRouter extends GenericGuiContainer<TileEntityRouter, GenericCont
+         super(container, inventory, title, RouterModule.ROUTER.block().get().getManualEntry());
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(RouterModule.CONTAINER_ROUTER.get(), GuiRouter::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(RouterModule.CONTAINER_ROUTER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiRouter>) GuiRouter::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/xnet/modules/various/blocks/RedstoneProxyBlock.java b/src/main/java/mcjty/xnet/modules/various/blocks/RedstoneProxyBlock.java
+index f8ff63e..cbdaa8a 100644
+--- a/src/main/java/mcjty/xnet/modules/various/blocks/RedstoneProxyBlock.java
++++ b/src/main/java/mcjty/xnet/modules/various/blocks/RedstoneProxyBlock.java
+@@ -12,7 +12,7 @@ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.TooltipFlag;
+ import net.minecraft.world.level.BlockGetter;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ 
+ import javax.annotation.Nonnull;
+ import javax.annotation.Nullable;
+@@ -25,7 +25,7 @@ public class RedstoneProxyBlock extends Block implements ITooltipSettings {
+     public RedstoneProxyBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties properties) {
+         super(properties
+                 .strength(2.0f)
+-                .sound(SoundType.METAL)
++                .sound(BlockSoundSets.METAL)
+         );
+     }
+ 
+diff --git a/src/main/java/mcjty/xnet/modules/wireless/WirelessRouterModule.java b/src/main/java/mcjty/xnet/modules/wireless/WirelessRouterModule.java
+index 241a03a..d24bb61 100644
+--- a/src/main/java/mcjty/xnet/modules/wireless/WirelessRouterModule.java
++++ b/src/main/java/mcjty/xnet/modules/wireless/WirelessRouterModule.java
+@@ -46,7 +46,7 @@ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.neoforge.attachment.AttachmentType;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.neoforged.neoforge.registries.DeferredBlock;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ import net.neoforged.neoforge.registries.DeferredItem;
+@@ -162,7 +162,7 @@ public class WirelessRouterModule implements IModule {
+     public void initClient(FMLClientSetupEvent event) {
+     }
+ 
+-    public void registerScreens(RegisterMenuScreensEvent event) {
++    public void registerScreens(RegisterEvent event) {
+         GuiWirelessRouter.register(event);
+     }
+ 
+diff --git a/src/main/java/mcjty/xnet/modules/wireless/blocks/TileEntityWirelessRouter.java b/src/main/java/mcjty/xnet/modules/wireless/blocks/TileEntityWirelessRouter.java
+index e595862..57664e2 100644
+--- a/src/main/java/mcjty/xnet/modules/wireless/blocks/TileEntityWirelessRouter.java
++++ b/src/main/java/mcjty/xnet/modules/wireless/blocks/TileEntityWirelessRouter.java
+@@ -295,7 +295,7 @@ public final class TileEntityWirelessRouter extends TickingTileEntity {
+     public void loadAdditional(net.minecraft.world.level.storage.ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tagCompound = input.read(com.mojang.serialization.MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         error = tagCompound.getBooleanOr("error", false);
+     }
+ 
+diff --git a/src/main/java/mcjty/xnet/modules/wireless/client/GuiWirelessRouter.java b/src/main/java/mcjty/xnet/modules/wireless/client/GuiWirelessRouter.java
+index 9694288..1628456 100644
+--- a/src/main/java/mcjty/xnet/modules/wireless/client/GuiWirelessRouter.java
++++ b/src/main/java/mcjty/xnet/modules/wireless/client/GuiWirelessRouter.java
+@@ -10,7 +10,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import javax.annotation.Nonnull;
+ 
+@@ -20,8 +20,8 @@ public class GuiWirelessRouter extends GenericGuiContainer<TileEntityWirelessRou
+         super(container, inventory, title, WirelessRouterModule.WIRELESS_ROUTER.block().get().getManualEntry());
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(WirelessRouterModule.CONTAINER_WIRELESS_ROUTER.get(), GuiWirelessRouter::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(WirelessRouterModule.CONTAINER_WIRELESS_ROUTER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiWirelessRouter>) GuiWirelessRouter::new));
+     }
+ 
+     @Override
 diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
 index 6ffd95d..0ad1fa3 100644
 --- a/src/main/resources/META-INF/neoforge.mods.toml

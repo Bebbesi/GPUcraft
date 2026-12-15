@@ -514,18 +514,21 @@ index b2547a6..180593f 100644
  				finishEffect(level, effect);
  				iterator.remove();
 diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackCommand.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackCommand.java
-index ff6e375..4f5d745 100644
+index ff6e375..8dbcbfc 100644
 --- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackCommand.java
 +++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackCommand.java
-@@ -4,46 +4,17 @@ import com.mojang.brigadier.CommandDispatcher;
+@@ -2,57 +2,28 @@ package net.p3pp3rf1y.sophisticatedbackpacks.command;
+ 
+ import com.mojang.brigadier.CommandDispatcher;
  import com.mojang.brigadier.tree.LiteralCommandNode;
++import net.minecraft.commands.CommandPermissionLevels;
  import net.minecraft.commands.CommandSourceStack;
  import net.minecraft.commands.Commands;
 -import net.minecraft.commands.synchronization.ArgumentTypeInfo;
 -import net.minecraft.commands.synchronization.ArgumentTypeInfos;
 -import net.minecraft.commands.synchronization.SingletonArgumentInfo;
 -import net.minecraft.core.registries.Registries;
- import net.minecraft.server.permissions.Permissions;
+-import net.minecraft.server.permissions.Permissions;
  import net.neoforged.bus.api.IEventBus;
  import net.neoforged.neoforge.common.NeoForge;
  import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -564,6 +567,17 @@ index ff6e375..4f5d745 100644
  		NeoForge.EVENT_BUS.addListener(BackpackCommand::registerCommands);
  	}
  
+ 	private static void registerCommands(RegisterCommandsEvent event) {
+ 		CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
+ 		LiteralCommandNode<CommandSourceStack> mainNode = dispatcher
+-				.register(Commands.literal("sb").requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)).then(ListCommand.register())
++				.register(Commands.literal("sb").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).then(ListCommand.register())
+ 						.then(GiveCommand.register()).then(RemoveNonPlayerCommand.register()).then(TemplateCommand.register(event)));
+ 		dispatcher.register(
+-				Commands.literal("sophisticatedbackpacks").requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)).redirect(mainNode));
++				Commands.literal("sophisticatedbackpacks").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).redirect(mainNode));
+ 	}
+ }
 diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackItemArgumentType.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackItemArgumentType.java
 index fc336a9..513d2a6 100644
 --- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackItemArgumentType.java
@@ -630,7 +644,7 @@ index fc336a9..513d2a6 100644
  	}
  }
 diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackPlayerArgumentType.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackPlayerArgumentType.java
-index 652a4bb..44f15e7 100644
+index 652a4bb..fd8184b 100644
 --- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackPlayerArgumentType.java
 +++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackPlayerArgumentType.java
 @@ -1,42 +1,25 @@
@@ -638,13 +652,13 @@ index 652a4bb..44f15e7 100644
  
 -import com.mojang.brigadier.StringReader;
  import com.mojang.brigadier.arguments.ArgumentType;
-+import com.mojang.brigadier.arguments.StringArgumentType;
  import com.mojang.brigadier.context.CommandContext;
 -import com.mojang.brigadier.exceptions.CommandSyntaxException;
  import com.mojang.brigadier.suggestion.Suggestions;
  import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 -import net.minecraft.commands.CommandSourceStack;
 -import net.minecraft.commands.SharedSuggestionProvider;
++import net.minecraft.commands.arguments.StringArgument;
 +import net.minecraft.commands.suggestions.SuggestionContext;
  import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackAccessLogger;
  
@@ -670,7 +684,7 @@ index 652a4bb..44f15e7 100644
 -		}
 -		return Suggestions.empty();
 +	public static ArgumentType<String> playerName() {
-+		return StringArgumentType.string();
++		return StringArgument.string();
  	}
  
 -	public static BackpackPlayerArgumentType playerName() {
@@ -885,52 +899,137 @@ index fc08821..ee65436 100644
  	}
  }
 diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/DynamicCommand.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/DynamicCommand.java
-index 47788c2..2c06f0e 100644
+index 47788c2..94e4684 100644
 --- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/DynamicCommand.java
 +++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/DynamicCommand.java
-@@ -54,14 +54,14 @@ public class DynamicCommand {
+@@ -2,13 +2,13 @@ package net.p3pp3rf1y.sophisticatedbackpacks.command;
+ 
+ import com.google.common.cache.Cache;
+ import com.google.common.cache.CacheBuilder;
+-import com.mojang.brigadier.arguments.IntegerArgumentType;
+-import com.mojang.brigadier.arguments.StringArgumentType;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import net.minecraft.commands.CommandBuildContext;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.commands.arguments.IntegerArgument;
++import net.minecraft.commands.arguments.StringArgument;
+ import net.minecraft.commands.arguments.item.ItemArgument;
+ import net.minecraft.commands.arguments.item.ItemInput;
+ import net.minecraft.core.registries.BuiltInRegistries;
+@@ -44,7 +44,7 @@ public class DynamicCommand {
+ 	static ArgumentBuilder<CommandSourceStack, ?> register(CommandBuildContext commandBuildContext) {
+ 		return Commands.literal("dynamic")
+ 				.then(Commands.literal("begin")
+-						.then(Commands.argument("templateName", StringArgumentType.word())
++						.then(Commands.argument("templateName", StringArgument.word())
+ 								.then(Commands.argument("backpackItem", BackpackItemArgumentType.item(commandBuildContext))
+ 										.executes(context -> beginNewDynamic(context.getSource(), context.getArgument("templateName", String.class),
+ 												BackpackItemArgumentType.getItem(context, "backpackItem"))))
+@@ -52,27 +52,27 @@ public class DynamicCommand {
+ 										.executes(context -> beginBasedDynamic(context.getSource(), context.getArgument("templateName", String.class),
+ 												BackpackTemplateArgumentType.getId(context, "baseTemplateName"))))))
  				.then(Commands.literal("addItem")
- 						.then(Commands.argument("templateName", StringArgumentType.word())
- 								.then(Commands.argument("slot", IntegerArgumentType.integer())
+-						.then(Commands.argument("templateName", StringArgumentType.word())
+-								.then(Commands.argument("slot", IntegerArgumentType.integer())
 -										.then(Commands.argument("item", ItemArgument.item(commandBuildContext))
++						.then(Commands.argument("templateName", StringArgument.word())
++								.then(Commands.argument("slot", IntegerArgument.integer())
 +										.then(Commands.argument("item", ItemArgument.item())
  												.executes(context -> addDynamic(context.getSource(), context.getArgument("templateName", String.class),
- 														IntegerArgumentType.getInteger(context, "slot"), ItemArgument.getItem(context, "item"), 1, false))
- 												.then(Commands.argument("count", IntegerArgumentType.integer(1))
+-														IntegerArgumentType.getInteger(context, "slot"), ItemArgument.getItem(context, "item"), 1, false))
+-												.then(Commands.argument("count", IntegerArgumentType.integer(1))
++														IntegerArgument.getInteger(context, "slot"), ItemArgument.getItem(context, "item"), 1, false))
++												.then(Commands.argument("count", IntegerArgument.integer(1))
  														.executes(context -> addDynamic(context.getSource(), context.getArgument("templateName", String.class),
- 																IntegerArgumentType.getInteger(context, "slot"), ItemArgument.getItem(context, "item"),
- 																IntegerArgumentType.getInteger(context, "count"), false)))))
+-																IntegerArgumentType.getInteger(context, "slot"), ItemArgument.getItem(context, "item"),
+-																IntegerArgumentType.getInteger(context, "count"), false)))))
 -								.then(Commands.argument("item", ItemArgument.item(commandBuildContext))
++																IntegerArgument.getInteger(context, "slot"), ItemArgument.getItem(context, "item"),
++																IntegerArgument.getInteger(context, "count"), false)))))
 +								.then(Commands.argument("item", ItemArgument.item())
  										.executes(context -> addDynamic(context.getSource(), context.getArgument("templateName", String.class), -1,
  												ItemArgument.getItem(context, "item"), 1, false))
- 										.then(Commands.argument("count", IntegerArgumentType.integer(1))
-diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/GiveCommand.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/GiveCommand.java
-index 8d16e84..e999935 100644
---- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/GiveCommand.java
-+++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/GiveCommand.java
-@@ -30,7 +30,7 @@ public class GiveCommand {
- 	static ArgumentBuilder<CommandSourceStack, ?> register() {
- 		return Commands.literal("give")
- 				.then(Commands.argument("targets", EntityArgument.players())
--						.then(Commands.argument("backpackUuid", BackpackUUIDArgumentType.backpackUuid()).executes(context -> giveBackpack(context.getSource(),
-+						.then(Commands.argument("backpackUuid", BackpackUUIDArgumentType.backpackUuid()).suggests(BackpackUUIDArgumentType::suggest).executes(context -> giveBackpack(context.getSource(),
- 								context.getArgument("backpackUuid", UUID.class), EntityArgument.getPlayers(context, "targets")))));
+-										.then(Commands.argument("count", IntegerArgumentType.integer(1))
++										.then(Commands.argument("count", IntegerArgument.integer(1))
+ 												.executes(context -> addDynamic(context.getSource(), context.getArgument("templateName", String.class), -1,
+-														ItemArgument.getItem(context, "item"), IntegerArgumentType.getInteger(context, "count"), false))))))
++														ItemArgument.getItem(context, "item"), IntegerArgument.getInteger(context, "count"), false))))))
+ 				.then(Commands.literal("addUpgrade")
+-						.then(Commands.argument("templateName", StringArgumentType.word())
++						.then(Commands.argument("templateName", StringArgument.word())
+ 								.then(Commands.argument("item", BackpackUpgradeItemArgumentType.item(commandBuildContext))
+ 										.executes(context -> addDynamic(context.getSource(), context.getArgument("templateName", String.class), -1,
+ 												ItemArgument.getItem(context, "item"), 1, true)))))
+-				.then(Commands.literal("end").then(Commands.argument("templateName", StringArgumentType.word())
++				.then(Commands.literal("end").then(Commands.argument("templateName", StringArgument.word())
+ 						.executes(context -> endDynamic(context.getSource(), context.getArgument("templateName", String.class)))));
  	}
  
-diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/ListCommand.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/ListCommand.java
-index 5c8b151..d99b706 100644
---- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/ListCommand.java
-+++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/ListCommand.java
-@@ -21,7 +21,7 @@ public class ListCommand {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/RemoveNonPlayerCommand.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/RemoveNonPlayerCommand.java
+index 558d0bd..df45466 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/RemoveNonPlayerCommand.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/RemoveNonPlayerCommand.java
+@@ -1,9 +1,9 @@
+ package net.p3pp3rf1y.sophisticatedbackpacks.command;
+ 
+-import com.mojang.brigadier.arguments.BoolArgumentType;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.commands.arguments.BooleanArgument;
+ import net.minecraft.network.chat.Component;
+ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackStorage;
+ 
+@@ -13,8 +13,8 @@ public class RemoveNonPlayerCommand {
+ 
  	@SuppressWarnings("java:S1452")
  	static ArgumentBuilder<CommandSourceStack, ?> register() {
- 		return Commands.literal("list").executes(context -> printBackpackList(new ArrayList<>(BackpackAccessLogger.getAllBackpackLogs()), context.getSource()))
--				.then(Commands.argument("playerName", BackpackPlayerArgumentType.playerName())
-+				.then(Commands.argument("playerName", BackpackPlayerArgumentType.playerName()).suggests(BackpackPlayerArgumentType::suggest)
- 						.executes(context -> printBackpackList(
- 								new ArrayList<>(BackpackAccessLogger.getBackpackLogsForPlayer(context.getArgument("playerName", String.class))),
- 								context.getSource())));
+-		return Commands.literal("removeNonPlayer").then(Commands.argument("onlyWithEmptyInventory", BoolArgumentType.bool())
+-				.executes(context -> removeNonPlayerBackpacks(context.getSource(), BoolArgumentType.getBool(context, "onlyWithEmptyInventory"))));
++		return Commands.literal("removeNonPlayer").then(Commands.argument("onlyWithEmptyInventory", BooleanArgument.bool())
++				.executes(context -> removeNonPlayerBackpacks(context.getSource(), BooleanArgument.getBool(context, "onlyWithEmptyInventory"))));
+ 	}
+ 
+ 	private static int removeNonPlayerBackpacks(CommandSourceStack source, boolean onlyWithEmptyInventory) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/TemplateCommand.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/TemplateCommand.java
+index 38009b5..7512fa3 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/TemplateCommand.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/TemplateCommand.java
+@@ -1,10 +1,10 @@
+ package net.p3pp3rf1y.sophisticatedbackpacks.command;
+ 
+-import com.mojang.brigadier.arguments.BoolArgumentType;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.commands.arguments.BooleanArgument;
+ import net.minecraft.commands.arguments.EntityArgument;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.ClickEvent;
+@@ -44,9 +44,9 @@ public class TemplateCommand {
+ 				.then(Commands.literal("create")
+ 						.then(Commands.argument("templateName", BackpackTemplateArgumentType.templateName())
+ 								.executes(context -> createTemplate(context.getSource(), BackpackTemplateArgumentType.getId(context, "templateName"), false))
+-								.then(Commands.argument("override", BoolArgumentType.bool())
++								.then(Commands.argument("override", BooleanArgument.bool())
+ 										.executes(context -> createTemplate(context.getSource(), BackpackTemplateArgumentType.getId(context, "templateName"),
+-												BoolArgumentType.getBool(context, "override"))))))
++												BooleanArgument.getBool(context, "override"))))))
+ 				.then(Commands.literal("delete")
+ 						.then(Commands.argument("templateName", BackpackTemplateArgumentType.templateName(false))
+ 								.executes(context -> deleteTemplate(context.getSource(), BackpackTemplateArgumentType.getId(context, "templateName")))))
+@@ -60,7 +60,7 @@ public class TemplateCommand {
+ 				.then(Commands.literal("export")
+ 						.then(Commands.argument("templateName", BackpackTemplateArgumentType.templateName())
+ 								.executes(context -> exportTemplate(context.getSource(), BackpackTemplateArgumentType.getId(context, "templateName"), false))
+-								.then(Commands.argument("delete", BoolArgumentType.bool()).executes(
++								.then(Commands.argument("delete", BooleanArgument.bool()).executes(
+ 										context -> exportTemplate(context.getSource(), BackpackTemplateArgumentType.getId(context, "templateName"), true)))));
+ 	}
+ 
 diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/common/gui/BackpackContainer.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/common/gui/BackpackContainer.java
 index 27e398b..cbb5cb2 100644
 --- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/common/gui/BackpackContainer.java

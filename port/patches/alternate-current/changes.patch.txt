@@ -151,34 +151,67 @@ index 23449a2..fa8eaad 100644
  validateDistributionUrl=true
  zipStoreBase=GRADLE_USER_HOME
 diff --git a/src/main/java/alternate/current/command/AlternateCurrentCommand.java b/src/main/java/alternate/current/command/AlternateCurrentCommand.java
-index 9149c96..90101ed 100644
+index 9149c96..431f213 100644
 --- a/src/main/java/alternate/current/command/AlternateCurrentCommand.java
 +++ b/src/main/java/alternate/current/command/AlternateCurrentCommand.java
-@@ -16,7 +16,6 @@ import alternate.current.wire.WireHandler;
+@@ -2,7 +2,6 @@ package alternate.current.command;
  
+ import com.mojang.brigadier.Command;
+ import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.StringArgumentType;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+@@ -14,12 +13,12 @@ import alternate.current.util.profiler.ProfilerResults;
+ import alternate.current.wire.UpdateOrder;
+ import alternate.current.wire.WireHandler;
+ 
++import net.minecraft.commands.CommandPermissionLevels;
  import net.minecraft.commands.CommandSourceStack;
  import net.minecraft.commands.Commands;
 -import net.minecraft.commands.SharedSuggestionProvider;
++import net.minecraft.commands.arguments.StringArgument;
  import net.minecraft.network.chat.Component;
  import net.minecraft.server.level.ServerLevel;
- import net.minecraft.server.permissions.Permissions;
-@@ -52,7 +51,15 @@ public class AlternateCurrentCommand {
+-import net.minecraft.server.permissions.Permissions;
+ 
+ public class AlternateCurrentCommand {
+ 
+@@ -39,7 +38,7 @@ public class AlternateCurrentCommand {
+ 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+ 		LiteralArgumentBuilder<CommandSourceStack> builder = Commands.
+ 			literal("alternatecurrent").
+-			requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR)).
++			requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_MODERATORS)).
+ 			executes(context -> queryEnabled(context.getSource())).
+ 			then(Commands.
+ 				literal("on").
+@@ -51,19 +50,19 @@ public class AlternateCurrentCommand {
+ 				literal("updateOrder").
  				executes(context -> queryUpdateOrder(context.getSource())).
  				then(Commands.
- 					argument("updateOrder", StringArgumentType.word()).
+-					argument("updateOrder", StringArgumentType.word()).
 -					suggests((context, suggestionBuilder) -> SharedSuggestionProvider.suggest(UPDATE_ORDERS, suggestionBuilder)).
-+					suggests((context, suggestionBuilder) -> {
-+						String remaining = suggestionBuilder.getRemainingLowerCase();
-+						for (String order : UPDATE_ORDERS) {
-+							if (order.toLowerCase(java.util.Locale.ROOT).startsWith(remaining)) {
-+								suggestionBuilder.suggest(order);
-+							}
-+						}
-+						return suggestionBuilder.buildFuture();
-+					}).
- 					executes(context -> setUpdateOrder(context.getSource(), parseUpdateOrder(context, "updateOrder"))))).
- 			then(Commands.
+-					executes(context -> setUpdateOrder(context.getSource(), parseUpdateOrder(context, "updateOrder"))))).
+-			then(Commands.
++					argument("updateOrder", StringArgument.word()).
++					executes(context -> setUpdateOrder(context.getSource(), parseUpdateOrder(context, "updateOrder")))));
++		if (AlternateCurrentMod.DEBUG) {
++			builder.then(Commands.
  				literal("resetProfiler").
+-				requires(source -> AlternateCurrentMod.DEBUG).
+ 				executes(context -> resetProfiler(context.getSource())));
++		}
+ 
+ 		dispatcher.register(builder);
+ 	}
+ 
+ 	private static UpdateOrder parseUpdateOrder(CommandContext<CommandSourceStack> context, String name) throws CommandSyntaxException {
+-		String value = StringArgumentType.getString(context, name);
++		String value = StringArgument.getString(context, name);
+ 
+ 		try {
+ 			return UpdateOrder.byId(value);
 diff --git a/src/main/java/alternate/current/mixin/ServerLevelMixin.java b/src/main/java/alternate/current/mixin/ServerLevelMixin.java
 index f5838e4..c5592d7 100644
 --- a/src/main/java/alternate/current/mixin/ServerLevelMixin.java

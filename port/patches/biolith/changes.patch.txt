@@ -1,0 +1,206 @@
+diff --git a/build.gradle b/build.gradle
+index 37ace3a..50be07c 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,7 +1,7 @@
+ import groovy.xml.XmlSlurper
+ 
+ plugins {
+-    id 'org.relativitymc.neo-loom' version '1.18.+' apply false
++    id 'org.relativitymc.neo-loom' version '1.19.5' apply false
+ }
+ 
+ subprojects {
+diff --git a/common/src/main/java/com/terraformersmc/biolith/impl/biome/DimensionBiomePlacement.java b/common/src/main/java/com/terraformersmc/biolith/impl/biome/DimensionBiomePlacement.java
+index 4a87697..094ce55 100644
+--- a/common/src/main/java/com/terraformersmc/biolith/impl/biome/DimensionBiomePlacement.java
++++ b/common/src/main/java/com/terraformersmc/biolith/impl/biome/DimensionBiomePlacement.java
+@@ -336,7 +336,7 @@ public abstract class DimensionBiomePlacement {
+     // Approximation of normalizing K.jpg OpenSimplex2(F) values in [-1,1] to unbiased values in [0,1).
+     // It's pretty close but values dip a bit near the edges and 1% at the +1 edge is a bit high.
+     protected double normalize(double value) {
+-        return Mth.clamp(value * 0.5375D + 0.5D, 0D, 1D - Double.MIN_NORMAL);
++        return Math.clamp(value * 0.5375D + 0.5D, 0D, 1D - Double.MIN_NORMAL);
+     }
+ 
+     protected record PlacementRequest(Climate.ParameterPoint hypercube, ResourceKey<Biome> biome, boolean fromData) {
+@@ -350,7 +350,7 @@ public abstract class DimensionBiomePlacement {
+ 
+     protected record ReplacementRequest(ResourceKey<Biome> biome, double rate, @Nullable Holder<Biome> biomeEntry, double start, double end, boolean fromData) {
+         public ReplacementRequest {
+-            rate = Mth.clamp(rate, 0D, 1D);
++            rate = Math.clamp(rate, 0D, 1D);
+         }
+ 
+         static ReplacementRequest of(ResourceKey<Biome> biome, double rate, boolean fromData) {
+@@ -439,7 +439,7 @@ public abstract class DimensionBiomePlacement {
+                     maxRate = request.rate;
+                 }
+             }
+-            vanilla = Mth.clamp(1D - maxRate, 0D, 1D);
++            vanilla = Math.clamp(1D - maxRate, 0D, 1D);
+             scale = locus + vanilla;
+ 
+             // Add a special request with a place-holder for the vanilla biome, if/when it still generates.
+diff --git a/common/src/main/java/com/terraformersmc/biolith/impl/biome/EndBiomePlacement.java b/common/src/main/java/com/terraformersmc/biolith/impl/biome/EndBiomePlacement.java
+index 08f6748..f667d5e 100644
+--- a/common/src/main/java/com/terraformersmc/biolith/impl/biome/EndBiomePlacement.java
++++ b/common/src/main/java/com/terraformersmc/biolith/impl/biome/EndBiomePlacement.java
+@@ -130,7 +130,7 @@ public class EndBiomePlacement extends DimensionBiomePlacement {
+         return new Climate.TargetPoint(
+                 Climate.quantizeCoord(temperatureNoise.sample(x / 576d, z / 576d)),
+                 Climate.quantizeCoord(humidityNoise.sample(x / 448d, z / 448d)),
+-                originalBiome.is(Biomes.THE_END) ? 0L : Climate.quantizeCoord(Mth.clamp((float) erosion + 0.0625f, -1f, 1f)),
++                originalBiome.is(Biomes.THE_END) ? 0L : Climate.quantizeCoord(Math.clamp((float) erosion + 0.0625f, -1f, 1f)),
+                 Climate.quantizeCoord((float) erosion),
+                 156L * (56 - y),
+                 Climate.quantizeCoord(weirdnessNoise.sample(x / 192d, z / 192d))
+diff --git a/common/src/main/java/com/terraformersmc/biolith/impl/biomeperimeters/BiomePerimetersImpl.java b/common/src/main/java/com/terraformersmc/biolith/impl/biomeperimeters/BiomePerimetersImpl.java
+index a8af653..c714f8f 100644
+--- a/common/src/main/java/com/terraformersmc/biolith/impl/biomeperimeters/BiomePerimetersImpl.java
++++ b/common/src/main/java/com/terraformersmc/biolith/impl/biomeperimeters/BiomePerimetersImpl.java
+@@ -113,7 +113,7 @@ public class BiomePerimetersImpl implements BiomePerimeters {
+ 		Function<BlockPos, Holder<Biome>> getBiomeFunction = biomeManager::getBiome;
+ 		if (biomeManager.noiseBiomeSource instanceof WorldGenRegion chunkRegion) {
+ 			ServerLevel world = chunkRegion.level;
+-			getBiomeFunction = (blockPos) -> world.getUncachedNoiseBiome(
++			getBiomeFunction = (blockPos) -> world.getUncachedBiome(
+ 					QuartPos.fromBlock(blockPos.getX()),
+ 					QuartPos.fromBlock(blockPos.getY()),
+ 					QuartPos.fromBlock(blockPos.getZ())
+@@ -350,7 +350,7 @@ public class BiomePerimetersImpl implements BiomePerimeters {
+ 			}
+ 		}
+ 
+-		distance = Math.round(Mth.clamp(proposed, lower, upper));
++		distance = Math.round(Math.clamp(proposed, lower, upper));
+ 		getCache(threadLocalCache, ChunkPos.containing(pos)).biomeCache.put(CacheRecord.getIndex(pos), distance);
+ 
+ 		return distance;
+@@ -365,7 +365,7 @@ public class BiomePerimetersImpl implements BiomePerimeters {
+ 		if (biomeAccess.noiseBiomeSource instanceof WorldGenRegion chunkRegion) {
+ 			ServerLevel world = chunkRegion.level;
+ 
+-			return (pos) -> VanillaCompat.callFunctionWithSmoothedBiomeCoords(world::getUncachedNoiseBiome, pos, world.getSeed());
++			return (pos) -> VanillaCompat.callFunctionWithSmoothedBiomeCoords(world::getUncachedBiome, pos, world.getSeed());
+ 		}
+ 
+ 		// Fall back to the vanilla getBiome, which may work with some other biome access implementations...
+diff --git a/common/src/main/java/com/terraformersmc/biolith/impl/commands/BiolithDescribeCommand.java b/common/src/main/java/com/terraformersmc/biolith/impl/commands/BiolithDescribeCommand.java
+index 092a11c..7931799 100644
+--- a/common/src/main/java/com/terraformersmc/biolith/impl/commands/BiolithDescribeCommand.java
++++ b/common/src/main/java/com/terraformersmc/biolith/impl/commands/BiolithDescribeCommand.java
+@@ -23,7 +23,7 @@ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.util.InclusiveRange;
+ import net.minecraft.world.level.biome.Biome;
+-import net.minecraft.world.level.biome.BiomeResolver;
++import net.minecraft.world.level.biome.NoiseBiomeResolver;
+ import net.minecraft.world.level.biome.BiomeSource;
+ import net.minecraft.world.level.biome.Climate;
+ import net.minecraft.world.level.dimension.BuiltinDimensionTypes;
+@@ -119,7 +119,7 @@ public class BiolithDescribeCommand {
+             noisePoint = BiomeCoordinator.END.sampleEndNoise(biomeX, biomeY, biomeZ, noise, original);
+             vanillaFittestNodes = VanillaCompat.getEndBiome(noisePoint, biomeEntries, original);
+             if (BiolithCompat.COMPAT_TERRABLENDER) {
+-                BiomeResolver biomeResolver = biomeSource.createUncachedResolver(world.getChunkSource().randomState());
++                NoiseBiomeResolver biomeResolver = biomeSource.createUncachedResolver(world.getChunkSource().randomState());
+                 biomeSource.biolith$setBypass(true);
+                 fittestNodes = terrablenderFittestNodes = new BiolithFittestNodes<>(
+                         new Climate.RTree.Leaf<>(DimensionBiomePlacement.OUT_OF_RANGE,
+diff --git a/common/src/main/java/com/terraformersmc/biolith/impl/config/BiolithGeneralConfig.java b/common/src/main/java/com/terraformersmc/biolith/impl/config/BiolithGeneralConfig.java
+index a7c615d..5ae0a63 100644
+--- a/common/src/main/java/com/terraformersmc/biolith/impl/config/BiolithGeneralConfig.java
++++ b/common/src/main/java/com/terraformersmc/biolith/impl/config/BiolithGeneralConfig.java
+@@ -22,7 +22,7 @@ public class BiolithGeneralConfig {
+ 	public int getOverworldReplacementScale() {
+ 		if (overworldReplacementScale < 1 || overworldReplacementScale > 16) {
+ 			Biolith.LOGGER.warn("Biolith Overworld replacement noise scale is out of range; clamping to [1,16]...");
+-			overworldReplacementScale = Mth.clamp(overworldReplacementScale, 1, 16);
++			overworldReplacementScale = Math.clamp(overworldReplacementScale, 1, 16);
+ 		}
+ 
+ 		return overworldReplacementScale;
+@@ -31,7 +31,7 @@ public class BiolithGeneralConfig {
+ 	public int getNetherReplacementScale() {
+ 		if (netherReplacementScale < 1 || netherReplacementScale > 16) {
+ 			Biolith.LOGGER.warn("Biolith Nether replacement noise scale is out of range; clamping to [1,16]...");
+-			netherReplacementScale = Mth.clamp(netherReplacementScale, 1, 16);
++			netherReplacementScale = Math.clamp(netherReplacementScale, 1, 16);
+ 		}
+ 
+ 		return netherReplacementScale;
+@@ -40,7 +40,7 @@ public class BiolithGeneralConfig {
+ 	public int getEndReplacementScale() {
+ 		if (endReplacementScale < 1 || endReplacementScale > 16) {
+ 			Biolith.LOGGER.warn("Biolith End replacement noise scale is out of range; clamping to [1,16]...");
+-			endReplacementScale = Mth.clamp(endReplacementScale, 1, 16);
++			endReplacementScale = Math.clamp(endReplacementScale, 1, 16);
+ 		}
+ 
+ 		return endReplacementScale;
+diff --git a/common/src/main/resources/biolith.classtweaker b/common/src/main/resources/biolith.classtweaker
+index 60ece8e..4690fca 100644
+--- a/common/src/main/resources/biolith.classtweaker
++++ b/common/src/main/resources/biolith.classtweaker
+@@ -2,7 +2,7 @@ classTweaker v1 official
+ 
+ accessible  field   net/minecraft/server/level/WorldGenRegion level Lnet/minecraft/server/level/ServerLevel;
+ accessible  method  net/minecraft/world/level/biome/BiomeManager getFiddledDistance (JIIIDDD)D
+-accessible  field   net/minecraft/world/level/biome/BiomeManager noiseBiomeSource Lnet/minecraft/world/level/biome/BiomeResolver;
++accessible  field   net/minecraft/world/level/biome/BiomeManager noiseBiomeSource Lnet/minecraft/world/level/biome/NoiseBiomeResolver;
+ accessible  class   net/minecraft/world/level/biome/Climate$DistanceMetric
+ accessible  method  net/minecraft/world/level/biome/Climate$DistanceMetric distance (Lnet/minecraft/world/level/biome/Climate$RTree$Node;[J)J
+ accessible  class   net/minecraft/world/level/biome/Climate$ParameterList
+diff --git a/gradle.properties b/gradle.properties
+index ec35e00..590cfc6 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -7,11 +7,11 @@ archives_base_name=biolith
+ mod_version=dev
+ maven_group=com.terraformersmc
+ #loom.ignoreDependencyLoomVersionValidation=true
+-enabled_platforms=fabric,forge,neoforge
++enabled_platforms=neoforge
+ 
+ # Common
+ java_version=25
+-minecraft_version=26.3
++minecraft_version=26.4
+ 
+ # Fabric
+ fabric_api_version=0.160.5+26.3
+@@ -21,7 +21,7 @@ fabric_loader_version=0.19.5
+ forge_version=66.0.3
+ 
+ # NeoForge
+-neoforge_version=26.3.0.16-beta
++neoforge_version=26.4.0.32-beta
+ 
+ ##
+ ## Dependencies
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index ad7845b..71bf16a 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.7.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.3-bin.zip
+ networkTimeout=10000
+ retries=0
+ retryBackOffMs=500
+diff --git a/neoforge/build.gradle b/neoforge/build.gradle
+index 3942014..af8b1e8 100644
+--- a/neoforge/build.gradle
++++ b/neoforge/build.gradle
+@@ -17,7 +17,7 @@ dependencies {
+     //include(implementation("com.terraformersmc.terraform-api:terraform-surfaces-api-v1:${rootProject.terraform_surfaces_api_version}"))
+ 
+     // TerraBlender so we can use its API
+-    compileOnly "com.github.glitchfiend:TerraBlender-neoforge:${rootProject.terrablender_version}"
++    compileOnly files("C:/Users/SHC/Desktop/bebbe/_build/port-26-bump-jars/TerraBlender-neoforge-26.4-26.3.0.0.10.jar")
+ 
+     // Moderner Beta so we can target it with mixins
+     compileOnly "maven.modrinth:moderner-beta:${rootProject.moderner_beta_version}-neoforge"

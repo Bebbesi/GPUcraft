@@ -1,0 +1,255 @@
+diff --git a/build.neoforge.gradle.kts b/build.neoforge.gradle.kts
+index e78529a..81457a7 100644
+--- a/build.neoforge.gradle.kts
++++ b/build.neoforge.gradle.kts
+@@ -1,5 +1,5 @@
+ plugins {
+-    id("net.neoforged.moddev") version "2.0.140"
++    id("net.neoforged.moddev") version "2.0.147"
+     id("neoforge-mutex")
+ }
+ 
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index cd8ba9c..ffa67be 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -39,10 +39,11 @@ stonecutter {
+         }
+ 
+         // See https://stonecutter.kikugie.dev/wiki/start/#choosing-minecraft-versions
+-        match("21.1", "fabric", "neoforge", version = "1.21.1")
+-        match("26.1", "fabric", "neoforge", version = "26.1.2")
+-        match("26.2", "fabric", "neoforge", version = "26.2")
+-        vcsVersion = "26.2-fabric"
++        //match("21.1", "fabric", "neoforge", version = "1.21.1")
++        //match("26.1", "fabric", "neoforge", version = "26.1.2")
++        //match("26.2", "fabric", "neoforge", version = "26.2")
++        version("26.4-neoforge", "26.4").buildscript("build.neoforge.gradle.kts")
++        vcsVersion = "26.4-neoforge"
+     }
+ }
+ 
+diff --git a/src/main/java/dev/worldgen/apollib/Apollib.java b/src/main/java/dev/worldgen/apollib/Apollib.java
+index ca7622a..9695b31 100644
+--- a/src/main/java/dev/worldgen/apollib/Apollib.java
++++ b/src/main/java/dev/worldgen/apollib/Apollib.java
+@@ -12,22 +12,22 @@ import java.nio.file.Path;
+ import java.util.function.UnaryOperator;
+ 
+ //? if fabric {
+-import net.fabricmc.loader.api.FabricLoader;
++/*import net.fabricmc.loader.api.FabricLoader;
+ import dev.worldgen.apollib.platform.fabric.FabricApollibRegistrar;
+-//? } else {
+-/*import net.neoforged.fml.ModList;
++*///? } else {
++import net.neoforged.fml.ModList;
+ import dev.worldgen.apollib.platform.neoforge.NeoforgeApollibRegistrar;
+- *///? }
++ //? }
+ 
+ public class Apollib {
+ 	public static final String MOD_ID = "apollib";
+ 	
+ 	public static ApollibRegistrar createRegistrar(String modId) {
+ 		//? if fabric {
+-		return new FabricApollibRegistrar(modId);
+-		//? } else {
+-		/*return new NeoforgeApollibRegistrar(modId);
+-		 *///? }
++		/*return new FabricApollibRegistrar(modId);
++		*///? } else {
++		return new NeoforgeApollibRegistrar(modId);
++		 //? }
+ 	}
+ 	
+ 	public static <T extends ApollibCopyable<T>> ApollibConfigHolder<T> createConfigHolder(Identifier id, Path path, Codec<T> codec, T defaultState) {
+@@ -42,9 +42,9 @@ public class Apollib {
+ 	
+ 	public static boolean isModLoaded(String id) {
+ 		//? if fabric
+-		return FabricLoader.getInstance().isModLoaded(id);
++		//return FabricLoader.getInstance().isModLoaded(id);
+ 		//? if neoforge
+-		//return ModList.get().isLoaded(id);
++		return ModList.get().isLoaded(id);
+ 	}
+ 	
+ 	public static <T> Registry<T> registry(RegistryAccess registries, ResourceKey<? extends Registry<T>> key) {
+diff --git a/src/main/java/dev/worldgen/apollib/client/gui/ApollibConfigScreen.java b/src/main/java/dev/worldgen/apollib/client/gui/ApollibConfigScreen.java
+index 49cac70..b98e461 100644
+--- a/src/main/java/dev/worldgen/apollib/client/gui/ApollibConfigScreen.java
++++ b/src/main/java/dev/worldgen/apollib/client/gui/ApollibConfigScreen.java
+@@ -27,7 +27,7 @@ import java.util.function.Consumer;
+ //? if >= 26.1 {
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.ScrollableLayout;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ //? } else {
+ /*import dev.worldgen.apollib.client.gui.element.backport.ScrollableLayout;
+ import net.minecraft.client.gui.GuiGraphics;
+@@ -125,9 +125,9 @@ public class ApollibConfigScreen<T extends ApollibCopyable<T>> extends Screen {
+ 	
+ 	//? if >= 26.1 {
+ 	@Override
+-	public void extractRenderState(GuiGraphicsExtractor guiGraphics, int f, int g, float tickDelta) {
+-		guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, BACKGROUND, 0, 31, this.width, this.height - 62);
+-		super.extractRenderState(guiGraphics, f, g, tickDelta);
++	public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
++		guiGraphics.blitSprite(GuiPipeline.TEXTURED, BACKGROUND, 0, 31, this.width, this.height - 62);
++		super.extractRenderState(guiGraphics);
+ 	}
+ 	//? } else {
+ 	/*@Override
+diff --git a/src/main/java/dev/worldgen/apollib/config/ApollibConfigHolder.java b/src/main/java/dev/worldgen/apollib/config/ApollibConfigHolder.java
+index 7cff99d..42442ae 100644
+--- a/src/main/java/dev/worldgen/apollib/config/ApollibConfigHolder.java
++++ b/src/main/java/dev/worldgen/apollib/config/ApollibConfigHolder.java
+@@ -18,18 +18,18 @@ import java.nio.file.Path;
+ import java.util.Optional;
+ 
+ //? if fabric {
+-import net.fabricmc.loader.api.FabricLoader;
+-//? } else {
+-/*import net.neoforged.fml.loading.FMLPaths;
+-*///? }
++/*import net.fabricmc.loader.api.FabricLoader;
++*///? } else {
++import net.neoforged.fml.loading.FMLPaths;
++//? }
+ 
+ public class ApollibConfigHolder<T extends ApollibCopyable<T>> {
+ 	public static final Logger LOGGER = LoggerFactory.getLogger("apollib");
+ 	//? if fabric {
+-	public static final Path CONFIG_DIRECTORY = FabricLoader.getInstance().getConfigDir();
+-	//? } else {
+-	/*public static final Path CONFIG_DIRECTORY = FMLPaths.CONFIGDIR.get();
+-	 *///? }
++	/*public static final Path CONFIG_DIRECTORY = FabricLoader.getInstance().getConfigDir();
++	*///? } else {
++	public static final Path CONFIG_DIRECTORY = FMLPaths.CONFIGDIR.get();
++	 //? }
+ 	
+ 	private final Identifier id;
+ 	private final Path path;
+diff --git a/src/main/java/dev/worldgen/apollib/platform/fabric/FabricApollibRegistrar.java b/src/main/java/dev/worldgen/apollib/platform/fabric/FabricApollibRegistrar.java
+index 50692a9..413c507 100644
+--- a/src/main/java/dev/worldgen/apollib/platform/fabric/FabricApollibRegistrar.java
++++ b/src/main/java/dev/worldgen/apollib/platform/fabric/FabricApollibRegistrar.java
+@@ -1,5 +1,5 @@
+ //? if fabric {
+-package dev.worldgen.apollib.platform.fabric;
++/*package dev.worldgen.apollib.platform.fabric;
+ 
+ import com.mojang.serialization.Codec;
+ import dev.worldgen.apollib.registry.ApollibRegistrar;
+@@ -27,4 +27,4 @@ public record FabricApollibRegistrar(String modId) implements ApollibRegistrar {
+ 	
+ 	}
+ }
+-//? }
+\ No newline at end of file
++*///? }
+\ No newline at end of file
+diff --git a/src/main/java/dev/worldgen/apollib/platform/neoforge/NeoforgeApollibRegistrar.java b/src/main/java/dev/worldgen/apollib/platform/neoforge/NeoforgeApollibRegistrar.java
+index 525c817..fdea201 100644
+--- a/src/main/java/dev/worldgen/apollib/platform/neoforge/NeoforgeApollibRegistrar.java
++++ b/src/main/java/dev/worldgen/apollib/platform/neoforge/NeoforgeApollibRegistrar.java
+@@ -1,5 +1,5 @@
+ //? if neoforge {
+-/*package dev.worldgen.apollib.platform.neoforge;
++package dev.worldgen.apollib.platform.neoforge;
+ 
+ import com.mojang.serialization.Codec;
+ import dev.worldgen.apollib.registry.ApollibRegistrar;
+@@ -8,7 +8,7 @@ import net.minecraft.resources.ResourceKey;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.ModContainer;
+ import net.neoforged.fml.ModList;
+-import net.neoforged.neoforge.registries.DataPackRegistryEvent;
++import net.neoforged.neoforge.registries.NewDatapackRegistryEvent;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+ 
+ import java.util.ArrayList;
+@@ -21,7 +21,7 @@ import java.util.function.Supplier;
+ public final class NeoforgeApollibRegistrar implements ApollibRegistrar {
+ 	private final String modId;
+ 	private final Map<ResourceKey, DeferredRegister> registerCache;
+-	private final List<Consumer<DataPackRegistryEvent.NewRegistry>> dynamicRegistries;
++	private final List<Consumer<NewDatapackRegistryEvent>> dynamicRegistries;
+ 	
+ 	public NeoforgeApollibRegistrar(String modId) {
+ 		this.modId = modId;
+@@ -30,24 +30,24 @@ public final class NeoforgeApollibRegistrar implements ApollibRegistrar {
+ 	}
+ 	
+ 	public <T> Supplier<T> registerSupplier(Registry<? super T> registry, String name, Supplier<T> value) {
+-		return this.registerCache.computeIfAbsent(registry.key(), key -> DeferredRegister.create(registry.key().identifier(), this.modId)).register(name, value);
++		return this.registerCache.computeIfAbsent(registry.key(), key -> DeferredRegister.create(registry.key(), this.modId)).register(name, value);
+ 	}
+ 	
+ 	public <T> T register(Registry<? super T> registry, String name, T value) {
+-		this.registerCache.computeIfAbsent(registry.key(), key -> DeferredRegister.create(registry.key().identifier(), this.modId)).register(name, () -> value);
++		this.registerCache.computeIfAbsent(registry.key(), key -> DeferredRegister.create(registry.key(), this.modId)).register(name, () -> value);
+ 		return value;
+ 	}
+ 	
+ 	@Override
+ 	public <T> void registerRegistry(ResourceKey<Registry<T>> key, Codec<T> codec) {
+-		this.dynamicRegistries.add(event -> event.dataPackRegistry(key, codec));
++		this.dynamicRegistries.add(event -> event.worldRegistry(key, codec));
+ 	}
+ 	
+ 	public void registerAll() {
+ 		ModContainer container = ModList.get().getModContainerById(this.modId).get();
+ 		IEventBus bus = container.getEventBus();
+ 		this.registerCache.values().forEach(deferredRegister -> deferredRegister.register(bus));
+-		bus.addListener((DataPackRegistryEvent.NewRegistry event) -> {
++		bus.addListener((NewDatapackRegistryEvent event) -> {
+ 			this.dynamicRegistries.forEach(consumer -> consumer.accept(event));
+ 		});
+ 	}
+@@ -57,4 +57,4 @@ public final class NeoforgeApollibRegistrar implements ApollibRegistrar {
+ 		return modId;
+ 	}
+ }
+-*///? }
+\ No newline at end of file
++//? }
+\ No newline at end of file
+diff --git a/stonecutter.gradle.kts b/stonecutter.gradle.kts
+index c110eec..308d3dc 100644
+--- a/stonecutter.gradle.kts
++++ b/stonecutter.gradle.kts
+@@ -2,7 +2,7 @@ plugins {
+     id("dev.kikugie.stonecutter")
+ }
+ 
+-stonecutter active "26.2-fabric"
++stonecutter active "26.4-neoforge"
+ 
+ // See https://stonecutter.kikugie.dev/wiki/config/params
+ stonecutter parameters {
+diff --git a/stonecutter.properties.toml b/stonecutter.properties.toml
+index 204dfe5..adde9bd 100644
+--- a/stonecutter.properties.toml
++++ b/stonecutter.properties.toml
+@@ -53,4 +53,14 @@ deps.mod_menu = "20.0.0-beta.2"
+ 
+ [neoforge."26.2"]
+ mod.mc_compat = "[26.2, 26.3)"
+-deps.neo_loader = "26.2.0.6-beta"
+\ No newline at end of file
++deps.neo_loader = "26.2.0.6-beta"
++
++
++
++["26.4"]
++mod.mc_releases = ["26.4"]
++
++
++[neoforge."26.4"]
++mod.mc_compat = "[26.4, 26.5)"
++deps.neo_loader = "26.4.0.32-beta"
+\ No newline at end of file

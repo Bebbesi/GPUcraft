@@ -1,0 +1,164 @@
+diff --git a/build.gradle b/build.gradle
+index 36dd67c..cf8bc43 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -3,10 +3,10 @@ plugins {
+     id 'eclipse'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.141'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+-version = '26.1.2-9.0.4'
++version = '26.4-9.0.4'
+ group = 'com.blakebr0.ironjetpacks'
+ 
+ base {
+@@ -18,6 +18,7 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
+ 
+ repositories {
++    mavenLocal()
+     maven { url 'https://maven.blakesmods.com' }
+     maven { url 'https://maven.blamejared.com' }
+     maven { url 'https://maven.theillusivec4.top' }
+@@ -62,7 +63,7 @@ configurations {
+ }
+ 
+ dependencies {
+-    implementation "com.blakebr0.cucumber:Cucumber:${cucumber_version}"
++    implementation "com.blakebr0.cucumber:cucumber:${cucumber_version}"
+     compileOnly "curse.maven:controllable-317269:${controllable_version}"
+     compileOnly "curse.maven:framework-549225:${framework_version}"
+ 
+diff --git a/gradle.properties b/gradle.properties
+index b1511f4..cb6ccee 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -6,11 +6,11 @@ org.gradle.parallel=true
+ org.gradle.caching=true
+ org.gradle.configuration-cache=true
+ 
+-minecraft_version=26.1.2
+-neo_version=26.1.2.71
++minecraft_version=26.4
++neo_version=26.4.0.32-beta
+ 
+-cucumber_version=26.1.2-9.0.0
+-jei_version=29.5.0.28
++cucumber_version=26.4-9.0.8
++jei_version=32.4.0.8
+ jade_version=7938398
+ curios_version=15.0.0-beta.2+26.1.2
+ controllable_version=7943194
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index a9db115..fa8eaad 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,9 +1,7 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.6.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+-retries=0
+-retryBackOffMs=500
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+ zipStorePath=wrapper/dists
+diff --git a/src/main/java/com/blakebr0/ironjetpacks/IronJetpacks.java b/src/main/java/com/blakebr0/ironjetpacks/IronJetpacks.java
+index 8d629b9..4eb4658 100644
+--- a/src/main/java/com/blakebr0/ironjetpacks/IronJetpacks.java
++++ b/src/main/java/com/blakebr0/ironjetpacks/IronJetpacks.java
+@@ -63,7 +63,7 @@ public final class IronJetpacks {
+ 		}
+ 
+ 		mod.registerConfig(ModConfig.Type.CLIENT, ModConfigs.CLIENT);
+-		mod.registerConfig(ModConfig.Type.COMMON, ModConfigs.COMMON);
++		mod.registerConfig(ModConfig.Type.SYNCED, ModConfigs.COMMON);
+ 	}
+ 
+ 	@SubscribeEvent
+diff --git a/src/main/java/com/blakebr0/ironjetpacks/client/handler/HudHandler.java b/src/main/java/com/blakebr0/ironjetpacks/client/handler/HudHandler.java
+index 623e01b..0229f9e 100644
+--- a/src/main/java/com/blakebr0/ironjetpacks/client/handler/HudHandler.java
++++ b/src/main/java/com/blakebr0/ironjetpacks/client/handler/HudHandler.java
+@@ -9,12 +9,12 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.screens.ChatScreen;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.ItemStack;
+ import net.neoforged.bus.api.SubscribeEvent;
+-import net.neoforged.neoforge.client.event.RenderGuiEvent;
++import net.neoforged.neoforge.client.event.RenderHudLayerEvent;
+ import org.joml.Math;
+ 
+ public final class HudHandler {
+@@ -25,7 +25,7 @@ public final class HudHandler {
+     private static boolean wasHidden = false;
+ 
+     @SubscribeEvent
+-    public void onRegisterGuiOverlays(RenderGuiEvent.Pre event) {
++    public void onRegisterGuiOverlays(RenderHudLayerEvent.Pre event) {
+         var mc = Minecraft.getInstance();
+         var player = mc.player;
+         if (player == null)
+@@ -60,9 +60,9 @@ public final class HudHandler {
+ 
+                     matrix.pushMatrix();
+                     matrix.scale(0.33F, 0.33F);
+-                    gfx.blit(RenderPipelines.GUI_TEXTURED, HUD_TEXTURE, xPos, yPos, 0, 0, 28, 156, 256, 256);
++                    gfx.blit(GuiPipeline.TEXTURED, HUD_TEXTURE, xPos, yPos, 0, 0, 28, 156, 256, 256);
+                     int i2 = getEnergyBarScaled(chest);
+-                    gfx.blit(RenderPipelines.GUI_TEXTURED, HUD_TEXTURE, xPos, 166 - i2 + yPos - 10, 28, 156 - i2, 28, i2, 256, 256);
++                    gfx.blit(GuiPipeline.TEXTURED, HUD_TEXTURE, xPos, 166 - i2 + yPos - 10, 28, 156 - i2, 28, i2, 256, 256);
+                     matrix.popMatrix();
+ 
+                     var fuel = getFuelComponent(chest);
+@@ -160,8 +160,8 @@ public final class HudHandler {
+ 
+     private static boolean isVisible(Minecraft mc) {
+         return ModConfigs.ENABLE_HUD.get()
+-                && (ModConfigs.SHOW_HUD_OVER_CHAT.get() || !ModConfigs.SHOW_HUD_OVER_CHAT.get() && !(mc.screen instanceof ChatScreen))
+-                && !mc.options.hideGui
++                && (ModConfigs.SHOW_HUD_OVER_CHAT.get() || !ModConfigs.SHOW_HUD_OVER_CHAT.get() && !(mc.gui.screen() instanceof ChatScreen))
++                && !mc.gui.hud.isHidden()
+                 && !mc.getDebugOverlay().showDebugScreen();
+     }
+ 
+diff --git a/src/main/java/com/blakebr0/ironjetpacks/client/handler/KeybindHandler.java b/src/main/java/com/blakebr0/ironjetpacks/client/handler/KeybindHandler.java
+index ef8b84d..dacfbe8 100644
+--- a/src/main/java/com/blakebr0/ironjetpacks/client/handler/KeybindHandler.java
++++ b/src/main/java/com/blakebr0/ironjetpacks/client/handler/KeybindHandler.java
+@@ -22,7 +22,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
+ import net.neoforged.neoforge.client.event.InputEvent;
+ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ public final class KeybindHandler {
+     private static KeyMapping keyEngine;
+@@ -46,13 +46,13 @@ public final class KeybindHandler {
+ 
+         event.registerCategory(category);
+ 
+-        keyEngine = new KeyMapping("keybind.ironjetpacks.engine", GLFW.GLFW_KEY_V, category);
+-        keyHover = new KeyMapping("keybind.ironjetpacks.hover", GLFW.GLFW_KEY_H, category);
++        keyEngine = new KeyMapping("keybind.ironjetpacks.engine", InputConstants.KEY_V, category);
++        keyHover = new KeyMapping("keybind.ironjetpacks.hover", InputConstants.KEY_H, category);
+         keyHUD = new KeyMapping("keybind.ironjetpacks.hud", InputConstants.UNKNOWN.getValue(), category);
+         keyAscend = new KeyMapping("keybind.ironjetpacks.ascend", InputConstants.UNKNOWN.getValue(), category);
+         keyDescend = new KeyMapping("keybind.ironjetpacks.descend", InputConstants.UNKNOWN.getValue(), category);
+-        keyIncrementThrottle = new KeyMapping("keybind.ironjetpacks.increment_throttle", GLFW.GLFW_KEY_PERIOD, category);
+-        keyDecrementThrottle = new KeyMapping("keybind.ironjetpacks.decrement_throttle", GLFW.GLFW_KEY_COMMA, category);
++        keyIncrementThrottle = new KeyMapping("keybind.ironjetpacks.increment_throttle", InputConstants.KEY_PERIOD, category);
++        keyDecrementThrottle = new KeyMapping("keybind.ironjetpacks.decrement_throttle", InputConstants.KEY_COMMA, category);
+ 
+         event.register(keyEngine);
+         event.register(keyHover);

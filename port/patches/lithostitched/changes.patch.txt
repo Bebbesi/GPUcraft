@@ -1,0 +1,829 @@
+diff --git a/build.neoforge.gradle.kts b/build.neoforge.gradle.kts
+index 646581d..d4e6443 100644
+--- a/build.neoforge.gradle.kts
++++ b/build.neoforge.gradle.kts
+@@ -30,7 +30,7 @@ repositories {
+ dependencies {
+     implementation("de.marhali:json5-java:3.0.0")
+ 
+-    implementation("maven.modrinth:apollib:${property("deps.apollib")}")?.let { jarJar(it) }
++    implementation(files("C:/Users/SHC/Desktop/bebbe/_build/port-26-jars/apollib-1.1.6-neoforge-26.4.jar"))
+ }
+ 
+ neoForge {
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index 183c2fc..9e8b70a 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -24,10 +24,10 @@ plugins {
+ 
+ stonecutter {
+     create(rootProject) {
+-        version("fabric", "26.4-rc-1").buildscript("build.fabric.gradle.kts")
+-        //version("neoforge", "26.4").buildscript("build.neoforge.gradle.kts")
++        //version("fabric", "26.4-rc-1").buildscript("build.fabric.gradle.kts")
++        version("neoforge", "26.4").buildscript("build.neoforge.gradle.kts")
+ 
+-        vcsVersion = "fabric"
++        vcsVersion = "neoforge"
+     }
+ }
+ 
+diff --git a/src/main/java/dev/worldgen/lithostitched/api/registry/LithostitchedBuiltInRegistries.java b/src/main/java/dev/worldgen/lithostitched/api/registry/LithostitchedBuiltInRegistries.java
+index a9d8282..475c549 100644
+--- a/src/main/java/dev/worldgen/lithostitched/api/registry/LithostitchedBuiltInRegistries.java
++++ b/src/main/java/dev/worldgen/lithostitched/api/registry/LithostitchedBuiltInRegistries.java
+@@ -63,13 +63,13 @@ import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
+ import java.util.Map;
+ 
+ //? if fabric {
+-import net.fabricmc.fabric.api.event.registry.FabricRegistryBuilder;
+-//? } else {
+-/*import net.neoforged.neoforge.registries.DeferredRegister;
++/*import net.fabricmc.fabric.api.event.registry.FabricRegistryBuilder;
++*///? } else {
++import net.neoforged.neoforge.registries.DeferredRegister;
+ import net.neoforged.neoforge.registries.NeoForgeRegistries;
+ import dev.worldgen.lithostitched.impl.platform.neoforge.LithostitchedRegistrations;
+ import dev.worldgen.lithostitched.impl.platform.neoforge.worldgen.LithostitchedNeoforgeBiomeModifiers;
+-*///? }
++//? }
+ 
+ /**
+  * All of Lithostitched's static registries.
+@@ -87,11 +87,10 @@ public class LithostitchedBuiltInRegistries {
+ 	
+ 	private static <T> Registry<T> create(ResourceKey<Registry<T>> key) {
+ 		//? if fabric {
+-		return FabricRegistryBuilder.create(key).buildAndRegister();
+-		//? } else {
+-		/*DeferredRegister<T> register = LithostitchedRegistrations.createDeferredRegister(key);
+-		return register.makeRegistry(b -> {});
+-		*///? }
++		/*return FabricRegistryBuilder.create(key).buildAndRegister();
++		*///? } else {
++		return LithostitchedRegistrations.createRegistry(key);
++		//? }
+ 	}
+ 	
+ 	/**
+@@ -296,11 +295,11 @@ public class LithostitchedBuiltInRegistries {
+ 		));
+ 		
+ 		//? if neoforge {
+-		/*LithostitchedRegistrar.register(NeoForgeRegistries.BIOME_MODIFIER_SERIALIZERS, Map.ofEntries(
++		LithostitchedRegistrar.register(NeoForgeRegistries.BIOME_MODIFIER_SERIALIZERS, Map.ofEntries(
+ 			Map.entry("set_biome_attributes", LithostitchedNeoforgeBiomeModifiers.SetAttributesBiomeModifier.CODEC),
+ 			Map.entry("replace_climate", LithostitchedNeoforgeBiomeModifiers.ReplaceClimateBiomeModifier.CODEC),
+ 			Map.entry("replace_effects", LithostitchedNeoforgeBiomeModifiers.ReplaceEffectsBiomeModifier.CODEC)
+ 		));
+-		*///? }
++		//? }
+ 	}
+ }
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/Lithostitched.java b/src/main/java/dev/worldgen/lithostitched/impl/Lithostitched.java
+index 6300a84..f340704 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/Lithostitched.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/Lithostitched.java
+@@ -29,8 +29,9 @@ public class Lithostitched {
+ 		LithostitchedBuiltInRegistries.init();
+ 		REGISTRAR.registerAll();
+ 		
+-		Apollib.addResourceCondition(id("breaks_seed_parity"), () -> CONFIG.getState().breaksSeedParity);
+-		Apollib.addResourceCondition(id("debug_suite"), () -> CONFIG.getState().enableDebugSuite);
++		// Resource conditions require apollib 1.2.x (not yet published for MC 26.4)
++		// Apollib.addResourceCondition(id("breaks_seed_parity"), () -> CONFIG.getState().breaksSeedParity);
++		// Apollib.addResourceCondition(id("debug_suite"), () -> CONFIG.getState().enableDebugSuite);
+ 		
+ 		if (CONFIG.getState().enableDebugSuite) {
+ 			Lithostitched.LOGGER.error("Lithostitched's debug suite is enabled. Various modifications will be applied to world generation. If you do not want this, turn off the enable_debug_suite option in the config!");
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/platform/LithostitchedPlatform.java b/src/main/java/dev/worldgen/lithostitched/impl/platform/LithostitchedPlatform.java
+index 871c33e..fb5632a 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/platform/LithostitchedPlatform.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/platform/LithostitchedPlatform.java
+@@ -9,40 +9,40 @@ import java.util.List;
+ import java.util.function.Supplier;
+ 
+ //? if fabric {
+-import com.google.common.base.Suppliers;
++/*import com.google.common.base.Suppliers;
+ import dev.worldgen.lithostitched.mixin.common.BiomeAccessor;
+ import dev.worldgen.lithostitched.mixin.common.BiomeGenerationSettingsAccessor;
+ import net.fabricmc.loader.api.FabricLoader;
+-//? } else {
+-/*import net.neoforged.fml.ModList;
++*///? } else {
++import net.neoforged.fml.ModList;
+ import net.neoforged.neoforge.common.util.Lazy;
+-*///? }
++//? }
+ 
+ public class LithostitchedPlatform {
+ 	public static boolean isModLoaded(String id) {
+ 		//? if fabric
+-		return FabricLoader.getInstance().isModLoaded(id);
++		//return FabricLoader.getInstance().isModLoaded(id);
+ 		//? if neoforge
+-		//return ModList.get().isLoaded(id);
++		return ModList.get().isLoaded(id);
+ 	}
+ 	
+ 	public static void rebuildSettings(Biome biome, List<HolderSet<PlacedFeature>> features) {
+ 		//? if fabric {
+-		((BiomeAccessor) (Object) biome).setGenerationSettings(BiomeGenerationSettingsAccessor.createGenerationSettings(
++		/*((BiomeAccessor) (Object) biome).setGenerationSettings(BiomeGenerationSettingsAccessor.createGenerationSettings(
+ 			((BiomeGenerationSettingsAccessor) biome.getGenerationSettings()).getCarvers(),
+ 			features
+ 		));
+-		//? } else {
+-		/*throw new IllegalStateException("Cannot call LithostitchedPlatform#rebuildSettings on Neoforge.");
+-		*///? }
++		*///? } else {
++		throw new IllegalStateException("Cannot call LithostitchedPlatform#rebuildSettings on Neoforge.");
++		//? }
+ 	}
+ 	
+ 	public static <T> Supplier<T> memoize(Supplier<T> delegate) {
+ 		//? if fabric {
+-		return Suppliers.memoize(delegate::get);
+-		 //? } else {
+-		/*return Lazy.of(delegate);
+-		*///? }
++		/*return Suppliers.memoize(delegate::get);
++		 *///? } else {
++		return Lazy.of(delegate);
++		//? }
+ 		
+ 	}
+ }
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/platform/fabric/LithostitchedFabric.java b/src/main/java/dev/worldgen/lithostitched/impl/platform/fabric/LithostitchedFabric.java
+index 8522db7..6e68f10 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/platform/fabric/LithostitchedFabric.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/platform/fabric/LithostitchedFabric.java
+@@ -1,5 +1,5 @@
+ //? if fabric {
+-package dev.worldgen.lithostitched.impl.platform.fabric;
++/*package dev.worldgen.lithostitched.impl.platform.fabric;
+ 
+ import dev.worldgen.lithostitched.impl.Lithostitched;
+ import dev.worldgen.lithostitched.impl.network.ApplyStructureAttributesPacket;
+@@ -23,4 +23,4 @@ public final class LithostitchedFabric implements ModInitializer {
+ 		ServerPlayConnectionEvents.DISCONNECT.register((handler, _) -> StructureAttributeHandler.disconnect(handler.getPlayer()));
+ 	}
+ }
+-//? }
+\ No newline at end of file
++*///? }
+\ No newline at end of file
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/platform/fabric/LithostitchedFabricClient.java b/src/main/java/dev/worldgen/lithostitched/impl/platform/fabric/LithostitchedFabricClient.java
+index ae88cbf..7dd5d52 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/platform/fabric/LithostitchedFabricClient.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/platform/fabric/LithostitchedFabricClient.java
+@@ -1,5 +1,5 @@
+ //? if fabric {
+-package dev.worldgen.lithostitched.impl.platform.fabric;
++/*package dev.worldgen.lithostitched.impl.platform.fabric;
+ 
+ import com.mojang.serialization.DynamicOps;
+ import dev.worldgen.lithostitched.impl.Lithostitched;
+@@ -48,4 +48,4 @@ public class LithostitchedFabricClient implements ClientModInitializer {
+ 			LithostitchedDebugScreenEntries.STRUCTURE
+ 		);
+ 	}
+-}//? }
+\ No newline at end of file
++}*///? }
+\ No newline at end of file
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/LithostitchedNeoforge.java b/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/LithostitchedNeoforge.java
+index cfb2547..edf29ed 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/LithostitchedNeoforge.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/LithostitchedNeoforge.java
+@@ -1,5 +1,5 @@
+ //? if neoforge {
+-/*package dev.worldgen.lithostitched.impl.platform.neoforge;
++package dev.worldgen.lithostitched.impl.platform.neoforge;
+ 
+ import com.mojang.serialization.Codec;
+ import dev.worldgen.lithostitched.impl.Lithostitched;
+@@ -43,4 +43,4 @@ public final class LithostitchedNeoforge {
+ 		}
+ 	}
+ }
+-*///? }
+\ No newline at end of file
++//? }
+\ No newline at end of file
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/LithostitchedNeoforgeClient.java b/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/LithostitchedNeoforgeClient.java
+index 06f27fe..035c1d9 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/LithostitchedNeoforgeClient.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/LithostitchedNeoforgeClient.java
+@@ -1,5 +1,5 @@
+ //? if neoforge {
+-/*package dev.worldgen.lithostitched.impl.platform.neoforge;
++package dev.worldgen.lithostitched.impl.platform.neoforge;
+ 
+ import com.mojang.serialization.DynamicOps;
+ import dev.worldgen.lithostitched.impl.Lithostitched;
+@@ -13,19 +13,17 @@ import net.minecraft.world.level.Level;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.common.Mod;
+-import net.neoforged.neoforge.client.event.RegisterDebugEntriesEvent;
+ import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
+ import net.neoforged.neoforge.common.NeoForge;
+ import net.neoforged.neoforge.event.tick.LevelTickEvent;
+ 
+-/^*
++/**
+  * Mod class for Lithostitched on Forge.
+- ^/
++ */
+ @Mod(value = Lithostitched.MOD_ID, dist = Dist.CLIENT)
+ public final class LithostitchedNeoforgeClient {
+ 	public LithostitchedNeoforgeClient(IEventBus bus) {
+ 		bus.addListener(this::registerPacketHandlers);
+-		bus.addListener(this::addDebugScreenEntry);
+ 		NeoForge.EVENT_BUS.addListener(this::onLevelTick);
+ 	}
+ 	
+@@ -40,15 +38,10 @@ public final class LithostitchedNeoforgeClient {
+ 		);
+ 	}
+ 	
+-	private void addDebugScreenEntry(RegisterDebugEntriesEvent event) {
+-		event.register(Lithostitched.id("region"), LithostitchedDebugScreenEntries.REGION);
+-		event.register(Lithostitched.id("structure"), LithostitchedDebugScreenEntries.STRUCTURE);
+-	}
+-	
+ 	private void onLevelTick(LevelTickEvent.Pre event) {
+ 		if (event.getLevel() instanceof ClientLevel level) {
+ 			StructureAttributesHolder.from(level).incrementTicksSinceUpdated();
+ 		}
+ 	}
+ }
+-*///? }
+\ No newline at end of file
++//? }
+\ No newline at end of file
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/LithostitchedRegistrations.java b/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/LithostitchedRegistrations.java
+index c6094c3..2626f13 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/LithostitchedRegistrations.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/LithostitchedRegistrations.java
+@@ -1,11 +1,13 @@
+ //? if neoforge {
+-/*package dev.worldgen.lithostitched.impl.platform.neoforge;
++package dev.worldgen.lithostitched.impl.platform.neoforge;
+ 
+ import net.minecraft.core.Registry;
+ import net.minecraft.resources.ResourceKey;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+ import net.neoforged.neoforge.registries.NewDatapackRegistryEvent;
++import net.neoforged.neoforge.registries.NewRegistryEvent;
++import net.neoforged.neoforge.registries.RegistryBuilder;
+ 
+ import java.util.ArrayList;
+ import java.util.HashMap;
+@@ -15,11 +17,12 @@ import java.util.function.Consumer;
+ 
+ import static dev.worldgen.lithostitched.impl.Lithostitched.MOD_ID;
+ 
+-/^*
++/**
+  * Built-in registries for Lithostitched on Neoforge.
+- ^/
++ */
+ public final class LithostitchedRegistrations {
+ 	public static final Map<ResourceKey<?>, DeferredRegister<?>> REGISTER_CACHE = new HashMap<>();
++	public static final List<Registry<?>> CUSTOM_REGISTRIES = new ArrayList<>();
+ 	
+ 	public static <T> DeferredRegister<T> createDeferredRegister(ResourceKey<Registry<T>> key) {
+ 		var register = DeferredRegister.create(key, MOD_ID);
+@@ -27,8 +30,17 @@ public final class LithostitchedRegistrations {
+ 		return register;
+ 	}
+ 	
++	public static <T> Registry<T> createRegistry(ResourceKey<Registry<T>> key) {
++		Registry<T> registry = new RegistryBuilder<>(key).create();
++		CUSTOM_REGISTRIES.add(registry);
++		return registry;
++	}
++	
+ 	public static void init(IEventBus bus) {
++		bus.addListener((NewRegistryEvent event) -> {
++			CUSTOM_REGISTRIES.forEach(event::register);
++		});
+ 		REGISTER_CACHE.values().forEach(deferredRegistry -> deferredRegistry.register(bus));
+ 	}
+ }
+-*///? }
+\ No newline at end of file
++//? }
+\ No newline at end of file
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/worldgen/LithostitchedNeoforgeBiomeModifiers.java b/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/worldgen/LithostitchedNeoforgeBiomeModifiers.java
+index b38f6a6..60e0ea3 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/worldgen/LithostitchedNeoforgeBiomeModifiers.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/platform/neoforge/worldgen/LithostitchedNeoforgeBiomeModifiers.java
+@@ -1,5 +1,5 @@
+ //? if neoforge {
+-/*package dev.worldgen.lithostitched.impl.platform.neoforge.worldgen;
++package dev.worldgen.lithostitched.impl.platform.neoforge.worldgen;
+ 
+ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+@@ -117,4 +117,4 @@ public class LithostitchedNeoforgeBiomeModifiers {
+         }
+     }
+ }
+-*///? }
+\ No newline at end of file
++//? }
+\ No newline at end of file
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/predicate/LoaderPredicate.java b/src/main/java/dev/worldgen/lithostitched/impl/predicate/LoaderPredicate.java
+index 5583bf3..80addb5 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/predicate/LoaderPredicate.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/predicate/LoaderPredicate.java
+@@ -11,10 +11,10 @@ public record LoaderPredicate(String loader) implements LoadPredicate {
+ 	).apply(instance, LoaderPredicate::new));
+ 	
+ 	//? if fabric {
+-	public static final String CURRENT_LOADER = "fabric";
+-	//? } else {
+-	/*public static final String CURRENT_LOADER = "neoforge";
+-	*///? }
++	/*public static final String CURRENT_LOADER = "fabric";
++	*///? } else {
++	public static final String CURRENT_LOADER = "neoforge";
++	//? }
+ 	
+ 	@Override
+ 	public boolean test() {
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/AddBiomeSpawnsModifier.java b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/AddBiomeSpawnsModifier.java
+index d7dbebb..b8ce8fc 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/AddBiomeSpawnsModifier.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/AddBiomeSpawnsModifier.java
+@@ -27,11 +27,11 @@ import java.util.List;
+ import java.util.Optional;
+ 
+ //? if neoforge {
+-/*import net.neoforged.neoforge.common.world.BiomeModifier;
++import net.neoforged.neoforge.common.world.BiomeModifier;
+ import net.neoforged.neoforge.common.world.BiomeModifiers;
+-*///? }
++//? }
+ 
+-public record AddBiomeSpawnsModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, List<WeightedSpawnerData> biomeSpawns) implements WorldgenModifier /*? if neoforge{*//*, NeoforgeModifierHolder *//*?}*/ {
++public record AddBiomeSpawnsModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, List<WeightedSpawnerData> biomeSpawns) implements WorldgenModifier /*? if neoforge{*/, NeoforgeModifierHolder /*?}*/ {
+     public static final MapCodec<AddBiomeSpawnsModifier> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+         LoadPredicate.FIELD_CODEC.forGetter(WorldgenModifier::predicate),
+         PRIORITY_DEFAULT_CODEC.forGetter(AddBiomeSpawnsModifier::priority),
+@@ -40,7 +40,7 @@ public record AddBiomeSpawnsModifier(Optional<LoadPredicate> predicate, int prio
+     ).apply(instance, AddBiomeSpawnsModifier::new));
+     
+     //? if neoforge {
+-    /*@Override
++    @Override
+     public BiomeModifier createNeoforgeModifier(RegistryAccess registries) {
+         return new BiomeModifiers.AddSpawnsBiomeModifier(biomes.getHoldersAsSet(registries), WeightedList.of(
+             biomeSpawns
+@@ -49,12 +49,12 @@ public record AddBiomeSpawnsModifier(Optional<LoadPredicate> predicate, int prio
+                 .toList()
+         ));
+     }
+-    *///? }
++    //? }
+     
+     @Override
+     public void apply(RegistryAccess registries) {
+         //? if neoforge
+-        //if (true) return;
++        if (true) return;
+         
+         for (Holder<Biome> entry : this.biomes().getHolders(registries)) {
+             this.applyModifier(registries, entry);
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/AddFeaturesModifier.java b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/AddFeaturesModifier.java
+index 30222cd..9610ba5 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/AddFeaturesModifier.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/AddFeaturesModifier.java
+@@ -17,11 +17,11 @@ import java.util.List;
+ import java.util.Optional;
+ 
+ //? if neoforge {
+-/*import net.neoforged.neoforge.common.world.BiomeModifier;
++import net.neoforged.neoforge.common.world.BiomeModifier;
+ import net.neoforged.neoforge.common.world.BiomeModifiers;
+-*///? }
++//? }
+ 
+-public record AddFeaturesModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, HolderSet<PlacedFeature> features, GenerationStep.Decoration step) implements WorldgenModifier /*? if neoforge{*//*, NeoforgeModifierHolder *//*?}*/ {
++public record AddFeaturesModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, HolderSet<PlacedFeature> features, GenerationStep.Decoration step) implements WorldgenModifier /*? if neoforge{*/, NeoforgeModifierHolder /*?}*/ {
+     public static final MapCodec<AddFeaturesModifier> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+         LoadPredicate.FIELD_CODEC.forGetter(WorldgenModifier::predicate),
+         PRIORITY_DEFAULT_CODEC.forGetter(AddFeaturesModifier::priority),
+@@ -35,16 +35,16 @@ public record AddFeaturesModifier(Optional<LoadPredicate> predicate, int priorit
+     }
+     
+     //? if neoforge {
+-    /*@Override
++    @Override
+     public BiomeModifier createNeoforgeModifier(RegistryAccess registries) {
+         return new BiomeModifiers.AddFeaturesBiomeModifier(biomes.getHoldersAsSet(registries), features, step);
+     }
+-    *///? }
++    //? }
+     
+     @Override
+     public void apply(RegistryAccess registries) {
+         //? if neoforge
+-        //if (true) return;
++        if (true) return;
+         
+         for (Holder<Biome> entry : this.biomes().getHolders(registries)) {
+             this.applyModifier(entry.value());
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/AddSpawnCostsModifier.java b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/AddSpawnCostsModifier.java
+index 34a17f7..97dcb84 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/AddSpawnCostsModifier.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/AddSpawnCostsModifier.java
+@@ -31,11 +31,11 @@ import java.util.Map;
+ import java.util.Optional;
+ 
+ //? if neoforge {
+-/*import dev.worldgen.lithostitched.impl.platform.neoforge.worldgen.LithostitchedNeoforgeBiomeModifiers;
++import dev.worldgen.lithostitched.impl.platform.neoforge.worldgen.LithostitchedNeoforgeBiomeModifiers;
+ import net.neoforged.neoforge.common.world.BiomeModifier;
+-*///? }
++//? }
+ 
+-public record AddSpawnCostsModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, Map<EntityType<?>, MobSpawnCost> spawnCosts) implements WorldgenModifier /*? if neoforge{*//*, NeoforgeModifierHolder *//*?}*/ {
++public record AddSpawnCostsModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, Map<EntityType<?>, MobSpawnCost> spawnCosts) implements WorldgenModifier /*? if neoforge{*/, NeoforgeModifierHolder /*?}*/ {
+ 	public static final SimpleMapCodec<EntityType<?>, MobSpawnCost> SPAWN_COST_CODEC = Codec.simpleMap(BuiltInRegistries.ENTITY_TYPE.byNameCodec(), MobSpawnCost.CODEC, BuiltInRegistries.ENTITY_TYPE);
+ 	public static final MapCodec<AddSpawnCostsModifier> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+ 		LoadPredicate.FIELD_CODEC.forGetter(WorldgenModifier::predicate),
+@@ -45,11 +45,11 @@ public record AddSpawnCostsModifier(Optional<LoadPredicate> predicate, int prior
+ 	).apply(instance, AddSpawnCostsModifier::new));
+ 	
+ 	//? if neoforge {
+-	/*@Override
++	@Override
+ 	public BiomeModifier createNeoforgeModifier(RegistryAccess registries) {
+ 		return new LithostitchedNeoforgeBiomeModifiers.AddSpawnCostsBiomeModifier(this);
+ 	}
+-	*///? }
++	//? }
+ 	
+ 	@Override
+ 	public void apply(RegistryAccess registries) {
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/NeoforgeModifierHolder.java b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/NeoforgeModifierHolder.java
+index 1017812..f890367 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/NeoforgeModifierHolder.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/NeoforgeModifierHolder.java
+@@ -1,5 +1,5 @@
+ //? if neoforge {
+-/*package dev.worldgen.lithostitched.impl.worldgen.modifier;
++package dev.worldgen.lithostitched.impl.worldgen.modifier;
+ 
+ import net.minecraft.core.RegistryAccess;
+ import net.neoforged.neoforge.common.world.BiomeModifier;
+@@ -7,4 +7,4 @@ import net.neoforged.neoforge.common.world.BiomeModifier;
+ public interface NeoforgeModifierHolder {
+ 	BiomeModifier createNeoforgeModifier(RegistryAccess registries);
+ }
+-*///? }
+\ No newline at end of file
++//? }
+\ No newline at end of file
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/RemoveBiomeSpawnsModifier.java b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/RemoveBiomeSpawnsModifier.java
+index 8652733..1be0511 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/RemoveBiomeSpawnsModifier.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/RemoveBiomeSpawnsModifier.java
+@@ -23,11 +23,11 @@ import java.util.Optional;
+ 
+ 
+ //? if neoforge {
+-/*import net.neoforged.neoforge.common.world.BiomeModifier;
++import net.neoforged.neoforge.common.world.BiomeModifier;
+ import net.neoforged.neoforge.common.world.BiomeModifiers;
+-*///? }
++//? }
+ 
+-public record RemoveBiomeSpawnsModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, HolderSet<EntityType<?>> mobs) implements WorldgenModifier /*? if neoforge{*//*, NeoforgeModifierHolder *//*?}*/ {
++public record RemoveBiomeSpawnsModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, HolderSet<EntityType<?>> mobs) implements WorldgenModifier /*? if neoforge{*/, NeoforgeModifierHolder /*?}*/ {
+     public static final MapCodec<RemoveBiomeSpawnsModifier> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+         LoadPredicate.FIELD_CODEC.forGetter(WorldgenModifier::predicate),
+         PRIORITY_REMOVE_CODEC.forGetter(RemoveBiomeSpawnsModifier::priority),
+@@ -36,16 +36,16 @@ public record RemoveBiomeSpawnsModifier(Optional<LoadPredicate> predicate, int p
+     ).apply(instance, RemoveBiomeSpawnsModifier::new));
+     
+     //? if neoforge {
+-    /*@Override
++    @Override
+     public BiomeModifier createNeoforgeModifier(RegistryAccess registries) {
+         return new BiomeModifiers.RemoveSpawnsBiomeModifier(biomes.getHoldersAsSet(registries), mobs);
+     }
+-    *///? }
++    //? }
+     
+     @Override
+     public void apply(RegistryAccess registries) {
+         //? if neoforge
+-        //if (true) return;
++        if (true) return;
+         
+         for (Holder<Biome> biome : this.biomes().getHolders(registries)) {
+             this.applyModifier(registries, biome);
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/RemoveFeaturesModifier.java b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/RemoveFeaturesModifier.java
+index d1b0fe0..ce3dac2 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/RemoveFeaturesModifier.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/RemoveFeaturesModifier.java
+@@ -17,12 +17,12 @@ import java.util.List;
+ import java.util.Optional;
+ 
+ //? if neoforge {
+-/*import net.neoforged.neoforge.common.world.BiomeModifier;
++import net.neoforged.neoforge.common.world.BiomeModifier;
+ import net.neoforged.neoforge.common.world.BiomeModifiers;
+ import java.util.Set;
+-*///? }
++//? }
+ 
+-public record RemoveFeaturesModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, HolderSet<PlacedFeature> features, GenerationStep.Decoration step) implements WorldgenModifier /*? if neoforge{*//*, NeoforgeModifierHolder *//*?}*/ {
++public record RemoveFeaturesModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, HolderSet<PlacedFeature> features, GenerationStep.Decoration step) implements WorldgenModifier /*? if neoforge{*/, NeoforgeModifierHolder /*?}*/ {
+     public static final MapCodec<RemoveFeaturesModifier> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+         LoadPredicate.FIELD_CODEC.forGetter(WorldgenModifier::predicate),
+         PRIORITY_REMOVE_CODEC.forGetter(RemoveFeaturesModifier::priority),
+@@ -32,16 +32,16 @@ public record RemoveFeaturesModifier(Optional<LoadPredicate> predicate, int prio
+     ).apply(instance, RemoveFeaturesModifier::new));
+     
+     //? if neoforge {
+-    /*@Override
++    @Override
+     public BiomeModifier createNeoforgeModifier(RegistryAccess registries) {
+         return new BiomeModifiers.RemoveFeaturesBiomeModifier(biomes.getHoldersAsSet(registries), features, Set.of(step));
+     }
+-    *///? }
++    //? }
+     
+     @Override
+     public void apply(RegistryAccess registries) {
+         //? if neoforge
+-        //if (true) return;
++        if (true) return;
+         
+         for (Holder<Biome> biome : this.biomes().getHolders(registries)) {
+             this.applyModifier(biome.value());
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/SetBiomeAttributesModifier.java b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/SetBiomeAttributesModifier.java
+index 351efec..76e953a 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/SetBiomeAttributesModifier.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/SetBiomeAttributesModifier.java
+@@ -17,11 +17,11 @@ import net.minecraft.world.level.biome.Biome;
+ import java.util.Optional;
+ 
+ //? if neoforge {
+-/*import net.neoforged.neoforge.common.world.BiomeModifier;
++import net.neoforged.neoforge.common.world.BiomeModifier;
+ import dev.worldgen.lithostitched.impl.platform.neoforge.worldgen.LithostitchedNeoforgeBiomeModifiers;
+-*///? }
++//? }
+ 
+-public record SetBiomeAttributesModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, EnvironmentAttributeMap attributes, boolean append) implements WorldgenModifier /*? if neoforge{*//*, NeoforgeModifierHolder *//*?}*/ {
++public record SetBiomeAttributesModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, EnvironmentAttributeMap attributes, boolean append) implements WorldgenModifier /*? if neoforge{*/, NeoforgeModifierHolder /*?}*/ {
+     public static final MapCodec<SetBiomeAttributesModifier> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+         LoadPredicate.FIELD_CODEC.forGetter(WorldgenModifier::predicate),
+         PRIORITY_DEFAULT_CODEC.forGetter(SetBiomeAttributesModifier::priority),
+@@ -31,16 +31,16 @@ public record SetBiomeAttributesModifier(Optional<LoadPredicate> predicate, int
+     ).apply(instance, SetBiomeAttributesModifier::new));
+     
+     //? if neoforge {
+-    /*@Override
++    @Override
+     public BiomeModifier createNeoforgeModifier(RegistryAccess registries) {
+         return new LithostitchedNeoforgeBiomeModifiers.SetAttributesBiomeModifier(this);
+     }
+-    *///? }
++    //? }
+ 
+     @Override
+     public void apply(RegistryAccess registries) {
+         //? if neoforge
+-        //if (true) return;
++        if (true) return;
+         
+         for (Holder<Biome> biome : this.biomes.getHolders(registries)) {
+             this.applyModifier(registries, biome);
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/SetBiomeClimateModifier.java b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/SetBiomeClimateModifier.java
+index f581af1..af9782b 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/SetBiomeClimateModifier.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/SetBiomeClimateModifier.java
+@@ -14,11 +14,11 @@ import net.minecraft.world.level.biome.Biome;
+ import java.util.Optional;
+ 
+ //? if neoforge {
+-/*import net.neoforged.neoforge.common.world.BiomeModifier;
++import net.neoforged.neoforge.common.world.BiomeModifier;
+ import dev.worldgen.lithostitched.impl.platform.neoforge.worldgen.LithostitchedNeoforgeBiomeModifiers;
+-*///? }
++//? }
+ 
+-public record SetBiomeClimateModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, BiomeClimate climateSettings) implements WorldgenModifier /*? if neoforge{*//*, NeoforgeModifierHolder *//*?}*/ {
++public record SetBiomeClimateModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, BiomeClimate climateSettings) implements WorldgenModifier /*? if neoforge{*/, NeoforgeModifierHolder /*?}*/ {
+     public static final MapCodec<SetBiomeClimateModifier> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+         LoadPredicate.FIELD_CODEC.forGetter(WorldgenModifier::predicate),
+         PRIORITY_DEFAULT_CODEC.forGetter(SetBiomeClimateModifier::priority),
+@@ -27,16 +27,16 @@ public record SetBiomeClimateModifier(Optional<LoadPredicate> predicate, int pri
+     ).apply(instance, SetBiomeClimateModifier::new));
+     
+     //? if neoforge {
+-    /*@Override
++    @Override
+     public BiomeModifier createNeoforgeModifier(RegistryAccess registries) {
+         return new LithostitchedNeoforgeBiomeModifiers.ReplaceClimateBiomeModifier(biomes.getHoldersAsSet(registries), climateSettings);
+     }
+-    *///? }
++    //? }
+ 
+     @Override
+     public void apply(RegistryAccess registries) {
+         //? if neoforge
+-        //if (true) return;
++        if (true) return;
+         
+         Registry<Biome> registry = Lithostitched.registry(registries, Registries.BIOME);
+         for (Holder<Biome> biome : this.biomes().getHolders(registries)) {
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/SetBiomeEffectsModifier.java b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/SetBiomeEffectsModifier.java
+index df5b5f9..0585f72 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/SetBiomeEffectsModifier.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/SetBiomeEffectsModifier.java
+@@ -21,11 +21,11 @@ import java.util.function.Supplier;
+ 
+ 
+ //? if neoforge {
+-/*import net.neoforged.neoforge.common.world.BiomeModifier;
++import net.neoforged.neoforge.common.world.BiomeModifier;
+ import dev.worldgen.lithostitched.impl.platform.neoforge.worldgen.LithostitchedNeoforgeBiomeModifiers;
+-*///? }
++//? }
+ 
+-public record SetBiomeEffectsModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, BiomeEffects effects) implements WorldgenModifier /*? if neoforge{*//*, NeoforgeModifierHolder *//*?}*/ {
++public record SetBiomeEffectsModifier(Optional<LoadPredicate> predicate, int priority, HolderTarget<Biome> biomes, BiomeEffects effects) implements WorldgenModifier /*? if neoforge{*/, NeoforgeModifierHolder /*?}*/ {
+     public static final MapCodec<SetBiomeEffectsModifier> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+         LoadPredicate.FIELD_CODEC.forGetter(WorldgenModifier::predicate),
+         PRIORITY_DEFAULT_CODEC.forGetter(SetBiomeEffectsModifier::priority),
+@@ -34,16 +34,16 @@ public record SetBiomeEffectsModifier(Optional<LoadPredicate> predicate, int pri
+     ).apply(instance, SetBiomeEffectsModifier::new));
+     
+     //? if neoforge {
+-    /*@Override
++    @Override
+     public BiomeModifier createNeoforgeModifier(RegistryAccess registries) {
+         return new LithostitchedNeoforgeBiomeModifiers.ReplaceEffectsBiomeModifier(biomes.getHoldersAsSet(registries), effects);
+     }
+-    *///? }
++    //? }
+ 
+     @Override
+     public void apply(RegistryAccess registries) {
+         //? if neoforge
+-        //if (true) return;
++        if (true) return;
+         
+         Registry<Biome> registry = Lithostitched.registry(registries, Registries.BIOME);
+         for (Holder<Biome> biome : this.biomes().getHolders(registries)) {
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/internal/ModifierManager.java b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/internal/ModifierManager.java
+index 6def2b3..13fcf2b 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/internal/ModifierManager.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/modifier/internal/ModifierManager.java
+@@ -31,7 +31,7 @@ public class ModifierManager {
+         }
+         
+         //? if neoforge
+-        //if (true) return;
++        if (true) return;
+         
+         if (recompileSortedFeatures) {
+             for (LevelStem dimension : dimensions.stream().toList()) {
+diff --git a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/structure/StructureAttributeHandler.java b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/structure/StructureAttributeHandler.java
+index 0468e2c..20b775a 100644
+--- a/src/main/java/dev/worldgen/lithostitched/impl/worldgen/structure/StructureAttributeHandler.java
++++ b/src/main/java/dev/worldgen/lithostitched/impl/worldgen/structure/StructureAttributeHandler.java
+@@ -3,10 +3,10 @@ package dev.worldgen.lithostitched.impl.worldgen.structure;
+ import com.mojang.serialization.DynamicOps;
+ import dev.worldgen.lithostitched.impl.network.ApplyStructureAttributesPacket;
+ //? if fabric {
+-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+- //? } else {
+-/*import net.neoforged.neoforge.network.PacketDistributor;
+-*///? }
++/*import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
++ *///? } else {
++import net.neoforged.neoforge.network.PacketDistributor;
++//? }
+ 
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.nbt.NbtOps;
+@@ -80,11 +80,11 @@ public class StructureAttributeHandler {
+ 	
+ 	private static void sendPacket(ServerPlayer player, ApplyStructureAttributesPacket packet) {
+ 		//? if fabric {
+-		if (ServerPlayNetworking.canSend(player, packet.type())) {
++		/*if (ServerPlayNetworking.canSend(player, packet.type())) {
+ 			ServerPlayNetworking.send(player, packet);
+-		}//? } else {
+-		/*PacketDistributor.sendToPlayer(player, packet);
+-		*///? }
++		}*///? } else {
++		PacketDistributor.sendToPlayer(player, packet);
++		//? }
+ 		
+ 	}
+ }
+diff --git a/src/main/java/dev/worldgen/lithostitched/mixin/common/BeardifierMixin.java b/src/main/java/dev/worldgen/lithostitched/mixin/common/BeardifierMixin.java
+index e7a5786..61f1b01 100644
+--- a/src/main/java/dev/worldgen/lithostitched/mixin/common/BeardifierMixin.java
++++ b/src/main/java/dev/worldgen/lithostitched/mixin/common/BeardifierMixin.java
+@@ -22,9 +22,9 @@ public abstract class BeardifierMixin {
+             value = "INVOKE",
+             target = "Ljava/util/List;add(Ljava/lang/Object;)Z",
+             //? if fabric
+-            ordinal = 0
++            //ordinal = 0
+             //? if neoforge
+-            //ordinal = 1
++            ordinal = 1
+         )
+     )
+     private static boolean overrideTerrainAdaptation(List<Beardifier.Rigid> list, Object rigid, Operation<Boolean> operation, @Local(ordinal = 0) StructurePiece structurePiece) {
+diff --git a/src/main/java/dev/worldgen/lithostitched/mixin/common/neoforge/ServerLifecycleHooksMixin.java b/src/main/java/dev/worldgen/lithostitched/mixin/common/neoforge/ServerLifecycleHooksMixin.java
+index e237509..b94386c 100644
+--- a/src/main/java/dev/worldgen/lithostitched/mixin/common/neoforge/ServerLifecycleHooksMixin.java
++++ b/src/main/java/dev/worldgen/lithostitched/mixin/common/neoforge/ServerLifecycleHooksMixin.java
+@@ -1,7 +1,7 @@
+ package dev.worldgen.lithostitched.mixin.common.neoforge;
+ 
+ //? if neoforge {
+-/*import dev.worldgen.lithostitched.api.worldgen.modifier.WorldgenModifier;
++import dev.worldgen.lithostitched.api.worldgen.modifier.WorldgenModifier;
+ import dev.worldgen.lithostitched.impl.worldgen.modifier.internal.ModifierManager;
+ import dev.worldgen.lithostitched.impl.worldgen.modifier.NeoforgeModifierHolder;
+ import net.minecraft.core.RegistryAccess;
+@@ -34,11 +34,11 @@ public class ServerLifecycleHooksMixin {
+ 		return allBiomeModifiers;
+ 	}
+ }
+-*///? } else {
+-import net.minecraft.server.MinecraftServer;
++//? } else {
++/*import net.minecraft.server.MinecraftServer;
+ import org.spongepowered.asm.mixin.Mixin;
+ 
+ @Mixin(MinecraftServer.class)
+ public class ServerLifecycleHooksMixin {
+ }
+-//? }
+\ No newline at end of file
++*///? }
+\ No newline at end of file
+diff --git a/src/main/java/dev/worldgen/lithostitched/mixin/common/predicate/PendingRegistrationMixin.java b/src/main/java/dev/worldgen/lithostitched/mixin/common/predicate/PendingRegistrationMixin.java
+index 1ca6d8c..cbb9b00 100644
+--- a/src/main/java/dev/worldgen/lithostitched/mixin/common/predicate/PendingRegistrationMixin.java
++++ b/src/main/java/dev/worldgen/lithostitched/mixin/common/predicate/PendingRegistrationMixin.java
+@@ -23,9 +23,9 @@ public class PendingRegistrationMixin {
+ 		at = @At(
+ 			value = "INVOKE",
+ 			//? if fabric
+-			target = "Lcom/mojang/serialization/Decoder;parse(Lcom/mojang/serialization/DynamicOps;Ljava/lang/Object;)Lcom/mojang/serialization/DataResult;"
++			//target = "Lcom/mojang/serialization/Decoder;parse(Lcom/mojang/serialization/DynamicOps;Ljava/lang/Object;)Lcom/mojang/serialization/DataResult;"
+ 			//? if neoforge
+-			//target = "Lcom/mojang/serialization/Codec;parse(Lcom/mojang/serialization/DynamicOps;Ljava/lang/Object;)Lcom/mojang/serialization/DataResult;"
++			target = "Lcom/mojang/serialization/Codec;parse(Lcom/mojang/serialization/DynamicOps;Ljava/lang/Object;)Lcom/mojang/serialization/DataResult;"
+ 		),
+ 		cancellable = true
+ 	)
+diff --git a/stonecutter.gradle.kts b/stonecutter.gradle.kts
+index acf8a86..15e44bb 100644
+--- a/stonecutter.gradle.kts
++++ b/stonecutter.gradle.kts
+@@ -2,7 +2,7 @@ plugins {
+     id("dev.kikugie.stonecutter")
+ }
+ 
+-stonecutter active "fabric"
++stonecutter active "neoforge"
+ 
+ // See https://stonecutter.kikugie.dev/wiki/config/params
+ stonecutter parameters {
+diff --git a/stonecutter.properties.toml b/stonecutter.properties.toml
+index 3f9ba84..1959e6d 100644
+--- a/stonecutter.properties.toml
++++ b/stonecutter.properties.toml
+@@ -18,4 +18,8 @@ mod.mc_releases = ["26.4"]
+ mod.mc_compat = ">=26.3"
+ deps.fabric_api = "0.169.0+26.4"
+ deps.mod_menu = "22.0.0-beta.1"
+-deps.apollib = "1.2.6-fabric-26.4"
+\ No newline at end of file
++deps.apollib = "1.2.6-fabric-26.4"
++
++[neoforge."26.4"]
++mod.mc_compat = "[26.4, 26.5)"
++deps.neo_loader = "26.4.0.32-beta"
+\ No newline at end of file

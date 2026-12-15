@@ -816,3 +816,20 @@ La pack 1.21.1 resta completamente invariata.
 - **Merge test `AE2-Suite-26.4.candidate.jar`**: 7 jar uniti (`ae2`, `ae2wtlib`, `aeinfinitybooster`, `appflux`, `glodium`, `megacells`, `merequester`, `10.45 MB`, **2.191 classi**, **0 split packages**, 0 warning). `AE2-Suite-26.4.jar` originale invariato.
 - **Bloccanti documentati in `port/patches/<slug>/README.md`**: `extended-ae`, `ae2networkanalyzer`, `mystical-agriculture`, `mystical-agradditions`, `titanium`, `industrial-foregoing`, `flux-networks`, `building-gadgets2`, `compact-machines`, `mekanism-unleashed`, `mekagenjei`, `mekanistic-routers`, `compact-mekanism-machines-plus`, `mekanism-weapons`, `more-mekanism-processing`, `mekanism-lasers`, `mekanism-turrets`, `mekapumps`, `mekmm`, `mekanism-more-machine`.
 - **QA Patch**: **88/88** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+
+### Risultati Wave 10 — Worldgen, McJty/RFTools/XNet, UI/Decor & Fix Quarantena W8 (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **227 jar** (**90** propri/portati in `_build/port-26-jars/` + **108** `BUMP` base + **29** `BUMP`/datapack extra in `_build/port-26-extra-bump/`).
+- **14 nuovi jar portati e compilati da sorgente (JDK 25, Gradle `9.9.4`, MDG `2.0.150`, NeoForge `26.4.0.32-beta`, 0/0/0/0/0 GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`)**:
+  - **McJty / RFTools / Tech (7)**: `mcjtylib-26.4-11.0.6.jar` (406 cls, `mavenLocal()`), `rftoolsbase-26.4-9.0.4.jar` (194 cls, `mavenLocal()`), `xnet-26.4-10.0.4.jar` (190 cls), `rftoolsbuilder-26.4-10.0.3.jar` (255 cls), `rftoolsutility-26.4-10.0.3.jar` (318 cls), `FramedBlocks-12.0.0.jar` (**2.353 cls**, 0 errori / 0 modifiche da upstream `26.4`), `IronJetpacks-26.4-9.0.4.jar` (51 cls).
+  - **Worldgen / Biome Lib (3)**: `apollib-1.1.6-neoforge-26.4.jar` (17 cls), `lithostitched-2.0.8+beta1-neoforge-26.4.jar` (388 cls — sblocca `improved_village_placement` e `ctov`), `biolith-neoforge-3.8.0-beta.2+26.3.99cccd3.jar` (102 cls).
+  - **UI / QoL / Decor (4)**: `comforts-neoforge-16.0.0+26.4.jar` (68 cls), `khazodacore-neoforge-1.0.4+26.4.jar` (43 cls, `mavenLocal()`), `bronze-neoforge-2.3.0+26.4.jar` (32 cls), `mcw-paths-neoforge-26.4-1.1.1.jar` (11 cls).
+- **9 nuovi jar pure-datapack scaricati & verificati SHA-512 (0 `.class`, 0/0/0 GL → `_build/port-26-extra-bump/`)**: `incendium`, `nullscape`, `structory`, `explorify`, `hopo-better-mineshaft`, `hopo-better-ruined-portals`, `hopo-better-underwater-ruins`, `towns-and-towers` (richiede `cristellib >= 3.1.13`), `mns-moogs-nether-structures`.
+- **Fix quarantena Wave 8 (5/6 fixati, ricompilati 0 GL/GLFW e verificati su JDK 26 — `Done (8.833s)!`, `rc=0`)**:
+  - `Sophisticated-Suite` (`sophisticatedbackpacks` + rebuild `Sophisticated-Suite-26.4.jar`, 3→1, 0 split pkgs)
+  - `immersive_optimization` (`BooleanArgument`/`StringArgument`)
+  - `alternate_current` (`StringArgument`, `Commands.hasPermission`)
+  - `Aquaculture` (93 chiavi loot table → `type`, rimossi 8 advancement orfani)
+  - `battle-towers` (`type` uniform/loot table, `entity_type`)
+  - `repurposed_structures`: diagnosticato e documentato in `port/patches/repurposed-structures-forge/README.md` (`ChunkGenerator.createReferences` `IllegalStateException` su NeoForge `26.4.0.32-beta`).
+- **QA Patch**: **97/97** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+- **Google Drive (`ludovicoenator@gmail.com`)**: cartella `OalgoCraft-26.4-Jars` (`https://drive.google.com/drive/folders/1gi4HkYCKOFced6Ahj64qtVBNUGlArfaj`) sincronizzata con tutti i jar MC 26.4.

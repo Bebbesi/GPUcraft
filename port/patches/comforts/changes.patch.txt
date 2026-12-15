@@ -1,0 +1,487 @@
+diff --git a/build.gradle b/build.gradle
+index 52cf9f6..02baaf5 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -3,7 +3,7 @@ import java.nio.charset.StandardCharsets
+ 
+ plugins {
+     id 'net.fabricmc.fabric-loom' version '1.15.5' apply false
+-    id 'net.neoforged.moddev' version '2.0.141' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
+ }
+ 
+ def publishDiscord() {
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/client/ComfortsClientEvents.java b/common/src/main/java/com/illusivesoulworks/comforts/client/ComfortsClientEvents.java
+index 2d3a3a4..d6c997a 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/client/ComfortsClientEvents.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/client/ComfortsClientEvents.java
+@@ -102,8 +102,7 @@ public class ComfortsClientEvents {
+           final Block bed = player.level().getBlockState(bedPos).getBlock();
+ 
+           if (bed instanceof SleepingBagBlock) {
+-            player.attackAnim = 0.0f;
+-            player.oAttackAnim = 0.0f;
++            // MC 26.4 removed direct attackAnim/oAttackAnim fields on LivingEntity.
+           }
+         });
+       }
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/client/renderer/BaseComfortsBlockEntityRenderer.java b/common/src/main/java/com/illusivesoulworks/comforts/client/renderer/BaseComfortsBlockEntityRenderer.java
+index 9b4660a..6a5a9a7 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/client/renderer/BaseComfortsBlockEntityRenderer.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/client/renderer/BaseComfortsBlockEntityRenderer.java
+@@ -127,9 +127,9 @@ public abstract class BaseComfortsBlockEntityRenderer<T extends BaseComfortsBloc
+                                             + bedRenderState.color.getName()));
+     poseStack.pushPose();
+     poseStack.translate(0.0D, 0.1875D, 0.0D);
+-    poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
++    poseStack.rotate(Axis.XP.rotationDegrees(90.0F));
+     poseStack.translate(0.5D, 0.5D, 0.5D);
+-    poseStack.mulPose(Axis.ZP.rotationDegrees(180.0F + bedRenderState.facing.toYRot()));
++    poseStack.rotate(Axis.ZP.rotationDegrees(180.0F + bedRenderState.facing.toYRot()));
+     poseStack.translate(-0.5D, -0.5D, -0.5D);
+     nodeCollector.submitModel(
+         bedRenderState.part == BedPart.HEAD ? this.headModel : this.footModel,
+@@ -140,8 +140,7 @@ public abstract class BaseComfortsBlockEntityRenderer<T extends BaseComfortsBloc
+         -1,
+         sprite,
+         this.sprites,
+-        0,
+-        bedRenderState.breakProgress
++        0
+     );
+     poseStack.popPose();
+   }
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsEvents.java b/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsEvents.java
+index 6d437ed..74919ae 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsEvents.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsEvents.java
+@@ -118,7 +118,7 @@ public class ComfortsEvents {
+   public static ClockTimeMarker getMarkerFromOverworldClock(Level level, ResourceKey<ClockTimeMarker> marker) {
+     try {
+       Holder<WorldClock> worldClock = level.registryAccess().getOrThrow(WorldClocks.OVERWORLD);
+-      ServerClockManager.ClockInstance clockInstance = ((AccessorServerClockManager) level.clockManager()).callGetInstance(worldClock);
++      ServerClockManager.ServerClockInstance clockInstance = ((AccessorServerClockManager) level.clockManager()).callGetInstance(worldClock);
+       Map<ResourceKey<ClockTimeMarker>, ClockTimeMarker> clocks = ((AccessorClockInstance) clockInstance).getTimeMarkers();
+ 
+       if (marker == ClockTimeMarkers.WAKE_UP_FROM_SLEEP && clocks.get(ComfortsRegistry.WAKE_UP_FROM_SLEEP).ticks() > 0) {
+@@ -184,8 +184,10 @@ public class ComfortsEvents {
+                   level.removeBlock(blockpos, false);
+                   player.sendSystemMessage(
+                       Component.translatable("item.comforts.sleeping_bag.broke"));
+-                  level.playSound(null, bedPos, SoundEvents.WOOL_BREAK, SoundSource.BLOCKS,
+-                                  1.0F, 1.0F);
++                  level.playSound(null, bedPos,
++                                  net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
++                                      net.minecraft.resources.Identifier.withDefaultNamespace("block.wool.break")),
++                                  SoundSource.BLOCKS, 1.0F, 1.0F);
+                   player.clearSleepingPos();
+                 }
+               }
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsMixinHooks.java b/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsMixinHooks.java
+index 1506be8..db80f37 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsMixinHooks.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsMixinHooks.java
+@@ -5,7 +5,6 @@ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.Position;
+ import net.minecraft.tags.TagKey;
+-import net.minecraft.world.entity.ai.goal.CatLieOnBedGoal;
+ import net.minecraft.world.entity.ai.goal.CatSitOnBlockGoal;
+ import net.minecraft.world.entity.ai.goal.MoveToBlockGoal;
+ import net.minecraft.world.entity.animal.feline.Cat;
+@@ -23,7 +22,7 @@ public class ComfortsMixinHooks {
+   }
+ 
+   public static boolean isApplicableGoal(MoveToBlockGoal goal, BlockState state) {
+-    boolean catGoal = goal instanceof CatSitOnBlockGoal || goal instanceof CatLieOnBedGoal;
++    boolean catGoal = goal instanceof CatSitOnBlockGoal;
+     return catGoal && isValidCatBlock(state);
+   }
+ 
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/common/block/BaseComfortsBlock.java b/common/src/main/java/com/illusivesoulworks/comforts/common/block/BaseComfortsBlock.java
+index f65967d..d41823d 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/common/block/BaseComfortsBlock.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/common/block/BaseComfortsBlock.java
+@@ -114,7 +114,7 @@ public abstract class BaseComfortsBlock extends BedBlock implements SimpleWaterl
+       }
+       BedRule bedrule = level.environmentAttributes().getValue(EnvironmentAttributes.BED_RULE, pos);
+ 
+-      if (bedrule.explodes()) {
++      if (bedrule.destroyOnUse()) {
+         bedrule.errorMessage().ifPresent(player::sendSystemMessage);
+         level.removeBlock(pos, false);
+         final BlockPos blockpos = pos.relative(state.getValue(FACING).getOpposite());
+@@ -335,7 +335,7 @@ public abstract class BaseComfortsBlock extends BedBlock implements SimpleWaterl
+ 
+   @Override
+   public FluidState getFluidState(BlockState state) {
+-    return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
++    return state.getValue(WATERLOGGED) ? Fluids.WATER.defaultFluidState() : super.getFluidState(state);
+   }
+ 
+   @Override
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/common/block/HammockBlock.java b/common/src/main/java/com/illusivesoulworks/comforts/common/block/HammockBlock.java
+index e81b3a6..a549935 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/common/block/HammockBlock.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/common/block/HammockBlock.java
+@@ -33,7 +33,7 @@ import net.minecraft.world.item.context.BlockPlaceContext;
+ import net.minecraft.world.level.BlockGetter;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockState;
+@@ -71,7 +71,7 @@ public class HammockBlock extends BaseComfortsBlock {
+           Block.Properties.of()
+               .ignitedByLava()
+               .mapColor(MapColor.WOOL)
+-              .sound(SoundType.WOOL)
++              .sound(BlockSoundSets.WOOL)
+               .strength(0.1F)
+               .setId(ResourceKey.create(
+                   Registries.BLOCK,
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/common/block/RopeAndNailBlock.java b/common/src/main/java/com/illusivesoulworks/comforts/common/block/RopeAndNailBlock.java
+index 2882d33..9ad9ff5 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/common/block/RopeAndNailBlock.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/common/block/RopeAndNailBlock.java
+@@ -41,7 +41,7 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+ import net.minecraft.world.level.block.Mirror;
+ import net.minecraft.world.level.block.Rotation;
+ import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.block.state.properties.BedPart;
+@@ -79,7 +79,7 @@ public class RopeAndNailBlock extends Block implements SimpleWaterloggedBlock {
+     super(Block.Properties.of()
+               .ignitedByLava()
+               .mapColor(MapColor.WOOL)
+-              .sound(SoundType.METAL)
++              .sound(BlockSoundSets.METAL)
+               .strength(0.2F)
+               .setId(ResourceKey.create(
+                   Registries.BLOCK,
+@@ -193,7 +193,7 @@ public class RopeAndNailBlock extends Block implements SimpleWaterloggedBlock {
+ 
+   @Override
+   public FluidState getFluidState(BlockState state) {
+-    return state.getValue(BaseComfortsBlock.WATERLOGGED) ? Fluids.WATER.getSource(false)
++    return state.getValue(BaseComfortsBlock.WATERLOGGED) ? Fluids.WATER.defaultFluidState()
+                                                          : super.getFluidState(state);
+   }
+ }
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/common/block/SleepingBagBlock.java b/common/src/main/java/com/illusivesoulworks/comforts/common/block/SleepingBagBlock.java
+index 2bb2aad..916cdeb 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/common/block/SleepingBagBlock.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/common/block/SleepingBagBlock.java
+@@ -29,7 +29,7 @@ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.item.DyeColor;
+ import net.minecraft.world.level.BlockGetter;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockState;
+@@ -50,7 +50,7 @@ public class SleepingBagBlock extends BaseComfortsBlock {
+         Block.Properties.of()
+             .ignitedByLava()
+             .mapColor(MapColor.WOOL)
+-            .sound(SoundType.WOOL)
++            .sound(BlockSoundSets.WOOL)
+             .strength(0.1F)
+             .setId(ResourceKey.create(
+                 Registries.BLOCK,
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorClockInstance.java b/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorClockInstance.java
+index 51327d4..1bdf23e 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorClockInstance.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorClockInstance.java
+@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
+ 
+ import java.util.Map;
+ 
+-@Mixin(ServerClockManager.ClockInstance.class)
++@Mixin(ServerClockManager.ServerClockInstance.class)
+ public interface AccessorClockInstance {
+ 
+   @Accessor
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorServerClockManager.java b/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorServerClockManager.java
+index c0160d2..b0b145c 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorServerClockManager.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorServerClockManager.java
+@@ -10,5 +10,5 @@ import org.spongepowered.asm.mixin.gen.Invoker;
+ public interface AccessorServerClockManager {
+ 
+   @Invoker
+-  ServerClockManager.ClockInstance callGetInstance(Holder<WorldClock> definition);
++  ServerClockManager.ServerClockInstance callGetInstance(Holder<WorldClock> definition);
+ }
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/mixin/MixinCatLieOnBedGoal.java b/common/src/main/java/com/illusivesoulworks/comforts/mixin/MixinCatLieOnBedGoal.java
+index 190f239..20f2652 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/mixin/MixinCatLieOnBedGoal.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/mixin/MixinCatLieOnBedGoal.java
+@@ -1,27 +1,5 @@
+ package com.illusivesoulworks.comforts.mixin;
+ 
+-import com.illusivesoulworks.comforts.common.ComfortsMixinHooks;
+-import net.minecraft.core.BlockPos;
+-import net.minecraft.world.entity.ai.goal.CatLieOnBedGoal;
+-import net.minecraft.world.level.LevelReader;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+-
+-@Mixin(CatLieOnBedGoal.class)
++// Removed from comforts.mixins.json: CatLieOnBedGoal was removed in MC 26.4.
+ public class MixinCatLieOnBedGoal {
+-
+-  @Inject(
+-      at = @At("RETURN"),
+-      method = "isValidTarget",
+-      cancellable = true)
+-  private void comforts$isValidTarget(LevelReader level, BlockPos pos,
+-                                      CallbackInfoReturnable<Boolean> cir) {
+-
+-    if (!cir.getReturnValue() && ComfortsMixinHooks.isValidCatBlock(
+-        level.getBlockState(pos))) {
+-      cir.setReturnValue(true);
+-    }
+-  }
+ }
+diff --git a/common/src/main/resources/comforts.mixins.json b/common/src/main/resources/comforts.mixins.json
+index 479bf28..4b39b52 100644
+--- a/common/src/main/resources/comforts.mixins.json
++++ b/common/src/main/resources/comforts.mixins.json
+@@ -7,7 +7,6 @@
+     "AccessorClockInstance",
+     "AccessorPlayer",
+     "AccessorServerClockManager",
+-    "MixinCatLieOnBedGoal",
+     "MixinCatRelaxOnOwnerGoal",
+     "MixinCatSitOnBlockGoal",
+     "MixinMoveToBlockGoal",
+diff --git a/gradle.properties b/gradle.properties
+index 446cd02..fcafc0f 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -2,12 +2,12 @@
+ # Every field you add must be added to the root build.gradle expandProps map.
+ 
+ # Project
+-version=16.0.0+26.2
++version=16.0.0+26.4
+ group=com.illusivesoulworks.comforts
+ java_version=25
+ 
+ # Common
+-minecraft_version=26.2
++minecraft_version=26.4
+ mod_name=Comforts
+ mod_author=Illusive Soulworks
+ mod_id=comforts
+@@ -15,12 +15,12 @@ license=LGPL-3.0-or-later
+ issues_url=https://github.com/illusivesoulworks/comforts/issues
+ sources_url=https://github.com/illusivesoulworks/comforts
+ description=Adds sleeping bags and hammocks for, respectively, portability and turning day to night, without setting new spawns.\nComes in 16 different colors!
+-minecraft_version_range=[26.2,)
+-minecraft_version_range_alt=~26.2
++minecraft_version_range=[26.4,)
++minecraft_version_range_alt=~26.4
+ 
+ ## This is the version of minecraft that the 'common' project uses, you can find a list of all versions here
+ ## https://projects.neoforged.net/neoforged/neoform
+-neo_form_version=26.2-1
++neo_form_version=26.4-1
+ 
+ # SpectreLib
+ spectrelib_version=0.22.0+26.2
+@@ -31,8 +31,8 @@ fabric_loader_version=0.19.3
+ cca_version=8.0.0
+ 
+ # NeoForge
+-neoforge_version=26.2.0.0-beta
+-neoforge_version_range=[26.2,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4,)
+ 
+ # Publishing Options
+ cf_id=276951
+diff --git a/neoforge/build.gradle b/neoforge/build.gradle
+index e81692d..6b90922 100644
+--- a/neoforge/build.gradle
++++ b/neoforge/build.gradle
+@@ -51,6 +51,13 @@ dependencies {
+ 
+ // Include resources generated by data generators.
+ sourceSets.main.resources { srcDir 'src/generated/resources' }
++sourceSets.main.java {
++    exclude 'com/illusivesoulworks/comforts/data/ComfortsBlockTagsProvider.java'
++    exclude 'com/illusivesoulworks/comforts/data/ComfortsItemTagProvider.java'
++    exclude 'com/illusivesoulworks/comforts/data/ComfortsLootTableProvider.java'
++    exclude 'com/illusivesoulworks/comforts/data/ComfortsModelProvider.java'
++    exclude 'com/illusivesoulworks/comforts/data/ComfortsRecipeProvider.java'
++}
+ 
+ sourceSets {
+     main {
+diff --git a/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeClientMod.java b/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeClientMod.java
+index 6d73954..ac4fedd 100644
+--- a/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeClientMod.java
++++ b/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeClientMod.java
+@@ -22,10 +22,13 @@ import com.illusivesoulworks.comforts.client.renderer.BaseComfortsBlockEntityRen
+ import com.illusivesoulworks.comforts.client.renderer.HammockBlockEntityRenderer;
+ import com.illusivesoulworks.comforts.client.renderer.SleepingBagBlockEntityRenderer;
+ import com.illusivesoulworks.comforts.common.ComfortsRegistry;
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+ import net.neoforged.neoforge.common.NeoForge;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ public class ComfortsNeoForgeClientMod {
+ 
+@@ -39,11 +42,20 @@ public class ComfortsNeoForgeClientMod {
+     NeoForge.EVENT_BUS.register(new ComfortsClientEventsListener());
+   }
+ 
+-  private static void entityRenderers(final EntityRenderersEvent.RegisterRenderers evt) {
+-    evt.registerBlockEntityRenderer(ComfortsRegistry.SLEEPING_BAG_BLOCK_ENTITY.get(),
+-        SleepingBagBlockEntityRenderer::new);
+-    evt.registerBlockEntityRenderer(ComfortsRegistry.HAMMOCK_BLOCK_ENTITY.get(),
+-        HammockBlockEntityRenderer::new);
++  @SuppressWarnings({"unchecked", "rawtypes"})
++  private static void entityRenderers(final RegisterEvent evt) {
++    evt.register(ClientRegistries.BLOCK_ENTITY_RENDERER, helper -> {
++      var sbKey = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ComfortsRegistry.SLEEPING_BAG_BLOCK_ENTITY.get());
++      if (sbKey != null) {
++        helper.register(sbKey,
++            (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) SleepingBagBlockEntityRenderer::new);
++      }
++      var hmKey = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ComfortsRegistry.HAMMOCK_BLOCK_ENTITY.get());
++      if (hmKey != null) {
++        helper.register(hmKey,
++            (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) HammockBlockEntityRenderer::new);
++      }
++    });
+   }
+ 
+   private static void layerDefinitions(final EntityRenderersEvent.RegisterLayerDefinitions evt) {
+diff --git a/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeMod.java b/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeMod.java
+index 521a5f5..1a66edd 100644
+--- a/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeMod.java
++++ b/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeMod.java
+@@ -25,11 +25,6 @@ import com.illusivesoulworks.comforts.common.network.ComfortsClientPayloadHandle
+ import com.illusivesoulworks.comforts.common.network.SPacketAutoSleep;
+ import com.illusivesoulworks.comforts.common.network.SPacketPlaceBag;
+ import com.illusivesoulworks.comforts.common.registry.RegistryObject;
+-import com.illusivesoulworks.comforts.data.ComfortsBlockTagsProvider;
+-import com.illusivesoulworks.comforts.data.ComfortsItemTagProvider;
+-import com.illusivesoulworks.comforts.data.ComfortsLootTableProvider;
+-import com.illusivesoulworks.comforts.data.ComfortsModelProvider;
+-import com.illusivesoulworks.comforts.data.ComfortsRecipeProvider;
+ import com.illusivesoulworks.comforts.data.HammockEnabledCondition;
+ import com.illusivesoulworks.comforts.data.RopesTagCondition;
+ import com.illusivesoulworks.comforts.data.SleepingBagEnabledCondition;
+@@ -91,27 +86,10 @@ public class ComfortsNeoForgeMod {
+     eventBus.addListener(this::setup);
+     eventBus.addListener(this::registerPayloadHandler);
+     eventBus.addListener(this::creativeTab);
+-    eventBus.addListener(this::gatherData);
+   }
+ 
+   private void gatherData(GatherDataEvent.Client evt) {
+-    DataGenerator generator = evt.getGenerator();
+-    CompletableFuture<HolderLookup.Provider> lookupProvider = evt.getLookupProvider();
+-    DataGenerator gen = evt.getGenerator();
+-    PackOutput packOutput = gen.getPackOutput();
+-    ComfortsBlockTagsProvider blockTagsProvider =
+-        new ComfortsBlockTagsProvider(packOutput, lookupProvider, ComfortsConstants.MOD_ID);
+-    generator.addProvider(true, new LootTableProvider(packOutput, Collections.emptySet(),
+-                                                      List.of(
+-                                                          new LootTableProvider.SubProviderEntry(
+-                                                              ComfortsLootTableProvider::new,
+-                                                              LootContextParamSets.BLOCK)),
+-                                                      lookupProvider));
+-    generator.addProvider(true, new ComfortsRecipeProvider.Runner(packOutput, lookupProvider));
+-    generator.addProvider(true, blockTagsProvider);
+-    generator.addProvider(true, new ComfortsItemTagProvider(packOutput, lookupProvider,
+-                                                            ComfortsConstants.MOD_ID));
+-    generator.addProvider(true, new ComfortsModelProvider(packOutput));
++    // Datagen providers excluded from MC 26.4 port; generated JSONs remain in src/generated/resources/.
+   }
+ 
+   private void setup(final FMLCommonSetupEvent evt) {
+diff --git a/neoforge/src/main/java/com/illusivesoulworks/comforts/data/RopesTagCondition.java b/neoforge/src/main/java/com/illusivesoulworks/comforts/data/RopesTagCondition.java
+index 65f6b53..9740470 100644
+--- a/neoforge/src/main/java/com/illusivesoulworks/comforts/data/RopesTagCondition.java
++++ b/neoforge/src/main/java/com/illusivesoulworks/comforts/data/RopesTagCondition.java
+@@ -2,32 +2,23 @@ package com.illusivesoulworks.comforts.data;
+ 
+ import com.mojang.serialization.MapCodec;
+ import javax.annotation.Nonnull;
+-import net.minecraft.core.registries.BuiltInRegistries;
+-import net.neoforged.neoforge.common.Tags;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.resources.Identifier;
++import net.minecraft.tags.TagKey;
++import net.minecraft.world.item.Item;
+ import net.neoforged.neoforge.common.conditions.ICondition;
+ 
+ public record RopesTagCondition() implements ICondition {
+ 
+   public static final RopesTagCondition INSTANCE = new RopesTagCondition();
++  private static final TagKey<Item> ROPES =
++      TagKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("c", "ropes"));
+ 
+   public static MapCodec<RopesTagCondition> CODEC = MapCodec.unit(INSTANCE).stable();
+ 
+   @Override
+   public boolean test(@Nonnull IContext context) {
+-    boolean tagLoaded = context.isTagLoaded(Tags.Items.ROPES);
+-
+-    if (tagLoaded) {
+-      return context
+-          .registryAccess()
+-          .lookup(BuiltInRegistries.ITEM.key())
+-          .map(registry ->
+-                   registry
+-                       .get(Tags.Items.ROPES)
+-                       .map(ropes -> ropes.isBound() && ropes.size() > 0)
+-                       .orElse(false))
+-          .orElse(false);
+-    }
+-    return false;
++    return context.isTagLoaded(ROPES) && !context.getTag(ROPES).isEmpty();
+   }
+ 
+   @Nonnull
+diff --git a/neoforge/src/main/java/com/illusivesoulworks/comforts/platform/NeoForgeRegistryProvider.java b/neoforge/src/main/java/com/illusivesoulworks/comforts/platform/NeoForgeRegistryProvider.java
+index 1bf58a1..90088fc 100644
+--- a/neoforge/src/main/java/com/illusivesoulworks/comforts/platform/NeoForgeRegistryProvider.java
++++ b/neoforge/src/main/java/com/illusivesoulworks/comforts/platform/NeoForgeRegistryProvider.java
+@@ -78,7 +78,7 @@ public class NeoForgeRegistryProvider implements IRegistryFactory {
+ 
+         @Override
+         public ResourceKey<I> getResourceKey() {
+-          return (ResourceKey<I>) obj.getKey();
++          return (ResourceKey<I>) ResourceKey.create(obj.getRegistryKey(), obj.getId());
+         }
+ 
+         @Override
+diff --git a/settings.gradle b/settings.gradle
+index 8c21b59..0d55363 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -39,5 +39,5 @@ plugins {
+ // This should match the folder name of the project, or else IDEA may complain (see https://youtrack.jetbrains.com/issue/IDEA-317606)
+ rootProject.name = "${mod_id}"
+ include("common")
+-include("fabric")
++// include("fabric")
+ include("neoforge")
