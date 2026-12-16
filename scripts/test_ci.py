@@ -73,10 +73,29 @@ class Files(unittest.TestCase):
         self.ok(cov.check_batch, "a.bat", b"@echo off\r\necho hi\r\n")
         self.bad(cov.check_batch, "b.bat", b"@echo off\necho hi\n")
 
+    def test_properties_and_lang(self):
+        self.ok(cov.check_properties, "a.properties", "# c\nscreen = \\\n  a b\n")
+        self.bad(cov.check_properties, "b.properties", "not_a_pair\n")
+        self.ok(cov.check_lang, "a.lang", "// divider\nkey.a=Value \\\n  continued\n")
+        self.bad(cov.check_lang, "b.lang", "missing_equals\n")
+
+    def test_glsl(self):
+        self.file("sub.glsl", "float f() { return 1.0; }\n")
+        self.ok(cov.check_glsl, "ok.fsh",
+                '//* inline comment\n/* block */\n#include "sub.glsl"\n#include "/sub.glsl"\n'
+                '#ifdef FOO\nvoid main() {}\n#endif\n')
+        self.bad(cov.check_glsl, "unclosed_cmt.fsh", "/* unclosed\nvoid main() {}\n")
+        self.bad(cov.check_glsl, "stray_endif.fsh", "#endif\nvoid main() {}\n")
+        self.bad(cov.check_glsl, "unclosed_if.fsh", "#ifdef FOO\nvoid main() {}\n")
+        self.bad(cov.check_glsl, "bad_inc.fsh", '#include "missing.glsl"\nvoid main() {}\n')
+        self.bad(cov.check_glsl, "bad_brace.fsh", "void main() {\n")
+
     def test_every_rule_applies_and_unknown_files_fail(self):
         self.assertIsNone(cov.rule_for("some/file.unknownext")[1])
         self.assertIs(cov.rule_for("kubejs/data/a.json")[1], cov.check_json)
         self.assertIs(cov.rule_for("config/voicespells/models/x/final.mdl")[1], cov.check_pinned)
+        self.assertIs(cov.rule_for("shaders/dimensions/final.fsh")[1], cov.check_glsl)
+        self.assertIs(cov.rule_for("shaders/lang/en_us.lang")[1], cov.check_lang)
 
 
 class JarChecks(unittest.TestCase):
