@@ -397,8 +397,8 @@ void main() {
 			TranslucentShader = mix(TranslucentShader, vec4(0.0), fog);
 		#endif
 
-		color *= (1.0-TranslucentShader.a);
-		color += TranslucentShader.rgb*10.0; 
+		color *= clamp(1.0 - TranslucentShader.a, 0.0, 1.0);
+		color += max(TranslucentShader.rgb, vec3(0.0)) * 10.0; 
 	}
 
 ////// --------------- VARIOUS FOG EFFECTS (behind volumetric fog)

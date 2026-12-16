@@ -2,7 +2,7 @@ uniform vec3 lightningEffect;
 #ifdef IS_IRIS
 	uniform vec4 lightningBoltPosition;
 #else
-	vec4 lightningBoltPosition = vec4(0.0, 100.0, 0.0, lightningEffect.x);
+	#define lightningBoltPosition vec4(0.0, 100.0, 0.0, lightningEffect.x)
 #endif
 
 vec3 Iris_Lightningflash(vec3 feetPlayerPos, vec3 lightningBoltPos, vec3 WorldSpace_normal, inout float Phase){

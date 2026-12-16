@@ -30,6 +30,7 @@ uniform int framemod8;
 //////////////////////////////VOID MAIN//////////////////////////////
 
 void main() {
+	WsunVec = vec3(0.0, 1.0, 0.0);
 
 	#ifdef OVERWORLD_SHADER
 		#ifdef BorderFog

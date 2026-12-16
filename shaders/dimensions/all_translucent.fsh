@@ -288,7 +288,7 @@ void Emission(
 	vec3 Albedo,
 	float Emission
 ){
-	if(Emission < 254.5/255.0) Lighting = mix(Lighting, Albedo * 5.0 * Emissive_Brightness, pow(Emission, Emissive_Curve));
+	if(Emission < 254.5/255.0) Lighting = mix(Lighting, Albedo * 2.0 * Emissive_Brightness, pow(Emission, Emissive_Curve));
 }
 
 uniform vec3 eyePosition;

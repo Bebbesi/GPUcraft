@@ -3,11 +3,11 @@
 uniform int worldTime;
 uniform int worldDay;
 
-float Time = worldTime%24000;
-float Morning = clamp((Time-23000.0)/2000.0,0.0,1.0) + clamp((2000.0-Time)/2000.0,0.0,1.0);
-float Noon = clamp((Time-2000)/2000.0,0.0,1.0) * clamp((12000.0-Time)/2000.0,0.0,1.0);
-float Evening = clamp((Time-11000.0)/2000.0,0.0,1.0) * clamp((15000.0-Time)/2000.0,0.0,1.0);
-float Night = clamp((Time-14000.0)/2000.0,0.0,1.0) * clamp((23000.0-Time)/2000.0,0.0,1.0);
+#define Time float(worldTime % 24000)
+#define Morning (clamp((Time - 23000.0) / 2000.0, 0.0, 1.0) + clamp((2000.0 - Time) / 2000.0, 0.0, 1.0))
+#define Noon (clamp((Time - 2000.0) / 2000.0, 0.0, 1.0) * clamp((12000.0 - Time) / 2000.0, 0.0, 1.0))
+#define Evening (clamp((Time - 11000.0) / 2000.0, 0.0, 1.0) * clamp((15000.0 - Time) / 2000.0, 0.0, 1.0))
+#define Night (clamp((Time - 14000.0) / 2000.0, 0.0, 1.0) * clamp((23000.0 - Time) / 2000.0, 0.0, 1.0))
 
 ///////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////// SEASONS //////////////////////////////////
@@ -128,7 +128,7 @@ uniform float sandStorm_red;
 #ifdef PER_BIOME_ENVIRONMENT
 
 	// these range 0.0-1.0. they will never overlap.
-	float Inbiome = smoothJungles + smoothSwamps + smoothDarkForests + smoothBiome_Snowy + smoothBiome_Dry;
+	#define Inbiome (smoothJungles + smoothSwamps + smoothDarkForests + smoothBiome_Snowy + smoothBiome_Dry)
 
 	void BiomeFogColor(inout vec3 FinalFogColor){		
 

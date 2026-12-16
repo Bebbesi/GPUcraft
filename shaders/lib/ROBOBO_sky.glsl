@@ -30,9 +30,9 @@ const float sky_atmosphereRadiusSquared = sky_atmosphereRadius * sky_atmosphereR
 const mat3 sky_coefficientsAttenuation = mat3(sky_coefficientRayleigh , sky_coefficientMie, sky_coefficientOzone); // commonly called the extinction coefficient
 
 #ifdef MOONPHASE_BASED_MOONLIGHT
-	float moonlightbrightness = abs(4-moonPhase)/4.0;
+	#define moonlightbrightness (abs(4.0 - float(moonPhase)) / 4.0)
 #else
-	float moonlightbrightness = 1.0;
+	#define moonlightbrightness 1.0
 #endif
 
 #if colortype == 1

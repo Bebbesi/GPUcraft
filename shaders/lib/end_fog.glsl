@@ -190,7 +190,7 @@ vec3 LightSourceLighting(vec3 startPos, vec3 lightPos, float noise, float densit
 // Mie phase function
 float phaseEND(float x, float g){
 	float gg = g * g;
-	return (gg * -0.25 + 0.25) * pow(-2.0 * (g * x) + (gg + 1.0), -1.5) / 3.14;
+	return (gg * -0.25 + 0.25) * pow(max(-2.0 * (g * x) + (gg + 1.0), 1e-5), -1.5) / 3.14;
 }
 
 vec4 GetVolumetricFog(
@@ -208,7 +208,8 @@ vec4 GetVolumetricFog(
 	vec3 dVWorld = (wpos-gbufferModelViewInverse[3].xyz);
 	vec3 progressW = vec3(0.0);
 
-	float maxLength = min(length(dVWorld),32.0 * 12.0)/length(dVWorld);
+	float dVWorldLen = max(length(dVWorld), 1e-5);
+	float maxLength = min(dVWorldLen, 256.0) / dVWorldLen;
 	
 	dVWorld *= maxLength;
 
@@ -252,7 +253,7 @@ vec4 GetVolumetricFog(
 		float volumeDensity = fogShape(progressW);
 
 		float clearArea =  1.0-min(max(1.0 - length(progressW - cameraPosition) / 100,0.0),1.0);
-		float stormDensity = min(volumeDensity, clearArea*clearArea * END_STORM_DENSITY);
+		float stormDensity = min(volumeDensity, clearArea*clearArea * END_STORM_DENSITY) * 0.25;
 
 		#ifdef THE_ORB
 			stormDensity += min(50.0*max(1.0 - length(lightPosition)/10,0.0),1.0);
@@ -271,7 +272,7 @@ vec4 GetVolumetricFog(
 		//------ HAZE EFFECT
 
 		// dont make haze contrube to absorbance.
-		float hazeDensity = 0.001;
+		float hazeDensity = 0.0006;
 		vec3 hazeLighting = vec3(END_FOG_R, END_FOG_G, END_FOG_B) * skyPhase;
 		color += (hazeLighting - hazeLighting*exp(-hazeDensity*dd*dL)) * absorbance;
 

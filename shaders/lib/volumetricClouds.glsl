@@ -2,7 +2,7 @@
 #define LARGECUMULUS_LAYER 1
 #define SMALLCUMULUS_LAYER 0
 
-float cloud_movement = (worldTime + mod(worldDay,100)*24000.0) / 24.0 * Cloud_Speed;
+#define cloud_movement ((float(worldTime) + mod(float(worldDay), 100.0) * 24000.0) / 24.0 * Cloud_Speed)
 
 float densityAtPos(in vec3 pos){
 	pos /= 18.;

@@ -4,7 +4,7 @@ in vec2 texcoord;
 uniform float viewWidth;
 uniform float viewHeight;
 
-vec2 resScale = vec2(1920.,1080.)/max(vec2(viewWidth,viewHeight),vec2(1920.0,1080.));
+#define resScale (vec2(1920.0, 1080.0) / max(vec2(viewWidth, viewHeight), vec2(1920.0, 1080.0)))
 
 vec3 gauss1D(vec2 coord,vec2 dir,float alpha,int maxIT){
 	vec4 tot = vec4(0.);

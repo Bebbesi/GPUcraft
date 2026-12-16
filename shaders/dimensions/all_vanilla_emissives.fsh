@@ -9,8 +9,6 @@ uniform sampler2D noisetex;
 
 // flat in float exposure;
 
-in vec4 tangent;
-in vec4 normalMat;
 uniform float frameTimeCounter;
 
 vec3 toLinear(vec3 sRGB){
@@ -32,7 +30,7 @@ void main() {
 
 	#if defined SPIDER_EYES || defined BEACON_BEAM || defined GLOWING 
 
-		if(Albedo.a < 0.102 || dot(Albedo.rgb, vec3(0.33333)) < 1.0/255.0) { discard; return; }
+		if(Albedo.a < 0.02 || dot(Albedo.rgb, vec3(0.33333)) < 1.0/255.0) { discard; return; }
 
 		float minimumBrightness = 0.5;
 
@@ -42,14 +40,15 @@ void main() {
 
 		// float autoBrightnessAdjust = mix(minimumBrightness, 100.0, clamp(exp(-10.0*exposure),0.0,1.0));
 
+		float safeColorAlpha = clamp(color.a, 0.0, 1.0);
 		#ifdef DISABLE_VANILLA_EMISSIVES
 			vec3 emissiveColor = vec3(0.0);
 			Albedo.a = 0.0;
 		#else
-			vec3 emissiveColor =  Albedo.rgb * color.a ;//* autoBrightnessAdjust;
+			vec3 emissiveColor =  Albedo.rgb * safeColorAlpha ;//* autoBrightnessAdjust;
 		#endif
         
-		gl_FragData[0] = vec4(emissiveColor*0.1, Albedo.a * sqrt(color.a));
+		gl_FragData[0] = vec4(emissiveColor*0.1, clamp(Albedo.a * sqrt(safeColorAlpha), 0.0, 1.0));
 	#endif
 
 	#ifdef ENCHANT_GLINT

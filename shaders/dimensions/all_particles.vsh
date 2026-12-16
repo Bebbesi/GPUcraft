@@ -70,9 +70,13 @@ void main() {
 		vtexcoordam.st = min(lmtexcoord.xy,midcoord-texcoordminusmid);
 		vtexcoord.xy = sign(texcoordminusmid) * 0.5 + 0.5;
 
-		tangent = vec4(normalize(gl_NormalMatrix * at_tangent.rgb), at_tangent.w);
+		vec3 rawTan = gl_NormalMatrix * at_tangent.rgb;
+		float rawTanLen = length(rawTan);
+		tangent = vec4(rawTanLen > 1e-6 ? rawTan / rawTanLen : vec3(1.0, 0.0, 0.0), at_tangent.w);
 
-		normalMat = vec4(normalize(gl_NormalMatrix * gl_Normal), 1.0);
+		vec3 rawNorm = gl_NormalMatrix * gl_Normal;
+		float rawNormLen = length(rawNorm);
+		normalMat = vec4(rawNormLen > 1e-6 ? rawNorm / rawNormLen : vec3(0.0, 1.0, 0.0), 1.0);
 	#endif
 
 	HELD_ITEM_BRIGHTNESS = 0.0;

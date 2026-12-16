@@ -50,7 +50,8 @@ vec4 GetVolumetricFog(
 	vec3 dVWorld = (wpos-gbufferModelViewInverse[3].xyz);
 	vec3 progressW = vec3(0.0);
 
-	float maxLength = min(length(dVWorld), far)/length(dVWorld);
+	float dVWorldLen = max(length(dVWorld), 1e-5);
+	float maxLength = min(dVWorldLen, min(far, 192.0)) / dVWorldLen;
 
 	dVWorld *= maxLength;
 
@@ -78,7 +79,7 @@ vec4 GetVolumetricFog(
 		float densityVol = cloudVol(progressW);
 
 		//------ PLUME EFFECT
-			float plumeDensity = min(densityVol * pow(min(max(100.0-progressW.y,0.0)/30.0,1.0),4.0), pow(clamp(1.0 - length(progressW-cameraPosition)/far,0.0,1.0),4.0) * NETHER_PLUME_DENSITY);
+			float plumeDensity = min(densityVol * pow(min(max(100.0-progressW.y,0.0)/30.0,1.0),4.0), pow(clamp(1.0 - length(progressW-cameraPosition)/max(far, 1.0),0.0,1.0),4.0) * NETHER_PLUME_DENSITY) * 0.15;
 			float plumeVolumeCoeff = exp(-plumeDensity*dd*dL);
 
 			vec3 lighting = vec3(NETHER_PLUME_R, NETHER_PLUME_G, NETHER_PLUME_B)*0.25 * exp(-15.0*densityVol);
@@ -88,7 +89,7 @@ vec4 GetVolumetricFog(
 
 		//------ HAZE EFFECT
 			// dont make haze contrube to absorbance.
-			float hazeDensity = 0.001;
+			float hazeDensity = 0.0006;
 			float hazeVolumeCoeff = exp(-hazeDensity*dd*dL);
 			
 			vec3 hazeLighting = hazeColor;
@@ -96,7 +97,7 @@ vec4 GetVolumetricFog(
 			color += (hazeLighting - hazeLighting*hazeVolumeCoeff) * absorbance;
 
 		//------ CEILING SMOKE EFFECT
-			float ceilingSmokeDensity = 0.001 * pow(min(max(progressW.y-40.0,0.0)/50.0,1.0),3.0);
+			float ceilingSmokeDensity = 0.0005 * pow(min(max(progressW.y-40.0,0.0)/50.0,1.0),3.0);
 			float ceilingSmokeVolumeCoeff = exp(-ceilingSmokeDensity*dd*dL);
 			
 			vec3 ceilingSmoke = vec3(0.1);

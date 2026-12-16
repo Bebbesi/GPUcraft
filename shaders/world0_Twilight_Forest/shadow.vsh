@@ -37,6 +37,7 @@ attribute vec4 mc_Entity;
 uniform int blockEntityId;
 uniform int entityId;
 
+#include "/lib/projections.glsl"
 #include "/lib/Shadow_Params.glsl"
 #include "/lib/bokeh.glsl"
 #include "/lib/blocks.glsl"
@@ -56,7 +57,7 @@ uniform int entityId;
 #endif
 
 const float PI48 = 150.796447372*WAVY_SPEED;
-float pi2wt = PI48*frameTimeCounter;
+#define pi2wt (PI48 * frameTimeCounter)
 
 vec2 calcWave(in vec3 pos) {
 
@@ -103,8 +104,6 @@ bool intersectCone(float coneHalfAngle, vec3 coneTip , vec3 coneAxis, vec3 rayOr
 
 	return true;
 }
-
-#include "/lib/projections.glsl"
 
 // uniform float far;
 

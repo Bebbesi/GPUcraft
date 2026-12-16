@@ -17,14 +17,14 @@ float triangWhiteNoise( vec2 n ){
 vec3 fp10Dither(vec3 color,vec2 tc01){
 	float dither = triangWhiteNoise(tc01);
 	const vec3 mantissaBits = vec3(6.,6.,5.);
-	vec3 exponent = floor(log2(color));
+	vec3 exponent = floor(log2(max(color, vec3(1e-6))));
 	return color + dither*exp2(-mantissaBits)*exp2(exponent);
 }
 
 vec3 fp16Dither(vec3 color,vec2 tc01){
 	float dither = triangWhiteNoise(tc01);
 	const vec3 mantissaBits = vec3(10.);
-	vec3 exponent = floor(log2(color));
+	vec3 exponent = floor(log2(max(color, vec3(1e-6))));
 	return color + dither*exp2(-mantissaBits)*exp2(exponent);
 }
 

@@ -34,7 +34,7 @@ uniform ivec2 eyeBrightness;
 // uniform bool is_on_ground;
 // uniform bool isSpectator;
 
-float rainExposed = isRaining * clamp((eyeBrightness.y/240.0 - 0.9) * 10.0, 0.0, 1.0);
+#define rainExposed (isRaining * clamp((float(eyeBrightness.y) / 240.0 - 0.9) * 10.0, 0.0, 1.0))
 
 vec3 distortedRain(){
 	if (rainExposed <= 1e-4) return vec3(0.0);

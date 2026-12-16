@@ -90,13 +90,19 @@ void main() {
 	tempOffsets = vec2(0.0);
 	CurrentFrame_dailyWeatherParams0 = vec4(0.0);
 	CurrentFrame_dailyWeatherParams1 = vec4(0.0);
+	averageSkyCol_Clouds = vec3(0.0);
+	averageSkyCol = vec3(0.0);
+	lightSourceColor = vec3(0.0);
+	sunColor = vec3(0.0);
+	moonColor = vec3(0.0);
 
 	gl_Position = ftransform()*0.5+0.5;
 	gl_Position.xy = gl_Position.xy*vec2(18.+258*2,258.)*texelSize;
 	gl_Position.xy = gl_Position.xy*2.-1.0;
 
 	#ifdef OVERWORLD_SHADER
-		vec3 sunVec = normalize(mat3(gbufferModelViewInverse) * sunPosition);
+		vec3 rawSunVec = mat3(gbufferModelViewInverse) * sunPosition;
+		vec3 sunVec = rawSunVec / max(length(rawSunVec), 1e-6);
 
 ///////////////////////////////////
 /// --- AMBIENT LIGHT STUFF --- ///
@@ -125,10 +131,20 @@ void main() {
 		// int maxIT = 20;
 		for (int i = 0; i < maxIT; i++) {
 			vec3 pos = vec3(0.0,1.0,0.0);
-			pos.xy += normalize(sample3x3[i]) * vec2(0.3183,0.9000);
+			vec2 sDir = sample3x3[i];
+			float sLen = length(sDir);
+			if (sLen > 1e-6) {
+				pos.xy += (sDir / sLen) * vec2(0.3183,0.9000);
+			}
 
-			averageSkyCol_Clouds += 1.5 * (skyCloudsFromTex(pos,colortex4).rgb/maxIT/150.0);
-			averageSkyCol += 1.5 * (skyFromTex(pos,colortex4).rgb/maxIT/150.0);
+			vec3 skyCloudSample = skyCloudsFromTex(pos,colortex4).rgb;
+			vec3 skySample = skyFromTex(pos,colortex4).rgb;
+			if (!any(isnan(skyCloudSample)) && !any(isinf(skyCloudSample))) {
+				averageSkyCol_Clouds += 1.5 * (max(skyCloudSample, vec3(0.0))/float(maxIT)/150.0);
+			}
+			if (!any(isnan(skySample)) && !any(isinf(skySample))) {
+				averageSkyCol += 1.5 * (max(skySample, vec3(0.0))/float(maxIT)/150.0);
+			}
    		}
 	
 		// maximum control of color and luminance
@@ -136,7 +152,8 @@ void main() {
 		// averageSkyCol_Clouds = max(normalize(averageSkyCol_Clouds) * min(luma(averageSkyCol_Clouds) * 3.0,2.5) * (1.0-rainStrength*0.7), minimumlight);
 
 		vec3 minimumlight = MIN_LIGHT_AMOUNT * vec3(0.01) + nightVision * 0.05;
-		averageSkyCol_Clouds = max(normalize(averageSkyCol_Clouds + 1e-6) * min(luma(averageSkyCol_Clouds) * 3.0,2.5),0.0);
+		vec3 safeAvgSkyClouds = max(averageSkyCol_Clouds, vec3(0.0));
+		averageSkyCol_Clouds = max(normalize(safeAvgSkyClouds + 1e-6) * min(luma(safeAvgSkyClouds) * 3.0,2.5),0.0);
 		averageSkyCol = max(averageSkyCol * PLANET_GROUND_BRIGHTNESS,0.0) + minimumlight;
 
 		#ifdef USE_CUSTOM_SKY_GROUND_LIGHTING_COLORS
@@ -227,7 +244,7 @@ void main() {
 				vec4(0.0,0.0,0.0,0.0)
 			);
 
-			dailyWeatherParams0 = vec4(sqrt(texelFetch(colortex4,ivec2(1,1),0).rgb/ 1500.0), 0.0);
+			dailyWeatherParams0 = vec4(sqrt(max(texelFetch(colortex4,ivec2(1,1),0).rgb/ 1500.0, vec3(0.0))), 0.0);
 			dailyWeatherParams1 = vec4(texelFetch(colortex4,ivec2(2,1),0).rgb / 1500.0, 0.0);
 
 			dailyWeatherParams0.a = texelFetch(colortex4,ivec2(3,1),0).x/1500.0;
@@ -255,14 +272,18 @@ void main() {
 		vec2 ij = R2_samples((frameCounter%2000)*maxITexp+i);
 		vec2 tc = 0.5 + (ij-0.5) * 0.7;
 		vec3 sp = texture2D(colortex6, tc/16. * resScale+vec2(0.375*resScale.x+4.5*texelSize.x,.0)).rgb;
-		avgExp += log(sqrt(luma(sp)));
-		avgB += log(min(dot(sp,vec3(0.07,0.22,0.71)),8e-2));
+		if (any(isnan(sp)) || any(isinf(sp))) sp = vec3(1e-5);
+		sp = max(sp, vec3(0.0));
+		avgExp += log(sqrt(max(luma(sp), 1e-6)));
+		avgB += log(max(min(dot(sp,vec3(0.07,0.22,0.71)),8e-2), 1e-6));
 	}
 
-	avgExp = exp(avgExp/maxITexp);
-	avgB = exp(avgB/maxITexp);
+	avgExp = exp(avgExp/float(maxITexp));
+	avgB = exp(avgB/float(maxITexp));
 
-	avgBrightness = clamp(mix(avgExp,texelFetch(colortex4,ivec2(10,37),0).g,0.95),0.00003051757,65000.0);
+	float prevExp = texelFetch(colortex4,ivec2(10,37),0).g;
+	if (isnan(prevExp) || isinf(prevExp) || prevExp <= 0.0) prevExp = avgExp;
+	avgBrightness = clamp(mix(avgExp,prevExp,0.95),0.00003051757,65000.0);
 
 	float L = max(avgBrightness,1e-8);
 	float keyVal = 1.03-2.0/(log(L*4000/150.*8./3.0+1.0)/log(10.0)+2.0);
@@ -272,7 +293,9 @@ void main() {
 	float targetExposure = (EXPOSURE_DARKENING * 0.35)/log(L+1.0 + EXPOSURE_BRIGHTENING * 0.05);
 	// float targetExposure = 0.18/log2(L*2.5+1.045)*0.62; // choc original
 
-	avgL2 = clamp(mix(avgB,texelFetch(colortex4,ivec2(10,37),0).b,0.985),0.00003051757,65000.0);
+	float prevL2 = texelFetch(colortex4,ivec2(10,37),0).b;
+	if (isnan(prevL2) || isinf(prevL2) || prevL2 <= 0.0) prevL2 = avgB;
+	avgL2 = clamp(mix(avgB,prevL2,0.985),0.00003051757,65000.0);
 	float targetrodExposure = max(0.012/log2(avgL2+1.002)-0.1,0.0)*1.2;
 
 	exposure = max(targetExposure, 0.0);
@@ -280,7 +303,9 @@ void main() {
 	// exposure = 1;
 
 	float currCenterDepth = ld(texture2D(depthtex2, vec2(0.5)*RENDER_SCALE).r);
-	centerDepth = mix(sqrt(texelFetch(colortex4,ivec2(14,37),0).g/65000.0), currCenterDepth, clamp(DoF_Adaptation_Speed*exp(-0.016/frameTime+1.0)/(6.0+currCenterDepth*far),0.0,1.0));
+	float prevCenterDepth = sqrt(max(texelFetch(colortex4,ivec2(14,37),0).g/65000.0, 0.0));
+	if (isnan(prevCenterDepth) || isinf(prevCenterDepth)) prevCenterDepth = currCenterDepth;
+	centerDepth = mix(prevCenterDepth, currCenterDepth, clamp(DoF_Adaptation_Speed*exp(-0.016/max(frameTime, 1e-4)+1.0)/(6.0+currCenterDepth*far),0.0,1.0));
 	centerDepth = centerDepth * centerDepth * 65000.0;
 
 	rodExposure = targetrodExposure;

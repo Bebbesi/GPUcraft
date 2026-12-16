@@ -1,6 +1,6 @@
 //Original aurora code : https://www.shadertoy.com/view/XtGGRt
 
-float speed = AURORA_SPEED;
+const float speed = AURORA_SPEED;
 
 mat2 mm2(float a) {
 	float c = cos(a), s = sin(a);
@@ -40,8 +40,8 @@ float triNoise2d(vec2 pos, float speed) {
 	return clamp(1.0 / pow(max(rz * 29.0, 1e-5), 1.3), 0.0, 0.55);
 }
 
-vec3 upperColor = vec3(AURORA_UPPER_R, AURORA_UPPER_G, AURORA_UPPER_B);
-vec3 lowerColor = vec3(AURORA_LOWER_R, AURORA_LOWER_G, AURORA_LOWER_B);
+const vec3 upperColor = vec3(AURORA_UPPER_R, AURORA_UPPER_G, AURORA_UPPER_B);
+const vec3 lowerColor = vec3(AURORA_LOWER_R, AURORA_LOWER_G, AURORA_LOWER_B);
 
 vec4 aurora(vec3 dir, float dither) {
 	vec4 outerColor = vec4(0.0);
@@ -69,9 +69,9 @@ vec4 aurora(vec3 dir, float dither) {
 }
 
 #ifdef AURORA_SNOWY
-	float applyAurora = Night * smoothBiome_Snowy;
+	#define applyAurora (Night * smoothBiome_Snowy)
 #else
-	float applyAurora = Night;
+	#define applyAurora (Night)
 #endif
 
 vec3 drawAurora(vec3 rayDir, float dither) {
@@ -88,6 +88,6 @@ vec3 drawAurora(vec3 rayDir, float dither) {
 }
 
 // Aurora emission
-vec3 aurDirect = lowerColor * AUR_ENV_OFFSET * applyAurora * 0.2 * max(sin(frameTimeCounter * AURORA_SPEED/1.6), 0.6);
-vec3 aurIndirect = upperColor * AUR_ENV_OFFSET * applyAurora * 0.02 * max(cos(frameTimeCounter * AURORA_SPEED/2.4), 0.8);
-vec3 aurAvg = mix(upperColor, lowerColor, 0.4) * AUR_ENV_OFFSET * applyAurora * 0.5;
+#define aurDirect (lowerColor * AUR_ENV_OFFSET * applyAurora * 0.2 * max(sin(frameTimeCounter * AURORA_SPEED / 1.6), 0.6))
+#define aurIndirect (upperColor * AUR_ENV_OFFSET * applyAurora * 0.02 * max(cos(frameTimeCounter * AURORA_SPEED / 2.4), 0.8))
+#define aurAvg (mix(upperColor, lowerColor, 0.4) * AUR_ENV_OFFSET * applyAurora * 0.5)

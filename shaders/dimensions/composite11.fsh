@@ -37,7 +37,7 @@ uniform int framemod8;
 
 uniform mat4 gbufferModelViewInverse;
 uniform mat4 gbufferProjectionInverse;
-vec4 Weather_properties = Moon_Weather_properties;
+vec4 Weather_properties;
 
 #include "/lib/tonemaps.glsl"
 #include "/lib/color_dither.glsl"
@@ -158,6 +158,7 @@ vec4 texture2D_bicubic(sampler2D tex, vec2 uv){
 
 void main() {
   /* DRAWBUFFERS:7 */
+	Weather_properties = Moon_Weather_properties;
 
 	float vignette = (1.5-dot(texcoord-0.5,texcoord-0.5)*2.);
 	vec3 col = texture2D(colortex5,texcoord).rgb;

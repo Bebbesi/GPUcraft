@@ -269,7 +269,7 @@ vec2 decodeVec2(float a) {
 }
 
 vec4 encode (vec3 n, vec2 lightmaps) {
-	n.xy = n.xy / dot(abs(n), vec3(1.0));
+	n.xy = n.xy / max(dot(abs(n), vec3(1.0)), 1e-6);
 	n.xy = n.z <= 0.0 ? (1.0 - abs(n.yx)) * sign(n.xy) : n.xy;
 	vec2 encn = clamp(n.xy * 0.5 + 0.5,-1.0,1.0);
 	

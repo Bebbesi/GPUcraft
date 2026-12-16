@@ -33,18 +33,16 @@ void PopulateShadowVoxel(const in vec3 playerPos) {
 	}
 	
 	#ifdef LPV_ENTITY_LIGHTS
-		if (
-			((renderStage == MC_RENDER_STAGE_ENTITIES && (currentRenderedItemId > 0 || entityId > 0)) || renderStage == MC_RENDER_STAGE_BLOCK_ENTITIES)
-		) {
-			if (renderStage == MC_RENDER_STAGE_BLOCK_ENTITIES) {
-				if (blockEntityId > 0 && blockEntityId < 500)
-					voxelId = uint(blockEntityId);
-			}
-			else if (currentRenderedItemId > 0 && currentRenderedItemId < 1200) {
+		if (voxelId == 0u) {
+			if (currentRenderedItemId > 0 && currentRenderedItemId < 1200) {
 				if (entityId != ENTITY_ITEM_FRAME && entityId != ENTITY_PLAYER)
 					voxelId = uint(currentRenderedItemId);
 			}
-			else {
+			else if (renderStage == MC_RENDER_STAGE_BLOCK_ENTITIES) {
+				if (blockEntityId > 0 && blockEntityId < 500)
+					voxelId = uint(blockEntityId);
+			}
+			else if (renderStage == MC_RENDER_STAGE_ENTITIES && entityId > 0) {
 				switch (entityId) {
 					case ENTITY_BLAZE:
 					case ENTITY_END_CRYSTAL:

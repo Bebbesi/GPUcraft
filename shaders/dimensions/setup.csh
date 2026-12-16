@@ -447,8 +447,16 @@ void main() {
             }
         #endif
 
+        if (blockId == ITEM_LIGHT_SOURCES) {
+            lightColor = vec3(TORCH_R, TORCH_G, TORCH_B);
+            lightRange = 14.0;
+            mixWeight = 0.8;
+        }
+
         if (blockId == ITEM_BLAZE_ROD) {
-            // TODO
+            lightColor = vec3(1.0, 0.592, 0.0);
+            lightRange = 10.0;
+            mixWeight = 0.8;
         }
 
         if (blockId == BLOCK_CAVE_VINE_BERRIES || blockId == ITEM_GLOW_BERRIES) {

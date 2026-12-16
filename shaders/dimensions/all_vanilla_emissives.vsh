@@ -10,11 +10,7 @@ Read the terms of modification and sharing before changing something below pleas
 
 out vec4 color;
 out vec2 texcoord;
-
-out vec4 tangent;
-out vec4 normalMat;
 // flat out float exposure;
-attribute vec4 at_tangent;
 
 uniform sampler2D colortex4;
 
@@ -35,10 +31,20 @@ void main() {
 
 	texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).st;
 
-	#if defined ENCHANT_GLINT || defined SPIDER_EYES || defined BEACON_BEAM
+	#if defined ENCHANT_GLINT || defined SPIDER_EYES || defined BEACON_BEAM || defined GLOWING
 		// exposure = texelFetch(colortex4,ivec2(10,37),0).r;
 
 		vec3 position = mat3(gl_ModelViewMatrix) * vec3(gl_Vertex) + gl_ModelViewMatrix[3].xyz;
+		#ifdef PLANET_CURVATURE
+			vec3 worldpos = mat3(gbufferModelViewInverse) * position + gbufferModelViewInverse[3].xyz;
+			float curvature = length(worldpos) / (16.0 * 8.0);
+			worldpos.y -= curvature * curvature * CURVATURE_AMOUNT;
+			position = mat3(gbufferModelView) * worldpos + gbufferModelView[3].xyz;
+		#endif
+		#if defined SPIDER_EYES || defined ENCHANT_GLINT || defined GLOWING
+			// Prevent Vulkan Reverse-Z coplanar z-fighting against solid mob/item meshes without shifting screen-space XY
+			position *= 0.999;
+		#endif
 		gl_Position = toClipSpace4alt(position);
 	#else
 		gl_Position = ftransform();
@@ -46,12 +52,6 @@ void main() {
 
 	#ifdef BEACON_BEAM
 		if(gl_Color.a < 1.0) gl_Position = vec4(10,10,10,0);
-	#endif
-
-	#ifdef ENCHANT_GLINT
-		tangent = vec4(normalize(gl_NormalMatrix * at_tangent.rgb), at_tangent.w);
-
-		normalMat = vec4(normalize(gl_NormalMatrix * gl_Normal), 1.0);
 	#endif
 
 	#ifdef TAA_UPSCALING

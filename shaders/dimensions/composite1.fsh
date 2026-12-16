@@ -342,7 +342,7 @@ void Emission(
 	vec3 Albedo,
 	float Emission
 ){
-	if( Emission < 254.5/255.0) Lighting = mix(Lighting, Albedo * 5.0 * Emissive_Brightness, pow(Emission, Emissive_Curve));
+	if( Emission < 254.5/255.0) Lighting = mix(Lighting, Albedo * 2.0 * Emissive_Brightness, pow(Emission, Emissive_Curve));
 }
 
 #include "/lib/PhotonGTAO.glsl"
@@ -805,7 +805,7 @@ void main() {
 		// things to note about sunlight in water
 		// sunlight gets absorbed by water on the way down to the floor, and on the way back up to your eye. im gonna ingore the latter part lol
 		// based on the angle of the sun, sunlight will travel through more/less water to reach the same spot. scale absorbtion depth accordingly
-		vec3 sunlightAbsorbtion = exp(-totEpsilon * (estimatedDepth/abs(WsunVec.y)));
+		vec3 sunlightAbsorbtion = exp(-totEpsilon * (estimatedDepth/max(abs(WsunVec.y), 0.01)));
 
 		if (isEyeInWater == 1){
 			estimatedDepth = 1.0;
@@ -815,7 +815,7 @@ void main() {
 
 			Absorbtion = exp(-totEpsilon * distanceFromWaterSurface);
 			
-			sunlightAbsorbtion = exp(-totEpsilon * (distanceFromWaterSurface/abs(WsunVec.y)));
+			sunlightAbsorbtion = exp(-totEpsilon * (distanceFromWaterSurface/max(abs(WsunVec.y), 0.01)));
 		}
 
 		DirectLightColor *= sunlightAbsorbtion;
@@ -972,14 +972,15 @@ void main() {
 		#ifdef OVERWORLD_SHADER
 			float skylight = 1.0;
 		
+			float ssaoSafe = clamp(SSAO_SSS.x, 0.0, 1.0);
 			#if indirect_effect == 0 || indirect_effect == 1 || indirect_effect == 2
 
-				vec3 indirectNormal = slopednormal / dot(abs(slopednormal),vec3(1.0));
+				vec3 indirectNormal = slopednormal / max(dot(abs(slopednormal),vec3(1.0)), 1e-6);
 
 				float SkylightDir = indirectNormal.y;
 				if(isGrass) SkylightDir = 1.0;
 				
-				SkylightDir = clamp(SkylightDir*0.7+0.3, 0.0, pow(1-pow(1-SSAO_SSS.x, 0.5),4.0) * 0.7 + 0.3);
+				SkylightDir = clamp(SkylightDir*0.7+0.3, 0.0, pow(1.0-pow(1.0-ssaoSafe, 0.5),4.0) * 0.7 + 0.3);
 
 				skylight = mix(0.2 + 2.3*(1.0-lightmap.y), 2.5, SkylightDir);
 
@@ -995,15 +996,17 @@ void main() {
 			vec3 up = volumetricsFromTex(vec3(0.0,1.0,0.0), colortex4, 6).rgb / 1200.0;
 			
 			#if indirect_effect == 1
-				Indirect_lighting = mix(up, Indirect_lighting,  clamp(pow(1.0-pow(1.0-SSAO_SSS.x, 0.5),2.0),0.0,1.0));
+				float ssaoSafeNether = clamp(SSAO_SSS.x, 0.0, 1.0);
+				Indirect_lighting = mix(up, Indirect_lighting,  clamp(pow(1.0-pow(1.0-ssaoSafeNether, 0.5),2.0),0.0,1.0));
 			#endif
 			
 			AmbientLightColor = Indirect_lighting;
 		#endif
 		
 		#ifdef END_SHADER
+			float ssaoSafeEnd = clamp(SSAO_SSS.x, 0.0, 1.0);
 			Indirect_lighting = vec3(0.3,0.6,1.0);
-			Indirect_lighting = Indirect_lighting + 0.7*mix(-Indirect_lighting, Indirect_lighting * dot(slopednormal, feetPlayerPos_normalized), clamp(pow(1.0-pow(1.0-SSAO_SSS.x, 0.5),2.0),0.0,1.0));
+			Indirect_lighting = Indirect_lighting + 0.7*mix(-Indirect_lighting, Indirect_lighting * dot(slopednormal, feetPlayerPos_normalized), clamp(pow(1.0-pow(1.0-ssaoSafeEnd, 0.5),2.0),0.0,1.0));
 			Indirect_lighting *= 0.1;
 
 			Indirect_lighting += lightColors * (endPhase*endPhase) * (1.0-exp(vec3(0.6,2.0,2.0) * -(endPhase*0.01))) /1000.0;
@@ -1041,7 +1044,7 @@ void main() {
 
 		#elif indirect_effect == 1
 			SkySSS = SSAO_SSS.y;
-			float SSAO_curve = pow(SSAO_SSS.x,4.0);
+			float SSAO_curve = pow(clamp(SSAO_SSS.x, 0.0, 1.0),4.0);
 
 			AO = vec3(SSAO_curve);
 			Indirect_lighting *= AO;

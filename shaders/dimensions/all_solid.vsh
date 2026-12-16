@@ -39,7 +39,7 @@ out vec4 normalMat;
 
 uniform float frameTimeCounter;
 const float PI48 = 150.796447372*WAVY_SPEED;
-float pi2wt = PI48*frameTimeCounter;
+#define pi2wt (PI48 * frameTimeCounter)
 
 attribute vec4 mc_Entity;
 attribute vec4 mc_midTexCoord;
@@ -156,12 +156,14 @@ void main() {
 	lmtexcoord.zw = lmcoord;
 
 	#ifdef MC_NORMAL_MAP
-		vec3 alterTangent = at_tangent.rgb;
-
-		tangent = vec4(normalize(gl_NormalMatrix * alterTangent.rgb), at_tangent.w);
+		vec3 alterTangent = gl_NormalMatrix * at_tangent.rgb;
+		float altTanLen = length(alterTangent);
+		tangent = vec4(altTanLen > 1e-6 ? alterTangent / altTanLen : vec3(1.0, 0.0, 0.0), at_tangent.w);
 	#endif
 
-	normalMat = vec4(normalize(gl_NormalMatrix * gl_Normal), 1.0);
+	vec3 rawNormal = gl_NormalMatrix * gl_Normal;
+	float rawNormalLen = length(rawNormal);
+	normalMat = vec4(rawNormalLen > 1e-6 ? rawNormal / rawNormalLen : vec3(0.0, 1.0, 0.0), 1.0);
 
 	FlatNormals = normalMat.xyz;
 

@@ -62,7 +62,7 @@ uniform int entityId;
 #endif
 
 const float PI48 = 150.796447372*WAVY_SPEED;
-float pi2wt = PI48*frameTimeCounter;
+#define pi2wt (PI48 * frameTimeCounter)
 
 vec2 calcWave(in vec3 pos) {
 	float magnitude = abs(sin(dot(vec4(frameTimeCounter, pos),vec4(1.0,0.005,0.005,0.005)))*0.5+0.72)*0.013;
