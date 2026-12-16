@@ -9,7 +9,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
         // The published exe is also its own installer: run from anywhere else, it installs itself and starts that copy.
-        if (SelfInstaller.HandleStartup(e.Args))
+        if (LauncherUpdater.FinishUpdate(e.Args) || SelfInstaller.HandleStartup(e.Args))
         {
             Shutdown();
             return;

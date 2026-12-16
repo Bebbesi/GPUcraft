@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private readonly MinecraftLaunchService _launchService;
     private readonly PackSyncService _packSync;
     private readonly ClientSetupService _setup;
+    private readonly LauncherUpdater _updater = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Storyboard _progressAnimation;
     private LauncherAccount? _account;
@@ -71,10 +72,13 @@ public partial class MainWindow : Window
         StateChanged += (_, _) => OnWindowStateChanged();
         Loaded += (_, _) => SetPanoramaRunning(true);
         Loaded += async (_, _) => await CheckAccessAsync();
+        Loaded += async (_, _) => await CheckLauncherUpdateAsync();
+        LauncherUpdater.CleanUp();
         Closed += (_, _) => SetPanoramaRunning(false);
         Closed += (_, _) => _access.Dispose();
         Closed += (_, _) => _packSync.Dispose();
         Closed += (_, _) => _setup.Dispose();
+        Closed += (_, _) => _updater.Dispose();
     }
 
     // ------------------------------------------------------------------ access gate
@@ -506,6 +510,35 @@ public partial class MainWindow : Window
         }
     }
 
+    // ------------------------------------------------------------------ launcher self-update
+    // An installed launcher compares itself with OalgoCraft-Setup.exe in the latest GitHub release (by SHA-256) and,
+    // when they differ, offers to update; it downloads only after the player says yes.
+
+    private async Task CheckLauncherUpdateAsync()
+    {
+        var update = await _updater.CheckAsync(CancellationToken.None);
+        if (update is null || _busy || _gameProcess is not null)
+            return;
+        if (MessageBox.Show(this,
+                "A new version of the OalgoCraft Launcher is available. Update now?\n\n" +
+                "It takes about a minute; the launcher then restarts by itself.",
+                "Launcher update", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes)
+            return;
+
+        SetBusy(true);
+        try
+        {
+            await _updater.ApplyAsync(update, new Progress<string>(text => SetStatus(text)), CancellationToken.None);
+            Close(); // the new launcher has started
+        }
+        catch (Exception exception)
+        {
+            SetStatus("The launcher could not update itself.", error: true);
+            MessageBox.Show(this, exception.Message, "Launcher update", MessageBoxButton.OK, MessageBoxImage.Error);
+            SetBusy(false);
+        }
+    }
+
     // ------------------------------------------------------------------ downloads
     // Only after Play or Repair files: on a new PC, Java, Minecraft, NeoForge and the game assets first; then
     // modpack.zip from the latest GitHub release and the mod jars from R2 (links signed by the access server).
@@ -555,6 +588,7 @@ public partial class MainWindow : Window
             return;
         try
         {
+            Directory.CreateDirectory(_launchService.Paths.GameDirectory); // before the first Play it does not exist yet
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_launchService.Paths.GameDirectory}\"")
             {
                 UseShellExecute = true

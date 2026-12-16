@@ -217,7 +217,7 @@ public sealed class AccessService : IDisposable
             if (response.StatusCode == HttpStatusCode.Unauthorized && nullOnUnauthorized)
                 return null;
             if ((int)response.StatusCode >= 500 || message is null)
-                throw new AccessUnavailableException(
+                throw new AccessUnavailableException(message ??
                     $"The OalgoCraft server had a problem ({(int)response.StatusCode}). Try again in a minute.");
             throw new AccessDeniedException(message);
         }

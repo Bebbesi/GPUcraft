@@ -17,7 +17,14 @@ also its own installer. Rename it `OalgoCraft-Setup.exe` and send it to players.
 * adds an entry in Settings → Apps → Installed apps, whose **Uninstall** removes the launcher, its shortcuts and saved
   sign-ins, and asks before deleting the downloaded game (worlds included).
 
-Opening a newer setup exe replaces the installed launcher. The exe is not code-signed, so Windows SmartScreen shows
+Opening a newer setup exe replaces the installed launcher.
+
+**Launcher updates.** Attach `OalgoCraft-Setup.exe` to each GitHub release next to `modpack.zip`. When the installed
+launcher opens, it compares its own SHA-256 with the one GitHub publishes for that file; if they differ it asks
+**Update now?**, downloads the exe, checks it against that hash, closes, and the new exe copies itself into place and
+starts. Only the hash is downloaded until the player says yes; a release without the exe, or GitHub being unreachable,
+just skips the check. A developer build never updates itself. A release whose exe is older than the installed launcher
+still counts as different, so always attach the newest build. The exe is not code-signed, so Windows SmartScreen shows
 "Windows protected your PC" the first time: **More info** → **Run anyway**.
 
 **Nothing is downloaded when the launcher opens.** The first **Play** (or **Repair files**) downloads into
