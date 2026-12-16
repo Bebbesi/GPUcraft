@@ -32,7 +32,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 from urllib.parse import parse_qs
 
-VERSION = "1.1"
+VERSION = "1.2"
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,16}$")
 PBKDF2_ITERATIONS = 600_000          # OWASP 2023 figure for PBKDF2-HMAC-SHA256. CPU only, no memory spike.
 PLAYER_PASSWORD_MIN = 8
@@ -144,6 +144,14 @@ class Store:
     def drop_sessions(self, user_key):
         for k in [k for k, s in self.data["sessions"].items() if s["user"] == user_key]:
             del self.data["sessions"][k]
+
+    # -- the launcher's Play button
+
+    def play(self):
+        """{"enabled": bool, "message": str}. Play is on unless the admin switched it off."""
+        p = self.data.get("play") or {}
+        return {"enabled": p.get("enabled", True) is not False,
+                "message": p.get("message") or PLAY_OFF_DEFAULT}
 
     def is_whitelisted(self, user_key):
         return user_key in self.data["whitelist"]
@@ -536,6 +544,10 @@ def fmt_size(n):
         n /= 1024
 
 
+PLAY_OFF_DEFAULT = ("Play is not available right now: the server is being updated. "
+                    "Please come back later; you can keep this launcher open, it checks again by itself.")
+PLAY_MESSAGE_MAX = 300
+
 LOGIN_FAIL_IP = RateLimiter(10, 900)      # 10 wrong passwords per address per 15 minutes
 LOGIN_FAIL_USER = RateLimiter(10, 900)    # and per account name, against spread-out guessing
 REGISTER_IP = RateLimiter(5, 3600)        # 5 new accounts per address per hour
@@ -580,6 +592,22 @@ nav a:hover{color:#fff1d2}nav a.on{color:#fff1d2;background:#211913;border-color
 input[type=file]{width:100%;padding:14px;background:#0b0806;color:#d9ccb4;border:2px dashed #c59a47;font:14px "Segoe UI",sans-serif}
 td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .msg ul{margin:6px 0 0;padding-left:20px}
+.switch{display:flex;align-items:center;gap:14px;cursor:pointer;margin:0;color:#fff1d2;font-size:15px}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch .track{width:54px;height:28px;flex:none;background:#0b0806;border:2px solid #a8503e;outline:2px solid #000;position:relative}
+.switch .track:after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;background:#f0907c}
+.switch input:checked+.track{border-color:#9bd37f}
+.switch input:checked+.track:after{left:29px;background:#9bd37f}
+.switch input:focus-visible+.track{border-color:#ffd977}
+textarea{width:100%;min-height:74px;padding:10px 12px;background:#0b0806;color:#fff1d2;border:2px solid #c59a47;
+ outline:2px solid #000;font:14px "Segoe UI",sans-serif;resize:vertical}
+.card.off{border-color:#a8503e}.bad{color:#f0907c}
+"""
+
+# The panel's only script: a switch marked data-autosave saves its form as soon as it is flipped.
+JS = """document.querySelectorAll("[data-autosave]").forEach(function (e) {
+  e.addEventListener("change", function () { e.form.requestSubmit(); });
+});
 """
 
 
@@ -590,7 +618,8 @@ def esc(value):
 def page(title, body):
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin">
-<title>{esc(title)} · OalgoCraft</title><link rel="stylesheet" href="/admin.css"></head>
+<title>{esc(title)} · OalgoCraft</title><link rel="stylesheet" href="/admin.css">
+<script src="/admin.js" defer></script></head>
 <body><main>{body}</main></body></html>"""
 
 
@@ -630,7 +659,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "same-origin")  # "no-referrer" makes browsers send Origin: null on form posts
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Security-Policy",
-                         "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+                         "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
         if content_type.startswith("text/css"):
             self.send_header("Cache-Control", "public, max-age=86400")
         else:
@@ -705,6 +734,7 @@ class Handler(BaseHTTPRequestHandler):
             ("GET", "/api/mods"): self.api_mods,
             ("GET", "/"): lambda: self.redirect("/admin"),
             ("GET", "/admin.css"): lambda: self.send(200, CSS, "text/css; charset=utf-8"),
+            ("GET", "/admin.js"): lambda: self.send(200, JS, "text/javascript; charset=utf-8"),
             ("GET", "/admin"): self.admin_home,
             ("GET", "/admin/login"): self.admin_login_page,
             ("POST", "/admin/login"): self.admin_login,
@@ -714,6 +744,7 @@ class Handler(BaseHTTPRequestHandler):
             ("POST", "/admin/whitelist/add"): self.admin_whitelist_add,
             ("POST", "/admin/whitelist/remove"): self.admin_whitelist_remove,
             ("POST", "/admin/account/delete"): self.admin_account_delete,
+            ("POST", "/admin/play"): self.admin_play,
             ("GET", "/admin/files"): self.admin_files,
             ("POST", "/admin/files/upload"): self.admin_files_upload,
             ("GET", "/admin/files/delete"): self.admin_files_delete_page,
@@ -743,7 +774,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def access_reply(self, user_key, token=None):
         user = self.store.data["users"][user_key]
-        reply = {"user": user["name"], "access": self.store.is_whitelisted(user_key)}
+        reply = {"user": user["name"], "access": self.store.is_whitelisted(user_key), "play": self.store.play()}
         if token:
             reply["token"] = token
         return reply
@@ -1023,7 +1054,9 @@ class Handler(BaseHTTPRequestHandler):
         if s is None:
             return
         query = parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
-        messages = {"saved": "Admin login saved.", "added": "Added to the whitelist.", "removed": "Removed from the whitelist.",
+        messages = {"play_on": "Play is on. Players can start the game again.",
+                    "play_off": "Play is off. Launchers show your message and keep Play grayed out.",
+                    "saved": "Admin login saved.", "added": "Added to the whitelist.", "removed": "Removed from the whitelist.",
                     "deleted": "Account deleted.", "bad": "Use 3 to 16 letters, numbers or underscores.",
                     "full": "The whitelist is full.", "exists": "That name is already on the whitelist."}
         m = query.get("m", [""])[0]
@@ -1032,6 +1065,7 @@ class Handler(BaseHTTPRequestHandler):
 
         with self.store.lock:
             data = self.store.data
+            play = self.store.play()
             whitelist = sorted((k, dict(v)) for k, v in data["whitelist"].items())
             users = sorted((k, dict(v)) for k, v in data["users"].items())
             wl = set(data["whitelist"])
@@ -1069,6 +1103,16 @@ class Handler(BaseHTTPRequestHandler):
         self.html(page("Whitelist", f"""
 {self.admin_top(s, "whitelist", "Player whitelist")}
 {note}
+<div class="card{"" if play["enabled"] else " off"}"><h2>Play button</h2>
+<form method="post" action="/admin/play">{csrf}
+<label class="switch"><input type="checkbox" name="enabled" value="1" aria-label="Play button on"{" checked" if play["enabled"] else ""}
+ data-autosave><span class="track"></span>
+<span>{"Play is <b class=ok>on</b>: players can start the game." if play["enabled"]
+       else "Play is <b class=bad>off</b>: the launcher grays out Play and shows the message below."}</span></label>
+<label for="pm">Message players see while Play is off</label>
+<textarea id="pm" name="message" maxlength="{PLAY_MESSAGE_MAX}">{esc(play["message"])}</textarea>
+<button type="submit">Save</button></form>
+<p class="muted">Open launchers check again every minute, and always just before starting the game.</p></div>
 <div class="card"><h2>Add a player</h2>
 <form method="post" action="/admin/whitelist/add" class="row">{csrf}
 <div><label for="n">Launcher username</label><input id="n" type="text" name="username" maxlength="16" required
@@ -1078,6 +1122,21 @@ class Handler(BaseHTTPRequestHandler):
 <div class="card"><h2>Launcher accounts ({len(users)})</h2>
 <p class="muted">Anyone can register. Grant access only to accounts you recognise. If someone else took a friend's
 name, delete that account so your friend can register it.</p>{users_table}</div>"""))
+
+    def admin_play(self):
+        s = self.require_admin()
+        if s is None:
+            return
+        form = self.admin_form(s)
+        if form is None:
+            return
+        enabled = form.get("enabled") == "1"
+        message = " ".join(form.get("message", "").split())[:PLAY_MESSAGE_MAX] or PLAY_OFF_DEFAULT
+        with self.store.lock:
+            self.store.data["play"] = {"enabled": enabled, "message": message}
+            self.store.save()
+        self.log_message("play %s", "on" if enabled else "off")
+        self.redirect("/admin?m=" + ("play_on" if enabled else "play_off"))
 
     def admin_whitelist_add(self):
         s = self.require_admin()

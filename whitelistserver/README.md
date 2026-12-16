@@ -95,6 +95,11 @@ On Windows, run `start-access-server.bat`. Windows has no `openssl` or certbot b
 
 ## The admin panel
 
+* **Play button**: a switch at the top of the page. Off, every launcher grays out **Play** and shows your message
+  across the top (*PLAY IS NOT AVAILABLE*); flip it back on and Play lights up again. Launchers ask every minute while
+  it is off, and always just before starting the game. **Repair files** and downloads keep working. The message
+  (up to 300 characters) is saved with the switch; an empty one falls back to a standard notice. The launcher learns
+  about it in every `/api/login`, `/api/register` and `/api/me` answer: `"play": {"enabled": false, "message": "…"}`.
 * **Add a player**: type their launcher username. You can add a name before the player registers it.
 * **On the whitelist**: shows who you added and whether they have registered. **Remove** locks them out the next
   time their launcher checks, which happens at start, before **Play** and before **Repair files**.

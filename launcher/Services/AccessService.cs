@@ -10,8 +10,11 @@ using System.Text.Json;
 
 namespace OalgoCraft.Launcher.Services;
 
-/// <summary>What the access server says about the signed-in launcher account.</summary>
-public sealed record AccessState(string User, bool HasAccess);
+/// <summary>
+/// What the access server says about the signed-in launcher account, and whether the admin has Play switched on
+/// (when off, PlayMessage is the admin's notice for players).
+/// </summary>
+public sealed record AccessState(string User, bool HasAccess, bool PlayEnabled = true, string? PlayMessage = null);
 
 /// <summary>One mod jar in the pack's R2 bucket, with a download link the server signed for a few minutes.</summary>
 public sealed record RemoteMod(string Name, long Size, string ETag, Uri Url);
@@ -229,7 +232,17 @@ public sealed class AccessService : IDisposable
         var access = root.TryGetProperty("access", out var a) && a.ValueKind == JsonValueKind.True;
         if (string.IsNullOrEmpty(user))
             throw new AccessUnavailableException("The OalgoCraft server sent an answer the launcher does not understand.");
-        return new AccessState(user, access);
+        // Only an explicit "enabled": false turns Play off, so a server without the switch leaves Play on.
+        var playEnabled = true;
+        string? playMessage = null;
+        if (root.TryGetProperty("play", out var play) && play.ValueKind == JsonValueKind.Object)
+        {
+            playEnabled = !(play.TryGetProperty("enabled", out var e) && e.ValueKind == JsonValueKind.False);
+            if (play.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String)
+                playMessage = m.GetString();
+        }
+        return new AccessState(user, access, playEnabled,
+            string.IsNullOrWhiteSpace(playMessage) ? "Play is not available right now. Please come back later." : playMessage.Trim());
     }
 
     // ------------------------------------------------------------------ certificate pin

@@ -29,6 +29,8 @@ public partial class MainWindow : Window
     private LauncherAccount? _account;
     private Process? _gameProcess;
     private bool _busy;
+    private string? _playClosed; // the admin's notice while Play is switched off on the server; null when Play is on
+    private readonly DispatcherTimer _playRecheck = new() { Interval = TimeSpan.FromMinutes(1) };
     private bool _panoramaRunning;
     private string _readyText = "";
 
@@ -79,6 +81,9 @@ public partial class MainWindow : Window
         Closed += (_, _) => _packSync.Dispose();
         Closed += (_, _) => _setup.Dispose();
         Closed += (_, _) => _updater.Dispose();
+        Closed += (_, _) => _playRecheck.Stop();
+        _playRecheck.Tick += async (_, _) => await RecheckPlayAsync();
+        PlayNotice.SizeChanged += (_, _) => PlaceMenu();
     }
 
     // ------------------------------------------------------------------ access gate
@@ -108,6 +113,7 @@ public partial class MainWindow : Window
 
         if (_accessGranted)
             LauncherAccountText.Text = $"OalgoCraft account: {_access.SavedUser}";
+        ShowPlayNotice();
         if (gate == Gate.SignIn)
             Dispatcher.BeginInvoke(() => (GateUserBox.Text.Length == 0 ? (Control)GateUserBox : GatePassBox).Focus(),
                 DispatcherPriority.Input);
@@ -149,6 +155,7 @@ public partial class MainWindow : Window
 
     private void ApplyAccess(AccessState state)
     {
+        _playClosed = state.HasAccess && !state.PlayEnabled ? state.PlayMessage : null;
         if (state.HasAccess)
         {
             ShowGate(Gate.Open);
@@ -270,6 +277,49 @@ public partial class MainWindow : Window
         await _access.LogoutAsync();
         GateUserBox.Clear();
         ShowSignIn(register: false);
+    }
+
+    // ------------------------------------------------------------------ Play switched off in the panel
+    // The admin can turn Play off on the server. Play is then grayed out under the admin's notice; the launcher asks
+    // again every minute (and before any Play), and lights Play up again as soon as the admin switches it back on.
+
+    private void ShowPlayNotice()
+    {
+        var closed = _accessGranted && _playClosed is not null;
+        PlayNotice.Visibility = closed ? Visibility.Visible : Visibility.Collapsed;
+        PlayNoticeText.Text = _playClosed ?? "";
+        PlayButton.ToolTip = closed ? "Play is switched off on the OalgoCraft server." : null;
+        ToolTipService.SetShowOnDisabled(PlayButton, true);
+        if (closed)
+            _playRecheck.Start();
+        else
+            _playRecheck.Stop();
+        PlaceMenu();
+    }
+
+    private void PlaceMenu()
+    {
+        // The notice sits above the logo: push the title and menu down by its height while it shows.
+        var top = PlayNotice.Visibility == Visibility.Visible ? PlayNotice.Margin.Top + PlayNotice.ActualHeight + 10 : 34;
+        MenuGrid.Margin = new Thickness(0, Math.Max(34, top), 0, 0);
+    }
+
+    private async Task RecheckPlayAsync()
+    {
+        if (_busy || _gameProcess is not null || !_accessGranted)
+            return;
+        try
+        {
+            ApplyAccess(await _access.CheckAsync());
+        }
+        catch (AccessDeniedException exception) when (exception.LoginExpired)
+        {
+            ShowSignIn(register: false, exception.Message, error: true);
+        }
+        catch (Exception)
+        {
+            // A missed check changes nothing; Play stays off until the server answers that it is on.
+        }
     }
 
     /// <summary>Before anything that uses the pack: ask the server again. Locks the launcher if the answer is no.</summary>
@@ -426,6 +476,11 @@ public partial class MainWindow : Window
         SetBusy(false);
         if (!allowed)
             return;
+        if (_playClosed is not null)
+        {
+            SetStatus("");
+            return; // switched off since the last check: the notice now says so
+        }
 
         if (_account is null && !ShowLogin())
             return;
@@ -679,7 +734,7 @@ public partial class MainWindow : Window
     {
         var idle = !_busy && _gameProcess is null;
         var open = idle && _accessGranted;
-        PlayButton.IsEnabled = open;
+        PlayButton.IsEnabled = open && _playClosed is null;
         RepairButton.IsEnabled = open;
         FilesButton.IsEnabled = _accessGranted;
         MemorySlider.IsEnabled = open;

@@ -62,6 +62,8 @@ is on the list:
 * server unreachable: it stays locked, with **Try again**.
 
 The server is asked again before **Play** and **Repair files**, so a player you remove is locked out straight away.
+When the admin switches **Play** off in the panel, Play is grayed out under the admin's notice; the launcher asks
+again every minute and enables Play as soon as it is switched back on.
 The login token is kept with Windows DPAPI in `%APPDATA%\OalgoCraftLauncher\access.json`; **Log out** (bottom right)
 removes it. Debug builds can point at a test server with the `OALGOCRAFT_ACCESS_URL` environment variable; release
 builds always use the real server.
