@@ -170,7 +170,7 @@ public sealed class MainForm : Form
         var headline = MakeLabel("Your OalgoCraft server", 15, FontStyle.Bold, PrimaryText);
         headline.Location = new Point(28, 17);
         header.Controls.Add(headline);
-        var serverFolder = MakeLabel($"Minecraft 1.21.1  ·  NeoForge {OalgoPackService.PackNeoForgeVersion() ?? "21.1"}  ·  OalgoCraft pack", 9.5f, FontStyle.Regular, MutedText);
+        var serverFolder = MakeLabel($"Minecraft {PackPlatform.Minecraft}  ·  NeoForge {PackPlatform.NeoForge}  ·  OalgoCraft pack", 9.5f, FontStyle.Regular, MutedText);
         serverFolder.Location = new Point(30, 45);
         header.Controls.Add(serverFolder);
         _headerState = MakeLabel("●  SERVER OFFLINE", 9, FontStyle.Bold, MutedText);
@@ -423,7 +423,7 @@ public sealed class MainForm : Form
     private void BuildModsPage()
     {
         var stack = BeginPage("Mods & worlds", "Manage server-side mod files, select the active world, and create safe backups.");
-        var (_, mods) = AddCard(stack, "Server mods", "Add .jar files from trusted sources. Confirm each mod supports Minecraft 1.21.1 and NeoForge.", 320);
+        var (_, mods) = AddCard(stack, "Server mods", $"Add .jar files from trusted sources. Confirm each mod supports Minecraft {PackPlatform.Minecraft} and NeoForge.", 320);
         _modsList = new ListBox { Width = 900, Height = 205, BackColor = SurfaceRaised, ForeColor = PrimaryText, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 9f), IntegralHeight = false };
         mods.Controls.Add(_modsList);
         var modButtons = new FlowLayoutPanel { Width = 900, Height = 40, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = new Padding(0, 6, 0, 0), BackColor = Surface };
@@ -463,14 +463,14 @@ public sealed class MainForm : Form
 
     private void BuildSettingsPage()
     {
-        var stack = BeginPage("Settings", "Set the Java 21 runtime and heap size. Hardware metrics remain optional.");
-        var (_, runtime) = AddCard(stack, "Java runtime", "NeoForge 1.21.1 server files in this app are configured for Java 21.", 148);
+        var stack = BeginPage("Settings", $"Set the Java {PackPlatform.JavaMajor} runtime and heap size. Hardware metrics remain optional.");
+        var (_, runtime) = AddCard(stack, "Java runtime", $"Minecraft {PackPlatform.Minecraft} needs Java {PackPlatform.JavaMajor} or newer.", 148);
         _javaPathBox = MakeTextBox(_settings.JavaPath);
         var browse = MakeButton("Browse…", SurfaceRaised);
         browse.Click += (_, _) => BrowseJava();
         AddFieldRow(runtime, "Java executable", _javaPathBox, browse);
         var javaActions = new FlowLayoutPanel { Width = 900, Height = 42, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Surface };
-        var inspect = MakeButton("Check Java 21", Accent);
+        var inspect = MakeButton($"Check Java {PackPlatform.JavaMajor}", Accent);
         inspect.Click += async (_, _) => await CheckJavaAsync();
         javaActions.Controls.Add(inspect);
         runtime.Controls.Add(javaActions);
@@ -616,15 +616,15 @@ public sealed class MainForm : Form
     {
         try
         {
-            _installStatus.Text = "Loading stable Minecraft 1.21.1 builds from NeoForged Maven…";
+            _installStatus.Text = $"Loading Minecraft {PackPlatform.Minecraft} builds from NeoForged Maven…";
             _installStatus.ForeColor = MutedText;
-            var versions = await _neoForge.GetStable1211VersionsAsync();
+            var versions = await _neoForge.GetTargetVersionsAsync();
             _versionBox.Items.Clear();
             foreach (var version in versions) _versionBox.Items.Add(version);
             if (versions.Count > 0) _versionBox.Text = versions[0];
             _settings.NeoForgeVersion = _versionBox.Text;
             SettingsStore.Save(_settings);
-            _installStatus.Text = versions.Count == 0 ? "No stable builds were returned." : $"Loaded {versions.Count} stable build(s); newest listed: {versions[0]}.";
+            _installStatus.Text = versions.Count == 0 ? "No builds were returned." : $"Loaded {versions.Count} build(s); newest listed: {versions[0]}.";
         }
         catch (Exception ex) { _installStatus.Text = $"Could not load versions: {ex.Message}"; _installStatus.ForeColor = Warning; }
     }
@@ -651,7 +651,7 @@ public sealed class MainForm : Form
         try
         {
             var javaInfo = await JavaDiscovery.InspectAsync(_settings.JavaPath);
-            if (!javaInfo.IsCompatible) throw new InvalidOperationException($"OalgoCraft needs Java 21. Found Java {javaInfo.VersionText}. Choose Java 21 in Settings.");
+            if (!javaInfo.IsCompatible) throw new InvalidOperationException($"OalgoCraft needs Java {PackPlatform.JavaMajor} or newer. Found Java {javaInfo.VersionText}. Choose it in Settings.");
             AppendLog($"Installing/updating OalgoCraft in {directory}. The first install downloads about 1.7 GB and takes several minutes.");
             await OalgoPackService.InstallOrUpdateAsync(directory, _settings.JavaPath, gitPull, progress);
             ServerFilesService.PrepareEulaFile(directory);   // creates eula=false only when missing; never accepts it
@@ -769,7 +769,7 @@ public sealed class MainForm : Form
         {
             var directory = GetCurrentServerDirectory();
             if (!ServerFilesService.IsInstalled(directory)) throw new InvalidOperationException("Install NeoForge server files first.");
-            if (!ServerFilesService.IsNeoForge1211(directory)) throw new InvalidOperationException("The selected server folder is not a Minecraft 1.21.1 NeoForge 21.1.x installation.");
+            if (!ServerFilesService.IsTargetNeoForge(directory)) throw new InvalidOperationException($"The selected server folder is not a {PackPlatform.Label} installation.");
             ServerFilesService.PrepareEulaFile(directory);
             UpdateServerState();
             _eulaStatus.Text = "eula.txt is prepared with eula=false. Review the EULA before accepting.";
@@ -787,7 +787,7 @@ public sealed class MainForm : Form
             if (ServerFilesService.IsServerSessionActive(directory))
                 throw new InvalidOperationException("The selected world is already open by a server outside this manager. Shut that server down there before starting another instance.");
             if (!ServerFilesService.IsInstalled(directory)) throw new InvalidOperationException("Install NeoForge server files first.");
-            if (!ServerFilesService.IsNeoForge1211(directory)) throw new InvalidOperationException("The selected server folder is not a Minecraft 1.21.1 NeoForge 21.1.x installation.");
+            if (!ServerFilesService.IsTargetNeoForge(directory)) throw new InvalidOperationException($"The selected server folder is not a {PackPlatform.Label} installation.");
             if (!ServerFilesService.IsEulaAccepted(directory)) throw new InvalidOperationException("Review and accept the Minecraft EULA in the Server page before starting.");
             if (_packOperationInProgress) throw new InvalidOperationException("Wait for the OalgoCraft install/update to finish.");
             if (OalgoPackService.LastUpdate(directory) is null)
@@ -795,7 +795,7 @@ public sealed class MainForm : Form
             var javaPath = _javaPathBox?.Text.Trim();
             if (!string.IsNullOrWhiteSpace(javaPath)) _settings.JavaPath = javaPath;
             var java = await JavaDiscovery.InspectAsync(_settings.JavaPath);
-            if (!java.IsCompatible) throw new InvalidOperationException($"Java 21 is required. Found {java.VersionText}.");
+            if (!java.IsCompatible) throw new InvalidOperationException($"Java {PackPlatform.JavaMajor} or newer is required. Found {java.VersionText}.");
             string? cudaBin = null;
             var mode = ParseAccelerationMode(_settings.AccelerationMode);
             var managerConfiguredMode = IsAccelerationModeConfiguredFor(directory);
@@ -879,14 +879,14 @@ public sealed class MainForm : Form
         var externalActive = !_server.IsRunning && ServerFilesService.IsServerSessionActive(directory);
         var serverBusy = _server.IsRunning || externalActive;
         var installed = ServerFilesService.IsInstalled(directory);
-        var supportedServer = installed && ServerFilesService.IsNeoForge1211(directory);
+        var supportedServer = installed && ServerFilesService.IsTargetNeoForge(directory);
         var accepted = ServerFilesService.IsEulaAccepted(directory);
         if (_installStatus is not null && !_packOperationInProgress)
         {
             var packUpdated = OalgoPackService.LastUpdate(directory);
             _installStatus.Text = supportedServer && packUpdated is not null ? $"OalgoCraft server found (pack last installed/updated {packUpdated})."
-                : supportedServer ? "A NeoForge 21.1 server is here, but OalgoCraft was not installed by this app: use Install / update OalgoCraft."
-                : installed ? "run.bat found, but this folder is not a recognized NeoForge 21.1.x install."
+                : supportedServer ? $"A NeoForge {PackPlatform.NeoForgePrefix}x server is here, but OalgoCraft was not installed by this app: use Install / update OalgoCraft."
+                : installed ? $"run.bat found, but this folder is not a recognized {PackPlatform.Label} install."
                 : "OalgoCraft is not installed in this folder yet. Use Install / update OalgoCraft.";
             _installStatus.ForeColor = supportedServer && packUpdated is not null ? Good : installed ? Warning : MutedText;
         }
@@ -920,14 +920,14 @@ public sealed class MainForm : Form
             _settings.JavaPath = _javaPathBox.Text.Trim();
             var java = await JavaDiscovery.InspectAsync(_settings.JavaPath);
             SettingsStore.Save(_settings);
-            MessageBox.Show(this, $"Executable: {java.Executable}\nVersion: {java.VersionText}\nJava 21 compatible: {(java.IsCompatible ? "Yes" : "No")}", "Java check", MessageBoxButtons.OK, java.IsCompatible ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            MessageBox.Show(this, $"Executable: {java.Executable}\nVersion: {java.VersionText}\nJava {PackPlatform.JavaMajor}+ compatible: {(java.IsCompatible ? "Yes" : "No")}", "Java check", MessageBoxButtons.OK, java.IsCompatible ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
         catch (Exception ex) { ShowError(ex.Message); }
     }
 
     private void BrowseJava()
     {
-        using var dialog = new OpenFileDialog { Filter = "Java executable (java.exe)|java.exe|All files (*.*)|*.*", Title = "Select the Java 21 executable", FileName = "java.exe" };
+        using var dialog = new OpenFileDialog { Filter = "Java executable (java.exe)|java.exe|All files (*.*)|*.*", Title = $"Select the Java {PackPlatform.JavaMajor} executable", FileName = "java.exe" };
         if (dialog.ShowDialog(this) == DialogResult.OK) _javaPathBox.Text = dialog.FileName;
     }
 
@@ -965,8 +965,9 @@ public sealed class MainForm : Form
         if (_worldgenOperationInProgress) return;
         if (!EnsureSelectedServerStopped("install or configure a world-generation mod")) return;
         var directory = GetCurrentServerDirectory();
-        if (!ServerFilesService.IsInstalled(directory)) { ShowError("Install or import the NeoForge 1.21.1 server first."); return; }
-        if (!ServerFilesService.IsNeoForge1211(directory)) { ShowError("The selected server folder is not a Minecraft 1.21.1 NeoForge 21.1.x installation."); return; }
+        if (!ServerFilesService.IsInstalled(directory)) { ShowError($"Install or import the {PackPlatform.Label} server first."); return; }
+        if (!ServerFilesService.IsTargetNeoForge(directory)) { ShowError($"The selected server folder is not a {PackPlatform.Label} installation."); return; }
+        if (!WgAccelInstaller.SupportsPackMinecraft) { ShowError($"WGAccel has no build for Minecraft {PackPlatform.Minecraft} yet (only 1.21.1), so it cannot be installed. World generation runs on the CPU."); return; }
         _worldgenOperationInProgress = true;
         UpdateWorldgenControls();
         try
@@ -1010,7 +1011,7 @@ public sealed class MainForm : Form
         if (!EnsureSelectedServerStopped("change its compute mode")) return;
         var directory = GetCurrentServerDirectory();
         var requestedMode = _accelerationModeBox?.SelectedItem is string selected ? ParseAccelerationMode(selected) : ParseAccelerationMode(_settings.AccelerationMode);
-        if (!ServerFilesService.IsInstalled(directory) || !ServerFilesService.IsNeoForge1211(directory)) { ShowError("Select or install a Minecraft 1.21.1 NeoForge server first."); return; }
+        if (!ServerFilesService.IsInstalled(directory) || !ServerFilesService.IsTargetNeoForge(directory)) { ShowError($"Select or install a {PackPlatform.Label} server first."); return; }
         _worldgenOperationInProgress = true;
         UpdateWorldgenControls();
         try

@@ -36,17 +36,8 @@ public static class OalgoPackService
         "This app must run from a clone of the OalgoCraft repository (it reads scripts/modlist.lock.json and the pack " +
         "folders from there). Start it with 'Start OalgoCraft Server.bat' in the clone.");
 
-    /// <summary>The NeoForge version the pack is locked to, e.g. 21.1.268.</summary>
-    public static string? PackNeoForgeVersion()
-    {
-        if (RepoRoot is not { } root) return null;
-        try
-        {
-            using var lockFile = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "scripts", "modlist.lock.json")));
-            return lockFile.RootElement.TryGetProperty("neoforge", out var value) ? value.GetString() : null;
-        }
-        catch { return null; }
-    }
+    /// <summary>The NeoForge version the pack installs (scripts/platform.json), e.g. 26.4.0.32-beta.</summary>
+    public static string? PackNeoForgeVersion() => PackPlatform.NeoForge;
 
     /// <summary>"updated" from the loader's state file in the server folder, or null if the loader never ran there.</summary>
     public static string? LastUpdate(string serverDirectory)
@@ -62,7 +53,7 @@ public static class OalgoPackService
     }
 
     /// <summary>
-    /// The NeoForge argument file to launch with: the pack's version when installed, otherwise the newest 21.1.x.
+    /// The NeoForge argument file to launch with: the pack's version when installed, otherwise the newest build for the pack's Minecraft version.
     /// </summary>
     public static string? FindArgsFile(string serverDirectory)
     {
@@ -72,9 +63,10 @@ public static class OalgoPackService
             return Path.Combine(versions, pinned, name);
         if (!Directory.Exists(versions)) return null;
         return Directory.GetDirectories(versions)
-            .Where(path => Path.GetFileName(path).StartsWith("21.1.", StringComparison.Ordinal) && File.Exists(Path.Combine(path, name)))
-            // Compare as numbers: as text, 21.1.9 would sort above 21.1.172.
-            .OrderByDescending(path => Version.TryParse(Path.GetFileName(path).Split('-')[0], out var v) ? v : new Version(0, 0))
+            .Where(path => PackPlatform.IsTargetNeoForge(Path.GetFileName(path)) && File.Exists(Path.Combine(path, name)))
+            // Compare as numbers: as text, 26.4.0.9 would sort above 26.4.0.32.
+            .Order(Comparer<string>.Create((a, b) => PackPlatform.CompareVersions(Path.GetFileName(a), Path.GetFileName(b))))
+            .Reverse()
             .Select(path => Path.Combine(path, name))
             .FirstOrDefault();
     }

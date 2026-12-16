@@ -30,10 +30,13 @@ still counts as different, so always attach the newest build. The exe is not cod
 **Nothing is downloaded when the launcher opens.** The first **Play** (or **Repair files**) downloads into
 `%LOCALAPPDATA%\OalgoCraft`, about 3 GB, each file checked against its publisher's hash:
 
-1. Java 21 (Eclipse Temurin JRE from Adoptium), only if the PC has no Java 21 or newer; kept in `_client\runtime`.
-2. Minecraft 1.21.1 and its libraries and assets from Mojang (assets are copied from the official launcher's
+1. Java 25 (Eclipse Temurin JRE from Adoptium), only if the PC has no Java 25 or newer; kept in `_client\runtime`.
+2. Minecraft 26.4 and its libraries and assets from Mojang (assets are copied from the official launcher's
    `.minecraft` instead when it already has them).
-3. NeoForge 21.1.268, set up by NeoForge's own installer (pinned by SHA-256).
+3. NeoForge 26.4.0.32-beta, set up by NeoForge's own installer (pinned by SHA-256).
+
+The versions come from `scripts/platform.json` (built into the launcher for players); changing them there and
+rebuilding the setup exe moves every player to them on their next Play.
 4. The pack: `modpack.zip` from the latest GitHub release and the mods from R2 (see **Pack updates** below).
 
 Later starts skip steps 1-3. A developer's copy (the launcher run inside this project, beside `_client`) uses that
@@ -43,7 +46,7 @@ Later starts skip steps 1-3. A developer's copy (the launcher run inside this pr
 
 Run `Start OalgoCraft Launcher.bat` from the project folder. If a compiled launcher is present, the batch file opens it. Otherwise it builds and runs the WPF app with the .NET 8 SDK. The compiled launcher needs the .NET 8 Desktop Runtime.
 
-The computer needs Java 25 to run Minecraft 26.4. The launcher adds `-XX:+UseCompactObjectHeaders`, which keeps about 0.5 GB less in memory; it reads the version from the `release` file of the Java it starts (`JAVA_HOME` first, then `PATH`), or asks that Java when the file is missing. Microsoft login also needs an internet connection. The launcher shows a one-time code; **Open sign-in page** copies it and opens microsoft.com/link, where you enter it and sign in. Passwords are entered only on Microsoft's page. The saved refresh token is protected with Windows DPAPI for the signed-in Windows user.
+The Minecraft, NeoForge and Java versions come from `scripts/platform.json` (now Minecraft 26.4, NeoForge 26.4.0.32-beta, Java 25); `_client` must hold that NeoForge client (`java -jar neoforge-<version>-installer.jar --installClient _client`, then `python scripts/launch_client.py` once for the libraries and assets). An empty `mods` folder is allowed while the mods are being ported. The computer needs Java 25 to run Minecraft 26.4: the launcher takes `JAVA_HOME`, `PATH` or a JDK in Program Files, whichever is the first at least Java 25. The launcher adds `-XX:+UseCompactObjectHeaders`, which keeps about 0.5 GB less in memory; it reads the version from the `release` file of the Java it starts (`JAVA_HOME` first, then `PATH`), or asks that Java when the file is missing. Microsoft login also needs an internet connection. The launcher shows a one-time code; **Open sign-in page** copies it and opens microsoft.com/link, where you enter it and sign in. Passwords are entered only on Microsoft's page. The saved refresh token is protected with Windows DPAPI for the signed-in Windows user.
 
 Sign-in uses the Minecraft Java title client on Microsoft's consumer endpoints (`login.live.com/oauth20_connect.srf`, scope `service::user.auth.xboxlive.com::MBI_SSL`), so the Xbox Live ticket is sent with the `t=` prefix.
 

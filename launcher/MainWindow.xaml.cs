@@ -692,6 +692,7 @@ public partial class MainWindow : Window
 
     private void CheckPack()
     {
+        VersionText.Text = $"Minecraft {_launchService.Paths.MinecraftVersion} · NeoForge {_launchService.Paths.Platform.NeoForge}";
         if (!_launchService.Paths.IsGameInstalled)
         {
             PackText.Text = "not installed yet";

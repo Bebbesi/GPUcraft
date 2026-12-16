@@ -8,11 +8,12 @@
   python scripts/server_loader.py --start-only          # skip the install checks and just start
 
 What it does, in order (every step is skipped when already up to date):
-  1. checks Java 21+ (and with --update runs `git pull --ff-only` on this clone);
-  2. installs the NeoForge server version named in scripts/modlist.lock.json;
+  1. checks the Java of scripts/platform.json, 25+ (and with --update runs `git pull --ff-only` on this clone);
+  2. installs the NeoForge server version named in scripts/platform.json;
   3. puts the server-side mods of the lock into <dir>/mods (sha-verified; reuses _build/cache and mods/,
      downloads the rest from Modrinth / maven.ftb.dev) plus oalgocraft-core, built from modsrc/ when needed;
      jars it installed earlier that left the lock are removed, jars you added yourself are left alone;
+     skipped while the lock's Minecraft version differs from platform.json (the mods are not ported yet);
   4. copies config/, defaultconfigs/ and kubejs/: new files and files the pack changed (the server's old copy is
      backed up first); files the pack didn't change keep your edits and what mods wrote into them;
   5. writes server.properties (only if missing) and user_jvm_args.txt (only if missing, or with --xms/--xmx);
@@ -42,6 +43,7 @@ from jvm_flags import COMPACT_HEADERS, server_args, version_args  # noqa: E402
 from package import RUNTIME_STATE, SERVER_PROPERTIES  # noqa: E402
 
 LOCK = ROOT / "scripts" / "modlist.lock.json"
+PLATFORM = ROOT / "scripts" / "platform.json"   # the Minecraft/NeoForge/Java to install
 CACHE = ROOT / "_build" / "cache"
 PACK_MODS = ROOT / "mods"
 CORE_SRC = ROOT / "modsrc" / "oalgocraft-core"
@@ -71,7 +73,7 @@ def java_info(java: str) -> tuple[int, str]:
         out = subprocess.run([java, "-XshowSettings:properties", "-version"], capture_output=True, text=True,
                              timeout=60).stderr
     except FileNotFoundError:
-        fail(f"Java not found ('{java}'). Install Java 21 (e.g. Microsoft OpenJDK 21) or pass --java <path>.")
+        fail(f"Java not found ('{java}'). Install Java 25 (e.g. Microsoft OpenJDK 25) or pass --java <path>.")
     spec = re.search(r"java\.specification\.version = (\S+)", out)
     home = re.search(r"java\.home = (.+)", out)
     if not spec:
@@ -440,22 +442,29 @@ def main() -> int:
     if target == ROOT or ROOT in target.parents and target.relative_to(ROOT).parts[0] in ("mods", *PACK_DIRS, "_server"):
         ap.error(f"--dir must not be the repository itself, its pack folders or the _server test instance: {target}")
     major, java_home = java_info(a.java)
-    if major < 21:
-        fail(f"'{a.java}' is Java {major}; OalgoCraft (Minecraft 1.21.1) needs Java 21 or newer")
+    platform = json.loads(PLATFORM.read_text(encoding="utf-8"))
+    if major < platform["java"]:
+        fail(f"'{a.java}' is Java {major}; OalgoCraft (Minecraft {platform['minecraft']}) needs Java {platform['java']} or newer")
     log(f"Java {major} ({java_home})")
     if a.update:
         git_pull()
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
-    version = lock["neoforge"]
+    version = platform["neoforge"]
+    mods_ported = lock["mc"] == platform["minecraft"]
     target.mkdir(parents=True, exist_ok=True)
 
     if not a.start_only:
-        log(f"installing/updating OalgoCraft (Minecraft {lock['mc']}, NeoForge {version}) into {target}")
+        log(f"installing/updating OalgoCraft (Minecraft {platform['minecraft']}, NeoForge {version}) into {target}")
         state = load_state(target)
         try:
             install_neoforge(target, version, a.java)
-            core = build_core(lock, java_home, a.rebuild_core)
-            sync_mods(target, lock, core, state, max(1, a.workers))
+            if mods_ported:
+                core = build_core(lock, java_home, a.rebuild_core)
+                sync_mods(target, lock, core, state, max(1, a.workers))
+            else:
+                log(f"mods: SKIPPED. scripts/modlist.lock.json pins Minecraft {lock['mc']} mods, which do not load on "
+                    f"Minecraft {platform['minecraft']}; the server starts without the pack's mods until they are "
+                    "ported (documentation/PORT_26_4.md). mods/ is left as it is.")
             sync_pack_files(target, state)
         finally:
             state["neoforge"] = version

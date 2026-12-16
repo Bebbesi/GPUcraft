@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launch a *production* NeoForge 21.1.268 client with the full pack (offline user), like the official launcher.
+"""Launch a *production* NeoForge client (the version in scripts/platform.json) with the full pack (offline user), like the official launcher.
 
   python scripts/launch_client.py [--user Dev] [--join localhost:25565] [--xmx 8G]
 
@@ -163,8 +163,11 @@ def main():
     ap.add_argument("--modernfix", action="append", default=[], metavar="KEY=VALUE",
                     help="append a ModernFix mixin override to this client's private config copy (benchmarks)")
     a = ap.parse_args()
-    neo = json.load(open(os.path.join(C, "versions", "neoforge-21.1.268", "neoforge-21.1.268.json")))
-    van = json.load(open(os.path.join(C, "versions", "1.21.1", "1.21.1.json")))
+    platform = json.load(open(os.path.join(ROOT, "scripts", "platform.json"), encoding="utf-8"))
+    profile = "neoforge-" + platform["neoforge"]
+    neo = json.load(open(os.path.join(C, "versions", profile, profile + ".json")))
+    vanilla = neo.get("inheritsFrom", platform["minecraft"])
+    van = json.load(open(os.path.join(C, "versions", vanilla, vanilla + ".json")))
     cp = []
     for lib in neo["libraries"] + van["libraries"]:
         if not allowed(lib.get("rules")):
@@ -175,7 +178,7 @@ def main():
             if p not in cp:
                 cp.append(p)
     # The vanilla client jar is not added: FML loads the installer-patched client from libraries/ (the official
-    # launcher adds it as neoforge-21.1.268.jar, which -DignoreList then skips).
+    # launcher adds it as neoforge-<version>.jar, which -DignoreList then skips).
     fetch_assets(van)
     game = os.path.abspath(a.game_dir) if a.game_dir else os.path.join(C, "game")
     n = prepare_game(game, a.fresh_options)
@@ -187,7 +190,7 @@ def main():
     sub = {
         "${natives_directory}": natives, "${launcher_name}": "oalgocraft-test", "${launcher_version}": "1",
         "${classpath}": ";".join(cp), "${library_directory}": LIB, "${classpath_separator}": ";",
-        "${version_name}": "neoforge-21.1.268", "${auth_player_name}": a.user, "${game_directory}": game,
+        "${version_name}": profile, "${auth_player_name}": a.user, "${game_directory}": game,
         "${assets_root}": ASSETS, "${assets_index_name}": van["assetIndex"]["id"],
         "${auth_uuid}": offline_uuid(a.user),
         "${auth_access_token}": "0", "${clientid}": "0", "${auth_xuid}": "0", "${user_type}": "legacy",
@@ -210,6 +213,9 @@ def main():
         return out
 
     java = real_java()
+    if java_major(java) < platform["java"]:
+        raise SystemExit(f"{java} is Java {java_major(java)}; Minecraft {platform['minecraft']} needs Java {platform['java']}: "
+                         "set JAVA_HOME to it")
     jvm = [f"-Xmx{a.xmx}", f"-Xms{a.xms}"] + ([] if a.plain_jvm else client_args(java_major(java))) + a.jvm_arg + expand(van["arguments"]["jvm"]) + expand(neo["arguments"]["jvm"])
     gargs = expand(van["arguments"]["game"]) + expand(neo["arguments"]["game"])
     if a.join:

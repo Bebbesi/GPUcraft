@@ -10,7 +10,8 @@ public sealed class NeoForgeService
     private const string MetadataUrl = "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml";
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(3) };
 
-    public async Task<IReadOnlyList<string>> GetStable1211VersionsAsync(CancellationToken cancellationToken = default)
+    /// <summary>NeoForge builds for the pack's Minecraft version, newest first. 26.x builds are all betas so far.</summary>
+    public async Task<IReadOnlyList<string>> GetTargetVersionsAsync(CancellationToken cancellationToken = default)
     {
         using var response = await Client.GetAsync(MetadataUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
@@ -18,25 +19,20 @@ public sealed class NeoForgeService
         var document = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken);
         return document.Descendants().Where(node => node.Name.LocalName == "version")
             .Select(node => node.Value.Trim())
-            .Where(version => Regex.IsMatch(version, @"^21\.1\.\d+$"))
+            .Where(version => PackPlatform.IsTargetNeoForge(version) && Regex.IsMatch(version, @"^\d+(?:\.\d+){2,3}(?:-[A-Za-z0-9.]+)?$"))
             .Distinct(StringComparer.Ordinal)
-            .OrderByDescending(ParseVersion)
+            .Order(Comparer<string>.Create(PackPlatform.CompareVersions))
+            .Reverse()
             .ToArray();
-    }
-
-    private static long ParseVersion(string version)
-    {
-        var parts = version.Split('.');
-        return long.Parse(parts[0]) * 1_000_000_000L + long.Parse(parts[1]) * 1_000_000L + long.Parse(parts[2]);
     }
 
     public async Task InstallServerAsync(string version, string directory, string javaPath, IProgress<string> progress, CancellationToken cancellationToken = default)
     {
-        if (!Regex.IsMatch(version, @"^21\.1\.\d+(?:-[A-Za-z0-9.-]+)?$"))
-            throw new InvalidOperationException("Enter a NeoForge 21.1 build for Minecraft 1.21.1 (for example, 21.1.234). Use a stable version unless you intentionally need a beta build.");
+        if (!PackPlatform.IsTargetNeoForge(version) || !Regex.IsMatch(version, @"^\d+(?:\.\d+){2,3}(?:-[A-Za-z0-9.-]+)?$"))
+            throw new InvalidOperationException($"Enter a NeoForge build for Minecraft {PackPlatform.Minecraft} (for example, {PackPlatform.NeoForge}).");
         if (string.IsNullOrWhiteSpace(directory)) throw new InvalidOperationException("Choose a server folder first.");
         var java = await JavaDiscovery.InspectAsync(javaPath, cancellationToken);
-        if (!java.IsCompatible) throw new InvalidOperationException($"NeoForge 1.21.1 requires Java 21 for this setup. Found Java {java.VersionText}.");
+        if (!java.IsCompatible) throw new InvalidOperationException($"Minecraft {PackPlatform.Minecraft} requires Java {PackPlatform.JavaMajor} or newer. Found Java {java.VersionText}.");
 
         Directory.CreateDirectory(directory);
         var installerName = $"neoforge-{version}-installer.jar";

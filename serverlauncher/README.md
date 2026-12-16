@@ -26,6 +26,7 @@ Python 3.9+. The app must run from the clone: it reads `scripts/modlist.lock.jso
   `server.properties`, ops, whitelist, bans and mods you added yourself are never touched.
 - The server is started with `java @user_jvm_args.txt @libraries/.../win_args.txt nogui`, not `cmd /c run.bat`:
   `run.bat` ends with `pause`, which would wait on the redirected console after the server stops.
+- Minecraft, NeoForge and Java come from `scripts/platform.json` (Minecraft 26.4, NeoForge 26.4.x, Java 25 or newer). WGAccel has no 26.4 build, so it cannot be installed on 26.4.
 - The WGAccel installer and compute-mode controls are hidden and the mode defaults to CPU-only. WGAccel has not
   been trialled with OalgoCraft's world-generation mods (`documentation/GPU_EVALUATION.md`). The GPU diagnostics stay.
 - Default heap 8 GB, with a warning below that; default server folder `_dedicated/` in the clone.

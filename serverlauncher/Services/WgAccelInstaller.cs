@@ -17,10 +17,15 @@ public sealed class WgAccelInstaller
     private const string ServerLwjglFallbackReleaseApi = "https://api.github.com/repos/Arona74/wgaccel/releases/tags/v0.70.13";
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(5) };
 
+    /// <summary>WGAccel is published for Minecraft 1.21.1 only.</summary>
+    public static bool SupportsPackMinecraft => PackPlatform.Minecraft == "1.21.1";
+
     public async Task<WgAccelInstallResult> InstallAsync(string serverDirectory, IProgress<string> progress, CancellationToken cancellationToken = default)
     {
         if (!ServerFilesService.IsInstalled(serverDirectory)) throw new InvalidOperationException("Install or import the NeoForge server before adding a world-generation mod.");
-        if (!ServerFilesService.IsNeoForge1211(serverDirectory)) throw new InvalidOperationException("This integration is only for Minecraft 1.21.1 with NeoForge 21.1.x.");
+        if (!ServerFilesService.IsTargetNeoForge(serverDirectory)) throw new InvalidOperationException($"Install a {PackPlatform.Label} server first.");
+        if (!SupportsPackMinecraft) throw new InvalidOperationException(
+            $"WGAccel has no build for Minecraft {PackPlatform.Minecraft} yet (only 1.21.1). It is not installed, so the server runs world generation on the CPU.");
         var mods = Path.Combine(serverDirectory, "mods");
         Directory.CreateDirectory(mods);
         var conflictingOpenCl = Directory.GetFiles(mods, "*c2me*", SearchOption.TopDirectoryOnly)

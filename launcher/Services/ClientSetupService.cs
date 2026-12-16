@@ -9,21 +9,33 @@ namespace OalgoCraft.Launcher.Services;
 
 /// <summary>
 /// Installs what the game needs on a PC that has nothing yet, the first time Play is pressed:
-/// Java 21 (a private copy, only when the PC has no Java 21 or newer), Minecraft 1.21.1, NeoForge 21.1.268 (with
-/// NeoForge's own installer), the vanilla libraries and the game assets. Every download is checked against the hash
-/// its publisher gives (Mojang's sha1s, Adoptium's sha256, and a fixed sha256 for the NeoForge installer).
+/// the Java, Minecraft and NeoForge the pack names (LauncherPaths.Platform: scripts/platform.json in a checkout, built
+/// in for players; now Java 25, Minecraft 26.4, NeoForge 26.4.0.32-beta). Java is a private copy, only when the PC has
+/// no Java that new; NeoForge is set up by its own installer; then the vanilla libraries and the game assets. Every
+/// download is checked against the hash its publisher gives (Mojang's sha1s, Adoptium's sha256, and for the NeoForge
+/// installer a sha256 pinned here, or for a version not pinned yet the one NeoForge's maven publishes beside it).
 /// Once done it writes _client/.setup-complete, so later starts skip all of it.
 /// </summary>
 public sealed class ClientSetupService : IDisposable
 {
     private const string VersionManifestUrl = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
     private const string AssetHost = "https://resources.download.minecraft.net/";
-    private const string NeoForgeInstallerUrl =
-        "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-installer.jar";
-    private const string NeoForgeInstallerSha256 = "6e9da1f350ab34b303ebdec2d446389bd176632d84b61f7ba52eb5a80086c8ff";
-    private const string JavaListUrl =
-        "https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse";
-    private const string SetupStamp = "minecraft-1.21.1 neoforge-21.1.268 setup-1";
+    private const string NeoForgeMaven = "https://maven.neoforged.net/releases/net/neoforged/neoforge/";
+
+    // Installer checksums checked by hand against NeoForge's maven.
+    private static readonly Dictionary<string, string> PinnedNeoForgeInstallers = new()
+    {
+        ["26.4.0.32-beta"] = "417158586f1c0fa3a41362017d7bfc2659dc17ad995bd25e0857a8346edb03f2",
+        ["21.1.268"] = "6e9da1f350ab34b303ebdec2d446389bd176632d84b61f7ba52eb5a80086c8ff",
+    };
+
+    private PackPlatform Platform => _paths.Platform;
+    private string JavaName => $"Java {Platform.JavaMajor}";
+    private string JavaListUrl =>
+        $"https://api.adoptium.net/v3/assets/latest/{Platform.JavaMajor}/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse";
+    private string NeoForgeInstallerUrl =>
+        $"{NeoForgeMaven}{Platform.NeoForge}/neoforge-{Platform.NeoForge}-installer.jar";
+    private string SetupStamp => $"minecraft-{Platform.Minecraft} neoforge-{Platform.NeoForge} java-{Platform.JavaMajor} setup-1";
     private const long SpaceNeeded = 3L << 30;
 
     private readonly LauncherPaths _paths;
@@ -100,7 +112,7 @@ public sealed class ClientSetupService : IDisposable
 
     private async Task<string> InstallJavaAsync(IProgress<string> progress, CancellationToken ct)
     {
-        progress.Report("Finding Java 21…");
+        progress.Report($"Finding {JavaName}…");
         using var listing = JsonDocument.Parse(await GetStringAsync(JavaListUrl, ct));
         var package = listing.RootElement.EnumerateArray()
             .Select(release => release.GetProperty("binary"))
@@ -108,17 +120,17 @@ public sealed class ClientSetupService : IDisposable
             .Select(binary => binary.GetProperty("package"))
             .FirstOrDefault();
         if (package.ValueKind != JsonValueKind.Object)
-            throw new InvalidOperationException("Java 21 could not be found for download. Try again later.");
+            throw new InvalidOperationException($"{JavaName} could not be found for download. Try again later.");
         var link = new Uri(package.GetProperty("link").GetString()!);
         if (link.Scheme != Uri.UriSchemeHttps)
             throw new InvalidOperationException("The Java download address is not secure.");
 
         Directory.CreateDirectory(Downloads);
-        var zip = Path.Combine(Downloads, "java-21.zip");
+        var zip = Path.Combine(Downloads, $"java-{Platform.JavaMajor}.zip");
         await DownloadAsync(link, zip, package.GetProperty("size").GetInt64(), sha1: null,
-            sha256: package.GetProperty("checksum").GetString(), "Downloading Java 21", progress, ct);
+            sha256: package.GetProperty("checksum").GetString(), $"Downloading {JavaName}", progress, ct);
 
-        progress.Report("Unpacking Java 21…");
+        progress.Report($"Unpacking {JavaName}…");
         var runtime = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(JavaLocator.PrivateJava(_paths))!)!)!;
         var unpacked = Path.Combine(runtime, ".unpacking");
         TryDeleteDirectory(unpacked, recursive: true);
@@ -133,17 +145,17 @@ public sealed class ClientSetupService : IDisposable
         return JavaLocator.PrivateJava(_paths);
     }
 
-    // ------------------------------------------------------------------ Minecraft 1.21.1
+    // ------------------------------------------------------------------ Minecraft
 
     private async Task<JsonElement> EnsureVanillaAsync(bool verify, IProgress<string> progress, CancellationToken ct)
     {
         var json = _paths.MinecraftVersionJson;
         if (!File.Exists(json))
         {
-            progress.Report($"Finding Minecraft {MinecraftLaunchService.MinecraftVersion}…");
+            progress.Report($"Finding Minecraft {Platform.Minecraft}…");
             using var manifest = JsonDocument.Parse(await GetStringAsync(VersionManifestUrl, ct));
             var entry = manifest.RootElement.GetProperty("versions").EnumerateArray()
-                .First(v => v.GetProperty("id").GetString() == MinecraftLaunchService.MinecraftVersion);
+                .First(v => v.GetProperty("id").GetString() == Platform.Minecraft);
             await DownloadAsync(new Uri(entry.GetProperty("url").GetString()!), json, 0,
                 entry.GetProperty("sha1").GetString(), null, null, progress, ct);
         }
@@ -167,8 +179,14 @@ public sealed class ClientSetupService : IDisposable
 
         Directory.CreateDirectory(Downloads);
         var installer = Path.Combine(Downloads, "neoforge-installer.jar");
-        await DownloadAsync(new Uri(NeoForgeInstallerUrl), installer, 0, null, NeoForgeInstallerSha256,
-            "Downloading NeoForge", progress, ct);
+        if (!PinnedNeoForgeInstallers.TryGetValue(Platform.NeoForge, out var installerSha256))
+        {
+            installerSha256 = (await GetStringAsync(NeoForgeInstallerUrl + ".sha256", ct)).Trim();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(installerSha256, "^[0-9a-fA-F]{64}$"))
+                throw new InvalidDataException("NeoForge's checksum for its installer could not be read. Try again later.");
+        }
+        await DownloadAsync(new Uri(NeoForgeInstallerUrl), installer, 0, null, installerSha256,
+            $"Downloading NeoForge {Platform.NeoForge}", progress, ct);
 
         // NeoForge's installer adds itself to a launcher profile file and refuses to run without one.
         var profiles = Path.Combine(ClientRoot, "launcher_profiles.json");
@@ -444,16 +462,20 @@ public sealed class ClientSetupService : IDisposable
     public void Dispose() => _http.Dispose();
 }
 
-/// <summary>Finds a Java 21 or newer: the launcher's own copy first, then JAVA_HOME and PATH.</summary>
+/// <summary>
+/// Finds a Java at least as new as the pack needs: the launcher's own copy first, then JAVA_HOME, PATH and the usual
+/// install folders.
+/// </summary>
 public static class JavaLocator
 {
     public static string PrivateJava(LauncherPaths paths) =>
-        Path.Combine(paths.ClientRoot, "runtime", "java-21", "bin", "javaw.exe");
+        Path.Combine(paths.ClientRoot, "runtime", $"java-{paths.Platform.JavaMajor}", "bin", "javaw.exe");
 
     public static string? Find(LauncherPaths paths)
     {
+        var minimum = paths.Platform.JavaMajor;
         var own = PrivateJava(paths);
-        if (File.Exists(own))
+        if (File.Exists(own) && MinecraftLaunchService.JavaMajorVersion(own) >= minimum)
             return own;
 
         var candidates = new List<string>();
@@ -469,6 +491,16 @@ public static class JavaLocator
             candidates.Add(Path.Combine(directory, "java.exe"));
             candidates.Add(Path.Combine(directory, "javaw.exe"));
         }
-        return candidates.Where(File.Exists).FirstOrDefault(c => MinecraftLaunchService.JavaMajorVersion(c) >= 21);
+        var found = candidates.Where(File.Exists).FirstOrDefault(c => MinecraftLaunchService.JavaMajorVersion(c) >= minimum);
+        if (found is not null)
+            return found;
+        try
+        {
+            return MinecraftLaunchService.FindInstalledJava(minimum); // also looks in Program Files
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
     }
 }
