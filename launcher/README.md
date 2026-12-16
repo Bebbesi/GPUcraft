@@ -2,6 +2,36 @@
 
 This Windows launcher starts the prepared Minecraft **26.4 / NeoForge 26.4.0.32-beta** client in `../_client`. It uses the modpack files already in this project; it does not download the pack.
 
+## Installer for players
+
+```powershell
+dotnet publish launcher/OalgoCraft.Launcher.csproj -c Release -r win-x64 -o _build/installer
+```
+
+makes `_build/installer/OalgoCraft.Launcher.exe`, one self-contained exe (no .NET needed on the player's PC) that is
+also its own installer. Rename it `OalgoCraft-Setup.exe` and send it to players. Opened from anywhere, it asks
+**Install OalgoCraft Launcher on this PC?**, then, for that Windows user only and without administrator rights:
+
+* copies itself to `%LOCALAPPDATA%\Programs\OalgoCraft\OalgoCraft Launcher.exe`;
+* adds **OalgoCraft** shortcuts to the Desktop and the Start menu;
+* adds an entry in Settings → Apps → Installed apps, whose **Uninstall** removes the launcher, its shortcuts and saved
+  sign-ins, and asks before deleting the downloaded game (worlds included).
+
+Opening a newer setup exe replaces the installed launcher. The exe is not code-signed, so Windows SmartScreen shows
+"Windows protected your PC" the first time: **More info** → **Run anyway**.
+
+**Nothing is downloaded when the launcher opens.** The first **Play** (or **Repair files**) downloads into
+`%LOCALAPPDATA%\OalgoCraft`, about 3 GB, each file checked against its publisher's hash:
+
+1. Java 21 (Eclipse Temurin JRE from Adoptium), only if the PC has no Java 21 or newer; kept in `_client\runtime`.
+2. Minecraft 1.21.1 and its libraries and assets from Mojang (assets are copied from the official launcher's
+   `.minecraft` instead when it already has them).
+3. NeoForge 21.1.268, set up by NeoForge's own installer (pinned by SHA-256).
+4. The pack: `modpack.zip` from the latest GitHub release and the mods from R2 (see **Pack updates** below).
+
+Later starts skip steps 1-3. A developer's copy (the launcher run inside this project, beside `_client`) uses that
+`_client` as before.
+
 ## Start it
 
 Run `Start OalgoCraft Launcher.bat` from the project folder. If a compiled launcher is present, the batch file opens it. Otherwise it builds and runs the WPF app with the .NET 8 SDK. The compiled launcher needs the .NET 8 Desktop Runtime.

@@ -210,7 +210,7 @@ public sealed class MinecraftLaunchService
         return paths;
     }
 
-    private static bool RulesAllow(JsonElement item)
+    internal static bool RulesAllow(JsonElement item)
     {
         if (!item.TryGetProperty("rules", out var rules) || rules.ValueKind != JsonValueKind.Array)
             return true;
@@ -345,26 +345,9 @@ public sealed class MinecraftLaunchService
             "neoformruntime", "assets");
     }
 
-    private static string FindJavaExecutable()
-    {
-        var candidates = new List<string>();
-        var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
-        if (!string.IsNullOrWhiteSpace(javaHome))
-        {
-            candidates.Add(Path.Combine(javaHome, "bin", "java.exe"));
-            candidates.Add(Path.Combine(javaHome, "bin", "javaw.exe"));
-        }
-
-        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
-        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            candidates.Add(Path.Combine(directory, "java.exe"));
-            candidates.Add(Path.Combine(directory, "javaw.exe"));
-        }
-
-        return candidates.FirstOrDefault(File.Exists)
-            ?? throw new FileNotFoundException("Java was not found. Install Java 21 or newer (Java 25 uses less memory) and try again.");
-    }
+    private string FindJavaExecutable() =>
+        JavaLocator.Find(Paths)
+        ?? throw new FileNotFoundException("Java 21 or newer was not found. Press Repair files to download it.");
 
     // The JAVA_VERSION line of the release file next to the JDK's bin folder, e.g. JAVA_VERSION="25.0.4". A PATH stub
     // such as Oracle's javapath has no release file: then java itself is asked. Returns 0 when neither works, so
@@ -452,26 +435,45 @@ public sealed class MinecraftLaunchService
 public sealed class LauncherPaths
 {
     public string ProjectRoot { get; }
+
+    /// <summary>True for a developer's checkout (the launcher runs inside the project, beside its _client).</summary>
+    public bool IsDeveloperCopy { get; }
+
     public string ClientRoot => Path.Combine(ProjectRoot, "_client");
     public string GameDirectory => Path.Combine(ClientRoot, "game");
     public string NeoForgeVersionJson => Path.Combine(ClientRoot, "versions", "neoforge-21.1.268", "neoforge-21.1.268.json");
     public string MinecraftVersionJson => Path.Combine(ClientRoot, "versions", "1.21.1", "1.21.1.json");
 
-    private LauncherPaths(string projectRoot)
+    /// <summary>Minecraft and NeoForge are installed (the pack itself may still be missing).</summary>
+    public bool IsGameInstalled => File.Exists(NeoForgeVersionJson) && File.Exists(MinecraftVersionJson);
+
+    /// <summary>Where an installed launcher keeps the game: %LOCALAPPDATA%\OalgoCraft.</summary>
+    public static string DataRoot => SelfInstaller.TestRoot is { } test
+        ? Path.Combine(test, "Data")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OalgoCraft");
+
+    private LauncherPaths(string projectRoot, bool developerCopy)
     {
         ProjectRoot = projectRoot;
+        IsDeveloperCopy = developerCopy;
     }
 
+    /// <summary>
+    /// A developer's checkout when the launcher runs inside one (a _client with NeoForge installed above it);
+    /// otherwise the data folder, where the first Play downloads the game.
+    /// </summary>
     public static LauncherPaths FindProjectRoot()
     {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        if (!SelfInstaller.IsRunningInstalled && SelfInstaller.TestRoot is null)
         {
-            var clientRoot = Path.Combine(directory.FullName, "_client");
-            var profile = Path.Combine(clientRoot, "versions", "neoforge-21.1.268", "neoforge-21.1.268.json");
-            if (File.Exists(profile) && Directory.Exists(Path.Combine(clientRoot, "game")))
-                return new LauncherPaths(directory.FullName);
+            for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            {
+                var clientRoot = Path.Combine(directory.FullName, "_client");
+                var profile = Path.Combine(clientRoot, "versions", "neoforge-21.1.268", "neoforge-21.1.268.json");
+                if (File.Exists(profile) && Directory.Exists(Path.Combine(clientRoot, "game")))
+                    return new LauncherPaths(directory.FullName, developerCopy: true);
+            }
         }
-
-        throw new DirectoryNotFoundException("The OalgoCraft client could not be found beside the launcher. Keep the launcher in the project folder.");
+        return new LauncherPaths(DataRoot, developerCopy: false);
     }
 }

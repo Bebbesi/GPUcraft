@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     private bool _gateBusy;
     private readonly MinecraftLaunchService _launchService;
     private readonly PackSyncService _packSync;
-    private bool _packChecked;
+    private readonly ClientSetupService _setup;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Storyboard _progressAnimation;
     private LauncherAccount? _account;
@@ -44,10 +44,13 @@ public partial class MainWindow : Window
 
         _launchService = new MinecraftLaunchService();
         _packSync = new PackSyncService(_launchService.Paths);
+        _setup = new ClientSetupService(_launchService.Paths);
         try
         {
-            AgeStrip.ItemsSource = AgeJourneyMap.Load(
-                Path.Combine(_launchService.Paths.ProjectRoot, "config", "oalgocraft", "ages.json"));
+            var ages = Path.Combine(_launchService.Paths.ProjectRoot, "config", "oalgocraft", "ages.json");
+            if (!File.Exists(ages)) // an installed launcher: the pack's config is in the game folder
+                ages = Path.Combine(_launchService.Paths.GameDirectory, "config", "oalgocraft", "ages.json");
+            AgeStrip.ItemsSource = AgeJourneyMap.Load(ages);
         }
         catch
         {
@@ -71,6 +74,7 @@ public partial class MainWindow : Window
         Closed += (_, _) => SetPanoramaRunning(false);
         Closed += (_, _) => _access.Dispose();
         Closed += (_, _) => _packSync.Dispose();
+        Closed += (_, _) => _setup.Dispose();
     }
 
     // ------------------------------------------------------------------ access gate
@@ -144,8 +148,6 @@ public partial class MainWindow : Window
         if (state.HasAccess)
         {
             ShowGate(Gate.Open);
-            if (!_packChecked && !_busy)
-                _ = UpdatePackOnOpenAsync();
             return;
         }
 
@@ -416,7 +418,7 @@ public partial class MainWindow : Window
             return;
 
         SetBusy(true);
-        var allowed = await ConfirmAccessAsync() && await UpdatePackAsync(reinstall: false);
+        var allowed = await ConfirmAccessAsync();
         SetBusy(false);
         if (!allowed)
             return;
@@ -425,7 +427,13 @@ public partial class MainWindow : Window
             return;
         var account = _account!;
 
+        // Everything is downloaded here, after Play, never when the launcher opens.
         SetBusy(true);
+        if (!await UpdatePackAsync(reinstall: false))
+        {
+            SetBusy(false);
+            return;
+        }
         try
         {
             GameSession session;
@@ -498,29 +506,17 @@ public partial class MainWindow : Window
         }
     }
 
-    // ------------------------------------------------------------------ pack updates
-    // modpack.zip from the latest GitHub release, then the mod jars from R2 (links signed by the access server).
+    // ------------------------------------------------------------------ downloads
+    // Only after Play or Repair files: on a new PC, Java, Minecraft, NeoForge and the game assets first; then
+    // modpack.zip from the latest GitHub release and the mod jars from R2 (links signed by the access server).
 
-    private async Task UpdatePackOnOpenAsync()
-    {
-        SetBusy(true);
-        try
-        {
-            await UpdatePackAsync(reinstall: false);
-        }
-        finally
-        {
-            SetBusy(false);
-        }
-    }
-
-    /// <summary>Updates (or, for Repair, reinstalls) the pack. False when it failed or access was taken away.</summary>
+    /// <summary>Updates (or, for Repair, reinstalls) the game and the pack. False when it failed or access was taken away.</summary>
     private async Task<bool> UpdatePackAsync(bool reinstall)
     {
-        _packChecked = true;
         var progress = new Progress<string>(text => SetStatus(text));
         try
         {
+            await _setup.EnsureAsync(verify: reinstall, progress, CancellationToken.None);
             var result = await _packSync.SyncAsync(_access, reinstall, progress, CancellationToken.None);
             CheckPack();
             if (result.Warning is null)
@@ -607,6 +603,13 @@ public partial class MainWindow : Window
 
     private void CheckPack()
     {
+        if (!_launchService.Paths.IsGameInstalled)
+        {
+            PackText.Text = "not installed yet";
+            _readyText = "Press Play to download OalgoCraft (about 3 GB, the first time only).";
+            SetStatus(_readyText);
+            return;
+        }
         try
         {
             _launchService.VerifyPack();

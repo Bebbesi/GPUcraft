@@ -1,0 +1,474 @@
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace OalgoCraft.Launcher.Services;
+
+/// <summary>
+/// Installs what the game needs on a PC that has nothing yet, the first time Play is pressed:
+/// Java 21 (a private copy, only when the PC has no Java 21 or newer), Minecraft 1.21.1, NeoForge 21.1.268 (with
+/// NeoForge's own installer), the vanilla libraries and the game assets. Every download is checked against the hash
+/// its publisher gives (Mojang's sha1s, Adoptium's sha256, and a fixed sha256 for the NeoForge installer).
+/// Once done it writes _client/.setup-complete, so later starts skip all of it.
+/// </summary>
+public sealed class ClientSetupService : IDisposable
+{
+    private const string VersionManifestUrl = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
+    private const string AssetHost = "https://resources.download.minecraft.net/";
+    private const string NeoForgeInstallerUrl =
+        "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-installer.jar";
+    private const string NeoForgeInstallerSha256 = "6e9da1f350ab34b303ebdec2d446389bd176632d84b61f7ba52eb5a80086c8ff";
+    private const string JavaListUrl =
+        "https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse";
+    private const string SetupStamp = "minecraft-1.21.1 neoforge-21.1.268 setup-1";
+    private const long SpaceNeeded = 3L << 30;
+
+    private readonly LauncherPaths _paths;
+    private readonly HttpClient _http;
+
+    public ClientSetupService(LauncherPaths paths)
+    {
+        _paths = paths;
+        _http = new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(15), MaxConnectionsPerServer = 16 })
+        {
+            Timeout = TimeSpan.FromMinutes(20)
+        };
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("OalgoCraftLauncher/1.0");
+    }
+
+    private string ClientRoot => _paths.ClientRoot;
+    private string Libraries => Path.Combine(ClientRoot, "libraries");
+    private string Assets => Path.Combine(ClientRoot, "assets");
+    private string Downloads => Path.Combine(ClientRoot, ".downloads");
+    private string StampPath => Path.Combine(ClientRoot, ".setup-complete");
+
+    /// <summary>The official launcher's asset objects, copied instead of downloaded when they match. Null: download all.</summary>
+    public string? SharedAssetObjects { get; init; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft", "assets", "objects");
+
+    /// <summary>True when nothing needs downloading before the game can start.</summary>
+    public bool IsReady =>
+        _paths.IsGameInstalled && JavaLocator.Find(_paths) is not null &&
+        File.Exists(StampPath) && File.ReadAllText(StampPath).Trim() == SetupStamp;
+
+    /// <summary>
+    /// Makes sure everything is there. With <paramref name="verify"/> (Repair files) every library and the client jar
+    /// are checked against their hashes and downloaded again if they differ.
+    /// </summary>
+    public async Task EnsureAsync(bool verify, IProgress<string> progress, CancellationToken ct)
+    {
+        if (!verify && IsReady)
+            return;
+
+        Directory.CreateDirectory(ClientRoot);
+        CheckFreeSpace();
+        var java = JavaLocator.Find(_paths) ?? await InstallJavaAsync(progress, ct);
+        var vanilla = await EnsureVanillaAsync(verify, progress, ct);
+        await EnsureNeoForgeAsync(java, progress, ct);
+        await EnsureLibrariesAsync(verify, progress, ct);
+        await EnsureAssetsAsync(vanilla, progress, ct);
+
+        Directory.CreateDirectory(Path.Combine(_paths.GameDirectory, "mods"));
+        Directory.CreateDirectory(Path.Combine(ClientRoot, "natives"));
+        TryDeleteDirectory(Downloads, recursive: true); // also NeoForge's installer log
+        File.WriteAllText(StampPath, SetupStamp);
+    }
+
+    private void CheckFreeSpace()
+    {
+        if (IsReadyPartly())
+            return;
+        try
+        {
+            var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(ClientRoot))!);
+            if (drive.AvailableFreeSpace < SpaceNeeded)
+                throw new InvalidOperationException(
+                    $"OalgoCraft needs about 3 GB of free space on drive {drive.Name.TrimEnd('\\')}, and " +
+                    $"{drive.AvailableFreeSpace / (1 << 20):N0} MB is free. Free some space and press Play again.");
+        }
+        catch (ArgumentException)
+        {
+        }
+    }
+
+    private bool IsReadyPartly() => _paths.IsGameInstalled && Directory.Exists(Path.Combine(Assets, "objects"));
+
+    // ------------------------------------------------------------------ Java
+
+    private async Task<string> InstallJavaAsync(IProgress<string> progress, CancellationToken ct)
+    {
+        progress.Report("Finding Java 21…");
+        using var listing = JsonDocument.Parse(await GetStringAsync(JavaListUrl, ct));
+        var package = listing.RootElement.EnumerateArray()
+            .Select(release => release.GetProperty("binary"))
+            .Where(binary => binary.GetProperty("image_type").GetString() == "jre")
+            .Select(binary => binary.GetProperty("package"))
+            .FirstOrDefault();
+        if (package.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException("Java 21 could not be found for download. Try again later.");
+        var link = new Uri(package.GetProperty("link").GetString()!);
+        if (link.Scheme != Uri.UriSchemeHttps)
+            throw new InvalidOperationException("The Java download address is not secure.");
+
+        Directory.CreateDirectory(Downloads);
+        var zip = Path.Combine(Downloads, "java-21.zip");
+        await DownloadAsync(link, zip, package.GetProperty("size").GetInt64(), sha1: null,
+            sha256: package.GetProperty("checksum").GetString(), "Downloading Java 21", progress, ct);
+
+        progress.Report("Unpacking Java 21…");
+        var runtime = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(JavaLocator.PrivateJava(_paths))!)!)!;
+        var unpacked = Path.Combine(runtime, ".unpacking");
+        TryDeleteDirectory(unpacked, recursive: true);
+        await Task.Run(() => ZipFile.ExtractToDirectory(zip, unpacked), ct); // refuses entries that leave the folder
+        var home = Directory.GetDirectories(unpacked).SingleOrDefault(d => File.Exists(Path.Combine(d, "bin", "javaw.exe")))
+                   ?? throw new InvalidDataException("The Java download did not contain Java.");
+        var target = Path.GetDirectoryName(Path.GetDirectoryName(JavaLocator.PrivateJava(_paths))!)!;
+        TryDeleteDirectory(target, recursive: true);
+        Directory.Move(home, target);
+        TryDeleteDirectory(unpacked, recursive: true);
+        File.Delete(zip);
+        return JavaLocator.PrivateJava(_paths);
+    }
+
+    // ------------------------------------------------------------------ Minecraft 1.21.1
+
+    private async Task<JsonElement> EnsureVanillaAsync(bool verify, IProgress<string> progress, CancellationToken ct)
+    {
+        var json = _paths.MinecraftVersionJson;
+        if (!File.Exists(json))
+        {
+            progress.Report($"Finding Minecraft {MinecraftLaunchService.MinecraftVersion}…");
+            using var manifest = JsonDocument.Parse(await GetStringAsync(VersionManifestUrl, ct));
+            var entry = manifest.RootElement.GetProperty("versions").EnumerateArray()
+                .First(v => v.GetProperty("id").GetString() == MinecraftLaunchService.MinecraftVersion);
+            await DownloadAsync(new Uri(entry.GetProperty("url").GetString()!), json, 0,
+                entry.GetProperty("sha1").GetString(), null, null, progress, ct);
+        }
+
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(json, ct));
+        var root = document.RootElement.Clone();
+        var client = root.GetProperty("downloads").GetProperty("client");
+        var jar = Path.ChangeExtension(json, ".jar");
+        if (NeedsDownload(jar, client.GetProperty("size").GetInt64(), client.GetProperty("sha1").GetString(), verify))
+            await DownloadAsync(new Uri(client.GetProperty("url").GetString()!), jar, client.GetProperty("size").GetInt64(),
+                client.GetProperty("sha1").GetString(), null, "Downloading Minecraft", progress, ct);
+        return root;
+    }
+
+    // ------------------------------------------------------------------ NeoForge
+
+    private async Task EnsureNeoForgeAsync(string java, IProgress<string> progress, CancellationToken ct)
+    {
+        if (File.Exists(_paths.NeoForgeVersionJson) && MissingLibraries(_paths.NeoForgeVersionJson).Count == 0)
+            return;
+
+        Directory.CreateDirectory(Downloads);
+        var installer = Path.Combine(Downloads, "neoforge-installer.jar");
+        await DownloadAsync(new Uri(NeoForgeInstallerUrl), installer, 0, null, NeoForgeInstallerSha256,
+            "Downloading NeoForge", progress, ct);
+
+        // NeoForge's installer adds itself to a launcher profile file and refuses to run without one.
+        var profiles = Path.Combine(ClientRoot, "launcher_profiles.json");
+        if (!File.Exists(profiles))
+            await File.WriteAllTextAsync(profiles, "{\"profiles\":{}}", ct);
+
+        progress.Report("Installing NeoForge… (about a minute)");
+        var console = Path.Combine(Path.GetDirectoryName(java)!, "java.exe");
+        var info = new ProcessStartInfo(File.Exists(console) ? console : java)
+        {
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Downloads,
+            RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        foreach (var arg in new[] { "-jar", installer, "--installClient", ClientRoot })
+            info.ArgumentList.Add(arg);
+        var log = Path.Combine(ClientRoot, "neoforge-install.log");
+        using var process = Process.Start(info) ?? throw new InvalidOperationException("Java could not start the NeoForge installer.");
+        var output = process.StandardOutput.ReadToEndAsync(ct);
+        var errors = process.StandardError.ReadToEndAsync(ct);
+        using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            timeout.CancelAfter(TimeSpan.FromMinutes(20));
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                process.Kill(entireProcessTree: true);
+                throw new TimeoutException("Installing NeoForge took too long. Check your connection and press Play again.");
+            }
+        }
+        await File.WriteAllTextAsync(log, await output + Environment.NewLine + await errors, CancellationToken.None);
+        if (process.ExitCode != 0 || !File.Exists(_paths.NeoForgeVersionJson))
+            throw new InvalidOperationException($"NeoForge could not be installed (code {process.ExitCode}). Details are in {log}.");
+        File.Delete(installer);
+    }
+
+    // ------------------------------------------------------------------ libraries
+
+    private sealed record Artifact(string Path, Uri Url, string Sha1, long Size);
+
+    private List<Artifact> AllowedArtifacts(string versionJson)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(versionJson));
+        var list = new List<Artifact>();
+        foreach (var library in document.RootElement.GetProperty("libraries").EnumerateArray())
+        {
+            if (!MinecraftLaunchService.RulesAllow(library) || !library.TryGetProperty("downloads", out var downloads) ||
+                !downloads.TryGetProperty("artifact", out var artifact) || !artifact.TryGetProperty("path", out var path))
+                continue;
+            var url = artifact.TryGetProperty("url", out var u) ? u.GetString() : null;
+            if (string.IsNullOrEmpty(url))
+                continue; // made by the NeoForge installer, not downloaded
+            list.Add(new Artifact(path.GetString()!, new Uri(url),
+                artifact.TryGetProperty("sha1", out var sha) ? sha.GetString() ?? "" : "",
+                artifact.TryGetProperty("size", out var size) ? size.GetInt64() : 0));
+        }
+        return list;
+    }
+
+    private List<Artifact> MissingLibraries(string versionJson) =>
+        AllowedArtifacts(versionJson).Where(a => !File.Exists(LibraryPath(a))).ToList();
+
+    private string LibraryPath(Artifact artifact) =>
+        SafePath(Libraries, artifact.Path) ?? throw new InvalidDataException("Unsafe library path: " + artifact.Path);
+
+    private async Task EnsureLibrariesAsync(bool verify, IProgress<string> progress, CancellationToken ct)
+    {
+        var all = AllowedArtifacts(_paths.MinecraftVersionJson).Concat(AllowedArtifacts(_paths.NeoForgeVersionJson))
+            .GroupBy(a => a.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+        progress.Report("Checking Minecraft libraries…");
+        var needed = await Task.Run(() => all.Where(a => NeedsDownload(LibraryPath(a), a.Size, a.Sha1, verify)).ToList(), ct);
+        var done = 0;
+        await Parallel.ForEachAsync(needed, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct },
+            async (artifact, token) =>
+            {
+                await DownloadAsync(artifact.Url, LibraryPath(artifact), artifact.Size, artifact.Sha1, null, null, null, token);
+                progress.Report($"Downloading Minecraft libraries… {Interlocked.Increment(ref done)}/{needed.Count}");
+            });
+
+        var missing = all.Where(a => !File.Exists(LibraryPath(a))).Select(a => a.Path).ToList();
+        if (missing.Count > 0)
+            throw new InvalidOperationException($"{missing.Count} game libraries are missing, for example {missing[0]}. " +
+                                                "Press Repair files.");
+    }
+
+    // ------------------------------------------------------------------ assets
+
+    private async Task EnsureAssetsAsync(JsonElement vanilla, IProgress<string> progress, CancellationToken ct)
+    {
+        var indexInfo = vanilla.GetProperty("assetIndex");
+        var id = indexInfo.GetProperty("id").GetString()!;
+        var indexPath = Path.Combine(Assets, "indexes", id + ".json");
+        if (NeedsDownload(indexPath, indexInfo.GetProperty("size").GetInt64(), indexInfo.GetProperty("sha1").GetString(), verify: true))
+            await DownloadAsync(new Uri(indexInfo.GetProperty("url").GetString()!), indexPath, 0,
+                indexInfo.GetProperty("sha1").GetString(), null, null, progress, ct);
+
+        progress.Report("Checking game sounds and textures…");
+        using var index = JsonDocument.Parse(await File.ReadAllTextAsync(indexPath, ct));
+        var objects = index.RootElement.GetProperty("objects").EnumerateObject()
+            .Select(o => (Hash: o.Value.GetProperty("hash").GetString()!, Size: o.Value.GetProperty("size").GetInt64()))
+            .Where(o => o.Hash.Length == 40 && o.Hash.All(Uri.IsHexDigit))
+            .DistinctBy(o => o.Hash).ToList();
+
+        // The official launcher's copy is used when it has the same file, so nothing is downloaded twice.
+        var official = SharedAssetObjects;
+        var missing = new List<(string Hash, long Size)>();
+        await Task.Run(() =>
+        {
+            foreach (var o in objects)
+            {
+                var target = ObjectPath(Assets, o.Hash);
+                var info = new FileInfo(target);
+                if (info.Exists && info.Length == o.Size)
+                    continue;
+                var local = official is null ? null : new FileInfo(ObjectPath(Path.GetDirectoryName(official)!, o.Hash));
+                if (local is { Exists: true } && local.Length == o.Size)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.Copy(local.FullName, target, overwrite: true);
+                    continue;
+                }
+                missing.Add(o);
+            }
+        }, ct);
+        if (missing.Count == 0)
+            return;
+
+        var total = missing.Sum(o => o.Size);
+        long received = 0;
+        var lastPercent = -1;
+        await Parallel.ForEachAsync(missing, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = ct },
+            async (o, token) =>
+            {
+                await DownloadAsync(new Uri($"{AssetHost}{o.Hash[..2]}/{o.Hash}"), ObjectPath(Assets, o.Hash), o.Size,
+                    o.Hash, null, null, null, token);
+                var now = Interlocked.Add(ref received, o.Size);
+                var percent = (int)(now * 100 / Math.Max(1, total));
+                if (Interlocked.Exchange(ref lastPercent, percent) != percent)
+                    progress.Report($"Downloading game sounds and textures… {percent}% " +
+                                    $"({now / (1 << 20):N0} of {total / (1 << 20):N0} MB)");
+            });
+    }
+
+    private static string ObjectPath(string assets, string hash) => Path.Combine(assets, "objects", hash[..2], hash);
+
+    // ------------------------------------------------------------------ downloads
+
+    private async Task<string> GetStringAsync(string url, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await _http.GetStringAsync(url, ct);
+            }
+            catch (HttpRequestException) when (attempt < 3)
+            {
+                await Task.Delay(1500 * attempt, ct);
+            }
+            catch (HttpRequestException exception)
+            {
+                throw new InvalidOperationException(
+                    $"{new Uri(url).Host} could not be reached. Check your internet connection and press Play again.", exception);
+            }
+        }
+    }
+
+    private static bool NeedsDownload(string path, long size, string? sha1, bool verify)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists || (size > 0 && info.Length != size))
+            return true;
+        if (!verify || string.IsNullOrEmpty(sha1))
+            return false;
+        using var stream = File.OpenRead(path);
+        return !Convert.ToHexString(SHA1.HashData(stream)).Equals(sha1, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Downloads to a .part file, checks the size and hash on the way, then moves it into place. Three tries.
+    /// </summary>
+    private async Task DownloadAsync(Uri url, string destination, long size, string? sha1, string? sha256, string? label,
+        IProgress<string>? progress, CancellationToken ct)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        var part = destination + ".part";
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                using var hash = IncrementalHash.CreateHash(sha256 is not null ? HashAlgorithmName.SHA256 : HashAlgorithmName.SHA1);
+                using (var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct))
+                {
+                    response.EnsureSuccessStatusCode();
+                    var expected = size > 0 ? size : response.Content.Headers.ContentLength ?? 0;
+                    await using var source = await response.Content.ReadAsStreamAsync(ct);
+                    await using var target = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true);
+                    var buffer = new byte[1 << 16];
+                    long total = 0, reported = 0;
+                    int read;
+                    if (label is not null)
+                        progress?.Report(label + "…");
+                    while ((read = await source.ReadAsync(buffer, ct)) > 0)
+                    {
+                        hash.AppendData(buffer, 0, read);
+                        await target.WriteAsync(buffer.AsMemory(0, read), ct);
+                        total += read;
+                        if (label is not null && expected > 0 && total - reported >= 1 << 20)
+                        {
+                            reported = total;
+                            progress?.Report($"{label}… {total * 100 / expected}%");
+                        }
+                    }
+                    if (size > 0 && total != size)
+                        throw new InvalidDataException($"{Path.GetFileName(destination)} arrived incomplete.");
+                }
+
+                var actual = Convert.ToHexString(hash.GetHashAndReset());
+                var want = sha256 ?? sha1;
+                if (!string.IsNullOrEmpty(want) && !actual.Equals(want, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"{Path.GetFileName(destination)} did not match its checksum.");
+                File.Move(part, destination, overwrite: true);
+                return;
+            }
+            catch (Exception exception) when (attempt < 3 && !ct.IsCancellationRequested &&
+                                              exception is HttpRequestException or IOException or InvalidDataException)
+            {
+                await Task.Delay(1500 * attempt, ct);
+            }
+            catch (HttpRequestException exception)
+            {
+                throw new InvalidOperationException(
+                    $"{Path.GetFileName(destination)} could not be downloaded from {url.Host}. Check your internet " +
+                    "connection and press Play again.", exception);
+            }
+            finally
+            {
+                try
+                {
+                    if (File.Exists(part))
+                        File.Delete(part);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ files
+
+    private static string? SafePath(string root, string relative)
+    {
+        var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var full = Path.GetFullPath(Path.Combine(fullRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+        return full.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase) ? full : null;
+    }
+
+    private static void TryDeleteDirectory(string path, bool recursive = false)
+    {
+        try
+        {
+            if (Directory.Exists(path) && (recursive || !Directory.EnumerateFileSystemEntries(path).Any()))
+                Directory.Delete(path, recursive);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    public void Dispose() => _http.Dispose();
+}
+
+/// <summary>Finds a Java 21 or newer: the launcher's own copy first, then JAVA_HOME and PATH.</summary>
+public static class JavaLocator
+{
+    public static string PrivateJava(LauncherPaths paths) =>
+        Path.Combine(paths.ClientRoot, "runtime", "java-21", "bin", "javaw.exe");
+
+    public static string? Find(LauncherPaths paths)
+    {
+        var own = PrivateJava(paths);
+        if (File.Exists(own))
+            return own;
+
+        var candidates = new List<string>();
+        var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
+        if (!string.IsNullOrWhiteSpace(javaHome))
+        {
+            candidates.Add(Path.Combine(javaHome, "bin", "java.exe"));
+            candidates.Add(Path.Combine(javaHome, "bin", "javaw.exe"));
+        }
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            candidates.Add(Path.Combine(directory, "java.exe"));
+            candidates.Add(Path.Combine(directory, "javaw.exe"));
+        }
+        return candidates.Where(File.Exists).FirstOrDefault(c => MinecraftLaunchService.JavaMajorVersion(c) >= 21);
+    }
+}
