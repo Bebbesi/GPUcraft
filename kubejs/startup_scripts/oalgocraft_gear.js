@@ -101,10 +101,48 @@ const AGE_DATA = AGE_IDS.map((id, i) => ({
   armor: ARMOR[i], toughness: TOUGHNESS[i], knockback_resistance: KNOCKBACK[i]
 }));
 
-const ArmorItemType = Java.loadClass('net.minecraft.world.item.ArmorItem$Type');
+let ArmorType26 = null;
+try {
+  ArmorType26 = Java.loadClass('net.minecraft.world.item.equipment.ArmorType');
+} catch (e) {
+  ArmorType26 = null;
+}
+const IS_MODERN_ARMOR = ArmorType26 !== null;
+const ArmorItemType = IS_MODERN_ARMOR ? ArmorType26 : Java.loadClass('net.minecraft.world.item.ArmorItem$Type');
 const JavaMap = Java.loadClass('java.util.Map');
 const JavaInteger = Java.loadClass('java.lang.Integer');
 const SoundEvents = Java.loadClass('net.minecraft.sounds.SoundEvents');
+const Identifier26 = IS_MODERN_ARMOR ? Java.loadClass('net.minecraft.resources.Identifier') : null;
+
+const ARMOR_MATERIALS_26 = {};
+if (IS_MODERN_ARMOR) {
+  var McArmorMaterial = Java.loadClass('net.minecraft.world.item.equipment.ArmorMaterial');
+  var McEquipmentAssets = Java.loadClass('net.minecraft.world.item.equipment.EquipmentAssets');
+  var McResourceKey = Java.loadClass('net.minecraft.resources.ResourceKey');
+  var McTagKey = Java.loadClass('net.minecraft.tags.TagKey');
+  var McRegistries = Java.loadClass('net.minecraft.core.registries.Registries');
+  AGE_DATA.forEach(age => {
+    var defense = JavaMap.of(
+      ArmorItemType.BOOTS, JavaInteger.valueOf(age.armor.boots),
+      ArmorItemType.LEGGINGS, JavaInteger.valueOf(age.armor.leggings),
+      ArmorItemType.CHESTPLATE, JavaInteger.valueOf(age.armor.chestplate),
+      ArmorItemType.HELMET, JavaInteger.valueOf(age.armor.helmet)
+    );
+    var durabilityMultiplier = Math.max(1, Math.round(age.armor_durability / 15));
+    var repairTag = McTagKey.create(McRegistries.ITEM, Identifier26.fromNamespaceAndPath('oalgocraft', 'repair/' + age.id));
+    var assetId = McResourceKey.create(McEquipmentAssets.ROOT_ID, Identifier26.fromNamespaceAndPath('oalgocraft', age.id));
+    ARMOR_MATERIALS_26[age.id] = new McArmorMaterial(
+      durabilityMultiplier,
+      defense,
+      age.enchantability,
+      SoundEvents.ARMOR_EQUIP_IRON,
+      age.toughness,
+      age.knockback_resistance,
+      repairTag,
+      assetId
+    );
+  });
+}
 
 ItemEvents.toolTierRegistry(event => {
   AGE_DATA.forEach(age => event.add(age.tool_tier, tier => {
@@ -113,29 +151,36 @@ ItemEvents.toolTierRegistry(event => {
     tier.attackDamageBonus = age.attack_damage_bonus;
     tier.enchantmentValue = age.enchantability;
     // Tag ingredient: resolved lazily, so it may name items registered later in this script.
-    tier.repairIngredient = Ingredient.of('#oalgocraft:repair/' + age.id);
-    tier.incorrectBlocksForDropsTag = age.incorrect_blocks_for_drops_tag;
+    if (IS_MODERN_ARMOR) {
+      tier.repairItemsTag = Identifier26.fromNamespaceAndPath('oalgocraft', 'repair/' + age.id);
+      tier.incorrectBlocksForDropsTag = Identifier26.parse(age.incorrect_blocks_for_drops_tag);
+    } else {
+      tier.repairIngredient = Ingredient.of('#oalgocraft:repair/' + age.id);
+      tier.incorrectBlocksForDropsTag = age.incorrect_blocks_for_drops_tag;
+    }
   }));
 });
 
-StartupEvents.registry('armor_material', event => {
-  AGE_DATA.forEach(age => {
-    const defense = JavaMap.of(
-      ArmorItemType.BOOTS, JavaInteger.valueOf(age.armor.boots),
-      ArmorItemType.LEGGINGS, JavaInteger.valueOf(age.armor.leggings),
-      ArmorItemType.CHESTPLATE, JavaInteger.valueOf(age.armor.chestplate),
-      ArmorItemType.HELMET, JavaInteger.valueOf(age.armor.helmet)
-    );
-    event.create('oalgocraft:' + age.id)
-      .defense(defense)
-      .enchantmentValue(age.enchantability)
-      .equipSound(SoundEvents.ARMOR_EQUIP_IRON)
-      .repairIngredient(() => Ingredient.of('#oalgocraft:repair/' + age.id))
-      .toughness(age.toughness)
-      .knockbackResistance(age.knockback_resistance);
-    // In 1.21.1 this material id resolves to textures/models/armor/<id>_layer_1/2.png.
+if (!IS_MODERN_ARMOR) {
+  StartupEvents.registry('armor_material', event => {
+    AGE_DATA.forEach(age => {
+      const defense = JavaMap.of(
+        ArmorItemType.BOOTS, JavaInteger.valueOf(age.armor.boots),
+        ArmorItemType.LEGGINGS, JavaInteger.valueOf(age.armor.leggings),
+        ArmorItemType.CHESTPLATE, JavaInteger.valueOf(age.armor.chestplate),
+        ArmorItemType.HELMET, JavaInteger.valueOf(age.armor.helmet)
+      );
+      event.create('oalgocraft:' + age.id)
+        .defense(defense)
+        .enchantmentValue(age.enchantability)
+        .equipSound(SoundEvents.ARMOR_EQUIP_IRON)
+        .repairIngredient(() => Ingredient.of('#oalgocraft:repair/' + age.id))
+        .toughness(age.toughness)
+        .knockbackResistance(age.knockback_resistance);
+      // In 1.21.1 this material id resolves to textures/models/armor/<id>_layer_1/2.png.
+    });
   });
-});
+}
 
 StartupEvents.registry('item', event => {
   AGE_DATA.forEach(age => GEAR_TYPES.forEach(kind => {
@@ -143,15 +188,32 @@ StartupEvents.registry('item', event => {
     const builderType = WEAPON_TYPES.indexOf(kind) >= 0 ? 'sword' : kind;
     const builder = event.create(id, builderType);
     if (kind === 'helmet' || kind === 'chestplate' || kind === 'leggings' || kind === 'boots') {
-      builder.material('oalgocraft:' + age.id).maxDamage(age.armor_durability);
+      if (IS_MODERN_ARMOR) {
+        builder.material = ARMOR_MATERIALS_26[age.id];
+      } else {
+        builder.material('oalgocraft:' + age.id).maxDamage(age.armor_durability);
+      }
       return;
     }
     const speed = WEAPON_ATTACK_SPEED[kind] === undefined
       ? TOOL_ATTACK_SPEED[kind]
       : WEAPON_ATTACK_SPEED[kind] + age.age * 0.025 - 0.025;
-    builder.tier(age.tool_tier)
-      .attackDamageBaseline(BASE_DAMAGE[kind])
-      .speedBaseline(speed - 4.0);
+    if (IS_MODERN_ARMOR) {
+      builder.modifyTier(tier => {
+        tier.uses = age.tool_durability;
+        tier.speed = age.mining_speed;
+        tier.attackDamageBonus = age.attack_damage_bonus;
+        tier.enchantmentValue = age.enchantability;
+        tier.repairItemsTag = Identifier26.fromNamespaceAndPath('oalgocraft', 'repair/' + age.id);
+        tier.incorrectBlocksForDropsTag = Identifier26.parse(age.incorrect_blocks_for_drops_tag);
+      })
+        .attackDamageBaseline(BASE_DAMAGE[kind])
+        .speedBaseline(speed - 4.0);
+    } else {
+      builder.tier(age.tool_tier)
+        .attackDamageBaseline(BASE_DAMAGE[kind])
+        .speedBaseline(speed - 4.0);
+    }
   }));
 
   MATERIAL_ITEMS.forEach(material => {
