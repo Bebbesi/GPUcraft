@@ -13,7 +13,7 @@
 | 26.3 | 5 | puzzles-lib | 26.3.19 | MPL-2.0 | 0 |
 | 26.3 | 4 | mcjtylib | 26.3-11.0.6 | MIT | 3 |
 | 26.3 | 3 | rftools-base | 26.3-9.0.4 | MIT | 0 |
-| 26.3 | 1 | better-library | 2.1.3 | MIT | 0 |
+| 26.4 (port) | 1 | better-library | 2.1.3 (COMPILED) | MIT | 0 |
 | 26.3 | 1 | hybrid-api | mc26.3-1.2.1-neoforge | MIT | 0 |
 | 26.3 | 1 | libipn | neoforge-26.1.2-6.9.0 | AGPL-3.0-or-later | 0 |
 | 26.3 | 1 | occultism | 26.3-neoforge-1.272.1 | MIT | 0 |
@@ -54,7 +54,7 @@
 | Dip. | Last MC | Slug | License | GL |
 |---|---|---|---|---|
 | 16 | 1.21.1 | mekanism | MIT | 0 |
-| 11 | 1.21.1 | farmers-delight | MIT | 0 |
+| 11 | 26.4 (port) | farmers-delight | MIT (COMPILED: 26.4-1.3.0, Wave 31) | 0 |
 | 5 | 1.21.1 | dragonlib | GPL-3.0-or-later | 0 |
 | 4 | 1.21.1 | mechanicals-lib | LGPL-3.0-only | 114 |
 | 3 | 26.1.2 | create-dragons-plus | LGPL-3.0-or-later | 2 |
