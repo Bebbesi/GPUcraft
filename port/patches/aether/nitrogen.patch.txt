@@ -1,0 +1,692 @@
+diff --git a/build.gradle b/build.gradle
+index 219572e..8614ec3 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -59,6 +59,10 @@ neoForge {
+     }
+ }
+ 
++sourceSets.main.java {
++    exclude 'com/aetherteam/nitrogen/data/**'
++}
++
+ sourceSets.main.resources {
+     srcDir 'src/generated/resources'
+     exclude("src/generated/**/.cache") // datagen cache files
+@@ -68,13 +72,10 @@ configurations {
+     runtimeClasspath.extendsFrom localRuntime
+ }
+ 
+-dependencies {
+-    compileOnly "mezz.jei:jei-${project.minecraft_version}-neoforge:${project.jei_version}"
++def localModsDir = findProperty("oalgocraftModsDir") ?: System.getenv("OALGO_MODS_DIR") ?: "${rootDir}/libs"
+ 
+-//    compileOnly "me.shedaniel:RoughlyEnoughItems-neoforge:${project.rei_version}"
+-//
+-//    compileOnly "me.shedaniel.cloth:cloth-config-neoforge:${project.cloth_config_version}"
+-//    compileOnly "dev.architectury:architectury-neoforge:${project.architectury_version}"
++dependencies {
++    compileOnly files("${localModsDir}/jei-26.4-neoforge-32.4.0.8.jar")
+ }
+ 
+ repositories {
+diff --git a/gradle.properties b/gradle.properties
+index 1291a2b..6d94eef 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,8 +1,8 @@
+-org.gradle.jvmargs=-Xmx3G
+-org.gradle.daemon=true
+-org.gradle.parallel=true
++org.gradle.jvmargs=-Xmx1536m
++org.gradle.daemon=false
++org.gradle.parallel=false
+ org.gradle.caching=true
+-org.gradle.configuration-cache=true
++org.gradle.configuration-cache=false
+ 
+ # Mod
+ mod_id=nitrogen_internals
+@@ -16,12 +16,12 @@ mod_credits=The Aether Team
+ mod_authors=AlphaMode, baguchan, bconlon, Blodhgarm
+ mod_description=A library used for the Aether series of mods.
+ 
+-minecraft_version=26.1.2
+-minecraft_version_range=[26.1.2]
++minecraft_version=26.4
++minecraft_version_range=[26.4]
+ 
+-moddevgradle_version=2.0.140
+-neo_version=26.1.2.22-beta
+-neo_version_range=[26.1.2.22-beta,)
++moddevgradle_version=2.0.150
++neo_version=26.4.0.32-beta
++neo_version_range=[26.4.0.32-beta,)
+ 
+ # Dependencies
+ jei_version=29.5.0.26
+diff --git a/src/main/java/com/aetherteam/nitrogen/Nitrogen.java b/src/main/java/com/aetherteam/nitrogen/Nitrogen.java
+index 5d64cab..4ce45c0 100644
+--- a/src/main/java/com/aetherteam/nitrogen/Nitrogen.java
++++ b/src/main/java/com/aetherteam/nitrogen/Nitrogen.java
+@@ -2,11 +2,7 @@ package com.aetherteam.nitrogen;
+ 
+ import com.aetherteam.nitrogen.api.users.User;
+ import com.aetherteam.nitrogen.api.users.UserData;
+-import com.aetherteam.nitrogen.client.renderer.BlockStateRenderer;
+-import com.aetherteam.nitrogen.client.renderer.FluidStateRenderer;
+-import com.aetherteam.nitrogen.client.renderer.state.BlockStateRenderState;
+-import com.aetherteam.nitrogen.client.renderer.state.FluidStateRenderState;
+-import com.aetherteam.nitrogen.data.NitrogenDataGenerators;
++import com.aetherteam.nitrogen.client.NitrogenClient;
+ import com.aetherteam.nitrogen.loot.modifiers.NitrogenLootModifiers;
+ import com.aetherteam.nitrogen.network.packet.clientbound.UpdateUserInfoPacket;
+ import com.aetherteam.nitrogen.network.packet.serverbound.TriggerUpdateInfoPacket;
+@@ -23,7 +19,6 @@ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.ModContainer;
+ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.fml.common.Mod;
+-import net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent;
+ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+ import net.neoforged.neoforge.event.server.ServerStartingEvent;
+ import net.neoforged.neoforge.network.PacketDistributor;
+@@ -45,14 +40,10 @@ public class Nitrogen {
+     public static final Logger LOGGER = LogUtils.getLogger();
+ 
+     public Nitrogen(ModContainer mod, IEventBus bus, Dist dist) {
+-        bus.addListener(NitrogenDataGenerators::onInitializeDataGenerator);
+         bus.addListener(this::registerPackets);
+ 
+         if (dist.isClient()) {
+-            bus.addListener(RegisterPictureInPictureRenderersEvent.class, event -> {
+-                event.register(BlockStateRenderState.class, BlockStateRenderer::new);
+-                event.register(FluidStateRenderState.class, FluidStateRenderer::new);
+-            });
++            NitrogenClient.clientInit(bus);
+         }
+ 
+         DeferredRegister<?>[] registers = {
+diff --git a/src/main/java/com/aetherteam/nitrogen/api/users/UserSavedData.java b/src/main/java/com/aetherteam/nitrogen/api/users/UserSavedData.java
+index 74bd8d8..1f0dc5d 100644
+--- a/src/main/java/com/aetherteam/nitrogen/api/users/UserSavedData.java
++++ b/src/main/java/com/aetherteam/nitrogen/api/users/UserSavedData.java
+@@ -20,8 +20,8 @@ public final class UserSavedData extends SavedData { //TODO VERIFY
+     ).apply(instance, UserSavedData::new));
+     public static final SavedDataType<UserSavedData> TYPE = new SavedDataType<>(
+         Identifier.fromNamespaceAndPath(Nitrogen.MODID, "nitrogen_users"),
+-        UserSavedData::new,
+-        ctx -> CODEC
++        () -> new UserSavedData(new HashMap<>()),
++        CODEC
+     );
+     private Map<UUID, User> storedUsers;
+ 
+diff --git a/src/main/java/com/aetherteam/nitrogen/client/NitrogenClient.java b/src/main/java/com/aetherteam/nitrogen/client/NitrogenClient.java
+new file mode 100644
+index 0000000..7301506
+--- /dev/null
++++ b/src/main/java/com/aetherteam/nitrogen/client/NitrogenClient.java
+@@ -0,0 +1,19 @@
++package com.aetherteam.nitrogen.client;
++
++import com.aetherteam.nitrogen.client.renderer.BlockStateRenderer;
++import com.aetherteam.nitrogen.client.renderer.FluidStateRenderer;
++import com.aetherteam.nitrogen.client.renderer.state.BlockStateRenderState;
++import com.aetherteam.nitrogen.client.renderer.state.FluidStateRenderState;
++import net.neoforged.bus.api.IEventBus;
++import net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent;
++
++public final class NitrogenClient {
++    private NitrogenClient() {}
++
++    public static void clientInit(IEventBus bus) {
++        bus.addListener(RegisterPictureInPictureRenderersEvent.class, event -> {
++            event.register(BlockStateRenderState.class, BlockStateRenderer::new);
++            event.register(FluidStateRenderState.class, FluidStateRenderer::new);
++        });
++    }
++}
+diff --git a/src/main/java/com/aetherteam/nitrogen/client/renderer/BlockStateRenderer.java b/src/main/java/com/aetherteam/nitrogen/client/renderer/BlockStateRenderer.java
+index c6891d6..ab2f458 100644
+--- a/src/main/java/com/aetherteam/nitrogen/client/renderer/BlockStateRenderer.java
++++ b/src/main/java/com/aetherteam/nitrogen/client/renderer/BlockStateRenderer.java
+@@ -1,27 +1,15 @@
+ package com.aetherteam.nitrogen.client.renderer;
+ 
+ import com.aetherteam.nitrogen.client.renderer.state.BlockStateRenderState;
+-import com.aetherteam.nitrogen.integration.jei.FakeLevel;
+ import com.mojang.blaze3d.vertex.PoseStack;
+-import com.mojang.blaze3d.vertex.QuadInstance;
+-import com.mojang.blaze3d.vertex.VertexConsumer;
+ import com.mojang.math.Axis;
+-import net.minecraft.client.Minecraft;
+-import net.minecraft.client.Options;
+ import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
+-import net.minecraft.client.renderer.MultiBufferSource;
+-import net.minecraft.client.renderer.block.BlockAndTintGetter;
+-import net.minecraft.client.renderer.block.BlockQuadOutput;
+-import net.minecraft.client.renderer.block.ModelBlockRenderer;
+-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+-import net.minecraft.client.renderer.rendertype.RenderTypes;
+-import net.minecraft.client.resources.model.ModelManager;
+-import net.minecraft.client.resources.model.geometry.BakedQuad;
+-import net.minecraft.core.BlockPos;
++import net.minecraft.client.renderer.SubmitNodeCollector;
++import net.minecraft.client.renderer.block.MovingBlockRenderState;
+ 
+ public class BlockStateRenderer extends PictureInPictureRenderer<BlockStateRenderState> {
+-    public BlockStateRenderer(MultiBufferSource.BufferSource source) {
+-        super(source);
++    public BlockStateRenderer() {
++        super();
+     }
+ 
+     @Override
+@@ -30,41 +18,15 @@ public class BlockStateRenderer extends PictureInPictureRenderer<BlockStateRende
+     }
+ 
+     @Override
+-    protected void renderToTexture(BlockStateRenderState state, PoseStack stack) {
++    protected void renderToTexture(BlockStateRenderState state, PoseStack stack, SubmitNodeCollector submitNodeCollector) {
+         stack.translate(0.425F, -0.25F, 5.0F);
+-        stack.mulPose(Axis.XP.rotationDegrees(-30.0F));
+-        stack.mulPose(Axis.YP.rotationDegrees(45.0F));
++        stack.rotate(Axis.XP.rotationDegrees(-30.0F));
++        stack.rotate(Axis.YP.rotationDegrees(45.0F));
+         stack.scale(-0.6F, -0.6F, -0.6F);
+ 
+-        ModelManager modelManager = Minecraft.getInstance().getModelManager();
+-        Options options = Minecraft.getInstance().options;
+-        ModelBlockRenderer blockRenderer = new ModelBlockRenderer(options.ambientOcclusion().get(), true, Minecraft.getInstance().getBlockColors());
+-        BlockAndTintGetter level = FakeLevel.of(state.blockState());
+-
+-        BlockQuadOutput output = (x, y, z, quad, instance) -> putBakedQuad(stack, bufferSource, x, y, z, quad, instance, quad.materialInfo().layer());
+-        BlockQuadOutput solidOutput = (x, y, z, quad, instance) -> putBakedQuad(stack, bufferSource, x, y, z, quad, instance, ChunkSectionLayer.SOLID);
+-        blockRenderer.tesselateBlock(
+-            ModelBlockRenderer.forceOpaque(options.cutoutLeaves().get(), state.blockState()) ? solidOutput : output,
+-            0.0F,
+-            0.0F,
+-            0.0F,
+-            level,
+-            BlockPos.ZERO,
+-            state.blockState(),
+-            modelManager.getBlockStateModelSet().get(state.blockState()),
+-            0L);
+-    }
+-
+-    private static void putBakedQuad(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, float x, float y, float z, BakedQuad quad, QuadInstance instance, ChunkSectionLayer layer) {
+-        poseStack.pushPose();
+-        poseStack.translate(x, y, z);
+-        VertexConsumer buffer = bufferSource.getBuffer(switch (layer) {
+-            case SOLID -> RenderTypes.solidMovingBlock();
+-            case CUTOUT -> RenderTypes.cutoutMovingBlock();
+-            case TRANSLUCENT -> RenderTypes.translucentMovingBlock();
+-        });
+-        buffer.putBakedQuad(poseStack.last(), quad, instance);
+-        poseStack.popPose();
++        MovingBlockRenderState movingState = new MovingBlockRenderState();
++        movingState.blockState = state.blockState();
++        submitNodeCollector.submitMovingBlock(stack, movingState, 0);
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/aetherteam/nitrogen/client/renderer/FluidStateRenderer.java b/src/main/java/com/aetherteam/nitrogen/client/renderer/FluidStateRenderer.java
+index 67ed59b..a841397 100644
+--- a/src/main/java/com/aetherteam/nitrogen/client/renderer/FluidStateRenderer.java
++++ b/src/main/java/com/aetherteam/nitrogen/client/renderer/FluidStateRenderer.java
+@@ -3,12 +3,12 @@ package com.aetherteam.nitrogen.client.renderer;
+ import com.aetherteam.nitrogen.client.renderer.state.FluidStateRenderState;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.SubmitNodeCollector;
+ 
+ public class FluidStateRenderer extends PictureInPictureRenderer<FluidStateRenderState> {
+ 
+-    public FluidStateRenderer(MultiBufferSource.BufferSource source) {
+-        super(source);
++    public FluidStateRenderer() {
++        super();
+     }
+ 
+     @Override
+@@ -16,22 +16,8 @@ public class FluidStateRenderer extends PictureInPictureRenderer<FluidStateRende
+         return FluidStateRenderState.class;
+     }
+ 
+-    //TODO
+-    //currently does not render anything (that I can see) and causes FPS to DRAMATICALLY drop when viewing a category that uses a fluid (such as icestone freezing)
+     @Override
+-    protected void renderToTexture(FluidStateRenderState state, PoseStack stack) {
+-//        stack.pushPose();
+-//
+-//        stack.translate(0.425F, -0.25F, 5.0F);
+-//        stack.mulPose(Axis.XP.rotationDegrees(-30.0F));
+-//        stack.mulPose(Axis.YP.rotationDegrees(45.0F));
+-//        stack.scale(-0.6F, -0.6F, -0.6F);
+-//
+-//        ChunkSectionLayer renderType = ItemBlockRenderTypes.getRenderLayer(state.fluidState());
+-//        BufferBuilder builder = Tesselator.getInstance().begin(renderType.pipeline().getVertexFormatMode(), renderType.pipeline().getVertexFormat());
+-//        Minecraft.getInstance().getBlockRenderer().renderLiquid(BlockPos.ZERO, FakeLevel.of(state.fluidState()), builder, state.fluidState().createLegacyBlock(), state.fluidState());
+-//
+-//        stack.popPose();
++    protected void renderToTexture(FluidStateRenderState state, PoseStack stack, SubmitNodeCollector submitNodeCollector) {
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/aetherteam/nitrogen/data/providers/NitrogenBlockLootSubProvider.java b/src/main/java/com/aetherteam/nitrogen/data/providers/NitrogenBlockLootSubProvider.java
+index d8b2805..d21a4c8 100644
+--- a/src/main/java/com/aetherteam/nitrogen/data/providers/NitrogenBlockLootSubProvider.java
++++ b/src/main/java/com/aetherteam/nitrogen/data/providers/NitrogenBlockLootSubProvider.java
+@@ -1,6 +1,6 @@
+ package com.aetherteam.nitrogen.data.providers;
+ 
+-import net.minecraft.advancements.criterion.ItemPredicate;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.data.loot.BlockLootSubProvider;
+@@ -14,7 +14,7 @@ import net.minecraft.world.level.storage.loot.entries.LootItem;
+ import net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer;
+ import net.minecraft.world.level.storage.loot.functions.CopyNameFunction;
+ import net.minecraft.world.level.storage.loot.predicates.MatchTool;
+-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
++import net.minecraft.world.level.storage.loot.providers.number.floats.ConstantValue;
+ import net.neoforged.neoforge.common.Tags;
+ 
+ import java.util.Set;
+diff --git a/src/main/java/com/aetherteam/nitrogen/entity/BossRoomTracker.java b/src/main/java/com/aetherteam/nitrogen/entity/BossRoomTracker.java
+index 8930811..52fb6fc 100644
+--- a/src/main/java/com/aetherteam/nitrogen/entity/BossRoomTracker.java
++++ b/src/main/java/com/aetherteam/nitrogen/entity/BossRoomTracker.java
+@@ -84,7 +84,7 @@ public record BossRoomTracker(Vec3 originCoordinates, Vec3 minBounds, Vec3 maxBo
+      */
+     public <T extends Mob & BossMob<T>> void trackPlayers(@Nullable T boss) {
+         if (boss != null) {
+-            boss.level().getEntities(EntityType.PLAYER, this.roomBounds(), Entity::isAlive).forEach(player -> {
++            boss.level().getEntitiesOfClass(Player.class, this.roomBounds(), Entity::isAlive).forEach(player -> {
+                 if (!this.isPlayerTracked(boss, player)) {
+                     boss.onDungeonPlayerAdded(player);
+                     this.dungeonPlayers().add(player.getUUID());
+diff --git a/src/main/java/com/aetherteam/nitrogen/event/listeners/TooltipListeners.java b/src/main/java/com/aetherteam/nitrogen/event/listeners/TooltipListeners.java
+index 3e7f628..405625f 100644
+--- a/src/main/java/com/aetherteam/nitrogen/event/listeners/TooltipListeners.java
++++ b/src/main/java/com/aetherteam/nitrogen/event/listeners/TooltipListeners.java
+@@ -1,7 +1,7 @@
+ package com.aetherteam.nitrogen.event.listeners;
+ 
+ import com.aetherteam.nitrogen.Nitrogen;
+-import net.minecraft.client.resources.language.I18n;
++import net.minecraft.locale.Language;
+ import net.minecraft.core.Holder;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Player;
+@@ -32,7 +32,7 @@ public class TooltipListeners {
+     public static void addAbilityTooltips(Player player, ItemStack stack, List<Component> components, Item.TooltipContext context) {
+         for (int i = 1; i <= 5; i++) {
+             String string = stack.getItem().getDescriptionId() + "." + Nitrogen.MODID + ".ability.tooltip." + i;
+-            if (I18n.exists(string)) {
++            if (Language.getInstance().has(string)) {
+                 Component component = Component.translatable(string);
+                 if (PREDICATES.containsKey(stack.typeHolder())) {
+                     component = PREDICATES.get(stack.typeHolder()).override(player, stack, components, context, component);
+diff --git a/src/main/java/com/aetherteam/nitrogen/integration/jei/BlockStateIngredientRenderer.java b/src/main/java/com/aetherteam/nitrogen/integration/jei/BlockStateIngredientRenderer.java
+index 59b52f1..a79e6fd 100644
+--- a/src/main/java/com/aetherteam/nitrogen/integration/jei/BlockStateIngredientRenderer.java
++++ b/src/main/java/com/aetherteam/nitrogen/integration/jei/BlockStateIngredientRenderer.java
+@@ -6,9 +6,6 @@ import com.aetherteam.nitrogen.recipe.BlockPropertyPair;
+ import com.aetherteam.nitrogen.recipe.BlockStateRecipeUtil;
+ import com.google.common.collect.Lists;
+ import mezz.jei.api.ingredients.IIngredientRenderer;
+-import mezz.jei.common.platform.IPlatformRenderHelper;
+-import mezz.jei.common.platform.Services;
+-import mezz.jei.common.util.ErrorUtil;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.Font;
+@@ -19,6 +16,7 @@ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.MutableComponent;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.TooltipFlag;
+ import net.minecraft.world.level.block.Block;
+@@ -53,9 +51,7 @@ public record BlockStateIngredientRenderer(BlockPropertyPair... pairs) implement
+     }
+ 
+     @Override
+-    public List<Component> getTooltip(ItemStack ingredient, TooltipFlag tooltipFlag) {
+-        Minecraft minecraft = Minecraft.getInstance();
+-        Player player = minecraft.player;
++    public List<Component> getTooltip(ItemStack ingredient, Item.TooltipContext context, @Nullable Player player, TooltipFlag tooltipFlag) {
+         try {
+             List<Component> list = Lists.newArrayList();
+ 
+@@ -85,8 +81,7 @@ public record BlockStateIngredientRenderer(BlockPropertyPair... pairs) implement
+             }
+             return list;
+         } catch (RuntimeException | LinkageError e) {
+-            String itemStackInfo = ErrorUtil.getItemStackInfo(ingredient);
+-            Nitrogen.LOGGER.error("Failed to get tooltip: {}", itemStackInfo, e);
++            Nitrogen.LOGGER.error("Failed to get tooltip: {}", ingredient, e);
+             List<Component> list = new ArrayList<>();
+             MutableComponent crash = Component.translatable("jei.tooltip.error.crash");
+             list.add(crash.withStyle(ChatFormatting.RED));
+@@ -96,8 +91,7 @@ public record BlockStateIngredientRenderer(BlockPropertyPair... pairs) implement
+ 
+     @Override
+     public Font getFontRenderer(Minecraft minecraft, ItemStack ingredient) {
+-        IPlatformRenderHelper renderHelper = Services.PLATFORM.getRenderHelper();
+-        return renderHelper.getFontRenderer(minecraft, ingredient);
++        return minecraft.font;
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/aetherteam/nitrogen/integration/jei/FluidStateIngredientRenderer.java b/src/main/java/com/aetherteam/nitrogen/integration/jei/FluidStateIngredientRenderer.java
+index 7c2a1ee..91c68a0 100644
+--- a/src/main/java/com/aetherteam/nitrogen/integration/jei/FluidStateIngredientRenderer.java
++++ b/src/main/java/com/aetherteam/nitrogen/integration/jei/FluidStateIngredientRenderer.java
+@@ -13,6 +13,8 @@ import net.minecraft.core.registries.Registries;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.MutableComponent;
+ import net.minecraft.resources.Identifier;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.TooltipFlag;
+ import net.minecraft.world.level.material.Fluid;
+ import net.minecraft.world.level.material.FluidState;
+@@ -40,11 +42,11 @@ public record FluidStateIngredientRenderer<T>(IPlatformFluidHelperInternal<T> fl
+     }
+ 
+     @Override
+-    public List<Component> getTooltip(T ingredient, TooltipFlag tooltipFlag) {
++    public List<Component> getTooltip(T ingredient, Item.TooltipContext context, @Nullable Player player, TooltipFlag tooltipFlag) {
+         List<Component> components = new ArrayList<>();
+         if (ingredient instanceof FluidStack fluidStack) {
+             Fluid fluid = fluidStack.getFluid();
+-            if (fluid.isSame(Fluids.EMPTY)) {
++            if (fluid == Fluids.EMPTY) {
+                 return List.of();
+             }
+ 
+diff --git a/src/main/java/com/aetherteam/nitrogen/loot/modifiers/AddDungeonLootModifier.java b/src/main/java/com/aetherteam/nitrogen/loot/modifiers/AddDungeonLootModifier.java
+index 1755105..7691dd2 100644
+--- a/src/main/java/com/aetherteam/nitrogen/loot/modifiers/AddDungeonLootModifier.java
++++ b/src/main/java/com/aetherteam/nitrogen/loot/modifiers/AddDungeonLootModifier.java
+@@ -10,6 +10,7 @@ import net.minecraft.util.random.WeightedRandom;
+ import net.minecraft.util.valueproviders.IntProvider;
+ import net.minecraft.util.valueproviders.IntProviders;
+ import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.ItemStackTemplate;
+ import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.storage.loot.LootContext;
+@@ -19,18 +20,20 @@ import net.minecraft.world.phys.Vec3;
+ import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
+ import net.neoforged.neoforge.common.loot.LootModifier;
+ 
++import net.minecraft.core.Holder;
+ import java.util.List;
++import java.util.Optional;
+ 
+ public class AddDungeonLootModifier extends LootModifier {
+     public static final MapCodec<AddDungeonLootModifier> CODEC = RecordCodecBuilder.mapCodec(instance -> codecStart(instance)
+-        .and(Weighted.codec(ItemStack.CODEC).listOf().fieldOf("entries").forGetter(modifier -> modifier.entries))
++        .and(Weighted.codec(ItemStackTemplate.CODEC).listOf().fieldOf("entries").forGetter(modifier -> modifier.entries))
+         .and(IntProviders.CODEC.fieldOf("rolls").forGetter(modifier -> modifier.rolls))
+         .apply(instance, AddDungeonLootModifier::new));
+ 
+-    public final List<Weighted<ItemStack>> entries;
++    public final List<Weighted<ItemStackTemplate>> entries;
+     public final IntProvider rolls;
+ 
+-    public AddDungeonLootModifier(LootItemCondition[] conditionsIn, int priority, List<Weighted<ItemStack>> entries, IntProvider rolls) {
++    public AddDungeonLootModifier(Optional<Holder<LootItemCondition>> conditionsIn, int priority, List<Weighted<ItemStackTemplate>> entries, IntProvider rolls) {
+         super(conditionsIn, priority);
+         this.entries = entries;
+         this.rolls = rolls;
+@@ -39,7 +42,7 @@ public class AddDungeonLootModifier extends LootModifier {
+     @Override
+     protected ObjectArrayList<ItemStack> doApply(ObjectArrayList<ItemStack> generatedLoot, LootContext context) {
+         RandomSource randomSource = context.getRandom();
+-        Vec3 vec3 = context.getOptionalParameter(LootContextParams.ORIGIN);
++        Vec3 vec3 = context.getOptional(LootContextParams.ORIGIN);
+         if (vec3 != null) {
+             BlockPos pos = BlockPos.containing(vec3);
+             BlockEntity blockEntity = context.getLevel().getBlockEntity(pos);
+@@ -48,7 +51,7 @@ public class AddDungeonLootModifier extends LootModifier {
+                 for (int i = 0; i < rollCount; i++) {
+                     boolean isFull = generatedLoot.size() == containerBlockEntity.getContainerSize();
+                     if (!isFull) {
+-                        WeightedRandom.getRandomItem(randomSource, this.entries, Weighted::weight).ifPresent(e -> generatedLoot.add(e.value().copy()));
++                        WeightedRandom.getRandomItem(randomSource, this.entries, Weighted::weight).ifPresent(e -> generatedLoot.add(e.value().create()));
+                     }
+                 }
+             }
+diff --git a/src/main/java/com/aetherteam/nitrogen/loot/modifiers/AddEntityDropsModifier.java b/src/main/java/com/aetherteam/nitrogen/loot/modifiers/AddEntityDropsModifier.java
+index bc716a6..c704d39 100644
+--- a/src/main/java/com/aetherteam/nitrogen/loot/modifiers/AddEntityDropsModifier.java
++++ b/src/main/java/com/aetherteam/nitrogen/loot/modifiers/AddEntityDropsModifier.java
+@@ -15,25 +15,27 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+ import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
+ import net.neoforged.neoforge.common.loot.LootModifier;
+ 
++import net.minecraft.core.Holder;
+ import java.util.List;
++import java.util.Optional;
+ 
+ /**
+  * Adds an item to an entity's drop loot.
+  */
+ public class AddEntityDropsModifier extends LootModifier {
+-    private static final Codec<LootItemFunction[]> LOOT_FUNCTIONS_CODEC = LootItemFunctions.ROOT_CODEC.listOf().xmap(list -> list.toArray(LootItemFunction[]::new), List::of);
++    private static final Codec<LootItemFunction[]> LOOT_FUNCTIONS_CODEC = LootItemFunctions.TYPED_CODEC.listOf().xmap(list -> list.toArray(LootItemFunction[]::new), List::of);
+     public static final MapCodec<AddEntityDropsModifier> CODEC = RecordCodecBuilder.mapCodec((instance) -> instance.group(
+             ItemStack.CODEC.fieldOf("item").forGetter(modifier -> modifier.itemStack),
+             AddEntityDropsModifier.LOOT_FUNCTIONS_CODEC.fieldOf("functions").forGetter(modifier -> modifier.functions),
+             Codec.INT.optionalFieldOf("priority", IGlobalLootModifier.DEFAULT_PRIORITY).forGetter(modifier -> modifier.priority),
+-            LootModifier.LOOT_CONDITIONS_CODEC.fieldOf("conditions").forGetter(modifier -> modifier.conditions)
++            LootItemCondition.CODEC.optionalFieldOf("condition").forGetter(modifier -> modifier.condition)
+     ).apply(instance, AddEntityDropsModifier::new));
+ 
+     private final LootItemFunction[] functions;
+     private final ItemStack itemStack;
+ 
+-    public AddEntityDropsModifier(ItemStack itemStack, LootItemFunction[] functions, int priority, LootItemCondition[] conditions) {
+-        super(conditions, priority);
++    public AddEntityDropsModifier(ItemStack itemStack, LootItemFunction[] functions, int priority, Optional<Holder<LootItemCondition>> condition) {
++        super(condition, priority);
+         this.functions = functions;
+         this.itemStack = itemStack;
+     }
+diff --git a/src/main/java/com/aetherteam/nitrogen/recipe/BlockStateIngredient.java b/src/main/java/com/aetherteam/nitrogen/recipe/BlockStateIngredient.java
+index e9a73e0..72cec5d 100644
+--- a/src/main/java/com/aetherteam/nitrogen/recipe/BlockStateIngredient.java
++++ b/src/main/java/com/aetherteam/nitrogen/recipe/BlockStateIngredient.java
+@@ -113,7 +113,10 @@ public class BlockStateIngredient implements Predicate<BlockState> {
+     @SuppressWarnings("ConstantConditions")
+     private static void toNetwork(FriendlyByteBuf buf, BlockStateIngredient ingredient) {
+         ingredient.dissolve();
+-        buf.writeCollection(Arrays.asList(ingredient.pairs), BlockStateRecipeUtil::writePair);
++        buf.writeVarInt(ingredient.pairs.length);
++        for (BlockPropertyPair pair : ingredient.pairs) {
++            BlockStateRecipeUtil.writePair(buf, pair);
++        }
+     }
+ 
+     private static BlockStateIngredient fromNetwork(FriendlyByteBuf buf) {
+diff --git a/src/main/java/com/aetherteam/nitrogen/recipe/builder/BlockStateRecipeBuilder.java b/src/main/java/com/aetherteam/nitrogen/recipe/builder/BlockStateRecipeBuilder.java
+index 35f4131..39c4e1e 100644
+--- a/src/main/java/com/aetherteam/nitrogen/recipe/builder/BlockStateRecipeBuilder.java
++++ b/src/main/java/com/aetherteam/nitrogen/recipe/builder/BlockStateRecipeBuilder.java
+@@ -3,7 +3,7 @@ package com.aetherteam.nitrogen.recipe.builder;
+ import com.aetherteam.nitrogen.recipe.BlockPropertyPair;
+ import com.aetherteam.nitrogen.recipe.BlockStateIngredient;
+ import com.aetherteam.nitrogen.recipe.recipes.AbstractBlockStateRecipe;
+-import net.minecraft.advancements.Criterion;
++import net.minecraft.advancements.triggers.Criterion;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.data.recipes.RecipeBuilder;
+ import net.minecraft.data.recipes.RecipeOutput;
+diff --git a/src/main/java/com/aetherteam/nitrogen/world/biomemodifier/AddMobChargeBiomeModifier.java b/src/main/java/com/aetherteam/nitrogen/world/biomemodifier/AddMobChargeBiomeModifier.java
+index 63934cf..1ba560d 100644
+--- a/src/main/java/com/aetherteam/nitrogen/world/biomemodifier/AddMobChargeBiomeModifier.java
++++ b/src/main/java/com/aetherteam/nitrogen/world/biomemodifier/AddMobChargeBiomeModifier.java
+@@ -5,6 +5,7 @@ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderSet;
++import net.minecraft.core.RegistryAccess;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.level.biome.Biome;
+@@ -29,10 +30,10 @@ public record AddMobChargeBiomeModifier(HolderSet<Biome> biomes, EntityType<?> e
+     ).apply(builder, AddMobChargeBiomeModifier::new));
+ 
+     @Override
+-    public void modify(Holder<Biome> biome, BiomeModifier.Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
++    public void modify(RegistryAccess registries, Holder<Biome> biome, BiomeModifier.Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+         if (phase == BiomeModifier.Phase.ADD && this.biomes.contains(biome)) {
+             MobSpawnSettingsBuilder spawns = builder.getMobSpawnSettings();
+-            spawns.addMobCharge(this.entityType(), this.charge(), this.energyBudget());
++            spawns.addMobSpawnCost(this.entityType(), this.charge(), this.energyBudget());
+         }
+     }
+ 
+diff --git a/src/main/java/com/aetherteam/nitrogen/world/foliageplacer/AetherPineFoliagePlacer.java b/src/main/java/com/aetherteam/nitrogen/world/foliageplacer/AetherPineFoliagePlacer.java
+index b3d335f..9a005ae 100644
+--- a/src/main/java/com/aetherteam/nitrogen/world/foliageplacer/AetherPineFoliagePlacer.java
++++ b/src/main/java/com/aetherteam/nitrogen/world/foliageplacer/AetherPineFoliagePlacer.java
+@@ -7,7 +7,7 @@ import net.minecraft.util.RandomSource;
+ import net.minecraft.util.valueproviders.IntProvider;
+ import net.minecraft.util.valueproviders.IntProviders;
+ import net.minecraft.world.level.WorldGenLevel;
+-import net.minecraft.world.level.levelgen.feature.configurations.TreeConfiguration;
++import net.minecraft.world.level.levelgen.feature.TreeFeature;
+ import net.minecraft.world.level.levelgen.feature.foliageplacers.FoliagePlacer;
+ import net.minecraft.world.level.levelgen.feature.foliageplacers.FoliagePlacerType;
+ 
+@@ -31,7 +31,7 @@ public class AetherPineFoliagePlacer extends FoliagePlacer {
+     }
+ 
+     @Override
+-    protected void createFoliage(WorldGenLevel level, FoliagePlacer.FoliageSetter setter, RandomSource random, TreeConfiguration configuration, int maxTreeHeight, FoliagePlacer.FoliageAttachment attachment, int foliageHeight, int foliageRadius, int offset) {
++    protected void createFoliage(WorldGenLevel level, FoliagePlacer.FoliageSetter setter, RandomSource random, TreeFeature configuration, int maxTreeHeight, FoliagePlacer.FoliageAttachment attachment, int foliageHeight, int foliageRadius, int offset) {
+         BlockPos blockpos = attachment.pos();
+         int i = 0;
+         int j = 2;
+@@ -45,7 +45,7 @@ public class AetherPineFoliagePlacer extends FoliagePlacer {
+             this.placeLeavesRow(level, setter, random, configuration, blockpos, i, l, attachment.doubleTrunk());
+             if (i >= j) {
+                 i = k;
+-                j = Math.min(j + 1, foliageRadius + attachment.radiusOffset());
++                j = Math.min(j + 1, foliageRadius + attachment.radiusOffsetXZ());
+             } else {
+                 ++i;
+             }
+@@ -53,7 +53,7 @@ public class AetherPineFoliagePlacer extends FoliagePlacer {
+     }
+ 
+     @Override
+-    public int foliageHeight(RandomSource random, int height, TreeConfiguration configuration) {
++    public int foliageHeight(RandomSource random, int height, TreeFeature configuration) {
+         int value = height - this.trunkHeight.sample(random);
+         return Math.max(3, value);
+     }
+diff --git a/src/main/java/com/aetherteam/nitrogen/world/foliageplacer/HookedFoliagePlacer.java b/src/main/java/com/aetherteam/nitrogen/world/foliageplacer/HookedFoliagePlacer.java
+index 021a3c1..bd768e8 100644
+--- a/src/main/java/com/aetherteam/nitrogen/world/foliageplacer/HookedFoliagePlacer.java
++++ b/src/main/java/com/aetherteam/nitrogen/world/foliageplacer/HookedFoliagePlacer.java
+@@ -7,7 +7,7 @@ import net.minecraft.util.RandomSource;
+ import net.minecraft.util.valueproviders.IntProvider;
+ import net.minecraft.util.valueproviders.IntProviders;
+ import net.minecraft.world.level.WorldGenLevel;
+-import net.minecraft.world.level.levelgen.feature.configurations.TreeConfiguration;
++import net.minecraft.world.level.levelgen.feature.TreeFeature;
+ import net.minecraft.world.level.levelgen.feature.foliageplacers.FoliagePlacer;
+ import net.minecraft.world.level.levelgen.feature.foliageplacers.FoliagePlacerType;
+ 
+@@ -31,13 +31,13 @@ public class HookedFoliagePlacer extends FoliagePlacer {
+     }
+ 
+     @Override
+-    protected void createFoliage(WorldGenLevel level, FoliagePlacer.FoliageSetter setter, RandomSource random, TreeConfiguration configuration, int maxTreeHeight, FoliagePlacer.FoliageAttachment attachment, int foliageHeight, int foliageRadius, int offset) {
++    protected void createFoliage(WorldGenLevel level, FoliagePlacer.FoliageSetter setter, RandomSource random, TreeFeature configuration, int maxTreeHeight, FoliagePlacer.FoliageAttachment attachment, int foliageHeight, int foliageRadius, int offset) {
+         BlockPos blockpos = attachment.pos();
+-        this.placeLeavesRow(level, setter, random, configuration, blockpos, attachment.radiusOffset(), 0, attachment.doubleTrunk());
++        this.placeLeavesRow(level, setter, random, configuration, blockpos, attachment.radiusOffsetXZ(), 0, attachment.doubleTrunk());
+     }
+ 
+     @Override
+-    public int foliageHeight(RandomSource random, int height, TreeConfiguration configuration) {
++    public int foliageHeight(RandomSource random, int height, TreeFeature configuration) {
+         int value = height - this.trunkHeight.sample(random);
+         return Math.max(3, value);
+     }
+diff --git a/src/main/java/com/aetherteam/nitrogen/world/trunkplacer/BaseHookedTrunkPlacer.java b/src/main/java/com/aetherteam/nitrogen/world/trunkplacer/BaseHookedTrunkPlacer.java
+index a6b0ab3..bf4a0b1 100644
+--- a/src/main/java/com/aetherteam/nitrogen/world/trunkplacer/BaseHookedTrunkPlacer.java
++++ b/src/main/java/com/aetherteam/nitrogen/world/trunkplacer/BaseHookedTrunkPlacer.java
+@@ -9,7 +9,6 @@ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.feature.TreeFeature;
+-import net.minecraft.world.level.levelgen.feature.configurations.TreeConfiguration;
+ import net.minecraft.world.level.levelgen.feature.foliageplacers.FoliagePlacer;
+ import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+ import net.minecraft.world.level.levelgen.feature.trunkplacers.TrunkPlacer;
+@@ -49,7 +48,7 @@ public abstract class BaseHookedTrunkPlacer extends TrunkPlacer {
+         return list;
+     }
+ 
+-    public List<FoliagePlacer.FoliageAttachment> placeBranches(WorldGenLevel level, BiConsumer<BlockPos, BlockState> blockSetter, RandomSource random, int height, BlockPos pos, TreeConfiguration config) {
++    public List<FoliagePlacer.FoliageAttachment> placeBranches(WorldGenLevel level, BiConsumer<BlockPos, BlockState> blockSetter, RandomSource random, int height, BlockPos pos, TreeFeature config) {
+         List<FoliagePlacer.FoliageAttachment> list = Lists.newArrayList();
+ 
+         int bound = 3;
+@@ -98,13 +97,13 @@ public abstract class BaseHookedTrunkPlacer extends TrunkPlacer {
+         }
+     }
+ 
+-    protected boolean placeBranch(WorldGenLevel level, BiConsumer<BlockPos, BlockState> blockSetter, RandomSource random, BlockPos pos, TreeConfiguration config) {
++    protected boolean placeBranch(WorldGenLevel level, BiConsumer<BlockPos, BlockState> blockSetter, RandomSource random, BlockPos pos, TreeFeature config) {
+         return this.placeBranch(level, blockSetter, random, pos, config, Function.identity());
+     }
+ 
+-    protected boolean placeBranch(WorldGenLevel level, BiConsumer<BlockPos, BlockState> blockSetter, RandomSource random, BlockPos pos, TreeConfiguration config, Function<BlockState, BlockState> propertySetter) {
++    protected boolean placeBranch(WorldGenLevel level, BiConsumer<BlockPos, BlockState> blockSetter, RandomSource random, BlockPos pos, TreeFeature config, Function<BlockState, BlockState> propertySetter) {
+         if (this.validBranchPos(level, pos)) {
+-            blockSetter.accept(pos, propertySetter.apply(config.trunkProvider.getState(level, random, pos)));
++            blockSetter.accept(pos, propertySetter.apply(config.trunkProvider().value().getState(level, random, pos)));
+             return true;
+         } else {
+             return false;
+diff --git a/src/main/java/com/aetherteam/nitrogen/world/trunkplacer/HookedTrunkPlacer.java b/src/main/java/com/aetherteam/nitrogen/world/trunkplacer/HookedTrunkPlacer.java
+index f56b5e7..7158629 100644
+--- a/src/main/java/com/aetherteam/nitrogen/world/trunkplacer/HookedTrunkPlacer.java
++++ b/src/main/java/com/aetherteam/nitrogen/world/trunkplacer/HookedTrunkPlacer.java
+@@ -8,7 +8,7 @@ import net.minecraft.tags.BlockTags;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.WorldGenLevel;
+ import net.minecraft.world.level.block.state.BlockState;
+-import net.minecraft.world.level.levelgen.feature.configurations.TreeConfiguration;
++import net.minecraft.world.level.levelgen.feature.TreeFeature;
+ import net.minecraft.world.level.levelgen.feature.foliageplacers.FoliagePlacer;
+ import net.minecraft.world.level.levelgen.feature.trunkplacers.TrunkPlacerType;
+ 
+@@ -31,12 +31,12 @@ public class HookedTrunkPlacer extends BaseHookedTrunkPlacer {
+     }
+ 
+     @Override
+-    public List<FoliagePlacer.FoliageAttachment> placeTrunk(WorldGenLevel level, BiConsumer<BlockPos, BlockState> blockSetter, RandomSource random, int height, BlockPos pos, TreeConfiguration config) {
++    public List<FoliagePlacer.FoliageAttachment> placeTrunk(WorldGenLevel level, BiConsumer<BlockPos, BlockState> blockSetter, RandomSource random, int height, BlockPos pos, TreeFeature config) {
+         List<FoliagePlacer.FoliageAttachment> list = Lists.newArrayList();
+ 
+         placeBelowTrunkBlock(level, blockSetter, random, pos.below(), config);
+ 
+-        list.addAll(this.placeVerticalTrunk(level, blockSetter, random, height, pos, config.trunkProvider));
++        list.addAll(this.placeVerticalTrunk(level, blockSetter, random, height, pos, config.trunkProvider().value()));
+         list.addAll(this.placeBranches(level, blockSetter, random, height, pos, config));
+ 
+         return list;

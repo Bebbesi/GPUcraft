@@ -1,0 +1,198 @@
+diff --git a/build.gradle b/build.gradle
+index 022ea78..a1c7404 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,7 +1,7 @@
+ plugins {
+     id 'java-library'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.141'
++    id 'net.neoforged.moddev' version '2.0.150'
+     id 'com.diffplug.eclipse.apt' version '3.42.2'
+     id 'me.modmuss50.mod-publish-plugin' version '2.0.0'
+     id 'eclipse'
+@@ -59,6 +59,7 @@ neoForge {
+ }
+ 
+ repositories {
++    maven { url "https://libraries.minecraft.net/" }
+     maven {
+         // CurseForge
+         url "https://www.cursemaven.com"
+diff --git a/gradle.properties b/gradle.properties
+index 243c40e..3334a49 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -10,12 +10,12 @@ desc=Blocking annoying popups since 1.12
+ version=10.0.0
+ 
+ # Dependencies
+-mcVersion=26.1.2
++mcVersion=26.4
+ javaVersion=25
+-forgeVersion=26.1.2.64-beta
+-jeiVersion=29.5.0.26
+-jadeVersion=26.0.9
+-placeboVersion=10.0.1
++forgeVersion=26.4.0.32-beta
++#jeiVersion=29.5.0.26
++#jadeVersion=26.0.9
++#placeboVersion=10.0.1
+ 
+ # Mixins
+ mixin=false
+diff --git a/src/generated/resources/META-INF/neoforge.mods.toml b/src/generated/resources/META-INF/neoforge.mods.toml
+index dd8fab0..9cde3ad 100644
+--- a/src/generated/resources/META-INF/neoforge.mods.toml
++++ b/src/generated/resources/META-INF/neoforge.mods.toml
+@@ -21,20 +21,13 @@ description='''Blocking annoying popups since 1.12'''
+ [[dependencies.toastcontrol]]
+     modId="minecraft"
+     type="required"
+-    versionRange="[26.1.2,)"
++    versionRange="[26.4,)"
+     ordering="NONE"
+     side="BOTH"
+ 
+ [[dependencies.toastcontrol]]
+     modId="neoforge"
+     type="required"
+-    versionRange="[26.1.2.64-beta,)"
+-    ordering="NONE"
+-    side="BOTH"
+-
+-[[dependencies.toastcontrol]]
+-    modId="placebo"
+-    type="required"
+-    versionRange="[10.0.1,)"
++    versionRange="[26.4.0.32-beta,)"
+     ordering="NONE"
+     side="BOTH"
+diff --git a/src/main/java/dev/shadowsoffire/toastcontrol/BetterToastManager.java b/src/main/java/dev/shadowsoffire/toastcontrol/BetterToastManager.java
+index 2fcecc0..3e77542 100644
+--- a/src/main/java/dev/shadowsoffire/toastcontrol/BetterToastManager.java
++++ b/src/main/java/dev/shadowsoffire/toastcontrol/BetterToastManager.java
+@@ -13,8 +13,8 @@ import net.minecraft.client.gui.components.toasts.Toast;
+ import net.minecraft.client.gui.components.toasts.ToastManager;
+ import net.minecraft.client.gui.screens.PauseScreen;
+ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
++import net.minecraft.core.Holder;
+ import net.minecraft.sounds.SoundEvent;
+-import net.minecraft.util.Mth;
+ import net.minecraft.util.Util;
+ 
+ /**
+@@ -68,7 +68,7 @@ public class BetterToastManager extends ToastManager {
+                 }
+                 this.topDownList.addFirst(inst);
+ 
+-                SoundEvent sound = toast.getSoundEvent();
++                Holder<SoundEvent> sound = toast.getSoundEvent();
+                 if (sound != null && this.playedToastSounds.add(sound)) {
+                     this.getMinecraft().getSoundManager().play(SimpleSoundInstance.forUI(sound, 1.0F, 1.0F));
+                 }
+@@ -84,7 +84,7 @@ public class BetterToastManager extends ToastManager {
+ 
+     @Override
+     public void extractRenderState(GuiGraphicsExtractor graphics) {
+-        if (!this.getMinecraft().options.hideGui) {
++        if (!this.getMinecraft().gui.hud.isHidden()) {
+             int screenWidth = graphics.guiWidth();
+             if (!this.visibleToasts.isEmpty()) {
+                 graphics.nextStratum();
+@@ -96,7 +96,7 @@ public class BetterToastManager extends ToastManager {
+ 
+             if (this.getMinecraft().options.musicToast().get().renderToast()
+                 && this.nowPlayingToast != null
+-                && (this.getMinecraft().screen == null || !(this.getMinecraft().screen instanceof PauseScreen))) {
++                && (this.getMinecraft().gui.screen() == null || !(this.getMinecraft().gui.screen() instanceof PauseScreen))) {
+                 this.nowPlayingToast.extractRenderState(graphics, screenWidth);
+             }
+         }
+@@ -190,7 +190,7 @@ public class BetterToastManager extends ToastManager {
+                 portion = 1.0F;
+             }
+             else {
+-                float f = Mth.clamp((float) (Util.getMillis() - this.animationStartTime) / 600.0F, 0.0F, 1.0F);
++                float f = Math.clamp((float) (Util.getMillis() - this.animationStartTime) / 600.0F, 0.0F, 1.0F);
+                 f *= f;
+                 portion = this.visibility == Toast.Visibility.HIDE ? 1.0F - f : f;
+             }
+diff --git a/src/main/java/dev/shadowsoffire/toastcontrol/ToastConfig.java b/src/main/java/dev/shadowsoffire/toastcontrol/ToastConfig.java
+index 11d39de..3d2b1ab 100644
+--- a/src/main/java/dev/shadowsoffire/toastcontrol/ToastConfig.java
++++ b/src/main/java/dev/shadowsoffire/toastcontrol/ToastConfig.java
+@@ -86,7 +86,7 @@ public class ToastConfig {
+     public static void onLoad(ModConfigEvent.Reloading e) {
+         if (ToastControl.MODID.equals(e.getConfig().getModId())) {
+             Minecraft.getInstance().submit(() -> {
+-                Minecraft.getInstance().toastManager = new BetterToastManager();
++                Minecraft.getInstance().gui.toastManager = new BetterToastManager();
+                 ToastControl.handleToastReloc();
+                 ToastControl.handleBlockedClasses();
+                 ToastControl.LOGGER.info("Toast control config reloaded.");
+diff --git a/src/main/java/dev/shadowsoffire/toastcontrol/ToastControl.java b/src/main/java/dev/shadowsoffire/toastcontrol/ToastControl.java
+index 0e2c5b7..fd95434 100644
+--- a/src/main/java/dev/shadowsoffire/toastcontrol/ToastControl.java
++++ b/src/main/java/dev/shadowsoffire/toastcontrol/ToastControl.java
+@@ -5,7 +5,7 @@ import java.util.List;
+ 
+ import org.apache.logging.log4j.LogManager;
+ import org.apache.logging.log4j.Logger;
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import net.minecraft.client.KeyMapping;
+ import net.minecraft.client.Minecraft;
+@@ -35,7 +35,7 @@ public class ToastControl {
+     public static final Logger LOGGER = LogManager.getLogger(MODID);
+ 
+     public static final KeyMapping.Category CATEGORY = new KeyMapping.Category(Identifier.fromNamespaceAndPath(MODID, "category"));
+-    public static final KeyMapping CLEAR = new KeyMapping("key.toastcontrol.clear", GLFW.GLFW_KEY_J, CATEGORY);
++    public static final KeyMapping CLEAR = new KeyMapping("key.toastcontrol.clear", InputConstants.KEY_J, CATEGORY);
+     public static final List<Class<?>> BLOCKED_CLASSES = new ArrayList<>();
+ 
+     public ToastControl(IEventBus bus, ModContainer container) {
+@@ -47,7 +47,7 @@ public class ToastControl {
+ 
+     @SubscribeEvent
+     public void clientSetup(FMLClientSetupEvent e) {
+-        Minecraft.getInstance().toastManager = new BetterToastManager();
++        Minecraft.getInstance().gui.toastManager = new BetterToastManager();
+         handleToastReloc();
+         handleBlockedClasses();
+     }
+@@ -139,7 +139,7 @@ public class ToastControl {
+         @SubscribeEvent
+         public static void keys(InputEvent.Key e) {
+             if (CLEAR.isDown()) {
+-                Minecraft.getInstance().getToastManager().clear();
++                Minecraft.getInstance().gui.toastManager().clear();
+             }
+         }
+     }
+diff --git a/src/main/resources/META-INF/accesstransformer.cfg b/src/main/resources/META-INF/accesstransformer.cfg
+index 7d9dab9..2c9815c 100644
+--- a/src/main/resources/META-INF/accesstransformer.cfg
++++ b/src/main/resources/META-INF/accesstransformer.cfg
+@@ -1,4 +1,4 @@
+-public-f net.minecraft.client.Minecraft toastManager
++public-f net.minecraft.client.gui.Gui toastManager
+ public net.minecraft.client.gui.components.toasts.ToastManager *
+ public net.minecraft.client.gui.components.toasts.ToastManager *()
+ public net.minecraft.client.gui.components.toasts.ToastManager$ToastInstance
+diff --git a/src/templates/neoforge.mods.toml b/src/templates/neoforge.mods.toml
+index a12713a..7081d42 100644
+--- a/src/templates/neoforge.mods.toml
++++ b/src/templates/neoforge.mods.toml
+@@ -31,10 +31,3 @@ ${mixinConfig}
+     versionRange="[${forgeVersion},)"
+     ordering="NONE"
+     side="BOTH"
+-
+-[[dependencies.${modid}]]
+-    modId="placebo"
+-    type="required"
+-    versionRange="[${placeboVersion},)"
+-    ordering="NONE"
+-    side="BOTH"

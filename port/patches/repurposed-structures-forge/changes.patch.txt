@@ -1,0 +1,551 @@
+diff --git a/build.gradle b/build.gradle
+index 12232d4..2d477e6 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,9 +2,9 @@ plugins {
+     id 'idea'
+     id 'maven-publish'
+     id 'me.modmuss50.mod-publish-plugin' version '2.0.0-beta.2' apply false
+-    id 'net.neoforged.moddev' version '2.0.147' apply false
+-    id 'net.fabricmc.fabric-loom-companion' version '1.18-SNAPSHOT' apply false
+-    id 'net.fabricmc.fabric-loom' version '1.18-SNAPSHOT' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
++    // id 'net.fabricmc.fabric-loom-companion' version '1.18-SNAPSHOT' apply false
++    // id 'net.fabricmc.fabric-loom' version '1.18-SNAPSHOT' apply false
+ }
+ 
+ def javaVersion = 25
+diff --git a/common/build.gradle b/common/build.gradle
+index eaa013b..44798e6 100644
+--- a/common/build.gradle
++++ b/common/build.gradle
+@@ -1,6 +1,6 @@
+ plugins {
+     id 'net.neoforged.moddev'
+-    id 'net.fabricmc.fabric-loom-companion'
++    // id 'net.fabricmc.fabric-loom-companion'
+ }
+ 
+ // Vanilla depends on ASM 9.3, MDG makes that a 'strict' version constraint,
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/mixins/structures/LocateCommandMixin.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/mixins/structures/LocateCommandMixin.java
+index 82fbbd6..79e2631 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/mixins/structures/LocateCommandMixin.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/mixins/structures/LocateCommandMixin.java
+@@ -7,7 +7,7 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+ import com.mojang.datafixers.util.Pair;
+ import com.telepathicgrunt.repurposedstructures.modinit.RSTags;
+ import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.arguments.ResourceOrTagKeyArgument;
++import net.minecraft.commands.arguments.ResourceOrTagArgument;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderSet;
+@@ -35,14 +35,14 @@ public class LocateCommandMixin {
+      * @author - TelepathicGrunt
+      */
+     @Inject(
+-            method = "locateStructure(Lnet/minecraft/commands/CommandSourceStack;Lnet/minecraft/commands/arguments/ResourceOrTagKeyArgument$Result;)I",
++            method = "locateStructure(Lnet/minecraft/commands/CommandSourceStack;Lnet/minecraft/commands/arguments/ResourceOrTagArgument$Result;)I",
+             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/ChunkGenerator;findNearestMapStructure(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/HolderSet;Lnet/minecraft/core/BlockPos;IZ)Lcom/mojang/datafixers/util/Pair;", ordinal = 0),
+             locals = LocalCapture.CAPTURE_FAILSOFT,
+             cancellable = true,
+             require = 0
+     )
+     private static void repurposedstructures_increaseLocateRadius(CommandSourceStack commandSourceStack,
+-                                                                  ResourceOrTagKeyArgument.Result<Structure> result,
++                                                                  ResourceOrTagArgument.Result<Structure> result,
+                                                                   CallbackInfoReturnable<Integer> cir,
+                                                                   @Local(name = "target") HolderSet<Structure> holderSet,
+                                                                   @Local(name = "sourcePos") BlockPos blockPos,
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/modinit/RSPredicates.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/modinit/RSPredicates.java
+index fe7dcb4..787529a 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/modinit/RSPredicates.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/modinit/RSPredicates.java
+@@ -7,15 +7,16 @@ import com.telepathicgrunt.repurposedstructures.modinit.registry.ResourcefulRegi
+ import com.telepathicgrunt.repurposedstructures.world.predicates.MatterPhaseRuleTest;
+ import com.telepathicgrunt.repurposedstructures.world.predicates.PieceOriginAxisAlignedLinearPosRuleTest;
+ import com.telepathicgrunt.repurposedstructures.world.predicates.YValuePosRuleTest;
++import com.mojang.serialization.MapCodec;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.PosRuleTestType;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTestType;
++import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTest;
+ 
+ public final class RSPredicates {
+-    public static final ResourcefulRegistry<RuleTestType<?>> RULE_TEST = ResourcefulRegistriesService.INSTANCE.create(BuiltInRegistries.RULE_TEST, RepurposedStructures.MODID);
++    public static final ResourcefulRegistry<MapCodec<? extends RuleTest>> RULE_TEST = ResourcefulRegistriesService.INSTANCE.create(BuiltInRegistries.RULE_TEST_TYPE, RepurposedStructures.MODID);
+     public static final ResourcefulRegistry<PosRuleTestType<?>> POS_RULE_TEST = ResourcefulRegistriesService.INSTANCE.create(BuiltInRegistries.POS_RULE_TEST, RepurposedStructures.MODID);
+ 
+-    public static final RegistryEntry<RuleTestType<MatterPhaseRuleTest>> MATTER_PHASE_RULE_TEST = RULE_TEST.register("matter_phase_rule_test", () -> () -> MatterPhaseRuleTest.CODEC);
++    public static final RegistryEntry<MapCodec<MatterPhaseRuleTest>> MATTER_PHASE_RULE_TEST = RULE_TEST.register("matter_phase_rule_test", () -> MatterPhaseRuleTest.CODEC);
+ 
+     public static final RegistryEntry<PosRuleTestType<PieceOriginAxisAlignedLinearPosRuleTest>> PIECE_ORIGIN_AXIS_ALIGNED_LINEAR_POS_RULE_TEST = POS_RULE_TEST.register("piece_origin_axis_aligned_linear_pos_rule_test", () -> () -> PieceOriginAxisAlignedLinearPosRuleTest.CODEC);
+     public static final RegistryEntry<PosRuleTestType<YValuePosRuleTest>> Y_VALUE_POS_RULE_TEST = POS_RULE_TEST.register("y_value_pos_rule_test", () -> () -> YValuePosRuleTest.CODEC);
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/modinit/RSTrunkPlacerTypes.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/modinit/RSTrunkPlacerTypes.java
+index f68f299..8a65876 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/modinit/RSTrunkPlacerTypes.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/modinit/RSTrunkPlacerTypes.java
+@@ -11,8 +11,6 @@ import com.telepathicgrunt.repurposedstructures.world.predicates.YValuePosRuleTe
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.world.level.levelgen.feature.trunkplacers.TrunkPlacer;
+ import net.minecraft.world.level.levelgen.feature.trunkplacers.TrunkPlacerType;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.PosRuleTestType;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTestType;
+ 
+ public final class RSTrunkPlacerTypes {
+     public static final ResourcefulRegistry<TrunkPlacerType<? extends TrunkPlacer>> TRUNK_PLACER_TYPE = ResourcefulRegistriesService.INSTANCE.create(BuiltInRegistries.TRUNK_PLACER_TYPE, RepurposedStructures.MODID);
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/utils/GeneralUtils.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/utils/GeneralUtils.java
+index 5795b34..489ffb8 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/utils/GeneralUtils.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/utils/GeneralUtils.java
+@@ -33,7 +33,7 @@ import net.minecraft.world.item.enchantment.Enchantment;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.LevelHeightAccessor;
+ import net.minecraft.world.level.LevelReader;
+-import net.minecraft.world.level.NoiseColumn;
++import net.minecraft.world.level.levelgen.NoiseColumn;
+ import net.minecraft.world.level.ServerLevelAccessor;
+ import net.minecraft.world.level.StructureManager;
+ import net.minecraft.world.level.block.Block;
+@@ -391,7 +391,7 @@ public final class GeneralUtils {
+                 continue;
+             }
+             StructureStart structureStart = structureManager.getStartForStructure(structure, level.getChunk(sectionPos.x(), sectionPos.z(), ChunkStatus.STRUCTURE_STARTS));
+-            if (structureStart != null && structureStart.isValid() && structureStart.getBoundingBox().isInside(position)) {
++            if (structureStart != null && structureStart.canBeReferenced() && structureStart.getBoundingBox().isInside(position)) {
+                 consumer.accept(structureStart);
+             }
+         }
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/placements/MinDistanceFromWorldOriginPlacement.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/placements/MinDistanceFromWorldOriginPlacement.java
+index 74fee68..3024fe4 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/placements/MinDistanceFromWorldOriginPlacement.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/placements/MinDistanceFromWorldOriginPlacement.java
+@@ -3,6 +3,7 @@ package com.telepathicgrunt.repurposedstructures.world.placements;
+ import com.mojang.serialization.MapCodec;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.util.ExtraCodecs;
++import net.minecraft.util.InclusiveRange;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.levelgen.placement.PlacementContext;
+ import net.minecraft.world.level.levelgen.placement.PlacementModifier;
+@@ -19,6 +20,11 @@ public record MinDistanceFromWorldOriginPlacement(int minDistanceFromWorldOrigin
+         }
+     }
+ 
++    @Override
++    public InclusiveRange<Integer> modifyXzDomain(InclusiveRange<Integer> inputDomain) {
++        return inputDomain;
++    }
++
+     @Override
+     public MapCodec<MinDistanceFromWorldOriginPlacement> codec() {
+         return CODEC;
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/placements/MinusEightPlacement.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/placements/MinusEightPlacement.java
+index 1a59ef2..91ec49d 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/placements/MinusEightPlacement.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/placements/MinusEightPlacement.java
+@@ -2,6 +2,7 @@ package com.telepathicgrunt.repurposedstructures.world.placements;
+ 
+ import com.mojang.serialization.MapCodec;
+ import net.minecraft.core.BlockPos;
++import net.minecraft.util.InclusiveRange;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.levelgen.placement.PlacementContext;
+ import net.minecraft.world.level.levelgen.placement.PlacementModifier;
+@@ -17,6 +18,11 @@ public record MinusEightPlacement() implements PlacementModifier {
+ 		output.accept(new BlockPos(blockPos.getX() - 8, blockPos.getY(), blockPos.getZ() - 8));
+ 	}
+ 
++	@Override
++	public InclusiveRange<Integer> modifyXzDomain(InclusiveRange<Integer> inputDomain) {
++		return new InclusiveRange<>(inputDomain.minInclusive() - 8, inputDomain.maxInclusive() - 8);
++	}
++
+ 	@Override
+ 	public MapCodec<MinusEightPlacement> codec() {
+ 		return CODEC;
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/placements/SnapToLowerNonAirPlacement.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/placements/SnapToLowerNonAirPlacement.java
+index 0f6c669..3f7bec6 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/placements/SnapToLowerNonAirPlacement.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/placements/SnapToLowerNonAirPlacement.java
+@@ -3,6 +3,7 @@ package com.telepathicgrunt.repurposedstructures.world.placements;
+ import com.mojang.serialization.MapCodec;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
++import net.minecraft.util.InclusiveRange;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.levelgen.placement.PlacementContext;
+ import net.minecraft.world.level.levelgen.placement.PlacementModifier;
+@@ -16,12 +17,17 @@ public record SnapToLowerNonAirPlacement() implements PlacementModifier {
+ 	@Override
+ 	public void modify(PlacementContext placementContext, RandomSource random, BlockPos blockPos, Consumer<BlockPos> output) {
+ 		BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos().set(blockPos);
+-		while(placementContext.getBlockState(mutable).isAir() && mutable.getY() > placementContext.getMinGenY()) {
++		while(placementContext.getBlockState(mutable).isAir() && mutable.getY() > placementContext.getMinY()) {
+ 			mutable.move(Direction.DOWN);
+ 		}
+ 		output.accept(mutable.immutable());
+ 	}
+ 
++	@Override
++	public InclusiveRange<Integer> modifyXzDomain(InclusiveRange<Integer> inputDomain) {
++		return inputDomain;
++	}
++
+ 	@Override
+ 	public MapCodec<SnapToLowerNonAirPlacement> codec() {
+ 		return CODEC;
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/predicates/MatterPhaseRuleTest.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/predicates/MatterPhaseRuleTest.java
+index 10772d3..5fd191f 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/predicates/MatterPhaseRuleTest.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/predicates/MatterPhaseRuleTest.java
+@@ -4,7 +4,6 @@ import com.google.common.collect.Maps;
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+-import com.telepathicgrunt.repurposedstructures.modinit.RSPredicates;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.util.StringRepresentable;
+@@ -12,12 +11,11 @@ import net.minecraft.util.Util;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTest;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.RuleTestType;
+ 
+ import java.util.Locale;
+ import java.util.Map;
+ 
+-public class MatterPhaseRuleTest extends RuleTest {
++public class MatterPhaseRuleTest implements RuleTest {
+     public static final MapCodec<MatterPhaseRuleTest> CODEC = RecordCodecBuilder.mapCodec((instance) -> instance.group(
+             StringRepresentable.fromEnum(MATTER_PHASE::values).fieldOf("phase_to_test_for").stable().forGetter((ruletest) -> ruletest.phaseToTestFor),
+             Codec.BOOL.fieldOf("invert_condition").orElse(false).forGetter((ruletest) -> ruletest.invertCondition))
+@@ -61,8 +59,8 @@ public class MatterPhaseRuleTest extends RuleTest {
+     }
+ 
+     @Override
+-    protected RuleTestType<?> getType() {
+-        return RSPredicates.MATTER_PHASE_RULE_TEST.get();
++    public MapCodec<? extends RuleTest> codec() {
++        return CODEC;
+     }
+ 
+     public enum MATTER_PHASE implements StringRepresentable {
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/processors/CappedStructureSurfaceProcessor.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/processors/CappedStructureSurfaceProcessor.java
+index 72f7091..46b352a 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/processors/CappedStructureSurfaceProcessor.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/processors/CappedStructureSurfaceProcessor.java
+@@ -47,7 +47,7 @@ public class CappedStructureSurfaceProcessor implements StructureProcessor {
+         if (!worldOriginBlockInfo.isEmpty()) {
+             if (nbtOriginBlockInfo.size() != worldOriginBlockInfo.size()) {
+                 int listSize = nbtOriginBlockInfo.size();
+-                Util.logAndPauseIfInIde("Original block info list not in sync with processed list, skipping processing. Original size: " + listSize + ", Processed size: " + worldOriginBlockInfo.size());
++                com.telepathicgrunt.repurposedstructures.RepurposedStructures.LOGGER.warn("Original block info list not in sync with processed list, skipping processing. Original size: {}, Processed size: {}", listSize, worldOriginBlockInfo.size());
+             }
+             else {
+                 BoundingBox boundingBox = structurePlaceSettings.getBoundingBox() == null ? BoundingBox.infinite() : structurePlaceSettings.getBoundingBox();
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/processors/PostProcessListProcessor.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/processors/PostProcessListProcessor.java
+index d41cd62..a6a9f98 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/processors/PostProcessListProcessor.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/processors/PostProcessListProcessor.java
+@@ -30,7 +30,7 @@ public class PostProcessListProcessor implements StructureProcessor {
+         if (!worldOriginBlockInfo.isEmpty()) {
+             if (nbtOriginBlockInfo.size() != worldOriginBlockInfo.size()) {
+                 int listSize = nbtOriginBlockInfo.size();
+-                Util.logAndPauseIfInIde("Original block info list not in sync with processed list, skipping processing. Original size: " + listSize + ", Processed size: " + worldOriginBlockInfo.size());
++                com.telepathicgrunt.repurposedstructures.RepurposedStructures.LOGGER.warn("Original block info list not in sync with processed list, skipping processing. Original size: {}, Processed size: {}", listSize, worldOriginBlockInfo.size());
+             }
+             else {
+                 for (int i = 0; i < worldOriginBlockInfo.size(); i++) {
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/CityNetherStructure.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/CityNetherStructure.java
+index 5670d77..d6d349f 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/CityNetherStructure.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/CityNetherStructure.java
+@@ -12,7 +12,7 @@ import net.minecraft.core.Holder;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.StringRepresentable;
+ import net.minecraft.world.level.ChunkPos;
+-import net.minecraft.world.level.NoiseColumn;
++import net.minecraft.world.level.levelgen.NoiseColumn;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.Heightmap;
+ import net.minecraft.world.level.levelgen.heightproviders.HeightProvider;
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/GenericJigsawStructure.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/GenericJigsawStructure.java
+index 88d5159..7717c43 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/GenericJigsawStructure.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/GenericJigsawStructure.java
+@@ -16,7 +16,7 @@ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.StringRepresentable;
+ import net.minecraft.util.Util;
+ import net.minecraft.world.level.ChunkPos;
+-import net.minecraft.world.level.NoiseColumn;
++import net.minecraft.world.level.levelgen.NoiseColumn;
+ import net.minecraft.world.level.biome.Biome;
+ import net.minecraft.world.level.biome.CheckerboardColumnBiomeSource;
+ import net.minecraft.world.level.block.Blocks;
+@@ -24,7 +24,7 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.Heightmap;
+ import net.minecraft.world.level.levelgen.LegacyRandomSource;
+-import net.minecraft.world.level.levelgen.WorldGenerationContext;
++import net.minecraft.world.level.levelgen.VerticalAnchor;
+ import net.minecraft.world.level.levelgen.WorldgenRandom;
+ import net.minecraft.world.level.levelgen.heightproviders.HeightProvider;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+@@ -136,7 +136,7 @@ public class GenericJigsawStructure extends Structure {
+ 
+             for (int curChunkX = chunkPos.x() - validBiomeRange; curChunkX <= chunkPos.x() + validBiomeRange; curChunkX++) {
+                 for (int curChunkZ = chunkPos.z() - validBiomeRange; curChunkZ <= chunkPos.z() + validBiomeRange; curChunkZ++) {
+-                    Holder<Biome> biome = context.biomeResolver().getNoiseBiome(QuartPos.fromSection(curChunkX), sectionY, QuartPos.fromSection(curChunkZ));
++                    Holder<Biome> biome = context.noiseBiomeResolver().getNoiseBiome(QuartPos.fromSection(curChunkX), sectionY, QuartPos.fromSection(curChunkZ));
+                     if (!context.validBiome().test(biome)) {
+                         return false;
+                     }
+@@ -193,7 +193,7 @@ public class GenericJigsawStructure extends Structure {
+ 
+     @Override
+     public Optional<Structure.GenerationStub> findGenerationPoint(Structure.GenerationContext context) {
+-        int offsetY = this.startHeight.sample(context.random(), new WorldGenerationContext(context.chunkGenerator(), context.heightAccessor()));
++        int offsetY = this.startHeight.sample(context.random(), new VerticalAnchor.Context(context.chunkGenerator().getMinY(), context.chunkGenerator().getGenDepth(), context.chunkGenerator().getSeaLevel()));
+         BlockPos blockpos = new BlockPos(context.chunkPos().getMinBlockX(), offsetY, context.chunkPos().getMinBlockZ());
+ 
+         if (!extraSpawningChecks(context, blockpos)) {
+@@ -219,7 +219,7 @@ public class GenericJigsawStructure extends Structure {
+                 context,
+                 this.startPool,
+                 this.size,
+-                context.registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(this),
++                ((net.minecraft.core.RegistryAccess) context.registryAccess()).lookupOrThrow(Registries.STRUCTURE).getKey(this),
+                 blockpos,
+                 this.useBoundingBoxHack,
+                 this.projectStartToHeightmap,
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/MansionStructure.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/MansionStructure.java
+index 4ffdab5..d4b0f02 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/MansionStructure.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/MansionStructure.java
+@@ -76,7 +76,7 @@ public class MansionStructure extends Structure {
+             int validBiomeRange = this.biomeRadius.get();
+             for (int curChunkX = chunkPos.x() - validBiomeRange; curChunkX <= chunkPos.x() + validBiomeRange; curChunkX++) {
+                 for (int curChunkZ = chunkPos.z() - validBiomeRange; curChunkZ <= chunkPos.z() + validBiomeRange; curChunkZ++) {
+-                    Holder<Biome> biome = context.biomeResolver().getNoiseBiome(QuartPos.fromSection(curChunkX), QuartPos.fromBlock(blockPos.getY()), QuartPos.fromSection(curChunkZ));
++                    Holder<Biome> biome = context.noiseBiomeResolver().getNoiseBiome(QuartPos.fromSection(curChunkX), QuartPos.fromBlock(blockPos.getY()), QuartPos.fromSection(curChunkZ));
+                     if (!context.validBiome().test(biome)) {
+                         return false;
+                     }
+@@ -139,7 +139,7 @@ public class MansionStructure extends Structure {
+         return Optional.of(new Structure.GenerationStub(new BlockPos(centerX, finalHeight + 1, centerZ), (structurePiecesBuilder) -> {
+             BlockPos blockPos = new BlockPos(chunkPos.getMiddleBlockX(), finalHeight + 1, chunkPos.getMiddleBlockZ());
+             List<StructurePiece> list = new ArrayList<>();
+-            MansionPieces.createMansionLayout(context.registryAccess(), context.structureTemplateManager(), blockPos, blockRotation, list, random, this.mansionType, this.liquidSettings);
++            MansionPieces.createMansionLayout((net.minecraft.core.RegistryAccess) context.registryAccess(), context.structureTemplateManager(), blockPos, blockRotation, list, random, this.mansionType, this.liquidSettings);
+             list.forEach(piece -> {
+                 if (piece instanceof PoolElementStructurePiece poolElementStructurePiece) {
+                     structurePiecesBuilder.addPiece(new MansionStructurePiece(poolElementStructurePiece, this.mansionType, this.foundationBlock, this.pillarOnlyToLand, this.liquidSettings));
+@@ -153,7 +153,7 @@ public class MansionStructure extends Structure {
+ 
+     @Override
+     public void afterPlace(WorldGenLevel level, StructureManager structureManager , ChunkGenerator chunkGenerator, RandomSource random, BoundingBox boundingBox, ChunkPos chunkPos, PiecesContainer piecesContainer) {
+-        if (!piecesContainer.isEmpty() && piecesContainer.pieces().get(0) instanceof MansionStructurePiece mansionStructurePiece) {
++        if (!piecesContainer.pieces().isEmpty() && piecesContainer.pieces().get(0) instanceof MansionStructurePiece mansionStructurePiece) {
+             BlockPos.MutableBlockPos mutableBlockPos = new BlockPos.MutableBlockPos();
+             BoundingBox box = piecesContainer.calculateBoundingBox();
+             int structureBottomY = box.minY();
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/MineshaftEndStructure.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/MineshaftEndStructure.java
+index 63044b0..2b4c214 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/MineshaftEndStructure.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/MineshaftEndStructure.java
+@@ -13,7 +13,7 @@ import net.minecraft.core.Holder;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.LevelHeightAccessor;
+-import net.minecraft.world.level.NoiseColumn;
++import net.minecraft.world.level.levelgen.NoiseColumn;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.Heightmap;
+ import net.minecraft.world.level.levelgen.LegacyRandomSource;
+@@ -186,7 +186,7 @@ public class MineshaftEndStructure extends Structure {
+                 context,
+                 this.startPool,
+                 this.size,
+-                context.registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(this),
++                ((net.minecraft.core.RegistryAccess) context.registryAccess()).lookupOrThrow(Registries.STRUCTURE).getKey(this),
+                 blockpos,
+                 false,
+                 Optional.empty(),
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/MonumentStructure.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/MonumentStructure.java
+index 703b432..0ebec58 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/MonumentStructure.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/MonumentStructure.java
+@@ -74,7 +74,7 @@ public class MonumentStructure extends Structure {
+             int validBiomeRange = this.biomeRadius.get();
+             for (int curChunkX = chunkPos.x() - validBiomeRange; curChunkX <= chunkPos.x() + validBiomeRange; curChunkX++) {
+                 for (int curChunkZ = chunkPos.z() - validBiomeRange; curChunkZ <= chunkPos.z() + validBiomeRange; curChunkZ++) {
+-                    Holder<Biome> biome = context.biomeResolver().getNoiseBiome(QuartPos.fromSection(curChunkX), QuartPos.fromBlock(blockPos.getY()), QuartPos.fromSection(curChunkZ));
++                    Holder<Biome> biome = context.noiseBiomeResolver().getNoiseBiome(QuartPos.fromSection(curChunkX), QuartPos.fromBlock(blockPos.getY()), QuartPos.fromSection(curChunkZ));
+                     if (!context.validBiome().test(biome)) {
+                         return false;
+                     }
+@@ -117,7 +117,7 @@ public class MonumentStructure extends Structure {
+ 
+         return Optional.of(new Structure.GenerationStub(chunkPos.getMiddleBlockPosition(finalheight), (structurePiecesBuilder) -> {
+             List<StructurePiece> list = MonumentPieces.createMonumentBuilding(
+-                    context.registryAccess(),
++                    (net.minecraft.core.RegistryAccess) context.registryAccess(),
+                     context.structureTemplateManager(),
+                     random,
+                     centerPoint.getX(),
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/ShipwreckNetherStructure.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/ShipwreckNetherStructure.java
+index caf7fff..2a42a27 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/ShipwreckNetherStructure.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/ShipwreckNetherStructure.java
+@@ -9,7 +9,7 @@ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Holder;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.StringRepresentable;
+-import net.minecraft.world.level.NoiseColumn;
++import net.minecraft.world.level.levelgen.NoiseColumn;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.Heightmap;
+ import net.minecraft.world.level.levelgen.heightproviders.HeightProvider;
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/pieces/LegacyOceanBottomSinglePoolElement.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/pieces/LegacyOceanBottomSinglePoolElement.java
+index 80d36e6..ea0674a 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/pieces/LegacyOceanBottomSinglePoolElement.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/pieces/LegacyOceanBottomSinglePoolElement.java
+@@ -29,7 +29,7 @@ public class LegacyOceanBottomSinglePoolElement extends SinglePoolElement {
+                     .apply(legacyOceanBottomSinglePoolElementInstance, LegacyOceanBottomSinglePoolElement::new));
+ 
+     protected LegacyOceanBottomSinglePoolElement(Either<Identifier, StructureTemplate> IdentifierStructureTemplateEither, Holder<StructureProcessorList> structureProcessorListHolder, StructureTemplatePool.Projection projection, Optional<LiquidSettings> liquidSettings) {
+-        super(IdentifierStructureTemplateEither, structureProcessorListHolder, projection, liquidSettings);
++        super(IdentifierStructureTemplateEither, structureProcessorListHolder, projection, liquidSettings, Optional.empty());
+     }
+ 
+     @Override
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/pieces/MirroringSingleJigsawPiece.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/pieces/MirroringSingleJigsawPiece.java
+index 47a4355..9a4d140 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/pieces/MirroringSingleJigsawPiece.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/pieces/MirroringSingleJigsawPiece.java
+@@ -57,12 +57,12 @@ public class MirroringSingleJigsawPiece extends SinglePoolElement {
+     }
+ 
+     protected MirroringSingleJigsawPiece(Either<Identifier, StructureTemplate> locationTemplateEither, Holder<StructureProcessorList> processorListSupplier, StructureTemplatePool.Projection placementBehaviour, Mirror mirror, Optional<LiquidSettings> liquidSettings) {
+-        super(locationTemplateEither, processorListSupplier, placementBehaviour, liquidSettings);
++        super(locationTemplateEither, processorListSupplier, placementBehaviour, liquidSettings, Optional.empty());
+         this.mirror = mirror;
+     }
+ 
+     private StructureTemplate getTemplate(StructureTemplateManager templateManager) {
+-        return this.template.map(templateManager::getOrCreate, Function.identity());
++        return this.template.map(templateManager::getOrEmpty, Function.identity());
+     }
+ 
+     @Override
+diff --git a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/pieces/PieceLimitedJigsawManager.java b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/pieces/PieceLimitedJigsawManager.java
+index ef0b94b..b3d4cb9 100644
+--- a/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/pieces/PieceLimitedJigsawManager.java
++++ b/common/src/main/java/com/telepathicgrunt/repurposedstructures/world/structures/pieces/PieceLimitedJigsawManager.java
+@@ -77,7 +77,7 @@ public class PieceLimitedJigsawManager {
+             BiConsumer<StructurePiecesBuilder, List<PoolElementStructurePiece>> structureBoundsAdjuster
+     ) {
+         // Get jigsaw pool registry
+-        Registry<StructureTemplatePool> jigsawPoolRegistry = context.registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL);
++        Registry<StructureTemplatePool> jigsawPoolRegistry = ((net.minecraft.core.RegistryAccess) context.registryAccess()).lookupOrThrow(Registries.TEMPLATE_POOL);
+ 
+         // Get a random orientation for the starting piece
+         WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
+@@ -123,7 +123,7 @@ public class PieceLimitedJigsawManager {
+ 
+         int yAdjustment = pieceBoundingBox.minY() + startPiece.getGroundLevelDelta();
+         startPiece.move(0, pieceCenterY - yAdjustment, 0);
+-        if (!context.validBiome().test(context.biomeResolver().getNoiseBiome(QuartPos.fromBlock(pieceCenterX), QuartPos.fromBlock(pieceCenterY), QuartPos.fromBlock(pieceCenterZ)))) {
++        if (!context.validBiome().test(context.noiseBiomeResolver().getNoiseBiome(QuartPos.fromBlock(pieceCenterX), QuartPos.fromBlock(pieceCenterY), QuartPos.fromBlock(pieceCenterZ)))) {
+             return Optional.empty();
+         }
+ 
+diff --git a/gradle.properties b/gradle.properties
+index 907b6d7..605166a 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -5,13 +5,13 @@ org.gradle.caching=true
+ org.gradle.configuration-cache=false
+ 
+ # Common
+-minecraft_version=26.3
++minecraft_version=26.4
+ 
+ fabric_loader_version=0.19.5
+ fabric_api_version=0.160.5+26.3
+ 
+-neoforge_version=26.3.0.37-beta
+-neoform_version=26.3-1
++neoforge_version=26.4.0.32-beta
++neoform_version=26.4-1
+ 
+ # MC dependencies
+ jetbrains_annotations_version=26.0.1
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index c42672d..fa8eaad 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.7.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/neoforge/src/main/java/com/telepathicgrunt/repurposedstructures/datagen/StructureNbtUpdaterDatagen.java b/neoforge/src/main/java/com/telepathicgrunt/repurposedstructures/datagen/StructureNbtUpdaterDatagen.java
+index 6a61286..bd20e82 100644
+--- a/neoforge/src/main/java/com/telepathicgrunt/repurposedstructures/datagen/StructureNbtUpdaterDatagen.java
++++ b/neoforge/src/main/java/com/telepathicgrunt/repurposedstructures/datagen/StructureNbtUpdaterDatagen.java
+@@ -15,8 +15,6 @@ public class StructureNbtUpdaterDatagen {
+     @SubscribeEvent
+     public static void gatherData(GatherDataEvent.Server event) {
+         ResourceManager resourceManager = event.getResourceManager(PackType.SERVER_DATA);
+-        DataGenerator gen = event.getGenerator();
+-        final var output = gen.getPackOutput();
+-        gen.addProvider(true, new StructureNbtUpdater("structure", RepurposedStructures.MODID, resourceManager, output));
++        event.addProvider(output -> new StructureNbtUpdater("structure", RepurposedStructures.MODID, resourceManager, output));
+     }
+ }
+diff --git a/neoforge/src/main/java/com/telepathicgrunt/repurposedstructures/misc/neoforge/lootmanager/DetectRSLootTables.java b/neoforge/src/main/java/com/telepathicgrunt/repurposedstructures/misc/neoforge/lootmanager/DetectRSLootTables.java
+index f797500..a5b0b7b 100644
+--- a/neoforge/src/main/java/com/telepathicgrunt/repurposedstructures/misc/neoforge/lootmanager/DetectRSLootTables.java
++++ b/neoforge/src/main/java/com/telepathicgrunt/repurposedstructures/misc/neoforge/lootmanager/DetectRSLootTables.java
+@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import com.telepathicgrunt.repurposedstructures.RepurposedStructures;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.storage.loot.LootContext;
++import net.minecraft.world.level.storage.loot.ValidationContext;
+ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+ 
+ import java.util.ArrayList;
+@@ -27,6 +28,15 @@ public class DetectRSLootTables implements LootItemCondition {
+         return lootTableID.getNamespace().equals(RepurposedStructures.MODID) && !this.blacklistedLootTableIds.contains(lootTableID);
+     }
+ 
++    @Override
++    public void validate(ValidationContext context) {
++    }
++
++    @Override
++    public Boolean constantValue(LootItemCondition.ConstantConditionEvaluationContext context) {
++        return null;
++    }
++
+     @Override
+     public MapCodec<? extends LootItemCondition> codec() {
+         return CODEC;
+diff --git a/settings.gradle b/settings.gradle
+index a309b5b..159a376 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -19,4 +19,4 @@ gradle.lifecycle.beforeProject {
+ 
+ rootProject.name = 'RepurposedStructures'
+ 
+-include 'common', 'fabric', 'neoforge'
+\ No newline at end of file
++include 'common', 'neoforge'
+\ No newline at end of file

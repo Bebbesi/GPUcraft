@@ -1,0 +1,3010 @@
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index ade8cf0..f8c069d 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -1,14 +1,16 @@
+-# ビルドの確認（中身は nanaios-minecraft-mods/mod-ci の共通ワークフロー）
++# ビルドの確認
+ #
+-# MC バージョン名のブランチ（1.20.1 など）への push と、すべての PR でビルドします。公開はしません。
+-# release/* 宛ての PR では、公開前のチェック（ブランチ名、公開済みかどうか、CHANGELOG）もします。
++# 1.21.1 ブランチへの push と、1.21.1 ブランチ宛ての Pull Request でビルドが通るかを確かめます。
++# 公開はしません（公開は publish.yml が release/1.21.1 への push で行います）。
+ name: Build
+ 
+ on:
+   push:
+     branches:
+-      - '[0-9]*'
++      - '1.21.1'
+   pull_request:
++    branches:
++      - '1.21.1'
+   workflow_dispatch:
+ 
+ permissions:
+@@ -20,6 +22,38 @@ concurrency:
+ 
+ jobs:
+   build:
+-    uses: nanaios-minecraft-mods/mod-ci/.github/workflows/build.yml@v1
+-    with:
+-      modrinth-id: rvrv6HY4
++    name: Build
++    runs-on: ubuntu-latest
++    timeout-minutes: 30
++    steps:
++      - uses: actions/checkout@v7
++        with:
++          persist-credentials: false
++
++      - name: Read the Gradle version
++        id: gradle
++        run: |
++          version="$(tr -d '\r' < gradle/wrapper/gradle-wrapper.properties | sed -nE 's#^distributionUrl=.*/gradle-(.+)-(bin|all)\.zip$#\1#p')"
++          if [ -z "$version" ]; then
++            echo "::error::Gradle のバージョンを読み取れませんでした。"
++            exit 1
++          fi
++          echo "version=$version" >> "$GITHUB_OUTPUT"
++
++      - uses: actions/setup-java@v6
++        with:
++          distribution: temurin
++          java-version: 21
++
++      - uses: gradle/actions/setup-gradle@v6
++        with:
++          gradle-version: ${{ steps.gradle.outputs.version }}
++
++      - name: Build
++        run: gradle build
++
++      - uses: actions/upload-artifact@v7
++        with:
++          name: jar
++          path: build/libs/*.jar
++          if-no-files-found: error
+diff --git a/.github/workflows/publish.yml b/.github/workflows/publish.yml
+index ed1d078..0fc8648 100644
+--- a/.github/workflows/publish.yml
++++ b/.github/workflows/publish.yml
+@@ -1,17 +1,26 @@
+-# Modrinth・CurseForge・GitHub Releases への自動公開（中身は nanaios-minecraft-mods/mod-ci の共通ワークフロー）
++# Modrinth・CurseForge・GitHub Releases への自動公開
+ #
+-# release/<MC> ブランチに push されると（<MC> の開発ブランチをマージしたときなど）、ビルドして公開します。
+-# 版番号は gradle.properties の mod_version、更新履歴は CHANGELOG.md の「## <mod_version>」の節です。
+-# 公開済みの版なら何もしません。途中で失敗したときは「Run workflow」で release/<MC> を選び、
+-# まだ公開されていない所だけにチェックを入れて実行してください。
+-# CurseForge 側は確かめません。CurseForge にだけ出ている版（1.21.1 の 0.4.0 など）と同じ mod_version だと、
+-# CurseForge に同じ番号の版がもう1つできます。必ず mod_version を上げてください。
++# release/1.21.1 ブランチに push されると（1.21.1 をマージしたときなど）、ビルドして公開します。
++# - バージョン: gradle.properties の mod_version
++# - 更新履歴: CHANGELOG.md の「## <mod_version>」の節。無いときは何も公開せずに失敗します。
++# - そのバージョンの NeoForge 1.21.1 版が既に Modrinth にあるときは何もしません。mod_version を上げずに push しても二重には公開されません。
++#   Modrinth・CurseForge には同じバージョン番号のほかの Minecraft 版（1.20.1・1.19.2 など）もあるので、ローダーと Minecraft のバージョンで絞って確かめます。
++# - CurseForge 側は確かめません。CurseForge にだけ出ている版（1.21.1 では 0.4.0 など）と同じ mod_version のまま
++#   release/1.21.1 に push すると、CurseForge に同じ番号の版がもう1つできます。必ず mod_version を上げてください。
++# - GitHub Release のタグは v1.21.1-<mod_version> です。
++#
++# 途中で失敗したとき（Modrinth には出たが CurseForge で失敗した、など）は、Actions タブの「Run workflow」で
++# ブランチに release/1.21.1 を選び、まだ公開されていない所だけにチェックを入れて実行してください。
++#
++# 必要なリポジトリシークレット（Settings → Secrets and variables → Actions）:
++# - MODRINTH_TOKEN: Modrinth の Personal Access Token（権限は Create versions だけでよい）
++# - CURSEFORGE_TOKEN: CurseForge の API トークン（https://authors.curseforge.com/#/settings/api-tokens）
+ name: Publish
+ 
+ on:
+   push:
+     branches:
+-      - 'release/**'
++      - release/1.21.1
+   workflow_dispatch:
+     inputs:
+       modrinth:
+@@ -34,21 +43,242 @@ concurrency:
+   group: publish-${{ github.ref }}
+   cancel-in-progress: false
+ 
++env:
++  MODRINTH_ID: rvrv6HY4
++  CURSEFORGE_ID: 1329766
++  LOADER: neoforge
++  GAME_VERSION: 1.21.1
++
+ jobs:
++  check:
++    name: Check
++    # 手動実行でも release/1.21.1 以外からは公開しない
++    if: github.ref == 'refs/heads/release/1.21.1'
++    runs-on: ubuntu-latest
++    timeout-minutes: 5
++    outputs:
++      version: ${{ steps.props.outputs.version }}
++      jar: ${{ steps.props.outputs.jar }}
++      tag: ${{ steps.props.outputs.tag }}
++      gradle_version: ${{ steps.props.outputs.gradle_version }}
++      modrinth: ${{ steps.targets.outputs.modrinth }}
++      curseforge: ${{ steps.targets.outputs.curseforge }}
++      github: ${{ steps.targets.outputs.github }}
++      publish: ${{ steps.targets.outputs.publish }}
++    steps:
++      - uses: actions/checkout@v7
++        with:
++          persist-credentials: false
++
++      - name: Read gradle.properties
++        id: props
++        run: |
++          prop() {
++            tr -d '\r' < gradle.properties | sed -n "/^$1[[:space:]]*=/{s/^[^=]*=[[:space:]]*//;s/[[:space:]]*\$//;p;q;}"
++          }
++          mod_id="$(prop mod_id)"
++          version="$(prop mod_version)"
++          minecraft_version="$(prop minecraft_version)"
++          # gradlew は使わず、wrapper の設定と同じバージョンの Gradle を setup-gradle で用意する
++          gradle_version="$(tr -d '\r' < gradle/wrapper/gradle-wrapper.properties | sed -nE 's#^distributionUrl=.*/gradle-(.+)-(bin|all)\.zip$#\1#p')"
++          if [ -z "$mod_id" ] || [ -z "$version" ] || [ -z "$gradle_version" ]; then
++            echo "::error::mod_id・mod_version・Gradle のバージョンを読み取れませんでした。"
++            exit 1
++          fi
++          # ビルドする Minecraft のバージョンと、公開先のバージョンを揃える
++          if [ "$minecraft_version" != "$GAME_VERSION" ]; then
++            echo "::error::gradle.properties の minecraft_version (${minecraft_version}) が ${GAME_VERSION} ではありません。"
++            exit 1
++          fi
++          # jar の名前は build.gradle の archivesName (= mod_id) とバージョン
++          jar="${mod_id}-${version}.jar"
++          tag="v${minecraft_version}-${version}"
++          echo "version=$version, jar=$jar, tag=$tag, gradle=$gradle_version"
++          {
++            echo "version=$version"
++            echo "jar=$jar"
++            echo "tag=$tag"
++            echo "gradle_version=$gradle_version"
++          } >> "$GITHUB_OUTPUT"
++
++      - name: Decide where to publish
++        id: targets
++        env:
++          VERSION: ${{ steps.props.outputs.version }}
++          TAG: ${{ steps.props.outputs.tag }}
++          GH_TOKEN: ${{ github.token }}
++          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
++          WANT_MODRINTH: ${{ inputs.modrinth }}
++          WANT_CURSEFORGE: ${{ inputs.curseforge }}
++          WANT_GITHUB: ${{ inputs.github }}
++          HAS_MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN != '' }}
++          HAS_CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN != '' }}
++        run: |
++          # このローダー・Minecraft バージョンの版に、同じバージョン番号があるか
++          if ! versions="$(curl -sS --fail -G \
++            -A "${GITHUB_REPOSITORY} publish workflow (GitHub Actions)" \
++            --data-urlencode "loaders=[\"${LOADER}\"]" \
++            --data-urlencode "game_versions=[\"${GAME_VERSION}\"]" \
++            "https://api.modrinth.com/v2/project/${MODRINTH_ID}/version")"; then
++            echo "::error::Modrinth の確認に失敗しました。"
++            exit 1
++          fi
++          if ! on_modrinth="$(jq -r --arg v "$VERSION" 'any(.[]; .version_number == $v)' <<< "$versions")"; then
++            echo "::error::Modrinth の応答を読み取れませんでした。"
++            exit 1
++          fi
++
++          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
++            on_github=true
++          else
++            on_github=false
++          fi
++
++          if [ "$MANUAL" = true ]; then
++            modrinth="$WANT_MODRINTH"
++            curseforge="$WANT_CURSEFORGE"
++            github="$WANT_GITHUB"
++            if [ "$modrinth" = true ] && [ "$on_modrinth" = true ]; then
++              echo "::error::${VERSION} (${LOADER} ${GAME_VERSION}) は Modrinth に公開済みです。Modrinth のチェックを外して実行してください。"
++              exit 1
++            fi
++          elif [ "$on_modrinth" = true ]; then
++            echo "::notice::${VERSION} (${LOADER} ${GAME_VERSION}) は Modrinth に公開済みなので、何もしません。公開するには mod_version を上げてください。"
++            modrinth=false
++            curseforge=false
++            github=false
++          else
++            modrinth=true
++            curseforge=true
++            github=true
++          fi
++
++          if [ "$github" = true ] && [ "$on_github" = true ]; then
++            echo "::notice::GitHub Release ${TAG} は既にあるので、作成しません。"
++            github=false
++          fi
++
++          if [ "$modrinth" = true ] && [ "$HAS_MODRINTH_TOKEN" != true ]; then
++            echo "::error::リポジトリシークレット MODRINTH_TOKEN が設定されていません。"
++            exit 1
++          fi
++          if [ "$curseforge" = true ] && [ "$HAS_CURSEFORGE_TOKEN" != true ]; then
++            echo "::error::リポジトリシークレット CURSEFORGE_TOKEN が設定されていません。"
++            exit 1
++          fi
++
++          if [ "$modrinth" = true ] || [ "$curseforge" = true ] || [ "$github" = true ]; then
++            publish=true
++          else
++            publish=false
++          fi
++          echo "modrinth=$modrinth, curseforge=$curseforge, github=$github"
++          {
++            echo "modrinth=$modrinth"
++            echo "curseforge=$curseforge"
++            echo "github=$github"
++            echo "publish=$publish"
++          } >> "$GITHUB_OUTPUT"
++
++  # ビルドするジョブには公開用のトークンを渡さない
++  build:
++    name: Build
++    needs: check
++    if: needs.check.outputs.publish == 'true'
++    runs-on: ubuntu-latest
++    timeout-minutes: 30
++    env:
++      VERSION: ${{ needs.check.outputs.version }}
++      JAR: ${{ needs.check.outputs.jar }}
++    steps:
++      - uses: actions/checkout@v7
++        with:
++          persist-credentials: false
++
++      - name: Extract changelog
++        run: |
++          if [ ! -f CHANGELOG.md ]; then
++            echo "::error::CHANGELOG.md がありません。"
++            exit 1
++          fi
++          mkdir -p dist
++          # 「## <version>」（「## [<version>]」でも可）の次の行から、次の「## 」見出しの手前までを取り出す
++          tr -d '\r' < CHANGELOG.md | awk -v v="$VERSION" '
++            $1 == "##" { if (found) exit; if ($2 == v || $2 == "[" v "]") { found = 1; next } }
++            found { lines[++n] = $0 }
++            END {
++              s = 1; while (s <= n && lines[s] ~ /^[ \t]*$/) s++
++              e = n; while (e >= s && lines[e] ~ /^[ \t]*$/) e--
++              for (i = s; i <= e; i++) print lines[i]
++            }' > dist/CHANGELOG.md
++          if [ ! -s dist/CHANGELOG.md ]; then
++            echo "::error file=CHANGELOG.md::CHANGELOG.md に「## ${VERSION}」の節が無いか、中身が空です。"
++            exit 1
++          fi
++          cat dist/CHANGELOG.md
++
++      - uses: actions/setup-java@v6
++        with:
++          distribution: temurin
++          java-version: 21
++
++      - uses: gradle/actions/setup-gradle@v6
++        with:
++          gradle-version: ${{ needs.check.outputs.gradle_version }}
++
++      - name: Build
++        run: gradle build
++
++      - name: Collect the jar
++        run: cp "build/libs/${JAR}" dist/
++
++      - uses: actions/upload-artifact@v7
++        with:
++          name: release
++          path: dist/
++          if-no-files-found: error
++
+   publish:
+-    uses: nanaios-minecraft-mods/mod-ci/.github/workflows/publish.yml@v1
++    name: Publish
++    needs: [check, build]
++    runs-on: ubuntu-latest
++    timeout-minutes: 15
+     permissions:
+       contents: write # GitHub Release とタグの作成
+-    with:
+-      name: 'Compact Mekanism Machines Plus'
+-      modrinth-id: rvrv6HY4
+-      curseforge-id: '1329766'
+-      dependencies: |
+-        mekanism(required)
+-        mekanismgenerators(required){modrinth:mekanism-generators}{curseforge:mekanism-generators}
+-      manual-modrinth: ${{ inputs.modrinth == true }}
+-      manual-curseforge: ${{ inputs.curseforge == true }}
+-      manual-github: ${{ inputs.github == true }}
+-    secrets:
+-      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+-      CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
++    env:
++      VERSION: ${{ needs.check.outputs.version }}
++      JAR: ${{ needs.check.outputs.jar }}
++      TAG: ${{ needs.check.outputs.tag }}
++    steps:
++      - uses: actions/download-artifact@v8
++        with:
++          name: release
++          path: dist
++
++      # 公開用のトークンを渡すので、サードパーティの Action はコミットで固定する
++      - uses: Kira-NT/mc-publish@c23376546a97f5ba7984e94445da359459b14419 # v3.3.2
++        with:
++          # トークンが空の公開先は mc-publish が飛ばす
++          modrinth-id: ${{ env.MODRINTH_ID }}
++          modrinth-token: ${{ needs.check.outputs.modrinth == 'true' && secrets.MODRINTH_TOKEN || '' }}
++          modrinth-featured: false # これまでのバージョンと同じく Featured にしない
++          modrinth-unfeature-mode: none # ほかのバージョンの Featured も外さない
++          curseforge-id: ${{ env.CURSEFORGE_ID }}
++          curseforge-token: ${{ needs.check.outputs.curseforge == 'true' && secrets.CURSEFORGE_TOKEN || '' }}
++          curseforge-name: ${{ env.JAR }} # CurseForge の表示名はこれまでどおりファイル名
++          github-token: ${{ needs.check.outputs.github == 'true' && github.token || '' }}
++          github-tag: ${{ env.TAG }}
++          github-commitish: ${{ github.sha }}
++          github-name: 'Compact Mekanism Machines Plus ${{ env.GAME_VERSION }}-${{ env.VERSION }}' # ほかの Minecraft 版の Release と見分けられるように
++          files: dist/${{ env.JAR }}
++          name: 'Compact Mekanism Machines Plus ${{ env.VERSION }}' # Modrinth のこれまでのバージョン名と同じ形
++          version: ${{ env.VERSION }}
++          changelog-file: dist/CHANGELOG.md
++          loaders: ${{ env.LOADER }}
++          game-versions: ${{ env.GAME_VERSION }}
++          environment: client | server
++          java: 21
++          # mod ID(種類){プラットフォーム:スラッグ}。スラッグを書かなければ mod ID がそのまま使われる
++          dependencies: |
++            mekanism(required)
++            mekanismgenerators(required){modrinth:mekanism-generators}{curseforge:mekanism-generators}
+diff --git a/build.gradle b/build.gradle
+index a75021a..ecc17c9 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,7 +2,7 @@ plugins {
+     id 'java-library'
+     id 'maven-publish'
+     id 'idea'
+-    id 'net.neoforged.moddev' version '2.0.88'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ version = mod_version
+@@ -34,17 +34,12 @@ base {
+     archivesName = mod_id
+ }
+ 
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+ neoForge {
+     // Specify the version of NeoForge to use.
+     version = project.neo_version
+ 
+-    parchment {
+-        mappingsVersion = project.parchment_mappings_version
+-        minecraftVersion = project.parchment_minecraft_version
+-    }
+-
+     accessTransformers = [
+             file('src/main/templates/META-INF/accesstransformer.cfg')
+     ]
+@@ -117,13 +112,12 @@ neoForge {
+ sourceSets.main.resources { srcDir 'src/generated/resources' }
+ 
+ 
++def oalgocraftModsDir = file(findProperty("oalgocraftModsDir") ?: System.getenv("OALGO_MODS_DIR") ?: "../../../../oalgocraft-boot/server-w22-jdk26/mods")
+ dependencies {
+-    implementation "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+-
+-    implementation "mekanism:Mekanism:${mekanism_version}"
+-    runtimeOnly "mekanism:Mekanism:${mekanism_version}:additions"
+-    implementation "mekanism:Mekanism:${mekanism_version}:generators"
+-    runtimeOnly "mekanism:Mekanism:${mekanism_version}:tools"
++    compileOnly files(
++        new File(oalgocraftModsDir, 'Mekanism-Suite-26.4.jar'),
++        new File(oalgocraftModsDir, 'jei-26.4-neoforge-32.4.0.8.jar')
++    )
+ }
+ 
+ // This block of code expands all declared replace properties in the specified resource targets.
+diff --git a/gradle.properties b/gradle.properties
+index a249e54..31e62ae 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,13 +1,13 @@
+-org.gradle.jvmargs=-Xmx8G
+-org.gradle.daemon=true
++org.gradle.daemon=false
++org.gradle.jvmargs=-Xmx2G
+ org.gradle.parallel=true
+ org.gradle.caching=true
+ org.gradle.configuration-cache=true
+-minecraft_version=1.21.1
+-minecraft_version_range=[1.21.1,1.22)
+-neo_version=21.1.207
+-neo_version_range=[21,)
+-loader_version_range=[4,)
++minecraft_version=26.4
++minecraft_version_range=[26.4,26.5)
++neo_version=26.4.0.32-beta
++neo_version_range=[26.4.0,)
++loader_version_range=[13,)
+ parchment_minecraft_version=1.21.8
+ parchment_mappings_version=2025.07.20
+ mod_id=compactmekanismmachinesplus
+diff --git a/settings.gradle b/settings.gradle
+index 93f1b80..95540d1 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -1,13 +1,11 @@
+ pluginManagement {
+     repositories {
++        mavenLocal()
+         gradlePluginPortal()
+-        maven {
+-            name = 'MinecraftForge'
+-            url = 'https://maven.minecraftforge.net/'
+-        }
++        maven { url = 'https://maven.neoforged.net/releases' }
+     }
+ }
+ 
+ plugins {
+-    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.7.0'
++    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/CompactPlusClientRegistration.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/CompactPlusClientRegistration.java
+index 2bf5c9a..b925926 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/CompactPlusClientRegistration.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/CompactPlusClientRegistration.java
+@@ -3,24 +3,28 @@ package com.nanaios.CompactMekanismMachinesPlus.client;
+ import com.nanaios.CompactMekanismMachinesPlus.client.gui.*;
+ import com.nanaios.CompactMekanismMachinesPlus.common.CompactMekanismMachinesPlus;
+ import com.nanaios.CompactMekanismMachinesPlus.common.registries.CompactPlusContainerTypes;
+-import mekanism.client.ClientRegistrationUtil;
++import mekanism.client.registration.MenuScreenDeferredRegister;
+ import net.neoforged.api.distmarker.Dist;
+-import net.neoforged.bus.api.SubscribeEvent;
+-import net.neoforged.fml.common.EventBusSubscriber;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.bus.api.IEventBus;
++import net.neoforged.fml.common.Mod;
+ 
+-@EventBusSubscriber(modid = CompactMekanismMachinesPlus.MODID, value = Dist.CLIENT)
++@Mod(value = CompactMekanismMachinesPlus.MODID, dist = Dist.CLIENT)
+ public class CompactPlusClientRegistration {
+ 
+-    @SubscribeEvent
+-    public static void registerScreens(RegisterMenuScreensEvent event) {
+-        ClientRegistrationUtil.registerScreen(event,CompactPlusContainerTypes.COMPACT_FUSION_REACTOR, GuiFusionReactorController::new);
+-        ClientRegistrationUtil.registerScreen(event,CompactPlusContainerTypes.COMPACT_FUSION_REACTOR_FUEL, GuiFusionReactorFuel::new);
+-        ClientRegistrationUtil.registerScreen(event,CompactPlusContainerTypes.COMPACT_FUSION_REACTOR_HEAT, GuiFusionReactorHeat::new);
+-        ClientRegistrationUtil.registerScreen(event,CompactPlusContainerTypes.COMPACT_FUSION_REACTOR_STATS, GuiFusionReactorStats::new);
+-        ClientRegistrationUtil.registerScreen(event,CompactPlusContainerTypes.COMPACT_SPS, GuiSPS::new);
+-        ClientRegistrationUtil.registerScreen(event,CompactPlusContainerTypes.COMPACT_THERMOELECTRIC_BOILER, GuiBoilerMain::new);
+-        ClientRegistrationUtil.registerScreen(event,CompactPlusContainerTypes.BOILER_STATS, GuiBoilerStats::new);
+-        ClientRegistrationUtil.registerScreen(event,CompactPlusContainerTypes.BOILER_CONFIG, GuiBoilerConfig::new);
++    public static final MenuScreenDeferredRegister SCREENS = new MenuScreenDeferredRegister(CompactMekanismMachinesPlus.MODID);
++
++    static {
++        SCREENS.register(CompactPlusContainerTypes.COMPACT_FUSION_REACTOR, GuiFusionReactorController::new);
++        SCREENS.register(CompactPlusContainerTypes.COMPACT_FUSION_REACTOR_FUEL, GuiFusionReactorFuel::new);
++        SCREENS.register(CompactPlusContainerTypes.COMPACT_FUSION_REACTOR_HEAT, GuiFusionReactorHeat::new);
++        SCREENS.register(CompactPlusContainerTypes.COMPACT_FUSION_REACTOR_STATS, GuiFusionReactorStats::new);
++        SCREENS.register(CompactPlusContainerTypes.COMPACT_SPS, GuiSPS::new);
++        SCREENS.register(CompactPlusContainerTypes.COMPACT_THERMOELECTRIC_BOILER, GuiBoilerMain::new);
++        SCREENS.register(CompactPlusContainerTypes.BOILER_STATS, GuiBoilerStats::new);
++        SCREENS.register(CompactPlusContainerTypes.BOILER_CONFIG, GuiBoilerConfig::new);
++    }
++
++    public CompactPlusClientRegistration(IEventBus modEventBus) {
++        SCREENS.register(modEventBus);
+     }
+ }
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiBoilerConfig.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiBoilerConfig.java
+index 0952557..2702d68 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiBoilerConfig.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiBoilerConfig.java
+@@ -12,7 +12,7 @@ import mekanism.common.network.PacketUtils;
+ import mekanism.common.util.MekanismUtils;
+ import mekanism.common.util.UnitDisplayUtils;
+ import mekanism.common.util.text.InputValidator;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+ import org.jetbrains.annotations.NotNull;
+@@ -38,17 +38,17 @@ public class GuiBoilerConfig extends GuiBoilerInfo{
+ 
+         dispersersYField = addRenderableWidget(new GuiTextField(this,28,41,26,11));
+         dispersersYField.setInputValidator(InputValidator.DIGIT)
+-                .setEnterHandler(this::setDispersersY)
++                .setEnterHandler(field -> setDispersersY())
+                 .setMaxLength(2);
+ 
+         superHeatingElementsField = addRenderableWidget(new GuiTextField(this, 33, 91, 46, 11));
+         superHeatingElementsField.setInputValidator(InputValidator.DIGIT)
+-                .setEnterHandler(this::setSuperHeatingElements)
++                .setEnterHandler(field -> setSuperHeatingElements())
+                 .setMaxLength(4);
+     }
+ 
+     @Override
+-    protected void drawForegroundText(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY) {
++    protected void drawForegroundText(@NotNull GuiGraphicsExtractor guiGraphics) {
+         renderTitleText(guiGraphics);
+ 
+         drawString(guiGraphics, CompactPlusLang.DISPERSERS_Y.translate(tile.getDispersersY()), 8,26,titleTextColor());
+@@ -58,7 +58,7 @@ public class GuiBoilerConfig extends GuiBoilerInfo{
+         drawString(guiGraphics ,Component.literal("-1 <"),8,93,titleTextColor());
+         drawString(guiGraphics ,Component.literal("< " + (tile.maxSuperHeatingElements + 1)),88,93,titleTextColor());
+ 
+-        super.drawForegroundText(guiGraphics, mouseX, mouseY);
++        super.drawForegroundText(guiGraphics);
+     }
+ 
+     private void setSuperHeatingElements() {
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiBoilerMain.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiBoilerMain.java
+index 5c3a51b..7b6d22a 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiBoilerMain.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiBoilerMain.java
+@@ -9,6 +9,7 @@ import com.nanaios.CompactMekanismMachinesPlus.client.gui.element.GuiBoilerTab;
+ import com.nanaios.CompactMekanismMachinesPlus.client.gui.element.GuiBoilerTab.BoilerTab;
+ import mekanism.api.text.EnumColor;
+ import mekanism.client.gui.GuiConfigurableTile;
++import mekanism.client.gui.IGuiWrapper;
+ import mekanism.client.gui.element.GuiInnerScreen;
+ import mekanism.client.gui.element.bar.GuiBar.IBarInfoHandler;
+ import mekanism.client.gui.element.bar.GuiVerticalRateBar;
+@@ -25,7 +26,7 @@ import mekanism.common.util.HeatUtils;
+ import mekanism.common.util.MekanismUtils;
+ import mekanism.common.util.UnitDisplayUtils.TemperatureUnit;
+ import mekanism.common.util.text.TextUtils;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+ import org.jetbrains.annotations.NotNull;
+@@ -33,9 +34,8 @@ import org.jetbrains.annotations.NotNull;
+ public class GuiBoilerMain extends GuiConfigurableTile<TileEntityCompactThermoelectricBoiler, MekanismTileContainer<TileEntityCompactThermoelectricBoiler>> implements ILegacyFontRenderer {
+ 
+     public GuiBoilerMain(MekanismTileContainer<TileEntityCompactThermoelectricBoiler> container, Inventory inv, Component title) {
+-        super(container, inv, title);
++        super(container, inv, title, 176 + 40, 166);
+         dynamicSlots = true;
+-        imageWidth += 40;
+         inventoryLabelY += 2;
+         titleLabelY = 5;
+     }
+@@ -43,13 +43,13 @@ public class GuiBoilerMain extends GuiConfigurableTile<TileEntityCompactThermoel
+     @Override
+     protected void addGuiElements() {
+         super.addGuiElements();
+-        addRenderableWidget(new GuiInnerScreen(this, 54, 23, 110, 40, () -> List.of(MekanismLang.TEMPERATURE.translate(MekanismUtils.getTemperatureDisplay(tile.getTotalTemperature(), TemperatureUnit.KELVIN, true)),
++        addRenderableWidget(new GuiInnerScreen(this, 54, 23, 110, 40, () -> List.of(MekanismLang.TEMPERATURE.translate(MekanismUtils.getTemperatureDisplay(tile.heatCapacitor.getTemperature(), TemperatureUnit.KELVIN, true)),
+                 MekanismLang.BOIL_RATE.translate(TextUtils.format(tile.lastBoilRate)), MekanismLang.MAX_BOIL_RATE.translate(TextUtils.format(tile.lastMaxBoil)))).padding(3).recipeViewerCategories(RecipeViewerRecipeType.BOILER));
+         addRenderableWidget(new GuiBoilerTab(this, tile, BoilerTab.STAT));
+         addRenderableWidget(new GuiBoilerTab(this, tile, BoilerTab.CONFIG));
+         addRenderableWidget(new GuiVerticalRateBar(this, new IBarInfoHandler() {
+             @Override
+-            public Component getTooltip() {
++            public Component getTooltip(IGuiWrapper gui) {
+                 return MekanismLang.BOIL_RATE.translate(TextUtils.format(tile.lastBoilRate));
+             }
+ 
+@@ -60,7 +60,7 @@ public class GuiBoilerMain extends GuiConfigurableTile<TileEntityCompactThermoel
+         }, 44, 13));
+         addRenderableWidget(new GuiVerticalRateBar(this, new IBarInfoHandler() {
+             @Override
+-            public Component getTooltip() {
++            public Component getTooltip(IGuiWrapper gui) {
+                 return MekanismLang.MAX_BOIL_RATE.translate(TextUtils.format(tile.lastMaxBoil));
+             }
+ 
+@@ -70,13 +70,13 @@ public class GuiBoilerMain extends GuiConfigurableTile<TileEntityCompactThermoel
+                                    (tile.superHeatingElements * MekanismConfig.general.superheatingHeatTransfer.get()));
+             }
+         }, 164, 13));
+-        addRenderableWidget(new GuiChemicalGauge(() -> tile.superheatedCoolantTank, () -> tile.getChemicalTanks(null), GaugeType.STANDARD, this, 6, 13)
++        addRenderableWidget(new GuiChemicalGauge(() -> tile.superheatedCoolantTank, tile::getChemicalTanks, GaugeType.STANDARD, this, 6, 13)
+               .setLabel(MekanismLang.BOILER_HEATED_COOLANT_TANK.translateColored(EnumColor.ORANGE)));
+-        addRenderableWidget(new GuiFluidGauge(() -> tile.waterTank, () -> tile.getFluidTanks(null), GaugeType.STANDARD, this, 26, 13)
++        addRenderableWidget(new GuiFluidGauge(() -> tile.waterTank, tile::getFluidTanks, GaugeType.STANDARD, this, 26, 13)
+               .setLabel(MekanismLang.BOILER_WATER_TANK.translateColored(EnumColor.INDIGO)));
+-        addRenderableWidget(new GuiChemicalGauge(() -> tile.steamTank, () -> tile.getChemicalTanks(null), GaugeType.STANDARD, this, 172, 13)
++        addRenderableWidget(new GuiChemicalGauge(() -> tile.steamTank, tile::getChemicalTanks, GaugeType.STANDARD, this, 172, 13)
+               .setLabel(MekanismLang.BOILER_STEAM_TANK.translateColored(EnumColor.GRAY)));
+-        addRenderableWidget(new GuiChemicalGauge(() -> tile.cooledCoolantTank, () -> tile.getChemicalTanks(null), GaugeType.STANDARD, this, 192, 13)
++        addRenderableWidget(new GuiChemicalGauge(() -> tile.cooledCoolantTank, tile::getChemicalTanks, GaugeType.STANDARD, this, 192, 13)
+               .setLabel(MekanismLang.BOILER_COOLANT_TANK.translateColored(EnumColor.AQUA)));
+         addRenderableWidget(new GuiHeatTab(this, () -> {
+             Component environment = MekanismUtils.getTemperatureDisplay(tile.lastEnvironmentLoss, TemperatureUnit.KELVIN, false);
+@@ -91,9 +91,9 @@ public class GuiBoilerMain extends GuiConfigurableTile<TileEntityCompactThermoel
+     }
+ 
+     @Override
+-    protected void drawForegroundText(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY) {
++    protected void drawForegroundText(@NotNull GuiGraphicsExtractor guiGraphics) {
+         renderTitleText(guiGraphics);
+         drawString(guiGraphics, playerInventoryTitle, inventoryLabelX, inventoryLabelY, titleTextColor());
+-        super.drawForegroundText(guiGraphics, mouseX, mouseY);
++        super.drawForegroundText(guiGraphics);
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiBoilerStats.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiBoilerStats.java
+index ee8959e..2cb41a9 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiBoilerStats.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiBoilerStats.java
+@@ -4,6 +4,7 @@ import java.util.Collections;
+ 
+ import com.nanaios.CompactMekanismMachinesPlus.common.tile.TileEntityCompactThermoelectricBoiler;
+ import com.nanaios.CompactMekanismMachinesPlus.client.gui.element.GuiBoilerTab.BoilerTab;
++import mekanism.api.chemical.ChemicalResource;
+ import mekanism.api.math.MathUtils;
+ import mekanism.client.gui.element.graph.GuiLongGraph;
+ import mekanism.client.gui.element.tab.GuiHeatTab;
+@@ -14,9 +15,10 @@ import mekanism.common.util.HeatUtils;
+ import mekanism.common.util.MekanismUtils;
+ import mekanism.common.util.UnitDisplayUtils.TemperatureUnit;
+ import mekanism.common.util.text.TextUtils;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
++import net.neoforged.neoforge.transfer.fluid.FluidResource;
+ import org.jetbrains.annotations.NotNull;
+ 
+ public class GuiBoilerStats extends GuiBoilerInfo{
+@@ -36,26 +38,19 @@ public class GuiBoilerStats extends GuiBoilerInfo{
+             Component environment = MekanismUtils.getTemperatureDisplay(tile.lastEnvironmentLoss, TemperatureUnit.KELVIN, false);
+             return Collections.singletonList(MekanismLang.DISSIPATED_RATE.translate(environment));
+         }));
+-        boilGraph = addRenderableWidget(new GuiLongGraph(this, 7, 82, 162, 38, MekanismLang.BOIL_RATE::translate));
+-        maxGraph = addRenderableWidget(new GuiLongGraph(this, 7, 121, 162, 38, MekanismLang.MAX_BOIL_RATE::translate));
++        boilGraph = addRenderableWidget(new GuiLongGraph(this, 7, 82, 162, 38, () -> tile.lastBoilRate, data -> MekanismLang.BOIL_RATE.translate(TextUtils.format(data))));
++        maxGraph = addRenderableWidget(new GuiLongGraph(this, 7, 121, 162, 38, () -> tile.lastMaxBoil, data -> MekanismLang.MAX_BOIL_RATE.translate(TextUtils.format(data))));
+         maxGraph.enableFixedScale(MathUtils.clampToLong((MekanismConfig.general.superheatingHeatTransfer.get() * tile.superHeatingElements) / HeatUtils.getWaterThermalEnthalpy()));
+     }
+ 
+     @Override
+-    protected void drawForegroundText(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY) {
++    protected void drawForegroundText(@NotNull GuiGraphicsExtractor guiGraphics) {
+         drawCenteredText(guiGraphics, title, 0, imageWidth, titleLabelY, titleTextColor());
+-        drawString(guiGraphics, MekanismLang.BOILER_MAX_WATER.translate(TextUtils.format(tile.waterTank.getCapacity())), 8, 26, titleTextColor());
+-        drawString(guiGraphics, MekanismLang.BOILER_MAX_STEAM.translate(TextUtils.format(tile.steamTank.getCapacity())), 8, 35, titleTextColor());
++        drawString(guiGraphics, MekanismLang.BOILER_MAX_WATER.translate(TextUtils.format(tile.waterTank.capacityAsLong(FluidResource.EMPTY))), 8, 26, titleTextColor());
++        drawString(guiGraphics, MekanismLang.BOILER_MAX_STEAM.translate(TextUtils.format(tile.steamTank.capacityAsLong(ChemicalResource.EMPTY))), 8, 35, titleTextColor());
+         drawString(guiGraphics, MekanismLang.BOILER_HEAT_TRANSFER.translate(), 8, 49, subheadingTextColor());
+         drawString(guiGraphics, MekanismLang.BOILER_HEATERS.translate(tile.superHeatingElements), 14, 58, titleTextColor());
+         drawString(guiGraphics, MekanismLang.BOILER_CAPACITY.translate(TextUtils.format(tile.getBoilCapacity())), 8, 72, titleTextColor());
+-        super.drawForegroundText(guiGraphics, mouseX, mouseY);
+-    }
+-
+-    @Override
+-    public void containerTick() {
+-        super.containerTick();
+-        boilGraph.addData(tile.lastBoilRate);
+-        maxGraph.addData(tile.lastMaxBoil);
++        super.drawForegroundText(guiGraphics);
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorController.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorController.java
+index 52f8c61..754250b 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorController.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorController.java
+@@ -16,9 +16,8 @@ import mekanism.common.MekanismLang;
+ import mekanism.common.inventory.container.tile.MekanismTileContainer;
+ import mekanism.common.util.MekanismUtils;
+ import mekanism.common.util.UnitDisplayUtils.TemperatureUnit;
+-import mekanism.common.util.text.EnergyDisplay;
+ import mekanism.generators.common.GeneratorsLang;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+ import org.jetbrains.annotations.NotNull;
+@@ -35,9 +34,9 @@ public class GuiFusionReactorController extends GuiConfigurableTile<TileEntityCo
+     protected void addGuiElements() {
+         super.addGuiElements();
+ 
+-        addRenderableWidget(new GuiEnergyTab(this, () -> {
+-            return List.of(MekanismLang.STORING.translate(EnergyDisplay.of(tile.energyContainer)),
+-                    GeneratorsLang.PRODUCING_AMOUNT.translate(EnergyDisplay.of(tile.getPassiveGeneration(false, true))));
++        addRenderableWidget(new GuiEnergyTab(this, gui -> {
++            return List.of(MekanismLang.STORING.translate(gui.energyDisplayOf(tile.energyContainer)),
++                    GeneratorsLang.PRODUCING_AMOUNT.translate(gui.energyDisplayOf(tile.getPassiveGeneration(false, true))));
+         }));
+         addRenderableWidget(new GuiHeatTab(this, () -> {
+             Component transfer = MekanismUtils.getTemperatureDisplay(tile.lastTransferLoss, TemperatureUnit.KELVIN, false);
+@@ -60,12 +59,12 @@ public class GuiFusionReactorController extends GuiConfigurableTile<TileEntityCo
+     }
+ 
+     @Override
+-    protected void drawForegroundText(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY) {
++    protected void drawForegroundText(@NotNull GuiGraphicsExtractor guiGraphics) {
+         renderTitleText(guiGraphics);
+         drawString(guiGraphics, MekanismLang.MULTIBLOCK_FORMED.translate(), 8, 16, titleTextColor());
+         if(tile.isBurning()) {
+             drawString(guiGraphics, CompactPlusLang.FUSION_REACTOR_ACTIVE.translate(),8, 26, titleTextColor());
+         }
+-        super.drawForegroundText(guiGraphics, mouseX, mouseY);
++        super.drawForegroundText(guiGraphics);
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorFuel.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorFuel.java
+index 15953d2..e4d3309 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorFuel.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorFuel.java
+@@ -14,7 +14,7 @@ import mekanism.common.inventory.container.tile.EmptyTileContainer;
+ import mekanism.common.network.PacketUtils;
+ import mekanism.common.util.text.InputValidator;
+ import mekanism.generators.common.GeneratorsLang;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+ import org.jetbrains.annotations.NotNull;
+@@ -30,26 +30,26 @@ public class GuiFusionReactorFuel extends GuiFusionReactorInfo {
+     @Override
+     protected void addGuiElements() {
+         super.addGuiElements();
+-        addRenderableWidget(new GuiChemicalGauge(() -> tile.deuteriumTank, () -> tile.getChemicalTanks(null), GaugeType.SMALL, this, 25, 64));
+-        addRenderableWidget(new GuiChemicalGauge(() -> tile.fuelTank, () -> tile.getChemicalTanks(null), GaugeType.STANDARD, this, 79, 50));
+-        addRenderableWidget(new GuiChemicalGauge(() -> tile.tritiumTank, () -> tile.getChemicalTanks(null), GaugeType.SMALL, this, 133, 64));
++        addRenderableWidget(new GuiChemicalGauge(() -> tile.deuteriumTank, tile::getChemicalTanks, GaugeType.SMALL, this, 25, 64));
++        addRenderableWidget(new GuiChemicalGauge(() -> tile.fuelTank, tile::getChemicalTanks, GaugeType.STANDARD, this, 79, 50));
++        addRenderableWidget(new GuiChemicalGauge(() -> tile.tritiumTank, tile::getChemicalTanks, GaugeType.SMALL, this, 133, 64));
+         addRenderableWidget(new GuiProgress(() -> tile.isBurning(), ProgressType.SMALL_RIGHT, this, 47, 76));
+         addRenderableWidget(new GuiProgress(() -> tile.isBurning(), ProgressType.SMALL_LEFT, this, 101, 76));
+         addRenderableWidget(new GuiFusionReactorTab(this, tile, FusionReactorTab.HEAT));
+         addRenderableWidget(new GuiFusionReactorTab(this, tile, FusionReactorTab.STAT));
+         injectionRateField = addRenderableWidget(new GuiTextField(this, 98, 115, 26, 11));
+-        injectionRateField.setFocused(true);
+         injectionRateField.setInputValidator(InputValidator.DIGIT)
+-              .setEnterHandler(this::setInjection)
++              .setEnterHandler(field -> setInjection())
+               .setMaxLength(2);
++        setInitialFocus(injectionRateField);
+     }
+ 
+     @Override
+-    protected void drawForegroundText(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY) {
++    protected void drawForegroundText(@NotNull GuiGraphicsExtractor guiGraphics) {
+         renderTitleText(guiGraphics);
+         drawScrollingString(guiGraphics, GeneratorsLang.REACTOR_INJECTION_RATE.translate(tile.getInjectionRate()), 0, 35, TextAlignment.CENTER, titleTextColor(), 16, false);
+         drawScrollingString(guiGraphics, GeneratorsLang.REACTOR_EDIT_RATE.translate(), 4, 117, TextAlignment.RIGHT, titleTextColor(), 99, 2, false);
+-        super.drawForegroundText(guiGraphics, mouseX, mouseY);
++        super.drawForegroundText(guiGraphics);
+     }
+ 
+     private void setInjection() {
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorHeat.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorHeat.java
+index d25c787..586b6e4 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorHeat.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorHeat.java
+@@ -3,6 +3,7 @@ package com.nanaios.CompactMekanismMachinesPlus.client.gui;
+ import com.nanaios.CompactMekanismMachinesPlus.client.gui.element.GuiFusionReactorTab;
+ import com.nanaios.CompactMekanismMachinesPlus.client.gui.element.GuiFusionReactorTab.FusionReactorTab;
+ import com.nanaios.CompactMekanismMachinesPlus.common.tile.TileEntityCompactFusionReactor;
++import mekanism.api.chemical.ChemicalResource;
+ import mekanism.client.gui.element.gauge.*;
+ import mekanism.client.gui.element.gauge.GuiNumberGauge.INumberInfoHandler;
+ import mekanism.client.gui.element.progress.GuiProgress;
+@@ -13,7 +14,7 @@ import mekanism.common.inventory.container.tile.EmptyTileContainer;
+ import mekanism.common.util.MekanismUtils;
+ import mekanism.common.util.UnitDisplayUtils.TemperatureUnit;
+ import mekanism.generators.common.GeneratorsLang;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+@@ -34,7 +35,7 @@ public class GuiFusionReactorHeat extends GuiFusionReactorInfo {
+         addRenderableWidget(new GuiNumberGauge(new INumberInfoHandler() {
+             @Override
+             public TextureAtlasSprite getIcon() {
+-                return MekanismRenderer.getBaseFluidTexture(Fluids.LAVA, FluidTextureType.STILL);
++                return MekanismRenderer.getFluidTexture(Fluids.LAVA, FluidTextureType.STILL);
+             }
+ 
+             @Override
+@@ -58,7 +59,7 @@ public class GuiFusionReactorHeat extends GuiFusionReactorInfo {
+         addRenderableWidget(new GuiNumberGauge(new INumberInfoHandler() {
+             @Override
+             public TextureAtlasSprite getIcon() {
+-                return MekanismRenderer.getBaseFluidTexture(Fluids.LAVA, FluidTextureType.STILL);
++                return MekanismRenderer.getFluidTexture(Fluids.LAVA, FluidTextureType.STILL);
+             }
+ 
+             @Override
+@@ -79,18 +80,18 @@ public class GuiFusionReactorHeat extends GuiFusionReactorInfo {
+         }, GaugeType.STANDARD, this, 61, 50));
+         addRenderableWidget(new GuiProgress(() -> tile.getCaseTemp() > 0, ProgressType.SMALL_RIGHT, this, 83, 61));
+         addRenderableWidget(new GuiProgress(() -> {
+-            return tile.getCaseTemp() > 0 && !tile.waterTank.isEmpty() && tile.steamTank.getStored() < tile.steamTank.getCapacity();
++            return tile.getCaseTemp() > 0 && !tile.waterTank.isEmpty() && tile.steamTank.amountAsLong() < tile.steamTank.capacityAsLong(ChemicalResource.EMPTY);
+         }, ProgressType.SMALL_RIGHT, this, 83, 91));
+-        addRenderableWidget(new GuiFluidGauge(() -> tile.waterTank, () -> tile.getFluidTanks(null), GaugeType.SMALL, this, 115, 84));
+-        addRenderableWidget(new GuiChemicalGauge(() -> tile.steamTank, () -> tile.getChemicalTanks(null), GaugeType.SMALL, this, 151, 84));
++        addRenderableWidget(new GuiFluidGauge(() -> tile.waterTank, tile::getFluidTanks, GaugeType.SMALL, this, 115, 84));
++        addRenderableWidget(new GuiChemicalGauge(() -> tile.steamTank, tile::getChemicalTanks, GaugeType.SMALL, this, 151, 84));
+         addRenderableWidget(new GuiEnergyGauge(tile.energyContainer, GaugeType.SMALL, this, 115, 46));
+         addRenderableWidget(new GuiFusionReactorTab(this, tile, FusionReactorTab.FUEL));
+         addRenderableWidget(new GuiFusionReactorTab(this, tile, FusionReactorTab.STAT));
+     }
+ 
+     @Override
+-    protected void drawForegroundText(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY) {
++    protected void drawForegroundText(@NotNull GuiGraphicsExtractor guiGraphics) {
+         renderTitleText(guiGraphics);
+-        super.drawForegroundText(guiGraphics, mouseX, mouseY);
++        super.drawForegroundText(guiGraphics);
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorInfo.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorInfo.java
+index cb67839..a3e610e 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorInfo.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorInfo.java
+@@ -8,6 +8,7 @@ import mekanism.client.gui.GuiMekanismTile;
+ import mekanism.client.gui.element.button.MekanismImageButton;
+ import mekanism.client.gui.element.tab.GuiEnergyTab;
+ import mekanism.client.gui.element.tab.GuiHeatTab;
++import mekanism.client.gui.tooltip.TooltipUtils;
+ import mekanism.common.Mekanism;
+ import mekanism.common.MekanismLang;
+ import mekanism.common.inventory.container.tile.EmptyTileContainer;
+@@ -15,7 +16,6 @@ import mekanism.common.network.PacketUtils;
+ import mekanism.common.network.to_server.button.PacketTileButtonPress;
+ import mekanism.common.util.MekanismUtils;
+ import mekanism.common.util.UnitDisplayUtils.TemperatureUnit;
+-import mekanism.common.util.text.EnergyDisplay;
+ import mekanism.generators.common.GeneratorsLang;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+@@ -30,11 +30,12 @@ public abstract class GuiFusionReactorInfo extends GuiMekanismTile<TileEntityCom
+     @Override
+     protected void addGuiElements() {
+         super.addGuiElements();
+-        addRenderableWidget(new MekanismImageButton(this, 6, 6, 14, getButtonLocation("back"),
+-              (element, mouseX, mouseY) -> PacketUtils.sendToServer(new PacketTileButtonPress(PacketTileButtonPress.ClickedTileButton.BACK_BUTTON, ((GuiFusionReactorInfo) element.gui()).tile))));
+-        addRenderableWidget(new GuiEnergyTab(this, () -> {
+-            return List.of(MekanismLang.STORING.translate(EnergyDisplay.of(tile.energyContainer)),
+-                  GeneratorsLang.PRODUCING_AMOUNT.translate(EnergyDisplay.of(tile.getPassiveGeneration(false, true))));
++        addRenderableWidget(new MekanismImageButton(this, 6, 6, 14, Mekanism.rl("button/back"),
++              (element, mouseX, mouseY) -> PacketUtils.sendToServer(new PacketTileButtonPress(PacketTileButtonPress.ClickedTileButton.BACK_BUTTON, ((GuiFusionReactorInfo) element.gui()).tile))))
++                .setTooltip(TooltipUtils.BACK);
++        addRenderableWidget(new GuiEnergyTab(this, gui -> {
++            return List.of(MekanismLang.STORING.translate(gui.energyDisplayOf(tile.energyContainer)),
++                  GeneratorsLang.PRODUCING_AMOUNT.translate(gui.energyDisplayOf(tile.getPassiveGeneration(false, true))));
+         }));
+         addRenderableWidget(new GuiHeatTab(this, () -> {
+             Component transfer = MekanismUtils.getTemperatureDisplay(tile.lastTransferLoss, TemperatureUnit.KELVIN, false);
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorStats.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorStats.java
+index c5f02c5..e4476b5 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorStats.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiFusionReactorStats.java
+@@ -7,10 +7,9 @@ import mekanism.api.text.EnumColor;
+ import mekanism.common.inventory.container.tile.EmptyTileContainer;
+ import mekanism.common.util.MekanismUtils;
+ import mekanism.common.util.UnitDisplayUtils.TemperatureUnit;
+-import mekanism.common.util.text.EnergyDisplay;
+ import mekanism.common.util.text.TextUtils;
+ import mekanism.generators.common.GeneratorsLang;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+ import org.jetbrains.annotations.NotNull;
+@@ -29,10 +28,10 @@ public class GuiFusionReactorStats extends GuiFusionReactorInfo {
+     }
+ 
+     @Override
+-    protected void drawForegroundText(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY) {
++    protected void drawForegroundText(@NotNull GuiGraphicsExtractor guiGraphics) {
+         renderTitleText(guiGraphics);
+         int indentation = 4;
+-        int textArea = getXSize() - indentation;
++        int textArea = getImageWidth() - indentation;
+         drawScrollingString(guiGraphics,GeneratorsLang.REACTOR_PASSIVE.translateColored(EnumColor.DARK_GREEN),
+                 0, 26, TextAlignment.LEFT, titleTextColor(), 6, false);
+         drawScrollingString(guiGraphics, GeneratorsLang.REACTOR_MIN_INJECTION.translate(tile.getMinInjectionRate(false)),
+@@ -43,7 +42,7 @@ public class GuiFusionReactorStats extends GuiFusionReactorInfo {
+                 indentation, 56, TextAlignment.LEFT, titleTextColor(), textArea, 6, false);
+         drawScrollingString(guiGraphics, GeneratorsLang.REACTOR_MAX_CASING.translate(MekanismUtils.getTemperatureDisplay(tile.getMaxCasingTemperature(false), TemperatureUnit.KELVIN, true)),
+                 indentation, 66, TextAlignment.LEFT, titleTextColor(), textArea, 6, false);
+-        drawScrollingString(guiGraphics, GeneratorsLang.REACTOR_PASSIVE_RATE.translate(EnergyDisplay.of(tile.getPassiveGeneration(false, false))),
++        drawScrollingString(guiGraphics, GeneratorsLang.REACTOR_PASSIVE_RATE.translate(energyDisplayOf(tile.getPassiveGeneration(false, false))),
+                 indentation, 76, TextAlignment.LEFT, titleTextColor(), textArea, 6, false);
+ 
+         drawScrollingString(guiGraphics,GeneratorsLang.REACTOR_ACTIVE.translateColored(EnumColor.DARK_BLUE),
+@@ -56,11 +55,11 @@ public class GuiFusionReactorStats extends GuiFusionReactorInfo {
+                 indentation, 122, TextAlignment.LEFT, titleTextColor(), textArea, 6, false);
+         drawScrollingString(guiGraphics, GeneratorsLang.REACTOR_MAX_CASING.translate(MekanismUtils.getTemperatureDisplay(tile.getMaxCasingTemperature(true), TemperatureUnit.KELVIN, true)),
+                 indentation, 132, TextAlignment.LEFT, titleTextColor(), textArea, 6, false);
+-        drawScrollingString(guiGraphics, GeneratorsLang.REACTOR_PASSIVE_RATE.translate(EnergyDisplay.of(tile.getPassiveGeneration(true, false))),
++        drawScrollingString(guiGraphics, GeneratorsLang.REACTOR_PASSIVE_RATE.translate(energyDisplayOf(tile.getPassiveGeneration(true, false))),
+                 indentation, 142, TextAlignment.LEFT, titleTextColor(), textArea, 6, false);
+         drawScrollingString(guiGraphics, GeneratorsLang.REACTOR_STEAM_PRODUCTION.translate(TextUtils.format(tile.getSteamPerTick(false))),
+                 indentation, 152, TextAlignment.LEFT, titleTextColor(), textArea, 6, false);
+ 
+-        super.drawForegroundText(guiGraphics, mouseX, mouseY);
++        super.drawForegroundText(guiGraphics);
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiSPS.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiSPS.java
+index 81fb32a..26b45c6 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiSPS.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/GuiSPS.java
+@@ -5,6 +5,7 @@ import java.util.List;
+ 
+ import com.nanaios.CompactMekanismMachinesPlus.common.tile.TileEntityCompactSPS;
+ import mekanism.client.gui.GuiConfigurableTile;
++import mekanism.client.gui.IGuiWrapper;
+ import mekanism.client.gui.element.GuiInnerScreen;
+ import mekanism.client.gui.element.bar.GuiBar.IBarInfoHandler;
+ import mekanism.client.gui.element.bar.GuiDynamicHorizontalRateBar;
+@@ -15,9 +16,8 @@ import mekanism.common.MekanismLang;
+ import mekanism.common.inventory.container.tile.MekanismTileContainer;
+ import mekanism.common.lib.Color;
+ import mekanism.common.lib.Color.ColorFunction;
+-import mekanism.common.util.text.EnergyDisplay;
+ import mekanism.common.util.text.TextUtils;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+ import org.jetbrains.annotations.NotNull;
+@@ -25,26 +25,25 @@ import org.jetbrains.annotations.NotNull;
+ public class GuiSPS extends GuiConfigurableTile<TileEntityCompactSPS, MekanismTileContainer<TileEntityCompactSPS>> {
+ 
+     public GuiSPS(MekanismTileContainer<TileEntityCompactSPS> container, Inventory inv, Component title) {
+-        super(container, inv, title);
++        super(container, inv, title, 176, 166 + 16);
+         dynamicSlots = true;
+-        imageHeight += 16;
+         inventoryLabelY = imageHeight - 92;
+     }
+ 
+     @Override
+     protected void addGuiElements() {
+         super.addGuiElements();
+-        addRenderableWidget(new GuiChemicalGauge(() -> tile.inputTank, () -> tile.getChemicalTanks(null), GaugeType.STANDARD, this, 7, 17));
+-        addRenderableWidget(new GuiChemicalGauge(() -> tile.outputTank, () -> tile.getChemicalTanks(null), GaugeType.STANDARD, this, 151, 17));
++        addRenderableWidget(new GuiChemicalGauge(() -> tile.inputTank, tile::getChemicalTanks, GaugeType.STANDARD, this, 7, 17));
++        addRenderableWidget(new GuiChemicalGauge(() -> tile.outputTank, tile::getChemicalTanks, GaugeType.STANDARD, this, 151, 17));
+         addRenderableWidget(new GuiInnerScreen(this, 27, 17, 122, 60, () -> {
+             List<Component> list = new ArrayList<>();
+-            list.add(MekanismLang.SPS_ENERGY_INPUT.translate(EnergyDisplay.of(tile.lastReceivedEnergy)));
++            list.add(MekanismLang.SPS_ENERGY_INPUT.translate(energyDisplayOf(tile.lastReceivedEnergy)));
+             list.add(MekanismLang.PROCESS_RATE_MB.translate(tile.getProcessRate()));
+             return list;
+         }).recipeViewerCategories(RecipeViewerRecipeType.SPS));
+         addRenderableWidget(new GuiDynamicHorizontalRateBar(this, new IBarInfoHandler() {
+             @Override
+-            public Component getTooltip() {
++            public Component getTooltip(IGuiWrapper gui) {
+                 return MekanismLang.PROGRESS.translate(TextUtils.getPercent(tile.getScaledProgress()));
+             }
+ 
+@@ -56,9 +55,9 @@ public class GuiSPS extends GuiConfigurableTile<TileEntityCompactSPS, MekanismTi
+     }
+ 
+     @Override
+-    protected void drawForegroundText(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY) {
++    protected void drawForegroundText(@NotNull GuiGraphicsExtractor guiGraphics) {
+         renderTitleText(guiGraphics);
+         renderInventoryText(guiGraphics);
+-        super.drawForegroundText(guiGraphics, mouseX, mouseY);
++        super.drawForegroundText(guiGraphics);
+     }
+ }
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/element/GuiBoilerTab.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/element/GuiBoilerTab.java
+index 54df575..818bc7c 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/element/GuiBoilerTab.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/element/GuiBoilerTab.java
+@@ -10,12 +10,12 @@ import mekanism.client.gui.IGuiWrapper;
+ import mekanism.client.gui.element.tab.GuiTabElementType;
+ import mekanism.client.gui.element.tab.TabType;
+ import mekanism.client.render.lib.ColorAtlas.ColorRegistryObject;
++import mekanism.common.Mekanism;
+ import mekanism.common.MekanismLang;
++import mekanism.common.lib.transmitter.TransmissionType;
+ import mekanism.common.network.PacketUtils;
+-import mekanism.common.util.MekanismUtils;
+-import mekanism.common.util.MekanismUtils.ResourceType;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ public class GuiBoilerTab extends GuiTabElementType<TileEntityCompactThermoelectricBoiler, BoilerTab>{
+ 
+@@ -24,18 +24,18 @@ public class GuiBoilerTab extends GuiTabElementType<TileEntityCompactThermoelect
+     }
+ 
+     public enum BoilerTab implements TabType<TileEntityCompactThermoelectricBoiler> {
+-        MAIN("chemicals.png", MekanismLang.MAIN_TAB, 6,ClickedCompactPlusTileButton.TAB_MAIN, SpecialColors.TAB_MULTIBLOCK_MAIN),
+-        STAT("stats.png", MekanismLang.BOILER_STATS, 34,ClickedCompactPlusTileButton.TAB_STATS, SpecialColors.TAB_CONFIGURATION),
+-        CONFIG("radial/wrench.png", MekanismLang.BUTTON_CONFIG,62, ClickedCompactPlusTileButton.TAB_CONFIG, SpecialColors.TAB_MULTIBLOCK_STATS);
++        MAIN(TransmissionType.CHEMICAL.guiTexture(), MekanismLang.MAIN_TAB, 6, ClickedCompactPlusTileButton.TAB_MAIN, SpecialColors.TAB_MULTIBLOCK_MAIN),
++        STAT(Mekanism.rl("button/stats"), MekanismLang.BOILER_STATS, 34, ClickedCompactPlusTileButton.TAB_STATS, SpecialColors.TAB_CONFIGURATION),
++        CONFIG(Mekanism.rl("radial/wrench"), MekanismLang.BUTTON_CONFIG, 62, ClickedCompactPlusTileButton.TAB_CONFIG, SpecialColors.TAB_MULTIBLOCK_STATS);
+ 
+         private final ColorRegistryObject colorRO;
+         private final ClickedCompactPlusTileButton button;
+         private final ILangEntry description;
+-        private final String path;
++        private final Identifier resource;
+         private final int yPos;
+ 
+-        BoilerTab(String path, ILangEntry description,int yPos, ClickedCompactPlusTileButton button, ColorRegistryObject colorRO) {
+-            this.path = path;
++        BoilerTab(Identifier resource, ILangEntry description, int yPos, ClickedCompactPlusTileButton button, ColorRegistryObject colorRO) {
++            this.resource = resource;
+             this.description = description;
+             this.yPos = yPos;
+             this.button = button;
+@@ -43,8 +43,8 @@ public class GuiBoilerTab extends GuiTabElementType<TileEntityCompactThermoelect
+         }
+ 
+         @Override
+-        public ResourceLocation getResource() {
+-            return MekanismUtils.getResource(ResourceType.GUI, path);
++        public Identifier getResource() {
++            return resource;
+         }
+ 
+         @Override
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/element/GuiFusionReactorTab.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/element/GuiFusionReactorTab.java
+index b74b4cd..e094d16 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/element/GuiFusionReactorTab.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/element/GuiFusionReactorTab.java
+@@ -9,15 +9,15 @@ import mekanism.client.gui.IGuiWrapper;
+ import mekanism.client.gui.element.tab.GuiTabElementType;
+ import mekanism.client.gui.element.tab.TabType;
+ import mekanism.client.render.lib.ColorAtlas.ColorRegistryObject;
++import mekanism.common.Mekanism;
++import mekanism.common.lib.transmitter.TransmissionType;
+ import mekanism.common.network.PacketUtils;
+-import mekanism.common.util.MekanismUtils;
+-import mekanism.common.util.MekanismUtils.ResourceType;
+ import mekanism.generators.client.GeneratorsSpecialColors;
+ import com.nanaios.CompactMekanismMachinesPlus.client.gui.element.GuiFusionReactorTab.FusionReactorTab;
+ import mekanism.generators.common.GeneratorsLang;
+ import mekanism.generators.common.MekanismGenerators;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ public class GuiFusionReactorTab extends GuiTabElementType<TileEntityCompactFusionReactor,FusionReactorTab> {
+ 
+@@ -26,17 +26,17 @@ public class GuiFusionReactorTab extends GuiTabElementType<TileEntityCompactFusi
+     }
+ 
+     public enum FusionReactorTab implements TabType<TileEntityCompactFusionReactor> {
+-        HEAT(MekanismUtils.getResource(ResourceType.GUI, "heat.png"), GeneratorsLang.HEAT_TAB, 6, ClickedCompactPlusTileButton.TAB_HEAT, GeneratorsSpecialColors.TAB_MULTIBLOCK_HEAT),
+-        FUEL(MekanismGenerators.rl(ResourceType.GUI.getPrefix() + "fuel.png"), GeneratorsLang.FUEL_TAB, 34, ClickedCompactPlusTileButton.TAB_FUEL, GeneratorsSpecialColors.TAB_MULTIBLOCK_FUEL),
+-        STAT(MekanismUtils.getResource(ResourceType.GUI, "stats.png"), GeneratorsLang.STATS_TAB, 62, ClickedCompactPlusTileButton.TAB_STATS, SpecialColors.TAB_MULTIBLOCK_STATS);
++        HEAT(TransmissionType.HEAT.guiTexture(), GeneratorsLang.HEAT_TAB, 6, ClickedCompactPlusTileButton.TAB_HEAT, GeneratorsSpecialColors.TAB_MULTIBLOCK_HEAT),
++        FUEL(MekanismGenerators.rl("button/fuel"), GeneratorsLang.FUEL_TAB, 34, ClickedCompactPlusTileButton.TAB_FUEL, GeneratorsSpecialColors.TAB_MULTIBLOCK_FUEL),
++        STAT(Mekanism.rl("button/stats"), GeneratorsLang.STATS_TAB, 62, ClickedCompactPlusTileButton.TAB_STATS, SpecialColors.TAB_MULTIBLOCK_STATS);
+ 
+         private final ClickedCompactPlusTileButton button;
+         private final ColorRegistryObject colorRO;
+         private final ILangEntry description;
+-        private final ResourceLocation path;
++        private final Identifier path;
+         private final int yPos;
+ 
+-        FusionReactorTab(ResourceLocation path, ILangEntry description, int y, ClickedCompactPlusTileButton button, ColorRegistryObject colorRO) {
++        FusionReactorTab(Identifier path, ILangEntry description, int y, ClickedCompactPlusTileButton button, ColorRegistryObject colorRO) {
+             this.path = path;
+             this.description = description;
+             this.yPos = y;
+@@ -45,7 +45,7 @@ public class GuiFusionReactorTab extends GuiTabElementType<TileEntityCompactFusi
+         }
+ 
+         @Override
+-        public ResourceLocation getResource() {
++        public Identifier getResource() {
+             return path;
+         }
+ 
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/element/ILegacyFontRenderer.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/element/ILegacyFontRenderer.java
+index 51d9d0f..a2fdde1 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/element/ILegacyFontRenderer.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/client/gui/element/ILegacyFontRenderer.java
+@@ -1,16 +1,16 @@
+ package com.nanaios.CompactMekanismMachinesPlus.client.gui.element;
+ 
+-import com.mojang.blaze3d.vertex.PoseStack;
+ import mekanism.client.render.IFancyFontRenderer;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
++import org.joml.Matrix3x2fStack;
+ 
+ public interface ILegacyFontRenderer extends IFancyFontRenderer {
+-    default int drawString(GuiGraphics guiGraphics, Component component, int x, int y, int color) {
+-        return guiGraphics.drawString(font(), component, x, y, color, false);
++    default void drawString(GuiGraphicsExtractor guiGraphics, Component component, int x, int y, int color) {
++        guiGraphics.text(font(), component, x, y, color, false);
+     }
+ 
+-    default void drawCenteredText(GuiGraphics guiGraphics, Component component, float xStart, float areaWidth, float y, int color) {
++    default void drawCenteredText(GuiGraphicsExtractor guiGraphics, Component component, float xStart, float areaWidth, float y, int color) {
+         int textWidth = getStringWidth(component);
+         float centerX = xStart + (areaWidth / 2F) - (textWidth / 2F);
+         drawTextExact(guiGraphics, component, centerX, y, color);
+@@ -20,11 +20,11 @@ public interface ILegacyFontRenderer extends IFancyFontRenderer {
+         return font().width(component);
+     }
+ 
+-    default void drawTextExact(GuiGraphics guiGraphics, Component text, float x, float y, int color) {
+-        PoseStack pose = guiGraphics.pose();
+-        pose.pushPose();
+-        pose.translate(x, y, 0);
++    default void drawTextExact(GuiGraphicsExtractor guiGraphics, Component text, float x, float y, int color) {
++        Matrix3x2fStack pose = guiGraphics.pose();
++        pose.pushMatrix();
++        pose.translate(x, y);
+         drawString(guiGraphics, text, 0, 0, color);
+-        pose.popPose();
++        pose.popMatrix();
+     }
+ }
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/CompactMekanismMachinesPlus.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/CompactMekanismMachinesPlus.java
+index 9a2d996..f51f4c3 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/CompactMekanismMachinesPlus.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/CompactMekanismMachinesPlus.java
+@@ -12,7 +12,7 @@ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.ModContainer;
+ import net.neoforged.fml.common.Mod;
+ import org.apache.logging.log4j.LogManager;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.apache.logging.log4j.Logger;
+ 
+ @Mod(CompactMekanismMachinesPlus.MODID)
+@@ -46,8 +46,8 @@ public class CompactMekanismMachinesPlus implements IModModule {
+         return instance.packetHandler;
+     }
+ 
+-    public static ResourceLocation rl(String path) {
+-        return ResourceLocation.fromNamespaceAndPath(CompactMekanismMachinesPlus.MODID, path);
++    public static Identifier rl(String path) {
++        return Identifier.fromNamespaceAndPath(CompactMekanismMachinesPlus.MODID, path);
+     }
+ 
+     public Version getVersion() {return versionNumber;}
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/CompactPlusLang.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/CompactPlusLang.java
+index 823e871..76a8cef 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/CompactPlusLang.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/CompactPlusLang.java
+@@ -1,7 +1,7 @@
+ package com.nanaios.CompactMekanismMachinesPlus.common;
+ 
+ import mekanism.api.text.ILangEntry;
+-import net.minecraft.Util;
++import net.minecraft.util.Util;
+ 
+ public enum CompactPlusLang implements ILangEntry {
+     FUSION_REACTOR_ACTIVE("reactor", "stats.active"),
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/network/to_server/PacketCompactPlusTileButtonPress.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/network/to_server/PacketCompactPlusTileButtonPress.java
+index dea402b..a6aae66 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/network/to_server/PacketCompactPlusTileButtonPress.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/network/to_server/PacketCompactPlusTileButtonPress.java
+@@ -43,10 +43,7 @@ public record PacketCompactPlusTileButtonPress(ClickedCompactPlusTileButton butt
+         TileEntityMekanism tile = WorldUtils.getTileEntity(TileEntityMekanism.class, player.level(), pos);
+         MenuProvider provider = buttonClicked.getProvider(tile);
+         if (provider != null) {
+-            player.openMenu(provider, buf -> {
+-                buf.writeBlockPos(pos);
+-                buttonClicked.encodeExtraData(buf, tile);
+-            });
++            player.openMenu(provider);
+         }
+     }
+ 
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/registries/CompactPlusBlockTypes.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/registries/CompactPlusBlockTypes.java
+index 72346f0..6640359 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/registries/CompactPlusBlockTypes.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/registries/CompactPlusBlockTypes.java
+@@ -3,8 +3,8 @@ package com.nanaios.CompactMekanismMachinesPlus.common.registries;
+ import com.nanaios.CompactMekanismMachinesPlus.common.tile.TileEntityCompactFusionReactor;
+ import com.nanaios.CompactMekanismMachinesPlus.common.tile.TileEntityCompactSPS;
+ import com.nanaios.CompactMekanismMachinesPlus.common.tile.TileEntityCompactThermoelectricBoiler;
+-import mekanism.api.Upgrade;
+ import mekanism.common.MekanismLang;
++import mekanism.common.block.attribute.AttributeUpgradeSupport;
+ import mekanism.common.block.attribute.Attributes;
+ import mekanism.common.config.MekanismConfig;
+ import mekanism.common.content.blocktype.Machine;
+@@ -24,23 +24,22 @@ public class CompactPlusBlockTypes {
+ 
+     static {
+         COMPACT_FUSION_REACTOR = Generator.GeneratorBuilder.createGenerator(() ->CompactPlusTileEntityTypes.COMPACT_FISSION_REACTOR, GeneratorsLang.DESCRIPTION_FUSION_REACTOR_CONTROLLER)
+-                .withEnergyConfig(MekanismGeneratorsConfig.generators.fusionEnergyCapacity::get)
++                .withEnergyStorage(MekanismGeneratorsConfig.generators.fusionEnergyCapacity)
+                 .withGui(() -> CompactPlusContainerTypes.COMPACT_FUSION_REACTOR, GeneratorsLang.FUSION_REACTOR)
+                 .withSound(GeneratorsSounds.FUSION_REACTOR)
+                 .withSideConfig(TransmissionType.CHEMICAL,TransmissionType.FLUID,TransmissionType.ITEM,TransmissionType.ENERGY)
+-                .withSupportedUpgrades(Upgrade.MUFFLING)
++                .with(AttributeUpgradeSupport.MUFFLING_ONLY)
+                 .build();
+         COMPACT_SPS = Machine.MachineBuilder.createMachine(() -> CompactPlusTileEntityTypes.COMPACT_SPS, MekanismLang.DESCRIPTION_SPS_CASING)
+                 .withGui(() -> CompactPlusContainerTypes.COMPACT_SPS,MekanismLang.SPS)
+                 .withSound(MekanismSounds.SPS)
+-                .with(Attributes.ACTIVE, Attributes.COMPARATOR)
+-                .withEnergyConfig(MekanismConfig.storage.spsPort)
++                .with(Attributes.ACTIVE, Attributes.COMPARATOR, AttributeUpgradeSupport.MUFFLING_ONLY)
++                .withEnergyStorage(MekanismConfig.storage.spsPort)
+                 .withSideConfig(TransmissionType.CHEMICAL,TransmissionType.ENERGY)
+-                .withSupportedUpgrades(Upgrade.MUFFLING)
+                 .build();
+         COMPACT_THERMOELECTRIC_BOILER = Machine.MachineBuilder.createMachine(() -> CompactPlusTileEntityTypes.COMPACT_THERMOELECTRIC_BOILER,MekanismLang.DESCRIPTION_BOILER_CASING)
+                 .withGui(() -> CompactPlusContainerTypes.COMPACT_THERMOELECTRIC_BOILER,MekanismLang.BOILER)
+-                .withSupportedUpgrades(Upgrade.MUFFLING)
++                .with(AttributeUpgradeSupport.MUFFLING_ONLY)
+                 .withSideConfig(TransmissionType.CHEMICAL,TransmissionType.FLUID,TransmissionType.HEAT)
+                 .build();
+     }
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/registries/CompactPlusBlocks.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/registries/CompactPlusBlocks.java
+index d609641..0092b2a 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/registries/CompactPlusBlocks.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/registries/CompactPlusBlocks.java
+@@ -4,18 +4,14 @@ import com.nanaios.CompactMekanismMachinesPlus.common.CompactMekanismMachinesPlu
+ import com.nanaios.CompactMekanismMachinesPlus.common.tile.TileEntityCompactFusionReactor;
+ import com.nanaios.CompactMekanismMachinesPlus.common.tile.TileEntityCompactSPS;
+ import com.nanaios.CompactMekanismMachinesPlus.common.tile.TileEntityCompactThermoelectricBoiler;
+-import mekanism.common.block.interfaces.IHasDescription;
+ import mekanism.common.block.prefab.BlockTile;
+ import mekanism.common.content.blocktype.Machine;
+-import mekanism.common.item.block.ItemBlockTooltip;
++import mekanism.common.item.block.MekanismBlockItem;
+ import mekanism.common.registration.impl.BlockDeferredRegister;
+ import mekanism.common.registration.impl.BlockRegistryObject;
+ import mekanism.generators.common.content.blocktype.Generator;
+-import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.material.MapColor;
+ 
+-import java.util.function.Supplier;
+-
+ public class CompactPlusBlocks {
+     private CompactPlusBlocks() {
+     }
+@@ -24,35 +20,31 @@ public class CompactPlusBlocks {
+ 
+     public static final BlockRegistryObject<
+             BlockTile.BlockTileModel<TileEntityCompactFusionReactor, Generator<TileEntityCompactFusionReactor>>,
+-            ItemBlockTooltip<BlockTile.BlockTileModel<TileEntityCompactFusionReactor, Generator<TileEntityCompactFusionReactor>>>
++            MekanismBlockItem
+             > COMPACT_FUSION_REACTOR;
+ 
+     public static final BlockRegistryObject<
+             BlockTile.BlockTileModel<TileEntityCompactSPS, Machine<TileEntityCompactSPS>>,
+-            ItemBlockTooltip<BlockTile.BlockTileModel<TileEntityCompactSPS, Machine<TileEntityCompactSPS>>>
++            MekanismBlockItem
+             > COMPACT_SPS;
+ 
+     public static final BlockRegistryObject<
+             BlockTile.BlockTileModel<TileEntityCompactThermoelectricBoiler, Machine<TileEntityCompactThermoelectricBoiler>>,
+-            ItemBlockTooltip<BlockTile.BlockTileModel<TileEntityCompactThermoelectricBoiler, Machine<TileEntityCompactThermoelectricBoiler>>>
++            MekanismBlockItem
+             > COMPACT_THERMOELECTRIC_BOILER;
+ 
+     static {
+-        COMPACT_FUSION_REACTOR = registerTooltipBlock(
++        COMPACT_FUSION_REACTOR = BLOCKS.registerMekItem(
+                 "compact_fusion_reactor",
+-                () -> new BlockTile.BlockTileModel<>(CompactPlusBlockTypes.COMPACT_FUSION_REACTOR, properties -> properties.mapColor(MapColor.COLOR_LIGHT_GRAY))
++                properties -> new BlockTile.BlockTileModel<>(CompactPlusBlockTypes.COMPACT_FUSION_REACTOR, properties.mapColor(MapColor.COLOR_LIGHT_GRAY))
+         );
+-        COMPACT_SPS = registerTooltipBlock(
++        COMPACT_SPS = BLOCKS.registerMekItem(
+                 "compact_sps",
+-                () -> new BlockTile.BlockTileModel<>(CompactPlusBlockTypes.COMPACT_SPS, properties -> properties.mapColor(MapColor.COLOR_LIGHT_GRAY))
++                properties -> new BlockTile.BlockTileModel<>(CompactPlusBlockTypes.COMPACT_SPS, properties.mapColor(MapColor.COLOR_LIGHT_GRAY))
+         );
+-        COMPACT_THERMOELECTRIC_BOILER = registerTooltipBlock(
++        COMPACT_THERMOELECTRIC_BOILER = BLOCKS.registerMekItem(
+                 "compact_thermoelectric_boiler",
+-                () -> new BlockTile.BlockTileModel<>(CompactPlusBlockTypes.COMPACT_THERMOELECTRIC_BOILER, properties -> properties.mapColor(MapColor.COLOR_LIGHT_GRAY))
++                properties -> new BlockTile.BlockTileModel<>(CompactPlusBlockTypes.COMPACT_THERMOELECTRIC_BOILER, properties.mapColor(MapColor.COLOR_LIGHT_GRAY))
+         );
+     }
+-
+-    private static <BLOCK extends Block & IHasDescription> BlockRegistryObject<BLOCK, ItemBlockTooltip<BLOCK>> registerTooltipBlock(String name, Supplier<BLOCK> blockCreator) {
+-        return BLOCKS.register(name, blockCreator, ItemBlockTooltip::new);
+-    }
+ }
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/registries/CompactPlusCreativeTabs.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/registries/CompactPlusCreativeTabs.java
+index a5481bf..ca8ce57 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/registries/CompactPlusCreativeTabs.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/registries/CompactPlusCreativeTabs.java
+@@ -16,9 +16,9 @@ public class CompactPlusCreativeTabs {
+ 
+     static {
+         TAB = CREATIVE_TABS.registerMain(CompactPlusLang.COMPACTMEKANISMMACHINESPLUS, CompactPlusBlocks.COMPACT_FUSION_REACTOR.getItemHolder(), builder ->
+-                builder.withTabsBefore(MekanismCreativeTabs.MEKANISM.getKey())
++                builder.withTabsBefore(MekanismCreativeTabs.MEKANISM.getId())
+                         .displayItems((displayParameters, output) -> {
+-                            CreativeTabDeferredRegister.addToDisplay(CompactPlusBlocks.BLOCKS, output);
++                            CreativeTabDeferredRegister.addToDisplay(CompactPlusBlocks.BLOCKS, displayParameters, output);
+                         })
+         );
+     }
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/tile/TileEntityCompactFusionReactor.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/tile/TileEntityCompactFusionReactor.java
+index 0b9d813..256b7b2 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/tile/TileEntityCompactFusionReactor.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/tile/TileEntityCompactFusionReactor.java
+@@ -1,39 +1,40 @@
+ package com.nanaios.CompactMekanismMachinesPlus.common.tile;
+ 
++import com.nanaios.CompactMekanismMachinesPlus.common.registries.CompactPlusBlocks;
+ import com.nanaios.CompactMekanismMachinesPlus.common.registries.CompactPlusContainerTypes;
+-import mekanism.api.*;
+-import mekanism.api.chemical.IChemicalHandler;
++import mekanism.api.AutomationType;
++import mekanism.api.IContentsListener;
++import mekanism.api.RelativeSide;
++import mekanism.api.SerializationConstants;
++import mekanism.api.chemical.ChemicalIds;
++import mekanism.api.chemical.ChemicalResource;
+ import mekanism.api.chemical.IChemicalTank;
+-import mekanism.api.lasers.ILaserReceptor;
+-import com.nanaios.CompactMekanismMachinesPlus.common.registries.CompactPlusBlocks;
+ import mekanism.api.energy.IEnergyContainer;
+-import mekanism.api.fluid.IExtendedFluidTank;
++import mekanism.api.fluid.IFluidTank;
++import mekanism.api.functions.ConstantPredicates;
+ import mekanism.api.heat.HeatAPI;
+ import mekanism.api.heat.IHeatCapacitor;
++import mekanism.api.inventory.IInventorySlot;
++import mekanism.api.lasers.ILaserReceptor;
+ import mekanism.api.math.MathUtils;
+ import mekanism.common.capabilities.Capabilities;
+ import mekanism.common.capabilities.chemical.VariableCapacityChemicalTank;
+-import mekanism.common.capabilities.energy.MachineEnergyContainer;
++import mekanism.common.capabilities.energy.VariableCapacityEnergyContainer;
+ import mekanism.common.capabilities.fluid.VariableCapacityFluidTank;
+ import mekanism.common.capabilities.heat.CachedAmbientTemperature;
+ import mekanism.common.capabilities.heat.VariableHeatCapacitor;
+-import mekanism.common.capabilities.holder.chemical.ChemicalTankHelper;
+-import mekanism.common.capabilities.holder.chemical.IChemicalTankHolder;
+-import mekanism.common.capabilities.holder.energy.EnergyContainerHelper;
+-import mekanism.common.capabilities.holder.energy.IEnergyContainerHolder;
+-import mekanism.common.capabilities.holder.fluid.FluidTankHelper;
+-import mekanism.common.capabilities.holder.fluid.IFluidTankHolder;
+-import mekanism.common.capabilities.holder.heat.HeatCapacitorHelper;
+-import mekanism.common.capabilities.holder.heat.IHeatCapacitorHolder;
+-import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
+-import mekanism.common.capabilities.holder.slot.InventorySlotHelper;
++import mekanism.common.capabilities.holder.container.IContainerHolder;
++import mekanism.common.capabilities.holder.container.MekContainerHelper;
++import mekanism.common.capabilities.holder.single.ISingleContainerHolder;
++import mekanism.common.capabilities.holder.single.SingleConfigHolder;
++import mekanism.common.capabilities.proxy.AutomatedResourceHandler;
+ import mekanism.common.capabilities.resolver.BasicCapabilityResolver;
++import mekanism.common.component.containers.type.ContainerType;
+ import mekanism.common.inventory.container.MekanismContainer;
+ import mekanism.common.inventory.container.sync.dynamic.ContainerSync;
+ import mekanism.common.inventory.container.sync.dynamic.SyncMapper;
+ import mekanism.common.inventory.slot.InputInventorySlot;
+ import mekanism.common.lib.transmitter.TransmissionType;
+-import mekanism.common.registries.MekanismChemicals;
+ import mekanism.common.tile.component.TileComponentEjector;
+ import mekanism.common.tile.component.config.ConfigInfo;
+ import mekanism.common.tile.component.config.DataType;
+@@ -42,26 +43,30 @@ import mekanism.common.tile.component.config.slot.EnergySlotInfo;
+ import mekanism.common.tile.component.config.slot.FluidSlotInfo;
+ import mekanism.common.tile.component.config.slot.InventorySlotInfo;
+ import mekanism.common.tile.prefab.TileEntityConfigurableMachine;
++import mekanism.common.util.ChemicalUtils;
+ import mekanism.common.util.HeatUtils;
+-import mekanism.common.util.MekanismUtils;
+ import mekanism.generators.common.GeneratorTags;
+ import mekanism.generators.common.config.MekanismGeneratorsConfig;
+-import mekanism.generators.common.item.ItemHohlraum;
+-import mekanism.generators.common.registries.GeneratorsChemicals;
++import mekanism.generators.common.content.fusion.FusionReactorMultiblockData;
++import mekanism.generators.common.registries.GeneratorsDataComponents;
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.nbt.CompoundTag;
++import net.minecraft.core.RegistryAccess;
++import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.tags.FluidTags;
+ import net.minecraft.util.Mth;
+-import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.inventory.Slot;
+ import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.storage.ValueInput;
++import net.minecraft.world.level.storage.ValueOutput;
++import net.neoforged.neoforge.transfer.ResourceHandler;
++import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
++import net.neoforged.neoforge.transfer.fluid.FluidResource;
++import net.neoforged.neoforge.transfer.item.ItemResource;
++import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
++import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+ import org.jetbrains.annotations.NotNull;
+ 
+-import mekanism.generators.common.content.fusion.FusionReactorMultiblockData;
+-import org.jetbrains.annotations.Nullable;
+-
+-import javax.annotation.Nonnull;
+-
+ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachine implements ILaserReceptor {
+ 
+     public static final String HEAT_TAB = FusionReactorMultiblockData.HEAT_TAB;
+@@ -80,7 +85,7 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+     private static final double plasmaCaseConductivity = 0.2;
+ 
+     @ContainerSync(tags = HEAT_TAB)
+-    public IExtendedFluidTank waterTank;
++    public IFluidTank waterTank;
+ 
+     @ContainerSync(tags = HEAT_TAB)
+     public IChemicalTank steamTank;
+@@ -120,32 +125,33 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+     @ContainerSync(tags = {FUEL_TAB, HEAT_TAB, STATS_TAB})
+     private long lastBurned;
+ 
+-    private int maxWater = injectionRate * MekanismGeneratorsConfig.generators.fusionWaterPerInjection.get();
++    private int maxWater = MathUtils.clampToInt(injectionRate * MekanismGeneratorsConfig.generators.fusionWaterPerInjection.get());
+     private long maxSteam = injectionRate * MekanismGeneratorsConfig.generators.fusionSteamPerInjection.get();
+ 
+     private InputInventorySlot reactorSlot;
+ 
+     public double plasmaTemperature;
++    private final PlasmaJournal plasmaJournal = new PlasmaJournal();
+ 
+     private boolean clientBurning;
+     private double clientTemp;
+ 
+     public TileEntityCompactFusionReactor(BlockPos pos, BlockState state) {
+-        super(CompactPlusBlocks.COMPACT_FUSION_REACTOR, pos, state);
++        super(CompactPlusBlocks.COMPACT_FUSION_REACTOR, pos, state, tile -> new TileComponentEjector(tile, () -> Integer.MAX_VALUE, () -> Integer.MAX_VALUE, () -> Integer.MAX_VALUE));
+ 
+-        addCapabilityResolver(BasicCapabilityResolver.create(Capabilities.LASER_RECEPTOR,() -> this));
++        addCapabilityResolver(BasicCapabilityResolver.create(Capabilities.LASER_RECEPTOR, () -> this));
+ 
+-        biomeAmbientTemp = HeatAPI.getAmbientTemp(this.getLevel(),pos);
++        biomeAmbientTemp = HeatAPI.getAmbientTemp(this.getLevel(), pos);
+         lastPlasmaTemperature = biomeAmbientTemp;
+         lastCaseTemperature = biomeAmbientTemp;
+         plasmaTemperature = biomeAmbientTemp;
+ 
+         ConfigInfo gasConfig = configComponent.getConfig(TransmissionType.CHEMICAL);
+-        if (gasConfig !=null){
+-            gasConfig.addSlotInfo( DataType.INPUT, new ChemicalSlotInfo(true,false, fuelTank));
+-            gasConfig.addSlotInfo( DataType.INPUT_1, new ChemicalSlotInfo(true,false, deuteriumTank));
+-            gasConfig.addSlotInfo( DataType.INPUT_2, new ChemicalSlotInfo(true,false, tritiumTank));
+-            gasConfig.addSlotInfo( DataType.OUTPUT, new ChemicalSlotInfo(false,true, steamTank));
++        if (gasConfig != null) {
++            gasConfig.addSlotInfo(DataType.INPUT, new ChemicalSlotInfo(true, false, fuelTank));
++            gasConfig.addSlotInfo(DataType.INPUT_1, new ChemicalSlotInfo(true, false, deuteriumTank));
++            gasConfig.addSlotInfo(DataType.INPUT_2, new ChemicalSlotInfo(true, false, tritiumTank));
++            gasConfig.addSlotInfo(DataType.OUTPUT, new ChemicalSlotInfo(false, true, steamTank));
+             gasConfig.setDataType(DataType.INPUT, RelativeSide.TOP);
+             gasConfig.setDataType(DataType.INPUT_1, RelativeSide.LEFT);
+             gasConfig.setDataType(DataType.INPUT_2, RelativeSide.RIGHT);
+@@ -156,10 +162,10 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+         }
+ 
+         ConfigInfo energyConfig = configComponent.getConfig(TransmissionType.ENERGY);
+-        if(energyConfig != null) {
+-            energyConfig.addSlotInfo(DataType.OUTPUT,new EnergySlotInfo(false,true,energyContainer));
++        if (energyConfig != null) {
++            energyConfig.addSlotInfo(DataType.OUTPUT, new EnergySlotInfo(false, true, energyContainer));
+             for (RelativeSide side : RelativeSide.values()) {
+-                energyConfig.setDataType(DataType.OUTPUT,side);
++                energyConfig.setDataType(DataType.OUTPUT, side);
+             }
+ 
+             energyConfig.setCanEject(true);
+@@ -167,10 +173,10 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+         }
+ 
+         ConfigInfo fluidConfig = configComponent.getConfig(TransmissionType.FLUID);
+-        if(fluidConfig != null) {
+-            fluidConfig.addSlotInfo(DataType.INPUT,new FluidSlotInfo(true,false,waterTank));
++        if (fluidConfig != null) {
++            fluidConfig.addSlotInfo(DataType.INPUT, new FluidSlotInfo(true, false, waterTank));
+             for (RelativeSide side : RelativeSide.values()) {
+-                fluidConfig.setDataType(DataType.INPUT,side);
++                fluidConfig.setDataType(DataType.INPUT, side);
+             }
+ 
+             fluidConfig.setCanEject(false);
+@@ -178,61 +184,65 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+         }
+ 
+         ConfigInfo itemConfig = configComponent.getConfig(TransmissionType.ITEM);
+-        if(itemConfig != null) {
+-            itemConfig.addSlotInfo(DataType.INPUT,new InventorySlotInfo(true,false,reactorSlot));
++        if (itemConfig != null) {
++            itemConfig.addSlotInfo(DataType.INPUT, new InventorySlotInfo(true, false, reactorSlot));
+             for (RelativeSide side : RelativeSide.values()) {
+-                itemConfig.setDataType(DataType.INPUT,side);
++                itemConfig.setDataType(DataType.INPUT, side);
+             }
+ 
+-
+             itemConfig.setCanEject(false);
+             itemConfig.setEjecting(false);
+         }
+ 
+-        ejectorComponent = new TileComponentEjector(this, ()->Long.MAX_VALUE,()->Integer.MAX_VALUE,()-> Long.MAX_VALUE);
+-        ejectorComponent.setOutputData(configComponent,TransmissionType.CHEMICAL,TransmissionType.ENERGY);
+-        ejectorComponent.setCanTankEject(tank -> tank == steamTank);
++        ejectorComponent.setOutputData(configComponent, TransmissionType.CHEMICAL, TransmissionType.ENERGY);
++        ejectorComponent.setCanChemicalTankEject((type, tank) -> tank == steamTank);
+         ejectorComponent.setCanEject(type -> canFunction());
+     }
+ 
+     //update系統.
+ 
+     @Override
+-    public boolean onUpdateServer() {
+-        boolean needsPacket = super.onUpdateServer();
++    protected boolean onUpdateServer(ServerLevel level) {
++        boolean needsPacket = super.onUpdateServer(level);
+         long fuelBurned = 0;
+-        //Only thermal transfer happens unless we're hot enough to burn.
+-        if (getPlasmaTemp() >= burnTemperature) {
+-            //If we're not burning, yet we need a hohlraum to ignite
+-            if (!burning && hasHohlraum()) {
+-                vaporiseHohlraum();
+-            }
++        try (Transaction transaction = Transaction.openRoot()) {
++            RegistryAccess registryAccess = level.registryAccess();
++            //Only thermal transfer happens unless we're hot enough to burn.
++            if (getPlasmaTemp() >= burnTemperature) {
++                ChemicalResource fusionFuel = ChemicalUtils.getResource(registryAccess, ChemicalIds.FUSION_FUEL);
++                //If we're not burning, yet we need a hohlraum to ignite
++                if (!burning && !fusionFuel.isEmpty() && hasHohlraum()) {
++                    vaporiseHohlraum(transaction, fusionFuel);
++                }
+ 
+-            //Only inject fuel if we're burning
+-            if (isBurning()) {
+-                injectFuel();
+-                fuelBurned = burnFuel();
+-                if (fuelBurned == 0) {
+-                    setBurning(false);
+-                    setActive(false);
++                //Only inject fuel if we're burning
++                if (isBurning()) {
++                    if (!fusionFuel.isEmpty()) {
++                        injectFuel(transaction, fusionFuel);
++                    }
++                    fuelBurned = burnFuel(transaction);
++                    if (fuelBurned == 0) {
++                        setBurning(false);
++                        setActive(false);
++                    } else {
++                        setActive(true);
++                    }
+                 } else {
+-                    setActive(true);
++                    setActive(false);
+                 }
+             } else {
+                 setActive(false);
++                setBurning(false);
+             }
+-        } else {
+-            setActive(false);
+-            setBurning(false);
+-        }
+ 
+-        if (lastBurned != fuelBurned) {
+-            lastBurned = fuelBurned;
+-        }
++            if (lastBurned != fuelBurned) {
++                lastBurned = fuelBurned;
++            }
+ 
+-        //Perform the heat transfer calculations
+-        transferHeat();
+-        updateHeatCapacitors(null);
++            //Perform the heat transfer calculations
++            transferHeat(registryAccess, transaction);
++            transaction.commit();
++        }
+         updateTemperatures();
+ 
+         if (isBurning() != clientBurning || Math.abs(getLastPlasmaTemp() - clientTemp) > 1_000_000) {
+@@ -244,8 +254,12 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+     }
+ 
+     @Override
+-    public void receiveLaserEnergy(long energy) {
+-        this.addTemperatureFromEnergyInput(energy);
++    public int receiveLaserEnergy(int energy, TransactionContext transaction) {
++        if (energy > 0) {
++            addTemperatureFromEnergyInput(energy, transaction);
++            return energy;
++        }
++        return 0;
+     }
+ 
+     //以下レーザメソッド系統.
+@@ -256,10 +270,14 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+     //以下融合炉メソッド.
+ 
+     public void addTemperatureFromEnergyInput(long energyAdded) {
++        addTemperatureFromEnergyInput(energyAdded, null);
++    }
++
++    public void addTemperatureFromEnergyInput(long energyAdded, TransactionContext transaction) {
+         if (isBurning()) {
+-            setPlasmaTemp(getPlasmaTemp() + (double) energyAdded / plasmaHeatCapacity);
++            setPlasmaTemp(getPlasmaTemp() + (double) energyAdded / plasmaHeatCapacity, transaction);
+         } else {
+-            setPlasmaTemp(getPlasmaTemp() + (double) energyAdded / plasmaHeatCapacity *10);
++            setPlasmaTemp(getPlasmaTemp() + (double) energyAdded / plasmaHeatCapacity * 10, transaction);
+         }
+     }
+ 
+@@ -269,38 +287,45 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+     }
+ 
+     private boolean hasHohlraum() {
+-        if (!reactorSlot.isEmpty()) {
+-            ItemStack hohlraum = reactorSlot.getStack();
+-            if (hohlraum.getItem() instanceof ItemHohlraum) {
+-                IChemicalHandler gasHandlerItem = Capabilities.CHEMICAL.getCapability(hohlraum);
+-                if (gasHandlerItem != null && gasHandlerItem.getChemicalTanks() > 0) {
+-                    //Validate something didn't go terribly wrong, and we actually do have the tank we expect to have
+-                    return gasHandlerItem.getChemicalInTank(0).getAmount() == gasHandlerItem.getChemicalTankCapacity(0);
+-                }
+-            }
++        if (!reactorSlot.isEmpty() && reactorSlot.resource().has(GeneratorsDataComponents.REACTION_STARTER)) {
++            ResourceHandler<ChemicalResource> gasHandlerItem = AutomatedResourceHandler.manual(Capabilities.CHEMICAL.getCapability(reactorSlot.asItemAccess()));
++            return gasHandlerItem != null && ResourceHandlerUtil.isFull(gasHandlerItem);
+         }
+         return false;
+     }
+ 
+-    private void injectFuel() {
+-        long amountNeeded = fuelTank.getNeeded();
+-        long amountAvailable = 2 * Math.min(deuteriumTank.getStored(), tritiumTank.getStored());
++    private void injectFuel(TransactionContext transaction, ChemicalResource fusionFuel) {
++        long amountNeeded = fuelTank.getNeededAsLong(fusionFuel);
++        long amountAvailable = 2 * Math.min(deuteriumTank.amountAsLong(), tritiumTank.amountAsLong());
+         long amountToInject = Math.min(amountNeeded, Math.min(amountAvailable, injectionRate));
+         amountToInject -= amountToInject % 2;
+-        long injectingAmount = amountToInject / 2;
+-        MekanismUtils.logMismatchedStackSize(deuteriumTank.shrinkStack(injectingAmount, Action.EXECUTE), injectingAmount);
+-        MekanismUtils.logMismatchedStackSize(tritiumTank.shrinkStack(injectingAmount, Action.EXECUTE), injectingAmount);
+-        fuelTank.insert(GeneratorsChemicals.FUSION_FUEL.asStack(amountToInject), Action.EXECUTE, AutomationType.INTERNAL);
+-    }
+-
+-    private void vaporiseHohlraum() {
+-        ItemStack hohlraum = reactorSlot.getStack();
+-        IChemicalHandler gasHandlerItem = Capabilities.CHEMICAL.getCapability(hohlraum);
+-        if (gasHandlerItem != null && gasHandlerItem.getChemicalTanks() > 0) {
+-            fuelTank.insert(gasHandlerItem.getChemicalInTank(0), Action.EXECUTE, AutomationType.INTERNAL);
+-            lastPlasmaTemperature = getPlasmaTemp();
+-            reactorSlot.setEmpty();
+-            setBurning(true);
++        int injectingAmount = MathUtils.clampToInt(amountToInject / 2);
++        if (injectingAmount > 0) {
++            ChemicalResource deuterium = deuteriumTank.resource();
++            ChemicalResource tritium = tritiumTank.resource();
++            if (!deuterium.isEmpty() && !tritium.isEmpty()) {
++                int deutExtracted = deuteriumTank.extract(deuterium, injectingAmount, transaction, AutomationType.INTERNAL);
++                int tritExtracted = tritiumTank.extract(tritium, injectingAmount, transaction, AutomationType.INTERNAL);
++                int actualPairs = Math.min(deutExtracted, tritExtracted);
++                if (actualPairs > 0) {
++                    fuelTank.insert(fusionFuel, actualPairs * 2, transaction, AutomationType.INTERNAL);
++                }
++            }
++        }
++    }
++
++    private void vaporiseHohlraum(TransactionContext transaction, ChemicalResource fusionFuel) {
++        if (reactorSlot.resource().has(GeneratorsDataComponents.REACTION_STARTER)) {
++            ResourceHandler<ChemicalResource> gasHandlerItem = AutomatedResourceHandler.manual(Capabilities.CHEMICAL.getCapability(reactorSlot.asItemAccess()));
++            if (gasHandlerItem != null && ResourceHandlerUtil.isFull(gasHandlerItem)) {
++                int needed = fuelTank.getNeededAsInt(ChemicalResource.EMPTY);
++                int extracted = needed == 0 ? 0 : gasHandlerItem.extract(fusionFuel, needed, transaction);
++                if (needed == 0 || (extracted > 0 && fuelTank.insert(fusionFuel, extracted, transaction, AutomationType.INTERNAL) == extracted)) {
++                    lastPlasmaTemperature = getPlasmaTemp();
++                    reactorSlot.setContents(ItemResource.EMPTY, 0, transaction);
++                    setBurning(true);
++                }
++            }
+         }
+     }
+ 
+@@ -310,14 +335,17 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+         }
+     }
+ 
+-    private long burnFuel() {
+-        long fuelBurned = MathUtils.clampToLong(Mth.clamp((lastPlasmaTemperature - burnTemperature) * burnRatio, 0, fuelTank.getStored()));
+-        MekanismUtils.logMismatchedStackSize(fuelTank.shrinkStack(fuelBurned, Action.EXECUTE), fuelBurned);
+-        setPlasmaTemp(getPlasmaTemp() + (MathUtils.multiplyClamped(MekanismGeneratorsConfig.generators.energyPerFusionFuel.get(), fuelBurned) / (double)plasmaHeatCapacity));
++    private long burnFuel(TransactionContext transaction) {
++        ChemicalResource fuel = fuelTank.resource();
++        if (fuel.isEmpty()) {
++            return 0;
++        }
++        int fuelToBurn = MathUtils.clampToInt(Math.clamp((lastPlasmaTemperature - burnTemperature) * burnRatio, 0D, (double) fuelTank.amountAsLong()));
++        int fuelBurned = fuelToBurn > 0 ? fuelTank.extract(fuel, fuelToBurn, transaction, AutomationType.INTERNAL) : 0;
++        setPlasmaTemp(getPlasmaTemp() + (MathUtils.multiplyClamped(MekanismGeneratorsConfig.generators.energyPerFusionFuel.get(), fuelBurned) / (double) plasmaHeatCapacity), transaction);
+         return fuelBurned;
+     }
+ 
+-
+     public long getPassiveGeneration(boolean active, boolean current) {
+         double temperature = current ? getLastCaseTemp() : getMaxCasingTemperature(active);
+         return MathUtils.clampToLong(MekanismGeneratorsConfig.generators.fusionThermocoupleEfficiency.get() *
+@@ -360,36 +388,42 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+                 (energyPerFusionFuel * burnRatio * (plasmaCaseConductivity + k + caseAirConductivity) - plasmaCaseConductivity * (k + caseAirConductivity));
+     }
+ 
+-    private void transferHeat() {
++    private void transferHeat(RegistryAccess registryAccess, TransactionContext transaction) {
+         //Transfer from plasma to casing
+         double plasmaCaseHeat = plasmaCaseConductivity * (lastPlasmaTemperature - lastCaseTemperature);
+         if (Math.abs(plasmaCaseHeat) > HeatAPI.EPSILON) {
+-            setPlasmaTemp(getPlasmaTemp() - plasmaCaseHeat / plasmaHeatCapacity);
+-            heatCapacitor.handleHeat(plasmaCaseHeat);
++            setPlasmaTemp(getPlasmaTemp() - plasmaCaseHeat / plasmaHeatCapacity, transaction);
++            heatCapacitor.handleHeat(plasmaCaseHeat, transaction);
+         }
+ 
+         //Transfer from casing to water if necessary
+         double caseWaterHeat = MekanismGeneratorsConfig.generators.fusionWaterHeatingRatio.get() * (lastCaseTemperature - biomeAmbientTemp);
+         if (Math.abs(caseWaterHeat) > HeatAPI.EPSILON) {
+-            int waterToVaporize = (int) (HeatUtils.getSteamEnergyEfficiency() * caseWaterHeat / HeatUtils.getWaterThermalEnthalpy());
+-            waterToVaporize = Math.min(waterToVaporize, Math.min(waterTank.getFluidAmount(), MathUtils.clampToInt(steamTank.getNeeded())));
+-            if (waterToVaporize > 0) {
+-                MekanismUtils.logMismatchedStackSize(waterTank.shrinkStack(waterToVaporize, Action.EXECUTE), waterToVaporize);
+-                steamTank.insert(MekanismChemicals.STEAM.asStack(waterToVaporize), Action.EXECUTE, AutomationType.INTERNAL);
+-                caseWaterHeat = waterToVaporize * HeatUtils.getWaterThermalEnthalpy() / HeatUtils.getSteamEnergyEfficiency();
+-                heatCapacitor.handleHeat(-caseWaterHeat);
++            FluidResource water = waterTank.resource();
++            ChemicalResource steam = ChemicalUtils.getResource(registryAccess, ChemicalIds.STEAM);
++            if (!water.isEmpty() && !steam.isEmpty()) {
++                int waterToVaporize = (int) (HeatUtils.getSteamEnergyEfficiency() * caseWaterHeat / HeatUtils.getWaterThermalEnthalpy());
++                waterToVaporize = Math.min(waterToVaporize, Math.min(waterTank.amountAsInt(), steamTank.getNeededAsInt(steam)));
++                if (waterToVaporize > 0) {
++                    int extracted = waterTank.extract(water, waterToVaporize, transaction, AutomationType.INTERNAL);
++                    if (extracted > 0) {
++                        int inserted = steamTank.insert(steam, extracted, transaction, AutomationType.INTERNAL);
++                        caseWaterHeat = inserted * HeatUtils.getWaterThermalEnthalpy() / HeatUtils.getSteamEnergyEfficiency();
++                        heatCapacitor.handleHeat(-caseWaterHeat, transaction);
++                    }
++                }
+             }
+         }
+ 
+-        HeatAPI.HeatTransfer heatTransfer = simulate();
++        HeatAPI.HeatTransfer heatTransfer = simulate(transaction);
+         lastEnvironmentLoss = heatTransfer.environmentTransfer();
+         lastTransferLoss = heatTransfer.adjacentTransfer();
+ 
+         //Passive energy generation
+         double caseAirHeat = MekanismGeneratorsConfig.generators.fusionCasingThermalConductivity.get() * (lastCaseTemperature - biomeAmbientTemp);
+         if (Math.abs(caseAirHeat) > HeatAPI.EPSILON) {
+-            heatCapacitor.handleHeat(-caseAirHeat);
+-            energyContainer.insert(MathUtils.clampToLong(caseAirHeat * MekanismGeneratorsConfig.generators.fusionThermocoupleEfficiency.get()), Action.EXECUTE, AutomationType.INTERNAL);
++            heatCapacitor.handleHeat(-caseAirHeat, transaction);
++            energyContainer.insert(MathUtils.clampToInt(caseAirHeat * MekanismGeneratorsConfig.generators.fusionThermocoupleEfficiency.get()), transaction, AutomationType.INTERNAL);
+         }
+     }
+ 
+@@ -401,26 +435,25 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+     public void setInjectionRate(int rate) {
+         if (injectionRate != rate) {
+             injectionRate = rate;
+-            maxWater = injectionRate * MekanismGeneratorsConfig.generators.fusionWaterPerInjection.get();
++            maxWater = MathUtils.clampToInt(injectionRate * MekanismGeneratorsConfig.generators.fusionWaterPerInjection.get());
+             maxSteam = injectionRate * MekanismGeneratorsConfig.generators.fusionSteamPerInjection.get();
+-            if (getLevel() != null && !isRemote()) {
+-                if (!waterTank.isEmpty()) {
+-                    waterTank.setStackSize(Math.min(waterTank.getFluidAmount(), waterTank.getCapacity()), Action.EXECUTE);
+-                }
+-                if (!steamTank.isEmpty()) {
+-                    steamTank.setStackSize(Math.min(steamTank.getStored(), steamTank.getCapacity()), Action.EXECUTE);
+-                }
++            if (getLevel() != null && !getLevel().isClientSide()) {
++                ContainerType.FLUID.clampContents(waterTank, null);
++                ContainerType.CHEMICAL.clampContents(steamTank, null);
+             }
+-            //markDirty();
+         }
+     }
+ 
+     public void setPlasmaTemp(double temp) {
++        setPlasmaTemp(temp, null);
++    }
++
++    public void setPlasmaTemp(double temp, TransactionContext transaction) {
+         if (plasmaTemperature != temp) {
+-            //CompactMekanismMachinesPlus.LOGGER.info(String.format("set plasma temp to %f.",temp));
++            if (transaction != null) {
++                plasmaJournal.updateSnapshots(transaction);
++            }
+             plasmaTemperature = temp;
+-
+-            //markDirty();
+         }
+     }
+ 
+@@ -455,36 +488,41 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+     }
+ 
+     public void setInjectionRateFromPacket(int rate) {
+-        this.setInjectionRate(Mth.clamp(rate - (rate % 2), 0, FusionReactorMultiblockData.MAX_INJECTION));
++        this.setInjectionRate(Math.clamp(rate - (rate % 2), 0, FusionReactorMultiblockData.MAX_INJECTION));
+         markForSave();
+     }
+ 
+     //以下初期化系メソッド.
+ 
+-
+     @Override
+-    public @Nullable IChemicalTankHolder getInitialChemicalTanks(IContentsListener listener) {
+-        ChemicalTankHelper builder = ChemicalTankHelper.forSideWithConfig(this);
++    public IContainerHolder<IChemicalTank> getInitialChemicalTanks(IContentsListener listener) {
++        MekContainerHelper<IChemicalTank> builder = MekContainerHelper.forSideWithChemicalConfig(this);
+ 
+-        builder.addTank(deuteriumTank = VariableCapacityChemicalTank.input(
+-                MekanismGeneratorsConfig.generators.fusionFuelCapacity.get(),
++        builder.addContainer(deuteriumTank = VariableCapacityChemicalTank.create(
++                MekanismGeneratorsConfig.generators.fusionFuelCapacity,
++                ConstantPredicates.notExternal(),
++                ConstantPredicates.alwaysTrueBi(),
+                 chemical -> chemical.is(GeneratorTags.Chemicals.DEUTERIUM),
+-                this
++                listener
+         ));
+-        builder.addTank(tritiumTank = VariableCapacityChemicalTank.input(
+-                MekanismGeneratorsConfig.generators.fusionFuelCapacity.get(),
++        builder.addContainer(tritiumTank = VariableCapacityChemicalTank.create(
++                MekanismGeneratorsConfig.generators.fusionFuelCapacity,
++                ConstantPredicates.notExternal(),
++                ConstantPredicates.alwaysTrueBi(),
+                 chemical -> chemical.is(GeneratorTags.Chemicals.TRITIUM),
+-                this
++                listener
+         ));
+-        builder.addTank(fuelTank = VariableCapacityChemicalTank.input(
+-                MekanismGeneratorsConfig.generators.fusionFuelCapacity.get(),
++        builder.addContainer(fuelTank = VariableCapacityChemicalTank.create(
++                MekanismGeneratorsConfig.generators.fusionFuelCapacity,
++                ConstantPredicates.notExternal(),
++                ConstantPredicates.alwaysTrueBi(),
+                 chemical -> chemical.is(GeneratorTags.Chemicals.FUSION_FUEL),
+-                this
++                listener
+         ));
+-        builder.addTank(steamTank = VariableCapacityChemicalTank.output(
++        builder.addContainer(steamTank = VariableCapacityChemicalTank.output(
+                 this::getMaxSteam,
+-                chemical -> chemical.is(MekanismChemicals.STEAM),
+-                this
++                chemical -> chemical.is(ChemicalIds.STEAM),
++                listener
+         ));
+ 
+         return builder.build();
+@@ -492,67 +530,64 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+ 
+     @NotNull
+     @Override
+-    public IFluidTankHolder getInitialFluidTanks(IContentsListener listener){
+-        FluidTankHelper builder = FluidTankHelper.forSideWithConfig(this);
++    protected IContainerHolder<IFluidTank> getInitialFluidTanks(IContentsListener listener){
++        MekContainerHelper<IFluidTank> builder = MekContainerHelper.forSideWithFluidConfig(this);
+ 
+-        builder.addTank(waterTank = VariableCapacityFluidTank.input(
++        builder.addContainer(waterTank = VariableCapacityFluidTank.input(
+                 this::getMaxWater,
+                 fluid -> fluid.is(FluidTags.WATER),
+-                this
++                listener
+         ));
+ 
+         return builder.build();
+     }
+ 
+-    public IHeatCapacitorHolder getInitialHeatCapacitors(IContentsListener listener, CachedAmbientTemperature ambientTemperature){
+-        HeatCapacitorHelper builder = HeatCapacitorHelper.forSide(this::getDirection);
+-        builder.addCapacitor(heatCapacitor = VariableHeatCapacitor.create(caseHeatCapacity, TileEntityCompactFusionReactor::getInverseConductionCoefficient, () -> inverseInsulation, () -> biomeAmbientTemp, listener));
+-        return builder.build();
++    @Override
++    protected ISingleContainerHolder<IHeatCapacitor> getInitialHeatCapacitor(IContentsListener listener, CachedAmbientTemperature ambientTemperature){
++        heatCapacitor = VariableHeatCapacitor.create(caseHeatCapacity, TileEntityCompactFusionReactor::getInverseConductionCoefficient, () -> inverseInsulation, () -> biomeAmbientTemp, listener);
++        return dir -> heatCapacitor;
+     }
+ 
+     @NotNull
+     @Override
+-    protected IEnergyContainerHolder getInitialEnergyContainers(IContentsListener listener) {
+-        EnergyContainerHelper builder = EnergyContainerHelper.forSideWithConfig(this);
+-        builder.addContainer(energyContainer = MachineEnergyContainer.output(MekanismGeneratorsConfig.generators.fusionEnergyCapacity.get(),listener));
+-        return builder.build();
++    protected ISingleContainerHolder<IEnergyContainer> getInitialEnergyContainer(IContentsListener listener) {
++        energyContainer = VariableCapacityEnergyContainer.output(MekanismGeneratorsConfig.generators.fusionEnergyCapacity, listener);
++        return SingleConfigHolder.energy(energyContainer, this);
+     }
+ 
+-    @Nonnull
++    @NotNull
+     @Override
+-    protected IInventorySlotHolder getInitialInventory(IContentsListener listener) {
+-        InventorySlotHelper builder = InventorySlotHelper.forSideWithConfig(this);
+-        builder.addSlot(reactorSlot = InputInventorySlot.at(stack -> stack.getItem() instanceof ItemHohlraum, listener, 80, 39));
++    protected IContainerHolder<IInventorySlot> getInitialInventory(IContentsListener listener) {
++        MekContainerHelper<IInventorySlot> builder = MekContainerHelper.forSideWithItemConfig(this);
++        builder.addContainer(reactorSlot = InputInventorySlot.at(resource -> resource.has(GeneratorsDataComponents.REACTION_STARTER), listener, 80, 39, Slot.Section.FUEL));
+         return builder.build();
+     }
+ 
+     //セーブ系統
+ 
+-
+     @Override
+-    public void loadAdditional(@NotNull CompoundTag nbt, @NotNull HolderLookup.Provider provider) {
+-        super.loadAdditional(nbt, provider);
++    public void loadAdditional(@NotNull ValueInput input) {
++        super.loadAdditional(input);
+ 
+         //温度の更新
+-        setPlasmaTemp(nbt.getDouble(SerializationConstants.PLASMA_TEMP));
++        setPlasmaTemp(input.getDoubleOr(SerializationConstants.PLASMA_TEMP, biomeAmbientTemp));
+         updateTemperatures();
+ 
+         //点火状態更新
+-        setBurning(nbt.getBoolean(SerializationConstants.BURNING));
++        setBurning(input.getBooleanOr(SerializationConstants.BURNING, false));
+ 
+         //注入レート更新
+-        setInjectionRate(nbt.getInt(SerializationConstants.INJECTION_RATE));
++        setInjectionRate(input.getIntOr(SerializationConstants.INJECTION_RATE, 2));
+     }
+ 
+     @Override
+-    public void saveAdditional(@NotNull CompoundTag nbtTags, @NotNull HolderLookup.Provider provider) {
+-        super.saveAdditional(nbtTags, provider);
+-        nbtTags.putDouble(SerializationConstants.PLASMA_TEMP, plasmaTemperature);
+-        nbtTags.putInt(SerializationConstants.INJECTION_RATE, getInjectionRate());
+-        nbtTags.putBoolean(SerializationConstants.BURNING, burning);
++    public void saveAdditional(@NotNull ValueOutput output) {
++        super.saveAdditional(output);
++        output.putDouble(SerializationConstants.PLASMA_TEMP, plasmaTemperature);
++        output.putInt(SerializationConstants.INJECTION_RATE, getInjectionRate());
++        output.putBoolean(SerializationConstants.BURNING, burning);
+     }
+ 
+-
+     //その他.
+ 
+     @Override
+@@ -571,16 +606,15 @@ public class TileEntityCompactFusionReactor extends TileEntityConfigurableMachin
+         SyncMapper.INSTANCE.setup(container, TileEntityCompactFusionReactor.class, ()-> this, tab);
+     }
+ 
+-    protected IContentsListener createSaveAndComparator() {
+-        return this.createSaveAndComparator(this);
+-    }
+-
+-    protected IContentsListener createSaveAndComparator(IContentsListener contentsListener) {
+-        return contentsListener;
+-    }
++    private class PlasmaJournal extends SnapshotJournal<Double> {
++        @Override
++        protected Double createSnapshot() {
++            return plasmaTemperature;
++        }
+ 
+-    public  IEnergyContainer getEnergyContainer() {
+-        return energyContainer;
++        @Override
++        protected void revertToSnapshot(Double snapshot) {
++            plasmaTemperature = snapshot;
++        }
+     }
+-
+ }
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/tile/TileEntityCompactSPS.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/tile/TileEntityCompactSPS.java
+index a6f1fa2..8503949 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/tile/TileEntityCompactSPS.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/tile/TileEntityCompactSPS.java
+@@ -1,36 +1,41 @@
+ package com.nanaios.CompactMekanismMachinesPlus.common.tile;
+ 
+ import com.nanaios.CompactMekanismMachinesPlus.common.registries.CompactPlusBlocks;
+-import mekanism.api.*;
+-import mekanism.api.chemical.ChemicalStack;
++import mekanism.api.AutomationType;
++import mekanism.api.IContentsListener;
++import mekanism.api.RelativeSide;
++import mekanism.api.SerializationConstants;
++import mekanism.api.chemical.ChemicalAttributeValidator;
++import mekanism.api.chemical.ChemicalIds;
++import mekanism.api.chemical.ChemicalResource;
+ import mekanism.api.chemical.IChemicalTank;
+-import mekanism.api.chemical.attribute.ChemicalAttributeValidator;
+ import mekanism.api.energy.IEnergyContainer;
+ import mekanism.api.functions.ConstantPredicates;
+ import mekanism.api.math.MathUtils;
+ import mekanism.common.capabilities.chemical.VariableCapacityChemicalTank;
+ import mekanism.common.capabilities.energy.MachineEnergyContainer;
+-import mekanism.common.capabilities.holder.chemical.ChemicalTankHelper;
+-import mekanism.common.capabilities.holder.chemical.IChemicalTankHolder;
+-import mekanism.common.capabilities.holder.energy.EnergyContainerHelper;
+-import mekanism.common.capabilities.holder.energy.IEnergyContainerHolder;
++import mekanism.common.capabilities.holder.container.IContainerHolder;
++import mekanism.common.capabilities.holder.container.MekContainerHelper;
++import mekanism.common.capabilities.holder.single.ISingleContainerHolder;
++import mekanism.common.capabilities.holder.single.SingleConfigHolder;
+ import mekanism.common.config.MekanismConfig;
++import mekanism.common.inventory.container.sync.dynamic.ContainerSync;
+ import mekanism.common.lib.transmitter.TransmissionType;
+-import mekanism.common.registries.MekanismChemicals;
+ import mekanism.common.tile.component.TileComponentEjector;
+ import mekanism.common.tile.component.config.ConfigInfo;
+ import mekanism.common.tile.component.config.DataType;
+ import mekanism.common.tile.component.config.slot.ChemicalSlotInfo;
+ import mekanism.common.tile.component.config.slot.EnergySlotInfo;
+ import mekanism.common.tile.prefab.TileEntityConfigurableMachine;
+-import mekanism.common.inventory.container.sync.dynamic.ContainerSync;
+-import mekanism.common.util.NBTUtils;
++import mekanism.common.util.ChemicalUtils;
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.nbt.CompoundTag;
++import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.storage.ValueInput;
++import net.minecraft.world.level.storage.ValueOutput;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
++import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+ import org.jetbrains.annotations.NotNull;
+-import org.jetbrains.annotations.Nullable;
+ 
+ public class TileEntityCompactSPS extends TileEntityConfigurableMachine {
+ 
+@@ -60,7 +65,7 @@ public class TileEntityCompactSPS extends TileEntityConfigurableMachine {
+     public boolean couldOperate;
+ 
+     public TileEntityCompactSPS(BlockPos pos, BlockState state) {
+-        super(CompactPlusBlocks.COMPACT_SPS, pos, state);
++        super(CompactPlusBlocks.COMPACT_SPS, pos, state, tile -> new TileComponentEjector(tile, () -> Integer.MAX_VALUE, () -> Integer.MAX_VALUE, () -> Integer.MAX_VALUE));
+ 
+         ConfigInfo gasConfig = configComponent.getConfig(TransmissionType.CHEMICAL);
+         if(gasConfig != null) {
+@@ -84,43 +89,46 @@ public class TileEntityCompactSPS extends TileEntityConfigurableMachine {
+             energyConfig.setCanEject(false);
+         }
+ 
+-        ejectorComponent = new TileComponentEjector(this, ()->Long.MAX_VALUE,()->Integer.MAX_VALUE,() -> Long.MAX_VALUE);
+         ejectorComponent.setOutputData(configComponent,TransmissionType.CHEMICAL);
+-        ejectorComponent.setCanTankEject(tank -> tank == outputTank);
++        ejectorComponent.setCanChemicalTankEject((type, tank) -> tank == outputTank);
+ 
+     }
+ 
+     @Override
+-    protected boolean onUpdateServer() {
+-        boolean needsPacket = super.onUpdateServer();
+-
+-        receivedEnergy = energyContainer.extract(energyContainer.getEnergy(), Action.SIMULATE, AutomationType.INTERNAL);
++    protected boolean onUpdateServer(ServerLevel level) {
++        boolean needsPacket = super.onUpdateServer(level);
+ 
+         double processed = 0;
+         couldOperate = canOperate();
+-        if (couldOperate && receivedEnergy > 0L) {
+-            setActive(true);
+-            receivedEnergy = energyContainer.extract(energyContainer.getEnergy(), Action.EXECUTE, AutomationType.INTERNAL);
+-            //double lastProgress = progress;
+-            final int inputPerAntimatter = MekanismConfig.general.spsInputPerAntimatter.get();
+-            long inputNeeded = (inputPerAntimatter - inputProcessed) + inputPerAntimatter * (outputTank.getNeeded() - 1);
+-            double processable = (double) receivedEnergy / MekanismConfig.general.spsEnergyPerInput.get();
+-            if (processable + progress >= inputNeeded) {
+-
+-                processed = process(inputNeeded);
+-                progress = 0;
+-            } else {
+-                processed = processable;
+-                progress += processable;
+-                long toProcess = MathUtils.clampToLong(progress);
+-                long actualProcessed = process(toProcess);
+-                if (actualProcessed < toProcess) {
+-                    //If we processed less than we intended to we need to adjust how much our values actually changed by
+-                    long processedDif = toProcess - actualProcessed;
+-                    progress -= processedDif;
+-                    processed -= processedDif;
++        if (couldOperate) {
++            try (Transaction transaction = Transaction.openRoot()) {
++                int availableEnergy = MathUtils.clampToInt(energyContainer.getAmountAsLong());
++                receivedEnergy = energyContainer.extract(availableEnergy, transaction, AutomationType.INTERNAL);
++                if (receivedEnergy > 0L) {
++                    setActive(true);
++                    final int inputPerAntimatter = MekanismConfig.general.spsInputPerAntimatter.get();
++                    long inputNeeded = (inputPerAntimatter - inputProcessed) + inputPerAntimatter * (outputTank.getNeededAsLong(ChemicalResource.EMPTY) - 1);
++                    double processable = (double) receivedEnergy / MekanismConfig.general.spsEnergyPerInput.get();
++                    if (processable + progress >= inputNeeded) {
++                        processed = process(level, inputNeeded, transaction);
++                        progress = 0;
++                    } else {
++                        processed = processable;
++                        progress += processable;
++                        long toProcess = MathUtils.clampToLong(progress);
++                        long actualProcessed = process(level, toProcess, transaction);
++                        if (actualProcessed < toProcess) {
++                            //If we processed less than we intended to we need to adjust how much our values actually changed by
++                            long processedDif = toProcess - actualProcessed;
++                            progress -= processedDif;
++                            processed -= processedDif;
++                        }
++                        progress %= 1;
++                    }
++                    transaction.commit();
++                } else {
++                    setActive(false);
+                 }
+-                progress %= 1;
+             }
+         } else {
+             setActive(false);
+@@ -135,24 +143,28 @@ public class TileEntityCompactSPS extends TileEntityConfigurableMachine {
+         return needsPacket;
+     }
+ 
+-    private long process(long operations) {
+-        if (operations == 0) {
++    private long process(ServerLevel level, long operations, TransactionContext transaction) {
++        ChemicalResource inputResource = inputTank.resource();
++        if (operations <= 0 || inputResource.isEmpty()) {
+             return 0;
+         }
+-        long processed = inputTank.shrinkStack(operations, Action.EXECUTE);
++        int toExtract = MathUtils.clampToInt(operations);
++        int processed = inputTank.extract(inputResource, toExtract, transaction, AutomationType.INTERNAL);
+         //Limit how much input we actually increase the input processed by to how much we were actually able to remove from the input tank
+-        inputProcessed += MathUtils.clampToInt(processed);
++        inputProcessed += processed;
+         final int inputPerAntimatter = MekanismConfig.general.spsInputPerAntimatter.get();
+         if (inputProcessed >= inputPerAntimatter) {
+-            ChemicalStack toAdd = MekanismChemicals.ANTIMATTER.asStack(inputProcessed / inputPerAntimatter);
+-            outputTank.insert(toAdd, Action.EXECUTE, AutomationType.INTERNAL);
++            ChemicalResource antimatter = ChemicalUtils.getResource(level.registryAccess(), ChemicalIds.ANTIMATTER);
++            if (!antimatter.isEmpty()) {
++                outputTank.insert(antimatter, inputProcessed / inputPerAntimatter, transaction, AutomationType.INTERNAL);
++            }
+             inputProcessed %= inputPerAntimatter;
+         }
+         return processed;
+     }
+ 
+     private boolean canOperate() {
+-        return !inputTank.isEmpty() && outputTank.getNeeded() > 0;
++        return !inputTank.isEmpty() && outputTank.getNeededAsLong(ChemicalResource.EMPTY) > 0;
+     }
+ 
+     private long getMaxInputGas() {
+@@ -172,61 +184,55 @@ public class TileEntityCompactSPS extends TileEntityConfigurableMachine {
+     }
+ 
+     @Override
+-    public void loadAdditional(@NotNull CompoundTag nbt, @NotNull HolderLookup.Provider provider) {
+-        super.loadAdditional(nbt, provider);
+-        NBTUtils.setDoubleIfPresent(nbt, SerializationConstants.PROGRESS, val -> progress = val);
+-        NBTUtils.setIntIfPresent(nbt, SerializationConstants.PROCESSED, val -> inputProcessed = val);
+-        NBTUtils.setBooleanIfPresent(nbt, SerializationConstants.COULD_OPERATE, val -> couldOperate = val);
+-        NBTUtils.setLegacyEnergyIfPresent(nbt, SerializationConstants.ENERGY_USAGE, val -> receivedEnergy = val);
+-        NBTUtils.setDoubleIfPresent(nbt, SerializationConstants.LAST_PROCESSED, val -> lastProcessed = val);
+-
++    public void loadAdditional(@NotNull ValueInput input) {
++        super.loadAdditional(input);
++        progress = input.getDoubleOr(SerializationConstants.PROGRESS, 0D);
++        inputProcessed = input.getIntOr(SerializationConstants.PROCESSED, 0);
++        couldOperate = input.getBooleanOr(SerializationConstants.COULD_OPERATE, false);
++        receivedEnergy = input.getLongOr(SerializationConstants.ENERGY_USAGE, 0L);
++        lastProcessed = input.getDoubleOr(SerializationConstants.LAST_PROCESSED, 0D);
+     }
+ 
+     @Override
+-    public void saveAdditional(@NotNull CompoundTag nbtTags, @NotNull HolderLookup.Provider provider) {
+-        super.saveAdditional(nbtTags, provider);
+-
+-        nbtTags.putDouble(SerializationConstants.PROGRESS, progress);
+-        nbtTags.putInt(SerializationConstants.PROCESSED, inputProcessed);
+-        nbtTags.putBoolean(SerializationConstants.COULD_OPERATE, couldOperate);
+-        nbtTags.putLong(SerializationConstants.ENERGY_USAGE, receivedEnergy);
+-        nbtTags.putDouble(SerializationConstants.LAST_PROCESSED, lastProcessed);
++    public void saveAdditional(@NotNull ValueOutput output) {
++        super.saveAdditional(output);
++
++        output.putDouble(SerializationConstants.PROGRESS, progress);
++        output.putInt(SerializationConstants.PROCESSED, inputProcessed);
++        output.putBoolean(SerializationConstants.COULD_OPERATE, couldOperate);
++        output.putLong(SerializationConstants.ENERGY_USAGE, receivedEnergy);
++        output.putDouble(SerializationConstants.LAST_PROCESSED, lastProcessed);
+     }
+ 
+     //以下初期化.
+     @NotNull
+     @Override
+-    protected IEnergyContainerHolder getInitialEnergyContainers(IContentsListener listener) {
+-        EnergyContainerHelper builder = EnergyContainerHelper.forSideWithConfig(this);
+-        builder.addContainer(energyContainer = MachineEnergyContainer.input(this, listener));
+-        return builder.build();
++    protected ISingleContainerHolder<IEnergyContainer> getInitialEnergyContainer(IContentsListener listener) {
++        energyContainer = MachineEnergyContainer.input(this, listener);
++        return SingleConfigHolder.energy(energyContainer, this);
+     }
+ 
+     @Override
+-    public @Nullable IChemicalTankHolder getInitialChemicalTanks(IContentsListener listener) {
+-        ChemicalTankHelper builder = ChemicalTankHelper.forSideWithConfig(this);
++    public IContainerHolder<IChemicalTank> getInitialChemicalTanks(IContentsListener listener) {
++        MekContainerHelper<IChemicalTank> builder = MekContainerHelper.forSideWithChemicalConfig(this);
+ 
+-        builder.addTank(inputTank = VariableCapacityChemicalTank.create(
++        builder.addContainer(inputTank = VariableCapacityChemicalTank.create(
+                 this::getMaxInputGas,
+                 ConstantPredicates.notExternal(),
+                 ConstantPredicates.alwaysTrueBi(),
+-                gas -> gas.is(MekanismChemicals.POLONIUM),
++                gas -> gas.is(ChemicalIds.POLONIUM),
+                 ChemicalAttributeValidator.ALWAYS_ALLOW,
+                 listener
+         ));
+-        builder.addTank(outputTank = VariableCapacityChemicalTank.create(
++        builder.addContainer(outputTank = VariableCapacityChemicalTank.create(
+                 this::getMaxOutputGas,
+                 ConstantPredicates.alwaysTrueBi(),
+                 ConstantPredicates.notExternal(),
+-                gas -> gas.is(MekanismChemicals.ANTIMATTER),
++                gas -> gas.is(ChemicalIds.ANTIMATTER),
+                 ChemicalAttributeValidator.ALWAYS_ALLOW,
+                 listener
+         ));
+ 
+         return builder.build();
+     }
+-
+-    public IEnergyContainer getEnergyContainer() {
+-        return energyContainer;
+-    }
+ }
+diff --git a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/tile/TileEntityCompactThermoelectricBoiler.java b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/tile/TileEntityCompactThermoelectricBoiler.java
+index 58d9920..e30358e 100644
+--- a/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/tile/TileEntityCompactThermoelectricBoiler.java
++++ b/src/main/java/com/nanaios/CompactMekanismMachinesPlus/common/tile/TileEntityCompactThermoelectricBoiler.java
+@@ -1,31 +1,34 @@
+ package com.nanaios.CompactMekanismMachinesPlus.common.tile;
+ 
++import com.google.common.primitives.Ints;
+ import com.nanaios.CompactMekanismMachinesPlus.common.CompactPlusNBTConstants;
+ import com.nanaios.CompactMekanismMachinesPlus.common.registries.CompactPlusBlocks;
+ import com.nanaios.CompactMekanismMachinesPlus.common.registries.CompactPlusDataComponents;
+-import mekanism.api.*;
+-import mekanism.api.chemical.ChemicalStack;
++import mekanism.api.AutomationType;
++import mekanism.api.IContentsListener;
++import mekanism.api.RelativeSide;
++import mekanism.api.SerializationConstants;
++import mekanism.api.chemical.ChemicalIds;
++import mekanism.api.chemical.ChemicalResource;
+ import mekanism.api.chemical.IChemicalTank;
+-import mekanism.api.chemical.attribute.ChemicalAttributes;
+-import mekanism.api.datamaps.IMekanismDataMapTypes;
+ import mekanism.api.datamaps.chemical.attribute.HeatedCoolant;
++import mekanism.api.fluid.IFluidTank;
+ import mekanism.api.functions.ConstantPredicates;
+ import mekanism.api.heat.HeatAPI;
++import mekanism.api.heat.IHeatCapacitor;
+ import mekanism.api.math.MathUtils;
+ import mekanism.common.capabilities.chemical.VariableCapacityChemicalTank;
+ import mekanism.common.capabilities.fluid.VariableCapacityFluidTank;
+ import mekanism.common.capabilities.heat.CachedAmbientTemperature;
+ import mekanism.common.capabilities.heat.VariableHeatCapacitor;
+-import mekanism.common.capabilities.holder.chemical.ChemicalTankHelper;
+-import mekanism.common.capabilities.holder.chemical.IChemicalTankHolder;
+-import mekanism.common.capabilities.holder.fluid.FluidTankHelper;
+-import mekanism.common.capabilities.holder.fluid.IFluidTankHolder;
+-import mekanism.common.capabilities.holder.heat.HeatCapacitorHelper;
+-import mekanism.common.capabilities.holder.heat.IHeatCapacitorHolder;
++import mekanism.common.capabilities.holder.container.IContainerHolder;
++import mekanism.common.capabilities.holder.container.MekContainerHelper;
++import mekanism.common.capabilities.holder.single.ISingleContainerHolder;
++import mekanism.common.capabilities.holder.single.SingleConfigHolder;
++import mekanism.common.component.containers.type.ContainerType;
+ import mekanism.common.config.MekanismConfig;
+ import mekanism.common.inventory.container.sync.dynamic.ContainerSync;
+ import mekanism.common.lib.transmitter.TransmissionType;
+-import mekanism.common.registries.MekanismChemicals;
+ import mekanism.common.tile.component.TileComponentEjector;
+ import mekanism.common.tile.component.config.ConfigInfo;
+ import mekanism.common.tile.component.config.DataType;
+@@ -33,25 +36,26 @@ import mekanism.common.tile.component.config.slot.ChemicalSlotInfo;
+ import mekanism.common.tile.component.config.slot.FluidSlotInfo;
+ import mekanism.common.tile.component.config.slot.HeatSlotInfo;
+ import mekanism.common.tile.prefab.TileEntityConfigurableMachine;
++import mekanism.common.util.ChemicalUtils;
+ import mekanism.common.util.HeatUtils;
+ import mekanism.common.util.MekanismUtils;
+-import mekanism.common.util.NBTUtils;
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.RegistryAccess;
++import net.minecraft.core.component.DataComponentGetter;
+ import net.minecraft.core.component.DataComponentMap;
+-import net.minecraft.nbt.CompoundTag;
+-import net.minecraft.nbt.Tag;
++import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.tags.FluidTags;
+ import net.minecraft.util.Mth;
+-import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.storage.ValueInput;
++import net.minecraft.world.level.storage.ValueOutput;
++import net.neoforged.neoforge.transfer.fluid.FluidResource;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
++import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+ import org.jetbrains.annotations.NotNull;
+ import org.jetbrains.annotations.Nullable;
+ 
+-import java.util.List;
+-
+-import static mekanism.common.content.boiler.BoilerMultiblockData.IS_COOLED_COOLANT;
+-import static mekanism.common.content.boiler.BoilerMultiblockData.IS_HEATED_COOLANT;
++import java.util.function.Supplier;
+ 
+ public class TileEntityCompactThermoelectricBoiler extends TileEntityConfigurableMachine {
+     public static final double CASING_HEAT_CAPACITY = 50;
+@@ -93,7 +97,7 @@ public class TileEntityCompactThermoelectricBoiler extends TileEntityConfigurabl
+     @ContainerSync
+     private int waterVolume, steamVolume;
+ 
+-    private int waterTankCapacity;
++    private long waterTankCapacity;
+     private long superheatedCoolantCapacity, steamTankCapacity, cooledCoolantCapacity;
+ 
+     public float prevWaterScale;
+@@ -101,7 +105,7 @@ public class TileEntityCompactThermoelectricBoiler extends TileEntityConfigurabl
+ 
+ 
+     public TileEntityCompactThermoelectricBoiler(BlockPos pos, BlockState state) {
+-        super(CompactPlusBlocks.COMPACT_THERMOELECTRIC_BOILER, pos, state);
++        super(CompactPlusBlocks.COMPACT_THERMOELECTRIC_BOILER, pos, state, tile -> new TileComponentEjector(tile, () -> Integer.MAX_VALUE, () -> Integer.MAX_VALUE, () -> Integer.MAX_VALUE));
+ 
+         setDispersersY(16);
+         setSuperHeatingElements(256);
+@@ -137,7 +141,7 @@ public class TileEntityCompactThermoelectricBoiler extends TileEntityConfigurabl
+ 
+         ConfigInfo heatConfig = configComponent.getConfig(TransmissionType.HEAT);
+         if(heatConfig != null) {
+-            heatConfig.addSlotInfo(DataType.INPUT,new HeatSlotInfo(true,false, List.of(heatCapacitor)));
++            heatConfig.addSlotInfo(DataType.INPUT,new HeatSlotInfo(true,false, heatCapacitor));
+             for (RelativeSide side: RelativeSide.values()) {
+                 heatConfig.setDataType(DataType.INPUT,side);
+             }
+@@ -146,75 +150,70 @@ public class TileEntityCompactThermoelectricBoiler extends TileEntityConfigurabl
+             heatConfig.setEjecting(false);
+         }
+ 
+-        ejectorComponent = new TileComponentEjector(this,() -> Long.MAX_VALUE,() -> Integer.MAX_VALUE, () ->Long.MAX_VALUE);
+         ejectorComponent.setOutputData(configComponent,TransmissionType.CHEMICAL,TransmissionType.FLUID);
+-        ejectorComponent.setCanTankEject(tank -> (tank == steamTank) || (tank == cooledCoolantTank));
++        ejectorComponent.setCanChemicalTankEject((type, tank) -> (tank == steamTank) || (tank == cooledCoolantTank));
+     }
+ 
+     @Nullable
+-    @SuppressWarnings("removal")
+-    private HeatedCoolant getHeatedCoolant() {
+-        ChemicalStack stack = superheatedCoolantTank.getStack();
+-        if (stack.isEmpty()) {
+-            return null;
+-        }
+-        HeatedCoolant coolant = stack.getData(IMekanismDataMapTypes.INSTANCE.heatedChemicalCoolant());
+-        if (coolant == null) {
+-            ChemicalAttributes.HeatedCoolant legacyCoolant = stack.getLegacy(ChemicalAttributes.HeatedCoolant.class);
+-            if (legacyCoolant != null) {
+-                return legacyCoolant.asModern();
+-            }
+-        }
+-        return coolant;
++    private HeatedCoolant getHeatedCoolant(RegistryAccess registryAccess) {
++        ChemicalResource resource = superheatedCoolantTank.resource();
++        return resource.isEmpty() ? null : resource.getHeatedCoolant(registryAccess);
+     }
+ 
+     @Override
+-    public boolean onUpdateServer() {
+-        boolean needsPacket = super.onUpdateServer();
+-        //hotMap.put(inventoryID, getTotalTemperature() >= HeatUtils.BASE_BOIL_TEMP - 0.01);
+-        // external heat dissipation
+-        lastEnvironmentLoss = simulateEnvironment();
+-        // update temperature
+-        updateHeatCapacitors(null);
+-        // handle coolant heat transfer
+-        if (!superheatedCoolantTank.isEmpty()) {
+-            HeatedCoolant coolantType = getHeatedCoolant();
+-            if (coolantType != null) {
+-                double portionToCool = coolantType.conductivity() * superheatedCoolantTank.getStored();
+-                long toCool = Math.round(portionToCool * (1 - heatCapacitor.getTemperature() / coolantType.temperature()));
+-                ChemicalStack cooledCoolant = coolantType.cool(toCool);
+-                long amountCooled = toCool - cooledCoolantTank.insert(cooledCoolant, Action.EXECUTE, AutomationType.INTERNAL).getAmount();
+-                if (amountCooled > 0) {
+-                    double heatEnergy = amountCooled * coolantType.thermalEnthalpy();
+-                    heatCapacitor.handleHeat(heatEnergy);
+-                    superheatedCoolantTank.shrinkStack(amountCooled, Action.EXECUTE);
++    protected boolean onUpdateServer(ServerLevel level) {
++        boolean needsPacket = super.onUpdateServer(level);
++        RegistryAccess registryAccess = level.registryAccess();
++
++        try (Transaction transaction = Transaction.openRoot()) {
++            // external heat dissipation
++            lastEnvironmentLoss = simulateEnvironment(transaction);
++
++            // handle coolant heat transfer
++            if (!superheatedCoolantTank.isEmpty()) {
++                HeatedCoolant coolantType = getHeatedCoolant(registryAccess);
++                if (coolantType != null) {
++                    ChemicalResource heatedResource = superheatedCoolantTank.resource();
++                    double portionToCool = coolantType.conductivity() * superheatedCoolantTank.amountAsLong();
++                    int toCool = Ints.saturatedCast(Math.round(portionToCool * (1 - heatCapacitor.getTemperature() / coolantType.temperature())));
++                    if (toCool > 0) {
++                        int amountCooled = cooledCoolantTank.insert(ChemicalResource.of(coolantType.otherVariant()), toCool, transaction, AutomationType.INTERNAL);
++                        if (amountCooled > 0 && superheatedCoolantTank.extract(heatedResource, amountCooled, transaction, AutomationType.INTERNAL) == amountCooled) {
++                            double heatEnergy = amountCooled * coolantType.thermalEnthalpy();
++                            heatCapacitor.handleHeat(heatEnergy, transaction);
++                        }
++                    }
+                 }
+             }
+-        }
+-        // handle water heat transfer
+-        if (getTotalTemperature() >= HeatUtils.BASE_BOIL_TEMP && !waterTank.isEmpty()) {
+-            setActive(true);
+-            double heatAvailable = getHeatAvailable();
+-            lastMaxBoil = Mth.floor(HeatUtils.getSteamEnergyEfficiency() * heatAvailable / HeatUtils.getWaterThermalEnthalpy());
+-
+-            int amountToBoil = Math.min(lastMaxBoil, waterTank.getFluidAmount());
+-            amountToBoil = Math.min(amountToBoil, MathUtils.clampToInt(steamTank.getNeeded()));
+-            if (!waterTank.isEmpty()) {
+-                waterTank.shrinkStack(amountToBoil, Action.EXECUTE);
+-            }
+-            if (steamTank.isEmpty()) {
+-                steamTank.setStack(MekanismChemicals.STEAM.asStack(amountToBoil));
++
++            // handle water heat transfer
++            if (heatCapacitor.getTemperature() >= HeatUtils.BASE_BOIL_TEMP && !waterTank.isEmpty()) {
++                setActive(true);
++                double heatAvailable = getHeatAvailable();
++                lastMaxBoil = Mth.floor(HeatUtils.getSteamEnergyEfficiency() * heatAvailable / HeatUtils.getWaterThermalEnthalpy());
++
++                FluidResource water = waterTank.resource();
++                ChemicalResource steam = ChemicalUtils.getResource(registryAccess, ChemicalIds.STEAM);
++                if (!water.isEmpty() && !steam.isEmpty()) {
++                    int amountToBoil = Math.min(lastMaxBoil, steamTank.getNeededAsInt(ChemicalResource.EMPTY));
++                    int extracted = amountToBoil > 0 ? waterTank.extract(water, amountToBoil, transaction, AutomationType.INTERNAL) : 0;
++                    if (extracted > 0 && steamTank.insert(steam, extracted, transaction, AutomationType.INTERNAL) == extracted) {
++                        heatCapacitor.handleHeat(-extracted * HeatUtils.getWaterThermalEnthalpy() / HeatUtils.getSteamEnergyEfficiency(), transaction);
++                        lastBoilRate = extracted;
++                    } else {
++                        lastBoilRate = 0;
++                    }
++                } else {
++                    lastBoilRate = 0;
++                }
+             } else {
+-                steamTank.growStack(amountToBoil, Action.EXECUTE);
++                setActive(false);
++                lastBoilRate = 0;
++                lastMaxBoil = 0;
+             }
+-
+-            heatCapacitor.handleHeat(-amountToBoil * HeatUtils.getWaterThermalEnthalpy() / HeatUtils.getSteamEnergyEfficiency());
+-            lastBoilRate = amountToBoil;
+-        } else {
+-            setActive(false);
+-            lastBoilRate = 0;
+-            lastMaxBoil = 0;
++            transaction.commit();
+         }
++
+         float waterScale = MekanismUtils.getScale(prevWaterScale, waterTank);
+         if (MekanismUtils.scaleChanged(waterScale, prevWaterScale)) {
+             needsPacket = true;
+@@ -239,8 +238,8 @@ public class TileEntityCompactThermoelectricBoiler extends TileEntityConfigurabl
+             waterTankCapacity = volume * MekanismConfig.general.boilerWaterPerTank.get();
+             superheatedCoolantCapacity = volume * MekanismConfig.general.boilerHeatedCoolantPerTank.get();
+ 
+-            waterTank.setStackSize(Math.min(waterTank.getFluidAmount(),waterTank.getCapacity()),Action.EXECUTE);
+-            superheatedCoolantTank.setStackSize(Math.min(superheatedCoolantTank.getStored(),superheatedCoolantTank.getCapacity()),Action.EXECUTE);
++            ContainerType.FLUID.clampContents(waterTank, null);
++            ContainerType.CHEMICAL.clampContents(superheatedCoolantTank, null);
+         }
+     }
+ 
+@@ -250,16 +249,16 @@ public class TileEntityCompactThermoelectricBoiler extends TileEntityConfigurabl
+             steamTankCapacity = volume * MekanismConfig.general.boilerSteamPerTank.get();
+             cooledCoolantCapacity = volume * MekanismConfig.general.boilerCooledCoolantPerTank.get();
+ 
+-            steamTank.setStackSize(Math.min(steamTank.getStored(),steamTank.getCapacity()),Action.EXECUTE);
+-            cooledCoolantTank.setStackSize(Math.min(cooledCoolantTank.getStored(),cooledCoolantTank.getCapacity()),Action.EXECUTE);
++            ContainerType.CHEMICAL.clampContents(steamTank, null);
++            ContainerType.CHEMICAL.clampContents(cooledCoolantTank, null);
+         }
+     }
+ 
+     @Override
+-    public double simulateEnvironment() {
++    public double simulateEnvironment(TransactionContext transaction) {
+         double invConduction = HeatAPI.AIR_INVERSE_COEFFICIENT + (CASING_INVERSE_INSULATION_COEFFICIENT + CASING_INVERSE_CONDUCTION_COEFFICIENT);
+         double tempToTransfer = (heatCapacitor.getTemperature() - biomeAmbientTemp) / invConduction;
+-        heatCapacitor.handleHeat(-tempToTransfer * heatCapacitor.getHeatCapacity());
++        heatCapacitor.handleHeat(-tempToTransfer * heatCapacitor.getHeatCapacity(), transaction);
+         return Math.max(tempToTransfer, 0);
+     }
+ 
+@@ -281,11 +280,11 @@ public class TileEntityCompactThermoelectricBoiler extends TileEntityConfigurabl
+      * than both the old and the new shape, and resizing to it cuts the stored water and heated coolant.
+      */
+     public void setShape(int y, int count) {
+-        dispersersY = Mth.clamp(y, MIN_DISPERSERS_Y, MAX_DISPERSERS_Y);
++        dispersersY = Math.clamp(y, MIN_DISPERSERS_Y, MAX_DISPERSERS_Y);
+         maxSuperHeatingElements = 256 * (dispersersY - 2);
+         //Lowering the dispersers shrinks the room for heating elements. Without this clamp the old element count stayed,
+         // the water volume went negative, and the water and heated coolant in the tanks were deleted.
+-        superHeatingElements = Mth.clamp(count, 0, maxSuperHeatingElements);
++        superHeatingElements = Math.clamp(count, 0, maxSuperHeatingElements);
+ 
+         setVolumes();
+     }
+@@ -309,45 +308,45 @@ public class TileEntityCompactThermoelectricBoiler extends TileEntityConfigurabl
+     }
+ 
+     @Override
+-    public void loadAdditional(@NotNull CompoundTag nbt, @NotNull HolderLookup.Provider provider) {
++    public void loadAdditional(@NotNull ValueInput input) {
+         //Restore the boiler shape before super loads the tank contents, so the tanks already have their saved capacity.
+         // Restoring it afterward went through the default shape (y = 16, 256 elements) and cut the stored water and
+         // heated coolant down to that shape's capacity on every world or chunk load.
+         // (super reads it again through readSustainedData before it reads the tanks; with the same values that changes nothing.)
+-        readShape(nbt);
++        readShape(input);
+ 
+-        super.loadAdditional(nbt, provider);
++        super.loadAdditional(input);
+ 
+-        NBTUtils.setFloatIfPresent(nbt, SerializationConstants.SCALE, scale -> prevWaterScale = scale);
+-        NBTUtils.setFloatIfPresent(nbt, SerializationConstants.SCALE_ALT, scale -> prevSteamScale = scale);
++        prevWaterScale = input.getFloatOr(SerializationConstants.SCALE, 0F);
++        prevSteamScale = input.getFloatOr(SerializationConstants.SCALE_ALT, 0F);
+     }
+ 
+     @Override
+-    public void saveAdditional(@NotNull CompoundTag nbtTags, @NotNull HolderLookup.Provider provider) {
++    public void saveAdditional(@NotNull ValueOutput output) {
+         //super writes the boiler shape through writeSustainedData
+-        super.saveAdditional(nbtTags, provider);
++        super.saveAdditional(output);
+ 
+-        nbtTags.putFloat(SerializationConstants.SCALE, prevWaterScale);
+-        nbtTags.putFloat(SerializationConstants.SCALE_ALT, prevSteamScale);
++        output.putFloat(SerializationConstants.SCALE, prevWaterScale);
++        output.putFloat(SerializationConstants.SCALE_ALT, prevSteamScale);
+     }
+ 
+     //Mekanism uses these for the world save and for configuration cards.
+     @Override
+-    public void writeSustainedData(HolderLookup.Provider provider, CompoundTag data) {
+-        super.writeSustainedData(provider, data);
++    public void writeSustainedData(ValueOutput data) {
++        super.writeSustainedData(data);
+         data.putInt(CompactPlusNBTConstants.DISPERSERS_Y, dispersersY);
+         data.putInt(CompactPlusNBTConstants.SUPER_HEATING_ELEMENTS, superHeatingElements);
+     }
+ 
+     @Override
+-    public void readSustainedData(HolderLookup.Provider provider, CompoundTag data) {
+-        super.readSustainedData(provider, data);
++    public void readSustainedData(ValueInput data) {
++        super.readSustainedData(data);
+         readShape(data);
+     }
+ 
+-    private void readShape(CompoundTag data) {
+-        int y = data.contains(CompactPlusNBTConstants.DISPERSERS_Y, Tag.TAG_INT) ? data.getInt(CompactPlusNBTConstants.DISPERSERS_Y) : dispersersY;
+-        int count = data.contains(CompactPlusNBTConstants.SUPER_HEATING_ELEMENTS, Tag.TAG_INT) ? data.getInt(CompactPlusNBTConstants.SUPER_HEATING_ELEMENTS) : superHeatingElements;
++    private void readShape(ValueInput data) {
++        int y = data.getIntOr(CompactPlusNBTConstants.DISPERSERS_Y, dispersersY);
++        int count = data.getIntOr(CompactPlusNBTConstants.SUPER_HEATING_ELEMENTS, superHeatingElements);
+         setShape(y, count);
+     }
+ 
+@@ -360,49 +359,50 @@ public class TileEntityCompactThermoelectricBoiler extends TileEntityConfigurabl
+     }
+ 
+     @Override
+-    protected void applyImplicitComponents(@NotNull BlockEntity.DataComponentInput input) {
++    protected void applyImplicitComponents(@NotNull DataComponentGetter input) {
+         //Set the shape before super fills the tanks from the item, so they already have the capacity they had when broken.
+         setShape(input.getOrDefault(CompactPlusDataComponents.DISPERSERS_Y, dispersersY), input.getOrDefault(CompactPlusDataComponents.SUPER_HEATING_ELEMENTS, superHeatingElements));
+         super.applyImplicitComponents(input);
+     }
+ 
+     @Override
+-    public void removeComponentsFromTag(@NotNull CompoundTag tag) {
+-        super.removeComponentsFromTag(tag);
+-        tag.remove(CompactPlusNBTConstants.DISPERSERS_Y);
+-        tag.remove(CompactPlusNBTConstants.SUPER_HEATING_ELEMENTS);
++    public void removeComponentsFromTag(@NotNull ValueOutput output) {
++        super.removeComponentsFromTag(output);
++        output.discard(CompactPlusNBTConstants.DISPERSERS_Y);
++        output.discard(CompactPlusNBTConstants.SUPER_HEATING_ELEMENTS);
+     }
+ 
+     //以下パケット系統
+     public void setSuperHeatingElementsFromPacket(int count) {
+-        setSuperHeatingElements(Mth.clamp(count,0,maxSuperHeatingElements));
++        setSuperHeatingElements(Math.clamp(count, 0, maxSuperHeatingElements));
+         markForSave();
+     }
+     public void setDispersersYFromPacket(int y) {
+-        setDispersersY(Mth.clamp(y,MIN_DISPERSERS_Y,MAX_DISPERSERS_Y));
++        setDispersersY(Math.clamp(y, MIN_DISPERSERS_Y, MAX_DISPERSERS_Y));
+         markForSave();
+     }
+ 
+     //以下初期化系統
+     @Override
+-    public @Nullable IChemicalTankHolder getInitialChemicalTanks(IContentsListener listener) {
+-        ChemicalTankHelper builder = ChemicalTankHelper.forSideWithConfig(this);
++    public IContainerHolder<IChemicalTank> getInitialChemicalTanks(IContentsListener listener) {
++        MekContainerHelper<IChemicalTank> builder = MekContainerHelper.forSideWithChemicalConfig(this);
++        Supplier<RegistryAccess> registryAccess = MekanismUtils.registryAccess(this::getLevel);
+ 
+-        builder.addTank(superheatedCoolantTank = VariableCapacityChemicalTank.create(
++        builder.addContainer(superheatedCoolantTank = VariableCapacityChemicalTank.create(
+                 () -> superheatedCoolantCapacity,
+                 ConstantPredicates.notExternal(),
+                 ConstantPredicates.alwaysTrueBi(),
+-                IS_HEATED_COOLANT,
++                chemical -> chemical.getHeatedCoolant(registryAccess.get()) != null,
+                 listener
+         ));
+-        builder.addTank(cooledCoolantTank = VariableCapacityChemicalTank.output(
++        builder.addContainer(cooledCoolantTank = VariableCapacityChemicalTank.output(
+                 () -> cooledCoolantCapacity,
+-                IS_COOLED_COOLANT,
++                chemical -> chemical.getCooledCoolant(registryAccess.get()) != null,
+                 listener
+         ));
+-        builder.addTank(steamTank = VariableCapacityChemicalTank.output(
++        builder.addContainer(steamTank = VariableCapacityChemicalTank.output(
+                 () -> steamTankCapacity,
+-                chemical -> chemical.is(MekanismChemicals.STEAM),
++                chemical -> chemical.is(ChemicalIds.STEAM),
+                 listener
+         ));
+ 
+@@ -411,17 +411,17 @@ public class TileEntityCompactThermoelectricBoiler extends TileEntityConfigurabl
+ 
+     @NotNull
+     @Override
+-    public IFluidTankHolder getInitialFluidTanks(IContentsListener listener){
+-        FluidTankHelper builder = FluidTankHelper.forSideWithConfig(this);
+-        builder.addTank(waterTank = VariableCapacityFluidTank.input(() -> waterTankCapacity, fluid -> fluid.is(FluidTags.WATER), listener));
++    protected IContainerHolder<IFluidTank> getInitialFluidTanks(IContentsListener listener){
++        MekContainerHelper<IFluidTank> builder = MekContainerHelper.forSideWithFluidConfig(this);
++        builder.addContainer(waterTank = VariableCapacityFluidTank.input(() -> waterTankCapacity, fluid -> fluid.is(FluidTags.WATER), listener));
+         return builder.build();
+     }
+ 
+-    public IHeatCapacitorHolder getInitialHeatCapacitors(IContentsListener listener, CachedAmbientTemperature ambientTemperature){
+-        HeatCapacitorHelper builder = HeatCapacitorHelper.forSide(this::getDirection);
+-        builder.addCapacitor(heatCapacitor = VariableHeatCapacitor.create(CASING_HEAT_CAPACITY, () -> CASING_INVERSE_CONDUCTION_COEFFICIENT, () -> CASING_INVERSE_INSULATION_COEFFICIENT, () -> biomeAmbientTemp, listener));
+-        heatCapacitor.setHeatCapacity(CASING_HEAT_CAPACITY * 1736, true);
++    @Override
++    protected ISingleContainerHolder<IHeatCapacitor> getInitialHeatCapacitor(IContentsListener listener, CachedAmbientTemperature ambientTemperature){
++        heatCapacitor = VariableHeatCapacitor.create(CASING_HEAT_CAPACITY, () -> CASING_INVERSE_CONDUCTION_COEFFICIENT, () -> CASING_INVERSE_INSULATION_COEFFICIENT, () -> biomeAmbientTemp, listener);
++        heatCapacitor.setHeatCapacity(CASING_HEAT_CAPACITY * 1736, null);
+ 
+-        return builder.build();
++        return SingleConfigHolder.heat(heatCapacitor, this);
+     }
+ }
+diff --git a/src/main/resources/META-INF/mods.toml b/src/main/resources/META-INF/mods.toml
+deleted file mode 100644
+index 6cd13ed..0000000
+--- a/src/main/resources/META-INF/mods.toml
++++ /dev/null
+@@ -1,87 +0,0 @@
+-# This is an example mods.toml file. It contains the data relating to the loading mods.
+-# There are several mandatory fields (#mandatory), and many more that are optional (#optional).
+-# The overall format is standard TOML format, v0.5.0.
+-# Note that there are a couple of TOML lists in this file.
+-# Find more information on toml format here:  https://github.com/toml-lang/toml
+-# The name of the mod loader type to load - for regular FML @Mod mods it should be javafml
+-modLoader="javafml" #mandatory
+-# A version range to match for said mod loader - for regular FML @Mod it will be the forge version
+-loaderVersion="${loader_version_range}" #mandatory This is typically bumped every Minecraft version by Forge. See our download page for lists of versions.
+-# The license for you mod. This is mandatory metadata and allows for easier comprehension of your redistributive properties.
+-# Review your options at https://choosealicense.com/. All rights reserved is the default copyright stance, and is thus the default here.
+-license="${mod_license}"
+-# A URL to refer people to when problems occur with this mod
+-#issueTrackerURL="https://change.me.to.your.issue.tracker.example.invalid/" #optional
+-# If your mod is purely client-side and has no multiplayer functionality (be it dedicated servers or Open to LAN),
+-# set this to true, and Forge will set the correct displayTest for you and skip loading your mod on dedicated servers.
+-#clientSideOnly=true #optional - defaults to false if absent
+-# A list of mods - how many allowed here is determined by the individual mod loader
+-[[mods]] #mandatory
+-# The modid of the mod
+-modId="${mod_id}" #mandatory
+-# The version number of the mod
+-version="${mod_version}" #mandatory
+-# A display name for the mod
+-displayName="${mod_name}" #mandatory
+-# A URL to query for updates for this mod. See the JSON update specification https://docs.minecraftforge.net/en/latest/misc/updatechecker/
+-#updateJSONURL="https://change.me.example.invalid/updates.json" #optional
+-# A URL for the "homepage" for this mod, displayed in the mod UI
+-#displayURL="https://change.me.to.your.mods.homepage.example.invalid/" #optional
+-# A file name (in the root of the mod JAR) containing a logo for display
+-#logoFile="examplemod.png" #optional
+-# A text field displayed in the mod UI
+-#credits="" #optional
+-# A text field displayed in the mod UI
+-authors="${mod_authors}" #optional
+-# Display Test controls the display for your mod in the server connection screen
+-# MATCH_VERSION means that your mod will cause a red X if the versions on client and server differ. This is the default behaviour and should be what you choose if you have server and client elements to your mod.
+-# IGNORE_SERVER_VERSION means that your mod will not cause a red X if it's present on the server but not on the client. This is what you should use if you're a server only mod.
+-# IGNORE_ALL_VERSION means that your mod will not cause a red X if it's present on the client or the server. This is a special case and should only be used if your mod has no server component.
+-# NONE means that no display test is set on your mod. You need to do this yourself, see IExtensionPoint.DisplayTest for more information. You can define any scheme you wish with this value.
+-# IMPORTANT NOTE: this is NOT an instruction as to which environments (CLIENT or DEDICATED SERVER) your mod loads on. Your mod should load (and maybe do nothing!) whereever it finds itself.
+-#displayTest="MATCH_VERSION" # if nothing is specified, MATCH_VERSION is the default when clientSideOnly=false, otherwise IGNORE_ALL_VERSION when clientSideOnly=true (#optional)
+-
+-# The description text for the mod (multi line!) (#mandatory)
+-description='''${mod_description}'''
+-# A dependency - use the . to indicate dependency for a specific modid. Dependencies are optional.
+-[[dependencies.${mod_id}]] #optional
+-    # the modid of the dependency
+-    modId="forge" #mandatory
+-    # Does this dependency have to exist - if not, ordering below must be specified
+-    mandatory=true #mandatory
+-    # The version range of the dependency
+-    versionRange="${forge_version_range}" #mandatory
+-    # An ordering relationship for the dependency - BEFORE or AFTER required if the dependency is not mandatory
+-    # BEFORE - This mod is loaded BEFORE the dependency
+-    # AFTER - This mod is loaded AFTER the dependency
+-    ordering="NONE"
+-    # Side this dependency is applied on - BOTH, CLIENT, or SERVER
+-    side="BOTH"
+-# Here's another dependency
+-[[dependencies.${mod_id}]]
+-    modId="minecraft"
+-    mandatory=true
+-    # This version range declares a minimum of the current minecraft version up to but not including the next major version
+-    versionRange="${minecraft_version_range}"
+-    ordering="NONE"
+-    side="BOTH"
+-
+-[[dependencies.${mod_id}]]
+-modId="mekanism"
+-mandatory=true
+-versionRange="[10.4.0,)"
+-ordering="AFTER"
+-side="BOTH"
+-
+-[[dependencies.${mod_id}]]
+-modId="mekanismgenerators"
+-mandatory=true
+-versionRange="[10.4.0,)"
+-ordering="AFTER"
+-side="BOTH"
+-
+-# Features are specific properties of the game environment, that you may want to declare you require. This example declares
+-# that your mod requires GL version 3.2 or higher. Other features will be added. They are side aware so declaring this won't
+-# stop your mod loading on the server for example.
+-#[features.${mod_id}]
+-#openGLVersion="[3.2,)"
+diff --git a/src/main/resources/assets/compactmekanismmachinesplus/items/compact_fusion_reactor.json b/src/main/resources/assets/compactmekanismmachinesplus/items/compact_fusion_reactor.json
+new file mode 100644
+index 0000000..9062bdb
+--- /dev/null
++++ b/src/main/resources/assets/compactmekanismmachinesplus/items/compact_fusion_reactor.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "compactmekanismmachinesplus:block/compact_fusion_reactor/inactive"
++  }
++}
+diff --git a/src/main/resources/assets/compactmekanismmachinesplus/items/compact_sps.json b/src/main/resources/assets/compactmekanismmachinesplus/items/compact_sps.json
+new file mode 100644
+index 0000000..4604379
+--- /dev/null
++++ b/src/main/resources/assets/compactmekanismmachinesplus/items/compact_sps.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "compactmekanismmachinesplus:block/compact_sps/inactive"
++  }
++}
+diff --git a/src/main/resources/assets/compactmekanismmachinesplus/items/compact_thermoelectric_boiler.json b/src/main/resources/assets/compactmekanismmachinesplus/items/compact_thermoelectric_boiler.json
+new file mode 100644
+index 0000000..d25df51
+--- /dev/null
++++ b/src/main/resources/assets/compactmekanismmachinesplus/items/compact_thermoelectric_boiler.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "compactmekanismmachinesplus:block/compact_thermoelectric_boiler/inactive"
++  }
++}
+diff --git a/src/main/resources/data/compactmekanismmachinesplus/loot_table/blocks/compact_fusion_reactor.json b/src/main/resources/data/compactmekanismmachinesplus/loot_table/blocks/compact_fusion_reactor.json
+index 34aa978..30838ca 100644
+--- a/src/main/resources/data/compactmekanismmachinesplus/loot_table/blocks/compact_fusion_reactor.json
++++ b/src/main/resources/data/compactmekanismmachinesplus/loot_table/blocks/compact_fusion_reactor.json
+@@ -6,13 +6,13 @@
+       "entries": [
+         {
+           "type": "minecraft:item",
+-          "functions": [
++          "modifier": [
+             {
+-              "function": "minecraft:copy_name",
++              "type": "minecraft:copy_name",
+               "source": "block_entity"
+             },
+             {
+-              "function": "minecraft:copy_components",
++              "type": "minecraft:copy_components",
+               "include": [
+                 "mekanism:ejector",
+                 "mekanism:owner",
+diff --git a/src/main/resources/data/compactmekanismmachinesplus/loot_table/blocks/compact_sps.json b/src/main/resources/data/compactmekanismmachinesplus/loot_table/blocks/compact_sps.json
+index 7bd26aa..bf1cc68 100644
+--- a/src/main/resources/data/compactmekanismmachinesplus/loot_table/blocks/compact_sps.json
++++ b/src/main/resources/data/compactmekanismmachinesplus/loot_table/blocks/compact_sps.json
+@@ -6,13 +6,13 @@
+       "entries": [
+         {
+           "type": "minecraft:item",
+-          "functions": [
++          "modifier": [
+             {
+-              "function": "minecraft:copy_name",
++              "type": "minecraft:copy_name",
+               "source": "block_entity"
+             },
+             {
+-              "function": "minecraft:copy_components",
++              "type": "minecraft:copy_components",
+               "include": [
+                 "mekanism:ejector",
+                 "mekanism:owner",
+diff --git a/src/main/resources/data/compactmekanismmachinesplus/loot_table/blocks/compact_thermoelectric_boiler.json b/src/main/resources/data/compactmekanismmachinesplus/loot_table/blocks/compact_thermoelectric_boiler.json
+index 2bbd51d..552f265 100644
+--- a/src/main/resources/data/compactmekanismmachinesplus/loot_table/blocks/compact_thermoelectric_boiler.json
++++ b/src/main/resources/data/compactmekanismmachinesplus/loot_table/blocks/compact_thermoelectric_boiler.json
+@@ -6,13 +6,13 @@
+       "entries": [
+         {
+           "type": "minecraft:item",
+-          "functions": [
++          "modifier": [
+             {
+-              "function": "minecraft:copy_name",
++              "type": "minecraft:copy_name",
+               "source": "block_entity"
+             },
+             {
+-              "function": "minecraft:copy_components",
++              "type": "minecraft:copy_components",
+               "include": [
+                 "mekanism:ejector",
+                 "mekanism:owner",
+diff --git a/src/main/resources/data/compactmekanismmachinesplus/recipe/compact_fusion_reactor.json b/src/main/resources/data/compactmekanismmachinesplus/recipe/compact_fusion_reactor.json
+index 54af373..d215273 100644
+--- a/src/main/resources/data/compactmekanismmachinesplus/recipe/compact_fusion_reactor.json
++++ b/src/main/resources/data/compactmekanismmachinesplus/recipe/compact_fusion_reactor.json
+@@ -6,21 +6,11 @@
+     "aca"
+   ],
+   "key": {
+-    "a": {
+-      "item": "mekanismgenerators:fusion_reactor_frame"
+-    },
+-    "b": {
+-      "item": "mekanismgenerators:fusion_reactor_controller"
+-    },
+-    "c":{
+-      "item": "mekanismgenerators:reactor_glass"
+-    },
+-    "d": {
+-      "item": "mekanismgenerators:fusion_reactor_port"
+-    },
+-    "e":{
+-      "item": "mekanismgenerators:laser_focus_matrix"
+-    }
++    "a": "mekanismgenerators:fusion_reactor_frame",
++    "b": "mekanismgenerators:fusion_reactor_controller",
++    "c": "mekanismgenerators:reactor_glass",
++    "d": "mekanismgenerators:fusion_reactor_port",
++    "e": "mekanismgenerators:laser_focus_matrix"
+   },
+   "result": {
+     "id": "compactmekanismmachinesplus:compact_fusion_reactor",
+diff --git a/src/main/resources/data/compactmekanismmachinesplus/recipe/compact_sps.json b/src/main/resources/data/compactmekanismmachinesplus/recipe/compact_sps.json
+index 0634047..ad943e2 100644
+--- a/src/main/resources/data/compactmekanismmachinesplus/recipe/compact_sps.json
++++ b/src/main/resources/data/compactmekanismmachinesplus/recipe/compact_sps.json
+@@ -6,18 +6,10 @@
+     "aca"
+   ],
+   "key": {
+-    "a": {
+-      "item": "mekanism:sps_casing"
+-    },
+-    "b": {
+-      "item": "mekanism:sps_port"
+-    },
+-    "c":{
+-      "item": "mekanism:structural_glass"
+-    },
+-    "d": {
+-      "item": "mekanism:supercharged_coil"
+-    }
++    "a": "mekanism:sps_casing",
++    "b": "mekanism:sps_port",
++    "c": "mekanism:structural_glass",
++    "d": "mekanism:supercharged_coil"
+   },
+   "result": {
+     "id": "compactmekanismmachinesplus:compact_sps",
+diff --git a/src/main/resources/data/compactmekanismmachinesplus/recipe/compact_thermoelectric_boiler.json b/src/main/resources/data/compactmekanismmachinesplus/recipe/compact_thermoelectric_boiler.json
+index 4762135..0a2de78 100644
+--- a/src/main/resources/data/compactmekanismmachinesplus/recipe/compact_thermoelectric_boiler.json
++++ b/src/main/resources/data/compactmekanismmachinesplus/recipe/compact_thermoelectric_boiler.json
+@@ -6,18 +6,10 @@
+     "aca"
+   ],
+   "key": {
+-    "a": {
+-      "item": "mekanism:boiler_casing"
+-    },
+-    "b": {
+-      "item": "mekanism:pressure_disperser"
+-    },
+-    "c":{
+-      "item": "mekanism:structural_glass"
+-    },
+-    "d": {
+-      "item": "mekanism:superheating_element"
+-    }
++    "a": "mekanism:boiler_casing",
++    "b": "mekanism:pressure_disperser",
++    "c": "mekanism:structural_glass",
++    "d": "mekanism:superheating_element"
+   },
+   "result": {
+     "id": "compactmekanismmachinesplus:compact_thermoelectric_boiler",

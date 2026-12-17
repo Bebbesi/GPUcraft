@@ -1,0 +1,2068 @@
+diff --git a/build.gradle b/build.gradle
+index 70485e6..5b0ba32 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,7 +2,7 @@ plugins {
+     id 'idea'
+     id 'java-library'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.86'
++    id 'net.neoforged.moddev' version '2.0.150'
+     id 'me.modmuss50.mod-publish-plugin' version '0.4.5'
+ }
+ 
+@@ -21,7 +21,7 @@ base {
+ }
+ 
+ // Mojang ships Java 21 to end users starting in 1.20.5, so mods should target Java 21.
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+ println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
+ neoForge {
+@@ -29,10 +29,13 @@ neoForge {
+ 
+     validateAccessTransformers = true
+ 
++    // disabled for 26.4
++    /*
+     parchment {
+         mappingsVersion = parchment_version
+         minecraftVersion = parchment_minecraft_version
+     }
++    */
+ 
+     runs {
+         // applies to all the run configs below
+@@ -95,6 +98,7 @@ configurations {
+ }
+ 
+ repositories {
++    mavenLocal()
+     // Put repositories for dependencies here
+     // ForgeGradle automatically adds the Forge maven and Maven Central for you
+     maven {
+@@ -156,24 +160,22 @@ repositories {
+ 
+ dependencies {
+     implementation "net.neoforged:neoforge:${neoforge_version}"
+-    implementation("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") {
+-        transitive = false
+-    }
++    implementation("com.simibubi.create:create-26.4:${create_version}") { transitive = false }
+     implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}")
+-    implementation("dev.engine-room.flywheel:flywheel-neoforge-${flywheel_minecraft_version}:${flywheel_version}")
+-    compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${flywheel_minecraft_version}:${flywheel_version}")
++    implementation("net.createmod.catnip:catnip-neoforge:1.0.99999+mc${minecraft_version}")
++    runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge:${flywheel_version}")
++    compileOnly("dev.engine-room.flywheel:flywheel-neoforge:${flywheel_version}:api")
+     implementation("com.tterrag.registrate:Registrate:${registrate_version}")
++    compileOnly "mezz.jei:jei-26.4-neoforge:32.4.0.8"
+ 
+-    compileOnly("mezz.jei:jei-${jei_minecraft_version}-common-api:${jei_version}")
+-    compileOnly("mezz.jei:jei-${jei_minecraft_version}-neoforge-api:${jei_version}")
++    // disabled 1.21.1 dep
++    // disabled 1.21.1 dep
+     // at runtime, use the full JEI jar for Forge
+-    runtimeOnly("mezz.jei:jei-${jei_minecraft_version}-neoforge:${jei_version}")
++    // disabled 1.21.1 dep
+     // Sable compatibility
+-    runtimeOnly("dev.ryanhcode.sable:sable-neoforge-${minecraft_version}:${sable_version}")
+-    runtimeOnly("dev.simulated_team.simulated:simulated-neoforge-${minecraft_version}:${simulated_version}") {
+-        transitive = false
+-    }
+-    jarJar(api("dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:[${sable_companion_version},)")) {
++    // disabled 1.21.1 dep
++    // disabled 1.21.1 dep
++    jarJar(api("dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:[${sable_companion_version},)")) {
+         version {
+             prefer sable_companion_version
+         }
+diff --git a/gradle.properties b/gradle.properties
+index 92dd0f6..bcf1a60 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,28 +1,28 @@
+-org.gradle.jvmargs=-Xmx3G
+-org.gradle.daemon=true
++org.gradle.jvmargs=-Xmx1536m
++org.gradle.daemon=false
+ org.gradle.parallel=true
+ org.gradle.caching=true
+ org.gradle.configuration-cache=false
+ 
+ ## Environment Properties
+ 
+-minecraft_version=1.21.1
+-minecraft_version_range=[1.21.1,1.22)
+-neoforge_version=21.1.228
+-neoforge_version_range=[21.1.0,)
+-loader_version_range=[4,)
+-parchment_version=2024.11.17
++minecraft_version=26.4
++minecraft_version_range=[26.4,26.5)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4.0,)
++loader_version_range=[13,)
++parchment_version=none
+ parchment_minecraft_version=1.21.1
+ 
+ ## Dependency Properties
+ 
+ create_minecraft_version = 1.21.1
+ flywheel_minecraft_version = 1.21.1
+-create_version = 6.0.10-280
+-create_version_range = [6.0.0,)
+-ponder_version = 1.0.82
+-flywheel_version = 1.0.6
+-registrate_version = MC1.21-1.3.0+67
++create_version = 6.0.11
++create_version_range = [6.0.11,)
++ponder_version = 1.0.99999
++flywheel_version = 1.0.7-mc26.4
++registrate_version = MC26.4-1.6.0+nknown
+ 
+ jei_minecraft_version = 1.21.1
+ jei_version = 19.21.0.247
+@@ -49,4 +49,4 @@ mod_group_id=com.hlysine.create_power_loader
+ # The authors of the mod. This is a simple text string that is used for display purposes in the mod list.
+ mod_authors=Lysine
+ # The description of the mod. This is a simple multiline text string that is used for display purposes in the mod list.
+-mod_description=Mechanical chunk loaders for Create.
+\ No newline at end of file
++mod_description=Mechanical chunk loaders for Create.
+diff --git a/src/main/java/com/hlysine/create_power_loader/CPLBlocks.java b/src/main/java/com/hlysine/create_power_loader/CPLBlocks.java
+index d3bab9d..61326d3 100644
+--- a/src/main/java/com/hlysine/create_power_loader/CPLBlocks.java
++++ b/src/main/java/com/hlysine/create_power_loader/CPLBlocks.java
+@@ -28,7 +28,7 @@ public class CPLBlocks {
+                     .isRedstoneConductor((state, getter, pos) -> false)
+                     .noOcclusion()
+             )
+-            .blockstate(BlockStateGen.directionalBlockProvider(true))
++            .blockstate(() -> BlockStateGen.directionalBlockProvider(true))
+             .item(EmptyChunkLoaderBlockItem::createAndesite)
+             .transform(customItemModel())
+             .transform(axeOrPickaxe())
+@@ -43,7 +43,7 @@ public class CPLBlocks {
+                     .noOcclusion()
+                     .lightLevel((state) -> 4)
+             )
+-            .blockstate(BlockStateGen.directionalBlockProvider(true))
++            .blockstate(() -> BlockStateGen.directionalBlockProvider(true))
+             .onRegister(movementBehaviour(new ChunkLoaderMovementBehaviour(LoaderType.ANDESITE)))
+             .item()
+             .tag(AllTags.AllItemTags.CONTRAPTION_CONTROLLED.tag)
+@@ -59,7 +59,7 @@ public class CPLBlocks {
+                     .isRedstoneConductor((state, getter, pos) -> false)
+                     .noOcclusion()
+             )
+-            .blockstate(BlockStateGen.directionalBlockProvider(true))
++            .blockstate(() -> BlockStateGen.directionalBlockProvider(true))
+             .item(EmptyChunkLoaderBlockItem::createBrass)
+             .transform(customItemModel())
+             .transform(axeOrPickaxe())
+@@ -74,7 +74,7 @@ public class CPLBlocks {
+                     .noOcclusion()
+                     .lightLevel((state) -> 6)
+             )
+-            .blockstate(BlockStateGen.directionalBlockProvider(true))
++            .blockstate(() -> BlockStateGen.directionalBlockProvider(true))
+             .onRegister(movementBehaviour(new ChunkLoaderMovementBehaviour(LoaderType.BRASS)))
+             .item()
+             .tag(AllTags.AllItemTags.CONTRAPTION_CONTROLLED.tag)
+diff --git a/src/main/java/com/hlysine/create_power_loader/CPLCommands.java b/src/main/java/com/hlysine/create_power_loader/CPLCommands.java
+index ef496d8..a45365f 100644
+--- a/src/main/java/com/hlysine/create_power_loader/CPLCommands.java
++++ b/src/main/java/com/hlysine/create_power_loader/CPLCommands.java
+@@ -6,6 +6,8 @@ import com.mojang.brigadier.CommandDispatcher;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.tree.CommandNode;
+ import com.mojang.brigadier.tree.LiteralCommandNode;
++import com.simibubi.create.infrastructure.command.CreateCommandHelper;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ 
+@@ -15,7 +17,7 @@ public class CPLCommands {
+ 
+     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("powerloader")
+-                .requires(cs -> cs.hasPermission(2))
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                 .then(SummaryCommand.register())
+                 .then(ListLoadersCommand.register());
+ 
+diff --git a/src/main/java/com/hlysine/create_power_loader/CPLCreativeTabs.java b/src/main/java/com/hlysine/create_power_loader/CPLCreativeTabs.java
+index 2f91235..d947522 100644
+--- a/src/main/java/com/hlysine/create_power_loader/CPLCreativeTabs.java
++++ b/src/main/java/com/hlysine/create_power_loader/CPLCreativeTabs.java
+@@ -2,7 +2,7 @@ package com.hlysine.create_power_loader;
+ 
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.CreativeModeTab;
+ import net.minecraft.world.item.ItemStack;
+ import net.neoforged.bus.api.IEventBus;
+@@ -14,7 +14,7 @@ public class CPLCreativeTabs {
+     private static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, CreatePowerLoader.MODID);
+     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MAIN = CREATIVE_MODE_TABS.register("main", () -> CreativeModeTab.builder()
+             .title(Component.translatable("itemGroup.create_power_loader.main"))
+-            .withTabsBefore(ResourceLocation.fromNamespaceAndPath("create", "palettes"))
++            .withTabsBefore(Identifier.fromNamespaceAndPath("create", "palettes"))
+             .icon(() -> new ItemStack(CPLBlocks.BRASS_CHUNK_LOADER.get()))
+             .displayItems((params, output) -> {
+                 output.accept(new ItemStack(CPLBlocks.EMPTY_ANDESITE_CHUNK_LOADER), CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
+diff --git a/src/main/java/com/hlysine/create_power_loader/CPLDatagen.java b/src/main/java/com/hlysine/create_power_loader/CPLDatagen.java
+index adab929..a5de235 100644
+--- a/src/main/java/com/hlysine/create_power_loader/CPLDatagen.java
++++ b/src/main/java/com/hlysine/create_power_loader/CPLDatagen.java
+@@ -1,9 +1,10 @@
+ package com.hlysine.create_power_loader;
+ 
+ import com.tterrag.registrate.providers.ProviderType;
+-import net.minecraft.tags.TagEntry;
+-import net.minecraft.world.entity.EntityType;
+ import com.tterrag.registrate.providers.RegistrateTagsProvider;
++import net.minecraft.data.tags.TagAppender;
++import net.minecraft.world.entity.EntityType;
++import net.minecraft.world.entity.EntityTypes;
+ import com.hlysine.create_power_loader.CPLTags.AllEntityTags;
+ 
+ public class CPLDatagen {
+@@ -12,6 +13,7 @@ public class CPLDatagen {
+     }
+ 
+     private static void genEntityTags(RegistrateTagsProvider<EntityType<?>> prov) {
+-        prov.addTag(AllEntityTags.CHUNK_LOADER_CAPTURABLE.tag).add(TagEntry.element(EntityType.getKey(EntityType.GHAST)));
++        TagAppender.<EntityType<?>>forBuilder(prov.rawBuilder(AllEntityTags.CHUNK_LOADER_CAPTURABLE.tag))
++                .add(EntityTypes.GHAST.builtInRegistryHolder().key());
+     }
+ }
+diff --git a/src/main/java/com/hlysine/create_power_loader/CPLIcons.java b/src/main/java/com/hlysine/create_power_loader/CPLIcons.java
+index 02019b0..48397bc 100644
+--- a/src/main/java/com/hlysine/create_power_loader/CPLIcons.java
++++ b/src/main/java/com/hlysine/create_power_loader/CPLIcons.java
+@@ -1,16 +1,16 @@
+ package com.hlysine.create_power_loader;
+ 
+-import com.mojang.blaze3d.systems.RenderSystem;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ import com.simibubi.create.foundation.gui.AllIcons;
+-import net.createmod.catnip.gui.element.DelegatedStencilElement;
+-import net.createmod.catnip.theme.Color;
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.renderer.LightTexture;
+-import net.minecraft.client.renderer.MultiBufferSource;
+-import net.minecraft.client.renderer.RenderType;
+-import net.minecraft.resources.ResourceLocation;
++import net.createmod.catnip.api.client.gui.element.DelegatedStencilElement;
++import net.createmod.catnip.api.theme.Color;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
++import net.minecraft.client.gui.GuiPipeline;
++import net.minecraft.client.renderer.rendertype.RenderTypes;
++import net.minecraft.util.LightCoordsUtil;
++import com.simibubi.create.foundation.render.MultiBufferSource;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.phys.Vec3;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.api.distmarker.OnlyIn;
+@@ -18,7 +18,7 @@ import org.joml.Matrix4f;
+ 
+ public class CPLIcons extends AllIcons {
+ 
+-    public static final ResourceLocation ICON_ATLAS = CreatePowerLoader.asResource("textures/gui/icons.png");
++    public static final Identifier ICON_ATLAS = CreatePowerLoader.asResource("textures/gui/icons.png");
+     public static final int ICON_ATLAS_SIZE = 48;
+ 
+     private static int x = 0, y = -1;
+@@ -44,25 +44,24 @@ public class CPLIcons extends AllIcons {
+         return new CPLIcons(x = 0, ++y);
+     }
+ 
+-    @OnlyIn(Dist.CLIENT)
+     @Override
+-    public void bind() {
+-        RenderSystem.setShaderTexture(0, ICON_ATLAS);
++    public Identifier getId() {
++        return ICON_ATLAS;
+     }
+ 
+     @OnlyIn(Dist.CLIENT)
+     @Override
+-    public void render(GuiGraphics graphics, int x, int y) {
+-        graphics.blit(ICON_ATLAS, x, y, 0, iconX, iconY, 16, 16, ICON_ATLAS_SIZE, ICON_ATLAS_SIZE);
++    public void render(GuiGraphicsExtractor graphics, int x, int y) {
++        graphics.blit(GuiPipeline.TEXTURED, ICON_ATLAS, x, y, (float) iconX, (float) iconY, 16, 16, ICON_ATLAS_SIZE, ICON_ATLAS_SIZE);
+     }
+ 
+     @OnlyIn(Dist.CLIENT)
+     @Override
+     public void render(PoseStack ms, MultiBufferSource buffer, int color) {
+-        VertexConsumer builder = buffer.getBuffer(RenderType.text(ICON_ATLAS));
++        VertexConsumer builder = buffer.getBuffer(RenderTypes.text(ICON_ATLAS));
+         Matrix4f matrix = ms.last().pose();
+         Color rgb = new Color(color);
+-        int light = LightTexture.FULL_BRIGHT;
++        int light = LightCoordsUtil.FULL_BRIGHT;
+ 
+         Vec3 vec1 = new Vec3(0, 0, 0);
+         Vec3 vec2 = new Vec3(0, 1, 0);
+diff --git a/src/main/java/com/hlysine/create_power_loader/CPLPonders.java b/src/main/java/com/hlysine/create_power_loader/CPLPonders.java
+index 1fd06c2..d3408c2 100644
+--- a/src/main/java/com/hlysine/create_power_loader/CPLPonders.java
++++ b/src/main/java/com/hlysine/create_power_loader/CPLPonders.java
+@@ -5,9 +5,9 @@ import com.hlysine.create_power_loader.ponder.BrassChunkLoaderScenes;
+ import com.hlysine.create_power_loader.ponder.EmptyChunkLoaderScenes;
+ import com.simibubi.create.infrastructure.ponder.AllCreatePonderTags;
+ import com.tterrag.registrate.util.entry.ItemProviderEntry;
+-import net.createmod.ponder.api.level.PonderLevel;
+-import net.createmod.ponder.api.registration.*;
+-import net.minecraft.resources.ResourceLocation;
++import net.createmod.ponder.api.client.level.PonderLevel;
++import net.createmod.ponder.api.client.registration.*;
++import net.minecraft.resources.Identifier;
+ import com.tterrag.registrate.util.entry.RegistryEntry;
+ 
+ public class CPLPonders implements PonderPlugin {
+@@ -18,12 +18,12 @@ public class CPLPonders implements PonderPlugin {
+     }
+ 
+     @Override
+-    public void registerScenes(PonderSceneRegistrationHelper<ResourceLocation> helper) {
++    public void registerScenes(PonderSceneRegistrationHelper<Identifier> helper) {
+         register(helper);
+     }
+ 
+     @Override
+-    public void registerTags(PonderTagRegistrationHelper<ResourceLocation> helper) {
++    public void registerTags(PonderTagRegistrationHelper<Identifier> helper) {
+         register(helper);
+     }
+ 
+@@ -38,7 +38,7 @@ public class CPLPonders implements PonderPlugin {
+     public void indexExclusions(IndexExclusionHelper helper) {
+     }
+ 
+-    public static void register(PonderSceneRegistrationHelper<ResourceLocation> helper) {
++    public static void register(PonderSceneRegistrationHelper<Identifier> helper) {
+         PonderSceneRegistrationHelper<ItemProviderEntry<?, ?>> HELPER = helper.withKeyFunction(RegistryEntry::getId);
+ 
+         HELPER.forComponents(CPLBlocks.ANDESITE_CHUNK_LOADER)
+@@ -54,7 +54,7 @@ public class CPLPonders implements PonderPlugin {
+ 
+     }
+ 
+-    public static void register(PonderTagRegistrationHelper<ResourceLocation> helper) {
++    public static void register(PonderTagRegistrationHelper<Identifier> helper) {
+         PonderTagRegistrationHelper<RegistryEntry<?, ?>> HELPER = helper.withKeyFunction(RegistryEntry::getId);
+ 
+         HELPER.addToTag(AllCreatePonderTags.KINETIC_APPLIANCES)
+diff --git a/src/main/java/com/hlysine/create_power_loader/CPLRecipes.java b/src/main/java/com/hlysine/create_power_loader/CPLRecipes.java
+index e7cac82..2a757c2 100644
+--- a/src/main/java/com/hlysine/create_power_loader/CPLRecipes.java
++++ b/src/main/java/com/hlysine/create_power_loader/CPLRecipes.java
+@@ -5,13 +5,19 @@ import com.simibubi.create.compat.jei.category.MysteriousItemConversionCategory;
+ import net.minecraft.world.item.crafting.RecipeHolder;
+ 
+ public class CPLRecipes {
+-    private static final RecipeHolder<ConversionRecipe> ANDESITE_CHUNK_LOADER = ConversionRecipe.create(CPLBlocks.EMPTY_ANDESITE_CHUNK_LOADER.asStack(), CPLBlocks.ANDESITE_CHUNK_LOADER.asStack());
+-    private static final RecipeHolder<ConversionRecipe> BRASS_CHUNK_LOADER = ConversionRecipe.create(CPLBlocks.EMPTY_BRASS_CHUNK_LOADER.asStack(), CPLBlocks.BRASS_CHUNK_LOADER.asStack());
++    private static RecipeHolder<ConversionRecipe> andesiteChunkLoader;
++    private static RecipeHolder<ConversionRecipe> brassChunkLoader;
+ 
+     public static void register() {
+-        MysteriousItemConversionCategory.RECIPES.remove(ANDESITE_CHUNK_LOADER);
+-        MysteriousItemConversionCategory.RECIPES.remove(BRASS_CHUNK_LOADER);
+-        MysteriousItemConversionCategory.RECIPES.add(ANDESITE_CHUNK_LOADER);
+-        MysteriousItemConversionCategory.RECIPES.add(BRASS_CHUNK_LOADER);
++        if (andesiteChunkLoader == null) {
++            andesiteChunkLoader = ConversionRecipe.create(CPLBlocks.EMPTY_ANDESITE_CHUNK_LOADER.asStack(), CPLBlocks.ANDESITE_CHUNK_LOADER.asStack());
++        }
++        if (brassChunkLoader == null) {
++            brassChunkLoader = ConversionRecipe.create(CPLBlocks.EMPTY_BRASS_CHUNK_LOADER.asStack(), CPLBlocks.BRASS_CHUNK_LOADER.asStack());
++        }
++        MysteriousItemConversionCategory.RECIPES.remove(andesiteChunkLoader);
++        MysteriousItemConversionCategory.RECIPES.remove(brassChunkLoader);
++        MysteriousItemConversionCategory.RECIPES.add(andesiteChunkLoader);
++        MysteriousItemConversionCategory.RECIPES.add(brassChunkLoader);
+     }
+ }
+diff --git a/src/main/java/com/hlysine/create_power_loader/CPLTags.java b/src/main/java/com/hlysine/create_power_loader/CPLTags.java
+index 2ce5da6..e16b858 100644
+--- a/src/main/java/com/hlysine/create_power_loader/CPLTags.java
++++ b/src/main/java/com/hlysine/create_power_loader/CPLTags.java
+@@ -2,11 +2,11 @@ package com.hlysine.create_power_loader;
+ 
+ import java.util.Collections;
+ 
+-import net.createmod.catnip.lang.Lang;
++import net.createmod.catnip.api.lang.Lang;
+ import net.minecraft.core.DefaultedRegistry;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.EntityType;
+@@ -16,14 +16,12 @@ import net.minecraft.world.level.material.Fluid;
+ 
+ public class CPLTags {
+     public static <T> TagKey<T> optionalTag(DefaultedRegistry<T> registry,
+-                                            ResourceLocation id) {
+-        TagKey<T> tagKey = TagKey.create(registry.key(), id);
+-        registry.getOrCreateTag(tagKey);
+-        return tagKey;
++                                            Identifier id) {
++        return TagKey.create(registry.key(), id);
+     }
+ 
+     public static <T> TagKey<T> forgeTag(DefaultedRegistry<T> registry, String path) {
+-        return optionalTag(registry, ResourceLocation.fromNamespaceAndPath("c", path));
++        return optionalTag(registry, Identifier.fromNamespaceAndPath("c", path));
+     }
+ 
+     public static TagKey<Block> forgeBlockTag(String path) {
+@@ -85,7 +83,7 @@ public class CPLTags {
+         }
+ 
+         AllEntityTags(NameSpace namespace, String path, boolean optional, boolean alwaysDatagen) {
+-            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(namespace.id, path == null ? Lang.asId(name()) : path);
++            Identifier id = Identifier.fromNamespaceAndPath(namespace.id, path == null ? Lang.asId(name()) : path);
+             if (optional) {
+                 tag = optionalTag(BuiltInRegistries.ENTITY_TYPE, id);
+             } else {
+@@ -95,7 +93,7 @@ public class CPLTags {
+         }
+ 
+         public boolean matches(EntityType<?> type) {
+-            return type.is(tag);
++            return type.builtInRegistryHolder().is(tag);
+         }
+ 
+         public boolean matches(Entity entity) {
+diff --git a/src/main/java/com/hlysine/create_power_loader/CreatePowerLoader.java b/src/main/java/com/hlysine/create_power_loader/CreatePowerLoader.java
+index 9db2284..d32146b 100644
+--- a/src/main/java/com/hlysine/create_power_loader/CreatePowerLoader.java
++++ b/src/main/java/com/hlysine/create_power_loader/CreatePowerLoader.java
+@@ -8,13 +8,14 @@ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.simibubi.create.foundation.item.ItemDescription;
+ import com.simibubi.create.foundation.item.KineticStats;
+ import com.simibubi.create.foundation.item.TooltipModifier;
+-import net.createmod.catnip.lang.FontHelper;
+-import net.minecraft.resources.ResourceLocation;
++import net.createmod.catnip.api.client.lang.FontHelper;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.ModContainer;
+-import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
++import net.neoforged.fml.loading.FMLEnvironment;
+ import net.neoforged.neoforge.common.NeoForge;
+ import net.neoforged.fml.common.Mod;
++import net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent;
+ import net.neoforged.neoforge.event.RegisterCommandsEvent;
+ import org.slf4j.Logger;
+ 
+@@ -41,8 +42,12 @@ public class CreatePowerLoader {
+         IEventBus neoforgeBus = NeoForge.EVENT_BUS;
+         REGISTRATE.registerEventListeners(modBus);
+ 
+-        // Register the commonSetup method for mod loading
+-        modEventBus.addListener(this::commonSetup);
++        // Register JEI conversion recipes only after default components bind on client
++        neoforgeBus.addListener((DefaultDataComponentsBoundEvent event) -> {
++            if (FMLEnvironment.getDist().isClient()) {
++                Mods.JEI.executeIfInstalled(() -> CPLRecipes::register);
++            }
++        });
+         neoforgeBus.addListener(this::registerCommands);
+ 
+         REGISTRATE.setCreativeTab(CPLCreativeTabs.MAIN);
+@@ -58,12 +63,6 @@ public class CreatePowerLoader {
+         neoforgeBus.addListener(ChunkLoadManager::onServerWorldTick);
+     }
+ 
+-    private void commonSetup(final FMLCommonSetupEvent event) {
+-        event.enqueueWork(() -> {
+-            Mods.JEI.executeIfInstalled(() -> CPLRecipes::register);
+-        });
+-    }
+-
+     private void registerCommands(RegisterCommandsEvent event) {
+         CPLCommands.register(event.getDispatcher());
+     }
+@@ -72,7 +71,7 @@ public class CreatePowerLoader {
+         return REGISTRATE;
+     }
+ 
+-    public static ResourceLocation asResource(String path) {
+-        return ResourceLocation.fromNamespaceAndPath(MODID, path);
++    public static Identifier asResource(String path) {
++        return Identifier.fromNamespaceAndPath(MODID, path);
+     }
+ }
+diff --git a/src/main/java/com/hlysine/create_power_loader/CreatePowerLoaderClient.java b/src/main/java/com/hlysine/create_power_loader/CreatePowerLoaderClient.java
+index 09410ec..680a0fd 100644
+--- a/src/main/java/com/hlysine/create_power_loader/CreatePowerLoaderClient.java
++++ b/src/main/java/com/hlysine/create_power_loader/CreatePowerLoaderClient.java
+@@ -1,6 +1,6 @@
+ package com.hlysine.create_power_loader;
+ 
+-import net.createmod.ponder.foundation.PonderIndex;
++import net.createmod.ponder.api.client.PonderIndex;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.common.Mod;
+diff --git a/src/main/java/com/hlysine/create_power_loader/command/ListLoadersCommand.java b/src/main/java/com/hlysine/create_power_loader/command/ListLoadersCommand.java
+index c5cd376..d54f92a 100644
+--- a/src/main/java/com/hlysine/create_power_loader/command/ListLoadersCommand.java
++++ b/src/main/java/com/hlysine/create_power_loader/command/ListLoadersCommand.java
+@@ -8,12 +8,16 @@ import com.hlysine.create_power_loader.content.trains.CarriageChunkLoader;
+ import com.hlysine.create_power_loader.content.trains.StationChunkLoader;
+ import com.hlysine.create_power_loader.content.trains.TrainChunkLoader;
+ import com.mojang.brigadier.Command;
+-import com.mojang.brigadier.arguments.IntegerArgumentType;
++import net.minecraft.commands.arguments.IntegerArgument;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+-import net.createmod.catnip.data.Pair;
+-import net.minecraft.ChatFormatting;
++import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
++import com.simibubi.create.infrastructure.command.CreateCommandHelper;
++import net.createmod.catnip.api.data.Pair;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.commands.suggestions.SuggestionProviders;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.network.chat.ClickEvent;
+@@ -21,12 +25,11 @@ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.HoverEvent;
+ import net.minecraft.network.chat.MutableComponent;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.MinecraftServer;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.level.dimension.DimensionType;
+ import net.minecraft.world.phys.Vec3;
+-import net.neoforged.neoforge.server.command.EnumArgument;
+ import org.jetbrains.annotations.Nullable;
+ 
+ import java.util.*;
+@@ -38,18 +41,24 @@ public class ListLoadersCommand {
+ 
+     public static ArgumentBuilder<CommandSourceStack, ?> register() {
+         return Commands.literal("list")
+-                .requires(cs -> cs.hasPermission(2))
+-                .then(Commands.argument("type", EnumArgument.enumArgument(LoaderMode.class))
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
++                .then(Commands.argument("type", StringArgument.word())
++                        .suggests(SuggestionProviders.serverOnly((server, ctx, builder) -> {
++                            for (LoaderMode m : LoaderMode.values()) {
++                                builder.suggest(m.name().toLowerCase(Locale.ROOT));
++                            }
++                            return builder.buildFuture();
++                        }))
+                         .then(Commands.literal("active")
+                                 .then(Commands.literal("limit")
+-                                        .then(Commands.argument("limit", IntegerArgumentType.integer(1))
++                                        .then(Commands.argument("limit", IntegerArgument.integer(1))
+                                                 .executes(handler(true, true, true))
+                                         )
+                                 ).executes(handler(true, false, true))
+                         )
+                         .then(Commands.literal("all")
+                                 .then(Commands.literal("limit")
+-                                        .then(Commands.argument("limit", IntegerArgumentType.integer(1))
++                                        .then(Commands.argument("limit", IntegerArgument.integer(1))
+                                                 .executes(handler(true, true, false))
+                                         )
+                                 ).executes(handler(true, false, false))
+@@ -58,14 +67,14 @@ public class ListLoadersCommand {
+                 .then(Commands.literal("all")
+                         .then(Commands.literal("active")
+                                 .then(Commands.literal("limit")
+-                                        .then(Commands.argument("limit", IntegerArgumentType.integer(1))
++                                        .then(Commands.argument("limit", IntegerArgument.integer(1))
+                                                 .executes(handler(false, true, true))
+                                         )
+                                 ).executes(handler(false, false, true))
+                         )
+                         .then(Commands.literal("all")
+                                 .then(Commands.literal("limit")
+-                                        .then(Commands.argument("limit", IntegerArgumentType.integer(1))
++                                        .then(Commands.argument("limit", IntegerArgument.integer(1))
+                                                 .executes(handler(false, true, false))
+                                         )
+                                 ).executes(handler(false, false, false))
+@@ -76,8 +85,17 @@ public class ListLoadersCommand {
+     private static Command<CommandSourceStack> handler(boolean hasMode, boolean hasLimit, boolean activeOnly) {
+         return ctx -> {
+             CommandSourceStack source = ctx.getSource();
++            LoaderMode mode = null;
++            if (hasMode) {
++                String raw = StringArgument.getString(ctx, "type");
++                try {
++                    mode = LoaderMode.valueOf(raw.toUpperCase(Locale.ROOT));
++                } catch (IllegalArgumentException e) {
++                    throw new SimpleCommandExceptionType(Component.literal("Invalid loader mode: " + raw)).create();
++                }
++            }
+             fillReport(source.getLevel(), source.getPosition(),
+-                    hasMode ? ctx.getArgument("type", LoaderMode.class) : null,
++                    mode,
+                     hasLimit ? ctx.getArgument("limit", Integer.class) : 20,
+                     activeOnly,
+                     (s, f) -> source.sendSuccess(() -> Component.literal(s).withStyle(st -> st.withColor(f)), false),
+@@ -93,8 +111,8 @@ public class ListLoadersCommand {
+                                    boolean activeOnly,
+                                    BiConsumer<String, Integer> chat,
+                                    Consumer<Component> chatRaw) {
+-        int white = ChatFormatting.WHITE.getColor();
+-        int gray = ChatFormatting.GRAY.getColor();
++        int white = 0xFFFFFF;
++        int gray = 0xAAAAAA;
+         int blue = 0xD3DEDC;
+         int darkBlue = 0x5955A1;
+         int orange = 0xFFAD60;
+@@ -122,14 +140,14 @@ public class ListLoadersCommand {
+         if (activeOnly)
+             loaders.removeIf(loader -> loader.getForcedChunks().size() == 0);
+ 
+-        Map<ResourceLocation, DimensionType> typeCache = new HashMap<>();
++        Map<Identifier, DimensionType> typeCache = new HashMap<>();
+         MinecraftServer server = level.getServer();
+-        Function<ResourceLocation, DimensionType> computeType = key -> server.getLevel(ResourceKey.create(Registries.DIMENSION, key)).dimensionType();
+-        List<Pair<ChunkLoader, Pair<ResourceLocation, Vec3>>> pairs = loaders.stream()
++        Function<Identifier, DimensionType> computeType = key -> server.getLevel(ResourceKey.create(Registries.DIMENSION, key)).dimensionType();
++        List<Pair<ChunkLoader, Pair<Identifier, Vec3>>> pairs = loaders.stream()
+                 .map(loader -> Pair.of(loader, loader.getLocation()))
+                 .map(pair -> Pair.of(pair.getFirst(), Pair.of(pair.getSecond().getFirst(), Vec3.atCenterOf(pair.getSecond().getSecond()))))
+                 .sorted(Comparator
+-                        .<Pair<ChunkLoader, Pair<ResourceLocation, Vec3>>>comparingInt(p -> p.getSecond().getFirst().equals(level.dimension().location()) ? 0 : 1)
++                        .<Pair<ChunkLoader, Pair<Identifier, Vec3>>>comparingInt(p -> p.getSecond().getFirst().equals(level.dimension().identifier()) ? 0 : 1)
+                         .thenComparingDouble(p -> p.getSecond().getSecond()
+                                 .scale(DimensionType.getTeleportationScale(typeCache.computeIfAbsent(p.getSecond().getFirst(), computeType), level.dimensionType()))
+                                 .distanceToSqr(location))
+@@ -141,9 +159,9 @@ public class ListLoadersCommand {
+         chat.accept("-+------<< Chunk Loader List >>------+-", white);
+         chat.accept(pairs.size() + " out of " + loaders.size() + " nearest" + (activeOnly ? " active" : "") + (mode != null ? " " + mode.getSerializedName() : "") + " loaders", blue);
+         chat.accept("", white);
+-        for (Pair<ChunkLoader, Pair<ResourceLocation, Vec3>> pair : pairs) {
++        for (Pair<ChunkLoader, Pair<Identifier, Vec3>> pair : pairs) {
+             ChunkLoader loader = pair.getFirst();
+-            ResourceLocation dimension = pair.getSecond().getFirst();
++            Identifier dimension = pair.getSecond().getFirst();
+             BlockPos pos = BlockPos.containing(pair.getSecond().getSecond());
+ 
+             chatRaw.accept(
+@@ -154,13 +172,13 @@ public class ListLoadersCommand {
+ 
+             chatRaw.accept(
+                     text("                    ↳ ", darkBlue)
+-                            .append(createTpButton(level.dimension().location(), dimension, pos, darkBlue))
++                            .append(createTpButton(level.dimension().identifier(), dimension, pos, darkBlue))
+             );
+             if (loader instanceof TrainChunkLoader trainLoader) {
+                 for (int i = 0; i < trainLoader.carriageLoaders.size(); i++) {
+                     CarriageChunkLoader carriageLoader = trainLoader.carriageLoaders.get(i);
+                     if (carriageLoader.getForcedChunks().isEmpty()) continue;
+-                    Pair<ResourceLocation, BlockPos> carriageLocation = carriageLoader.getLocation();
++                    Pair<Identifier, BlockPos> carriageLocation = carriageLoader.getLocation();
+                     chatRaw.accept(
+                             text("    Carriage " + (i + 1) + " - ", gray)
+                                     .append(text(carriageLoader.getLoaderType().getSerializedName() + " - ", orange))
+@@ -168,7 +186,7 @@ public class ListLoadersCommand {
+                     );
+                     chatRaw.accept(
+                             text("                    ↳ ", darkBlue)
+-                                    .append(createTpButton(level.dimension().location(), carriageLocation.getFirst(), carriageLocation.getSecond(), darkBlue))
++                                    .append(createTpButton(level.dimension().identifier(), carriageLocation.getFirst(), carriageLocation.getSecond(), darkBlue))
+                     );
+                 }
+             } else if (loader instanceof StationChunkLoader stationLoader) {
+@@ -180,7 +198,7 @@ public class ListLoadersCommand {
+                     );
+                     chatRaw.accept(
+                             text("                    ↳ ", darkBlue)
+-                                    .append(createTpButton(level.dimension().location(), stationLoader.getLocation().getFirst(), attachment.pos(), darkBlue))
++                                    .append(createTpButton(level.dimension().identifier(), stationLoader.getLocation().getFirst(), attachment.pos(), darkBlue))
+                     );
+                 }
+             }
+@@ -189,14 +207,14 @@ public class ListLoadersCommand {
+     }
+ 
+     private static int colorForCount(int count) {
+-        if (count == 0) return ChatFormatting.DARK_GRAY.getColor();
+-        if (count < 5) return ChatFormatting.GRAY.getColor();
+-        if (count < 10) return ChatFormatting.YELLOW.getColor();
+-        return ChatFormatting.RED.getColor();
++        if (count == 0) return 0x555555;
++        if (count < 5) return 0xAAAAAA;
++        if (count < 10) return 0xFFFF55;
++        return 0xFF5555;
+     }
+ 
+-    private static String shortString(ResourceLocation location) {
+-        if (location.getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE)) return location.getPath();
++    private static String shortString(Identifier location) {
++        if (location.getNamespace().equals(Identifier.DEFAULT_NAMESPACE)) return location.getPath();
+         return location.toString();
+     }
+ 
+@@ -204,12 +222,12 @@ public class ListLoadersCommand {
+         return Component.literal(text).withStyle(style -> style.withColor(color));
+     }
+ 
+-    private static MutableComponent createTpButton(ResourceLocation origin, ResourceLocation dimension, BlockPos blockPos, int color) {
++    private static MutableComponent createTpButton(Identifier origin, Identifier dimension, BlockPos blockPos, int color) {
+         String teleport = "/execute in " + dimension.toString() + " run tp @s " + blockPos.getX() + " " + blockPos.getY() + " " + blockPos.getZ();
+         return Component.literal("[" + blockPos.toShortString() + "]" + (!origin.equals(dimension) ? " in " + shortString(dimension) : "")).withStyle((style) -> style
+                 .withColor(color)
+-                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, teleport))
+-                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Click to teleport")))
++                .withClickEvent(new ClickEvent.RunCommand(teleport))
++                .withHoverEvent(new HoverEvent.ShowText(Component.literal("Click to teleport")))
+                 .withInsertion(teleport));
+     }
+ 
+diff --git a/src/main/java/com/hlysine/create_power_loader/command/SummaryCommand.java b/src/main/java/com/hlysine/create_power_loader/command/SummaryCommand.java
+index 2be1a47..41d7e87 100644
+--- a/src/main/java/com/hlysine/create_power_loader/command/SummaryCommand.java
++++ b/src/main/java/com/hlysine/create_power_loader/command/SummaryCommand.java
+@@ -6,13 +6,14 @@ import com.hlysine.create_power_loader.content.trains.StationChunkLoader;
+ import com.hlysine.create_power_loader.content.trains.TrainChunkLoader;
+ import com.mojang.brigadier.Command;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+-import net.minecraft.ChatFormatting;
++import com.simibubi.create.infrastructure.command.CreateCommandHelper;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.commands.arguments.DimensionArgument;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.MutableComponent;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.Nullable;
+ 
+ import java.util.HashSet;
+@@ -26,11 +27,11 @@ public class SummaryCommand {
+ 
+     public static ArgumentBuilder<CommandSourceStack, ?> register() {
+         return Commands.literal("summary")
+-                .requires(cs -> cs.hasPermission(2))
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                 .then(Commands.argument("dimension", DimensionArgument.dimension())
+                         .executes(ctx -> {
+                             CommandSourceStack source = ctx.getSource();
+-                            fillReport(ctx.getArgument("dimension", ResourceLocation.class),
++                            fillReport(ctx.getArgument("dimension", Identifier.class),
+                                     (s, f) -> source.sendSuccess(() -> Component.literal(s).withStyle(st -> st.withColor(f)), false),
+                                     (c) -> source.sendSuccess(() -> c, false));
+                             return Command.SINGLE_SUCCESS;
+@@ -45,11 +46,11 @@ public class SummaryCommand {
+                 });
+     }
+ 
+-    private static int white = ChatFormatting.WHITE.getColor();
+-    private static int gray = ChatFormatting.GRAY.getColor();
++    private static int white = 0xFFFFFF;
++    private static int gray = 0xAAAAAA;
+     private static int blue = 0xD3DEDC;
+ 
+-    private static void fillReport(@Nullable ResourceLocation dimension,
++    private static void fillReport(@Nullable Identifier dimension,
+                                    BiConsumer<String, Integer> chat,
+                                    Consumer<Component> chatRaw) {
+         List<ChunkLoader> loaders = new LinkedList<>();
+diff --git a/src/main/java/com/hlysine/create_power_loader/compat/Mods.java b/src/main/java/com/hlysine/create_power_loader/compat/Mods.java
+index 8012904..050f54a 100644
+--- a/src/main/java/com/hlysine/create_power_loader/compat/Mods.java
++++ b/src/main/java/com/hlysine/create_power_loader/compat/Mods.java
+@@ -1,7 +1,7 @@
+ package com.hlysine.create_power_loader.compat;
+ 
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.block.Block;
+ import net.neoforged.fml.ModList;
+ 
+@@ -27,12 +27,12 @@ public enum Mods {
+         return id;
+     }
+ 
+-    public ResourceLocation rl(String path) {
+-        return ResourceLocation.fromNamespaceAndPath(id, path);
++    public Identifier rl(String path) {
++        return Identifier.fromNamespaceAndPath(id, path);
+     }
+ 
+     public Block getBlock(String id) {
+-        return BuiltInRegistries.BLOCK.get(rl(id));
++        return BuiltInRegistries.BLOCK.getValue(rl(id));
+     }
+ 
+     /**
+diff --git a/src/main/java/com/hlysine/create_power_loader/compat/SableCompat.java b/src/main/java/com/hlysine/create_power_loader/compat/SableCompat.java
+index a7d833c..aee4ada 100644
+--- a/src/main/java/com/hlysine/create_power_loader/compat/SableCompat.java
++++ b/src/main/java/com/hlysine/create_power_loader/compat/SableCompat.java
+@@ -4,11 +4,13 @@ import dev.ryanhcode.sable.companion.SableCompanion;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Position;
+ import net.minecraft.world.level.Level;
++import net.minecraft.world.phys.Vec3;
+ 
+ public class SableCompat {
+     public static BlockPos projectOutOfSubLevel(Level level, BlockPos blockPos) {
+-        if (SableCompanion.INSTANCE.getContaining(level, blockPos.getCenter()) != null) {
+-            return BlockPos.containing(SableCompanion.INSTANCE.projectOutOfSubLevel(level, (Position) blockPos.getCenter()));
++        Vec3 center = Vec3.atCenterOf(blockPos);
++        if (SableCompanion.INSTANCE.getContaining(level, center) != null) {
++            return BlockPos.containing(SableCompanion.INSTANCE.projectOutOfSubLevel(level, (Position) center));
+         }
+         return blockPos;
+     }
+diff --git a/src/main/java/com/hlysine/create_power_loader/config/CLoader.java b/src/main/java/com/hlysine/create_power_loader/config/CLoader.java
+index 56ede41..a40cca7 100644
+--- a/src/main/java/com/hlysine/create_power_loader/config/CLoader.java
++++ b/src/main/java/com/hlysine/create_power_loader/config/CLoader.java
+@@ -2,7 +2,7 @@ package com.hlysine.create_power_loader.config;
+ 
+ import com.hlysine.create_power_loader.content.LoaderMode;
+ import com.hlysine.create_power_loader.content.LoaderType;
+-import net.createmod.catnip.config.ConfigBase;
++import com.simibubi.create.infrastructure.config.ConfigBase;
+ 
+ public class CLoader extends ConfigBase {
+ 
+diff --git a/src/main/java/com/hlysine/create_power_loader/config/CPLConfigs.java b/src/main/java/com/hlysine/create_power_loader/config/CPLConfigs.java
+index 4cc0c4b..2f0ee62 100644
+--- a/src/main/java/com/hlysine/create_power_loader/config/CPLConfigs.java
++++ b/src/main/java/com/hlysine/create_power_loader/config/CPLConfigs.java
+@@ -1,7 +1,7 @@
+ package com.hlysine.create_power_loader.config;
+ 
+ import com.simibubi.create.api.stress.BlockStressValues;
+-import net.createmod.catnip.config.ConfigBase;
++import com.simibubi.create.infrastructure.config.ConfigBase;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.ModContainer;
+ import net.neoforged.fml.common.EventBusSubscriber;
+@@ -18,11 +18,11 @@ import java.util.Map;
+ import java.util.function.Supplier;
+ 
+ @SuppressWarnings("unused")
+-@EventBusSubscriber(bus = EventBusSubscriber.Bus.MOD)
++@EventBusSubscriber
+ public class CPLConfigs {
+ 
+     public static void register(ModContainer container) {
+-        server = register(CServer::new, ModConfig.Type.SERVER);
++        server = register(CServer::new, ModConfig.Type.SYNCED);
+ 
+         for (Map.Entry<ModConfig.Type, ConfigBase> pair : CPLConfigs.CONFIGS.entrySet())
+             container.registerConfig(pair.getKey(), pair.getValue().specification);
+diff --git a/src/main/java/com/hlysine/create_power_loader/config/CServer.java b/src/main/java/com/hlysine/create_power_loader/config/CServer.java
+index de0a619..03bf112 100644
+--- a/src/main/java/com/hlysine/create_power_loader/config/CServer.java
++++ b/src/main/java/com/hlysine/create_power_loader/config/CServer.java
+@@ -2,7 +2,7 @@ package com.hlysine.create_power_loader.config;
+ 
+ import com.hlysine.create_power_loader.content.AbstractChunkLoaderBlock;
+ import com.hlysine.create_power_loader.content.LoaderType;
+-import net.createmod.catnip.config.ConfigBase;
++import com.simibubi.create.infrastructure.config.ConfigBase;
+ import net.minecraft.world.level.block.Block;
+ import org.jetbrains.annotations.Nullable;
+ 
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/AbstractChunkLoaderBlock.java b/src/main/java/com/hlysine/create_power_loader/content/AbstractChunkLoaderBlock.java
+index 1568812..432ab91 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/AbstractChunkLoaderBlock.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/AbstractChunkLoaderBlock.java
+@@ -3,19 +3,21 @@ package com.hlysine.create_power_loader.content;
+ import com.simibubi.create.AllBlocks;
+ import com.simibubi.create.content.kinetics.base.DirectionalKineticBlock;
+ import com.simibubi.create.content.trains.station.StationBlockEntity;
+-import net.createmod.catnip.data.Iterate;
++import net.createmod.catnip.api.data.Iterate;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
++import net.minecraft.util.RandomSource;
+ import net.minecraft.world.item.context.BlockPlaceContext;
+ import net.minecraft.world.level.Level;
+-import net.minecraft.world.level.LevelAccessor;
+ import net.minecraft.world.level.LevelReader;
++import net.minecraft.world.level.ScheduledTickAccess;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+ import net.minecraft.world.level.block.state.properties.BooleanProperty;
++import net.minecraft.world.level.redstone.Orientation;
+ import org.jetbrains.annotations.NotNull;
+ 
+ import javax.annotation.Nullable;
+@@ -36,7 +38,7 @@ public abstract class AbstractChunkLoaderBlock extends DirectionalKineticBlock {
+         super.createBlockStateDefinition(pBuilder.add(ATTACHED));
+     }
+ 
+-    protected boolean shouldAttach(LevelAccessor level, BlockPos pos, BlockState state) {
++    protected boolean shouldAttach(LevelReader level, BlockPos pos, BlockState state) {
+         return level
+                 .getBlockState(pos.relative(state.getValue(FACING).getOpposite()))
+                 .is(AllBlocks.TRACK_STATION.get());
+@@ -61,7 +63,7 @@ public abstract class AbstractChunkLoaderBlock extends DirectionalKineticBlock {
+         return state;
+     }
+ 
+-    private void updateBEStation(LevelAccessor level, BlockPos pos, BlockState state) {
++    private void updateBEStation(LevelReader level, BlockPos pos, BlockState state) {
+         BlockEntity be = level.getBlockEntity(pos);
+         if (!(be instanceof AbstractChunkLoaderBlockEntity clbe)) return;
+         if (!state.getValue(ATTACHED)) {
+@@ -79,9 +81,9 @@ public abstract class AbstractChunkLoaderBlock extends DirectionalKineticBlock {
+                                 @NotNull Level level,
+                                 @NotNull BlockPos pos,
+                                 @NotNull Block block,
+-                                @NotNull BlockPos fromPos,
++                                @Nullable Orientation orientation,
+                                 boolean isMoving) {
+-        if (level.isClientSide)
++        if (level.isClientSide())
+             return;
+         boolean attached = state.getValue(ATTACHED);
+         boolean shouldAttach = shouldAttach(level, pos, state);
+@@ -95,12 +97,14 @@ public abstract class AbstractChunkLoaderBlock extends DirectionalKineticBlock {
+     @SuppressWarnings("deprecation")
+     @Override
+     public @NotNull BlockState updateShape(@NotNull BlockState pState,
++                                           @NotNull LevelReader pLevel,
++                                           @NotNull ScheduledTickAccess pTicks,
++                                           @NotNull BlockPos pCurrentPos,
+                                            @NotNull Direction pDirection,
++                                           @NotNull BlockPos pNeighborPos,
+                                            @NotNull BlockState pNeighborState,
+-                                           @NotNull LevelAccessor pLevel,
+-                                           @NotNull BlockPos pCurrentPos,
+-                                           @NotNull BlockPos pNeighborPos) {
+-        BlockState state = super.updateShape(pState, pDirection, pNeighborState, pLevel, pCurrentPos, pNeighborPos);
++                                           @NotNull RandomSource pRandom) {
++        BlockState state = super.updateShape(pState, pLevel, pTicks, pCurrentPos, pDirection, pNeighborPos, pNeighborState, pRandom);
+         BlockState newState = state.setValue(ATTACHED, shouldAttach(pLevel, pCurrentPos, state));
+         updateBEStation(pLevel, pCurrentPos, newState);
+         return newState;
+@@ -129,7 +133,7 @@ public abstract class AbstractChunkLoaderBlock extends DirectionalKineticBlock {
+ 
+     @SuppressWarnings("deprecation")
+     @Override
+-    public int getAnalogOutputSignal(@NotNull BlockState pState, @NotNull Level pLevel, @NotNull BlockPos pPos) {
++    public int getAnalogOutputSignal(@NotNull BlockState pState, @NotNull Level pLevel, @NotNull BlockPos pPos, @NotNull Direction direction) {
+         BlockEntity be = pLevel.getBlockEntity(pPos);
+         if (be instanceof AbstractChunkLoaderBlockEntity chunkLoader) {
+             boolean attached = pState.getValue(ATTACHED);
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/AbstractChunkLoaderBlockEntity.java b/src/main/java/com/hlysine/create_power_loader/content/AbstractChunkLoaderBlockEntity.java
+index d56ec70..693a736 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/AbstractChunkLoaderBlockEntity.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/AbstractChunkLoaderBlockEntity.java
+@@ -8,13 +8,13 @@ import com.simibubi.create.content.kinetics.base.IRotate;
+ import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
+ import com.simibubi.create.content.trains.station.StationBlockEntity;
+ import dev.ryanhcode.sable.companion.SableCompanion;
+-import net.createmod.catnip.data.Pair;
+-import net.createmod.catnip.math.VecHelper;
++import net.createmod.catnip.api.data.Pair;
++import net.createmod.catnip.api.math.VecHelper;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.core.particles.ParticleTypes;
+ import net.minecraft.nbt.CompoundTag;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+@@ -68,8 +68,8 @@ public abstract class AbstractChunkLoaderBlockEntity extends KineticBlockEntity
+     }
+ 
+     @Override
+-    public @Nullable Pair<ResourceLocation, BlockPos> getLocation() {
+-        return Pair.of(getLevel().dimension().location(), getBlockPos());
++    public @Nullable Pair<Identifier, BlockPos> getLocation() {
++        return Pair.of(getLevel().dimension().identifier(), getBlockPos());
+     }
+ 
+     public void updateAttachedStation(StationBlockEntity be) {
+@@ -118,7 +118,7 @@ public abstract class AbstractChunkLoaderBlockEntity extends KineticBlockEntity
+     public void tick() {
+         super.tick();
+ 
+-        boolean server = (!level.isClientSide || isVirtual()) && (level instanceof ServerLevel);
++        boolean server = (!level.isClientSide() || isVirtual()) && (level instanceof ServerLevel);
+ 
+         if (!server) {
+             spawnParticles();
+@@ -160,7 +160,7 @@ public abstract class AbstractChunkLoaderBlockEntity extends KineticBlockEntity
+         if (canLoadChunks()) {
+             ChunkLoadManager.updateForcedChunks(
+                     (ServerLevel) level,
+-                    new ChunkLoadManager.DimensionalBlockPos(getLevel().dimension().location(), getBlockPos()),
++                    new ChunkLoadManager.DimensionalBlockPos(getLevel().dimension().identifier(), getBlockPos()),
+                     getBlockPos(),
+                     getLoadingRange(),
+                     forcedChunks
+@@ -202,7 +202,7 @@ public abstract class AbstractChunkLoaderBlockEntity extends KineticBlockEntity
+     @Override
+     public void destroy() {
+         super.destroy();
+-        boolean server = (!level.isClientSide || isVirtual()) && (level instanceof ServerLevel);
++        boolean server = (!level.isClientSide() || isVirtual()) && (level instanceof ServerLevel);
+         if (server)
+             unforceAllChunks(level.getServer(), getBlockPos(), forcedChunks);
+         updateAttachedStation(null);
+@@ -212,7 +212,7 @@ public abstract class AbstractChunkLoaderBlockEntity extends KineticBlockEntity
+     @Override
+     public void remove() {
+         super.remove();
+-        boolean server = (!level.isClientSide || isVirtual()) && (level instanceof ServerLevel);
++        boolean server = (!level.isClientSide() || isVirtual()) && (level instanceof ServerLevel);
+         if (server)
+             unforceAllChunks(level.getServer(), getBlockPos(), forcedChunks);
+         updateAttachedStation(null);
+@@ -222,7 +222,7 @@ public abstract class AbstractChunkLoaderBlockEntity extends KineticBlockEntity
+     @Override
+     protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
+         super.read(compound, registries, clientPacket);
+-        isLoaderActive = compound.getBoolean("CoreActive");
++        isLoaderActive = compound.getBooleanOr("CoreActive", false);
+     }
+ 
+     @Override
+@@ -247,7 +247,7 @@ public abstract class AbstractChunkLoaderBlockEntity extends KineticBlockEntity
+             return;
+ 
+         double speed = .0625f;
+-        Vec3 normal = Vec3.atLowerCornerOf(getBlockState().getValue(BlockStateProperties.FACING).getNormal());
++        Vec3 normal = Vec3.atLowerCornerOf(getBlockState().getValue(BlockStateProperties.FACING).getUnitVec3i());
+         Vec3 v2 = c.add(VecHelper.offsetRandomly(Vec3.ZERO, r, .5f)
+                         .multiply(1, 1, 1)
+                         .normalize()
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/AbstractChunkLoaderRenderer.java b/src/main/java/com/hlysine/create_power_loader/content/AbstractChunkLoaderRenderer.java
+index 8b64503..c9397ae 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/AbstractChunkLoaderRenderer.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/AbstractChunkLoaderRenderer.java
+@@ -9,12 +9,12 @@ import com.simibubi.create.content.contraptions.render.ContraptionMatrices;
+ import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
+ import com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld;
+ import dev.engine_room.flywheel.lib.model.baked.PartialModel;
+-import net.createmod.catnip.animation.AnimationTickHolder;
+-import net.createmod.catnip.render.CachedBuffers;
+-import net.createmod.catnip.render.SuperByteBuffer;
+-import net.minecraft.client.renderer.LevelRenderer;
+-import net.minecraft.client.renderer.MultiBufferSource;
+-import net.minecraft.client.renderer.RenderType;
++import net.createmod.catnip.api.client.animation.AnimationTickHolder;
++import com.simibubi.create.foundation.render.CachedBuffers;
++import com.simibubi.create.foundation.render.CreateSuperByteBuffer;
++import net.minecraft.util.LightCoordsUtil;
++import com.simibubi.create.foundation.render.MultiBufferSource;
++import net.minecraft.client.renderer.rendertype.RenderType;
+ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+ import net.minecraft.core.Direction;
+ import net.minecraft.util.Mth;
+@@ -41,29 +41,29 @@ public abstract class AbstractChunkLoaderRenderer extends KineticBlockEntityRend
+                 .getValue(FACING);
+         boolean attached = be.getBlockState().getValue(ATTACHED);
+         boolean active = attached ? be.isLoaderActive : be.canLoadChunks();
+-        VertexConsumer vb = buffer.getBuffer(RenderType.cutoutMipped());
++        VertexConsumer vb = buffer.getBuffer(net.minecraft.client.renderer.rendertype.RenderTypes.cutoutMovingBlock());
+ 
+-        SuperByteBuffer shaftHalf =
++        CreateSuperByteBuffer shaftHalf =
+                 CachedBuffers.partialFacing(
+                         attached ? CPLPartialModels.STATION_ATTACHMENT : AllPartialModels.SHAFT_HALF,
+                         be.getBlockState(),
+                         direction.getOpposite()
+                 );
+-        SuperByteBuffer core =
++        CreateSuperByteBuffer core =
+                 CachedBuffers.partialFacing(
+                         getCorePartial(attached, active),
+                         be.getBlockState(),
+                         direction
+                 );
+ 
+-        float time = AnimationTickHolder.getRenderTime(be.getLevel());
++        float time = AnimationTickHolder.getRenderTime();
+         float speed = be.getSpeed() / 16f;
+         if (!active)
+-            speed = Mth.clamp(speed, -0.5f, 0.5f);
++            speed = Math.clamp(speed, -0.5f, 0.5f);
+         if (speed > 0)
+-            speed = Mth.clamp(speed, 0.1f, 8);
++            speed = Math.clamp(speed, 0.1f, 8);
+         if (speed < 0)
+-            speed = Mth.clamp(speed, -8, 0.1f);
++            speed = Math.clamp(speed, -8, 0.1f);
+         float angle = (time * speed * 3 / 10f) % 360;
+         angle = angle / 180f * (float) Math.PI;
+ 
+@@ -75,11 +75,11 @@ public abstract class AbstractChunkLoaderRenderer extends KineticBlockEntityRend
+                                     ContraptionMatrices matrices, MultiBufferSource buffer) {
+         BlockState state = context.state;
+         Direction direction = state.getValue(AbstractChunkLoaderBlock.FACING);
+-        int light = LevelRenderer.getLightColor(renderWorld, context.localPos);
++        int light = LightCoordsUtil.getLightCoords(renderWorld, context.localPos);
+ 
+         boolean shouldFunction = shouldFunctionOnContraption(context);
+ 
+-        SuperByteBuffer core =
++        CreateSuperByteBuffer core =
+                 CachedBuffers.partialFacing(
+                         getCorePartial(false, shouldFunction),
+                         state,
+@@ -97,6 +97,6 @@ public abstract class AbstractChunkLoaderRenderer extends KineticBlockEntityRend
+                 .uncenter()
+                 .light(light)
+                 .useLevelLight(context.world, matrices.getWorld())
+-                .renderInto(matrices.getViewProjection(), buffer.getBuffer(RenderType.cutoutMipped()));
++                .renderInto(matrices.getViewProjection(), buffer.getBuffer(net.minecraft.client.renderer.rendertype.RenderTypes.cutoutMovingBlock()));
+     }
+ }
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/ChunkLoadManager.java b/src/main/java/com/hlysine/create_power_loader/content/ChunkLoadManager.java
+index ab99405..caea573 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/ChunkLoadManager.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/ChunkLoadManager.java
+@@ -5,11 +5,11 @@ import com.hlysine.create_power_loader.CreatePowerLoader;
+ import com.hlysine.create_power_loader.compat.SableCompat;
+ import com.mojang.logging.LogUtils;
+ import dev.ryanhcode.sable.companion.SableCompanion;
+-import net.createmod.catnip.data.Pair;
++import net.createmod.catnip.api.data.Pair;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.MinecraftServer;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.level.ChunkPos;
+@@ -127,16 +127,16 @@ public class ChunkLoadManager {
+ //        }
+         BlockPos projected = SableCompat.projectOutOfSubLevel(level, center.pos);
+ //        if (projected.equals(center.pos)) return ret;
+-        ChunkPos projectedChunk = new ChunkPos(projected);
+-        for (int i = projectedChunk.x - radius + 1; i <= projectedChunk.x + radius - 1; i++) {
+-            for (int j = projectedChunk.z - radius + 1; j <= projectedChunk.z + radius - 1; j++) {
++        ChunkPos projectedChunk = ChunkPos.containing(projected);
++        for (int i = projectedChunk.x() - radius + 1; i <= projectedChunk.x() + radius - 1; i++) {
++            for (int j = projectedChunk.z() - radius + 1; j <= projectedChunk.z() + radius - 1; j++) {
+                 ret.add(new LoadedChunkPos(center.dimension(), i, j));
+             }
+         }
+         return ret;
+     }
+ 
+-    private static <T extends Comparable<? super T>> void forceChunk(MinecraftServer server, T owner, ResourceLocation dimension, int chunkX, int chunkZ, boolean add) {
++    private static <T extends Comparable<? super T>> void forceChunk(MinecraftServer server, T owner, Identifier dimension, int chunkX, int chunkZ, boolean add) {
+         ServerLevel targetLevel = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimension));
+         assert targetLevel != null;
+         if (owner instanceof BlockPos) {
+@@ -152,34 +152,34 @@ public class ChunkLoadManager {
+ 
+     public static void validateTickets(ServerLevel level, TicketHelper helper) {
+         helper.getBlockTickets().forEach((blockPos, tickets) -> {
+-            LOGGER.debug("CPL: Inspecting level {} position {} which has {} non-ticking tickets and {} ticking tickets.",
+-                    level.dimension().location(),
++            LOGGER.debug("CPL: Inspecting level {} position {} which has {} normal tickets and {} naturalSpawning tickets.",
++                    level.dimension().identifier(),
+                     blockPos.toShortString(),
+-                    tickets.nonTicking().size(),
+-                    tickets.ticking().size());
++                    tickets.normal().size(),
++                    tickets.naturalSpawning().size());
+             // TODO: Cannot find block entities in sub-level plots
+             AbstractChunkLoaderBlockEntity blockEntity = level.getBlockEntity(blockPos, CPLBlockEntityTypes.BRASS_CHUNK_LOADER.get()).orElse(null);
+             if (blockEntity == null)
+                 blockEntity = level.getBlockEntity(blockPos, CPLBlockEntityTypes.ANDESITE_CHUNK_LOADER.get()).orElse(null);
+             if (blockEntity == null) {
+                 helper.removeAllTickets(blockPos);
+-                LOGGER.debug("CPL: level {} position {} unforced: Cannot find block entity.", level.dimension().location(), blockPos.toShortString());
++                LOGGER.debug("CPL: level {} position {} unforced: Cannot find block entity.", level.dimension().identifier(), blockPos.toShortString());
+                 return;
+             }
+ 
+-            for (Long chunk : tickets.nonTicking()) {
+-                ChunkPos chunkPos = new ChunkPos(chunk);
++            for (Long chunk : tickets.normal()) {
++                ChunkPos chunkPos = ChunkPos.unpack(chunk);
+                 helper.removeTicket(blockPos, chunk, false);
+-                LOGGER.debug("CPL: level {} position {} unforced non-ticking {}", level.dimension().location(), blockPos.toShortString(), chunkPos);
++                LOGGER.debug("CPL: level {} position {} unforced normal {}", level.dimension().identifier(), blockPos.toShortString(), chunkPos);
+             }
+ 
+             Set<LoadedChunkPos> forcedChunks = new HashSet<>();
+-            for (Long chunk : tickets.ticking()) {
+-                ChunkPos chunkPos = new ChunkPos(chunk);
+-                forcedChunks.add(new LoadedChunkPos(level.dimension().location(), chunkPos));
++            for (Long chunk : tickets.naturalSpawning()) {
++                ChunkPos chunkPos = ChunkPos.unpack(chunk);
++                forcedChunks.add(new LoadedChunkPos(level.dimension().identifier(), chunkPos));
+             }
+             blockEntity.reclaimChunks(forcedChunks);
+-            LOGGER.debug("CPL: level {} position {} reclaimed {} chunks.", level.dimension().location(), blockPos.toShortString(), forcedChunks.size());
++            LOGGER.debug("CPL: level {} position {} reclaimed {} chunks.", level.dimension().identifier(), blockPos.toShortString(), forcedChunks.size());
+         });
+ 
+         helper.getEntityTickets().forEach((entityUUID, tickets) -> {
+@@ -190,17 +190,17 @@ public class ChunkLoadManager {
+             if (savedForcedChunks.containsKey(entityUUID)) {
+                 savedChunks = savedForcedChunks.get(entityUUID);
+             }
+-            for (Long chunk : tickets.nonTicking()) {
++            for (Long chunk : tickets.normal()) {
+                 savedChunks.add(new LoadedChunkPos(level, chunk));
+             }
+-            for (Long chunk : tickets.ticking()) {
++            for (Long chunk : tickets.naturalSpawning()) {
+                 savedChunks.add(new LoadedChunkPos(level, chunk));
+             }
+             savedForcedChunks.put(entityUUID, savedChunks);
+-            LOGGER.debug("CPL: Inspecting entity {} which has {} non-ticking tickets and {} ticking tickets.",
++            LOGGER.debug("CPL: Inspecting entity {} which has {} normal tickets and {} naturalSpawning tickets.",
+                     entityUUID,
+-                    tickets.nonTicking().size(),
+-                    tickets.ticking().size());
++                    tickets.normal().size(),
++                    tickets.naturalSpawning().size());
+         });
+         savedChunksDiscardCountdown = SAVED_CHUNKS_DISCARD_TICKS;
+     }
+@@ -245,11 +245,11 @@ public class ChunkLoadManager {
+         modBus.addListener(ChunkLoadManager::registerTicketControllers);
+     }
+ 
+-    public record DimensionalBlockPos(@NotNull ResourceLocation dimension, @NotNull BlockPos pos) {
++    public record DimensionalBlockPos(@NotNull Identifier dimension, @NotNull BlockPos pos) {
+         @Override
+         public boolean equals(Object obj) {
+             if (this == obj) return true;
+-            if (!(obj instanceof DimensionalBlockPos(ResourceLocation dimension1, BlockPos pos1))) return false;
++            if (!(obj instanceof DimensionalBlockPos(Identifier dimension1, BlockPos pos1))) return false;
+             if (!Objects.equals(dimension1, this.dimension)) return false;
+             if (!Objects.equals(pos1, this.pos)) return false;
+             return true;
+@@ -257,9 +257,9 @@ public class ChunkLoadManager {
+ 
+         public boolean chunkEquals(Object obj) {
+             if (this == obj) return true;
+-            if (!(obj instanceof DimensionalBlockPos(ResourceLocation dimension1, BlockPos pos1))) return false;
++            if (!(obj instanceof DimensionalBlockPos(Identifier dimension1, BlockPos pos1))) return false;
+             if (!Objects.equals(dimension1, this.dimension)) return false;
+-            if (!Objects.equals(new ChunkPos(pos1), new ChunkPos(this.pos))) return false;
++            if (!Objects.equals(ChunkPos.containing(pos1), ChunkPos.containing(this.pos))) return false;
+             return true;
+         }
+ 
+@@ -269,26 +269,26 @@ public class ChunkLoadManager {
+         }
+     }
+ 
+-    public record LoadedChunkPos(@NotNull ResourceLocation dimension, @NotNull ChunkPos chunkPos) {
++    public record LoadedChunkPos(@NotNull Identifier dimension, @NotNull ChunkPos chunkPos) {
+ 
+         public LoadedChunkPos(@NotNull Level level, long chunkPos) {
+-            this(level.dimension().location(), new ChunkPos(chunkPos));
++            this(level.dimension().identifier(), ChunkPos.unpack(chunkPos));
+         }
+ 
+-        public LoadedChunkPos(@NotNull ResourceLocation level, int pX, int pZ) {
++        public LoadedChunkPos(@NotNull Identifier level, int pX, int pZ) {
+             this(level, new ChunkPos(pX, pZ));
+         }
+ 
+         public LoadedChunkPos(@NotNull Level level, BlockPos blockPos) {
+-            this(level.dimension().location(), new ChunkPos(blockPos));
++            this(level.dimension().identifier(), ChunkPos.containing(blockPos));
+         }
+ 
+         public int x() {
+-            return this.chunkPos.x;
++            return this.chunkPos.x();
+         }
+ 
+         public int z() {
+-            return this.chunkPos.z;
++            return this.chunkPos.z();
+         }
+ 
+         @Override
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/ChunkLoader.java b/src/main/java/com/hlysine/create_power_loader/content/ChunkLoader.java
+index 0440ab3..e3fdffd 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/ChunkLoader.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/ChunkLoader.java
+@@ -1,9 +1,9 @@
+ package com.hlysine.create_power_loader.content;
+ 
+ import com.hlysine.create_power_loader.content.ChunkLoadManager.LoadedChunkPos;
+-import net.createmod.catnip.data.Pair;
++import net.createmod.catnip.api.data.Pair;
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.NotNull;
+ import org.jetbrains.annotations.Nullable;
+ 
+@@ -18,7 +18,7 @@ public interface ChunkLoader {
+     LoaderType getLoaderType();
+ 
+     @Nullable
+-    Pair<ResourceLocation, BlockPos> getLocation();
++    Pair<Identifier, BlockPos> getLocation();
+ 
+     default void addToManager() {
+         ChunkLoadManager.addLoader(getLoaderMode(), this);
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/ChunkLoaderMovementBehaviour.java b/src/main/java/com/hlysine/create_power_loader/content/ChunkLoaderMovementBehaviour.java
+index d279f5c..4bd7910 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/ChunkLoaderMovementBehaviour.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/ChunkLoaderMovementBehaviour.java
+@@ -7,10 +7,10 @@ import com.simibubi.create.content.contraptions.behaviour.MovementContext;
+ import com.simibubi.create.content.contraptions.render.ContraptionMatrices;
+ import com.simibubi.create.content.trains.entity.CarriageContraption;
+ import com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld;
+-import net.createmod.catnip.data.Pair;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.createmod.catnip.api.data.Pair;
++import com.simibubi.create.foundation.render.MultiBufferSource;
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.level.ChunkPos;
+ import org.jetbrains.annotations.NotNull;
+@@ -33,7 +33,7 @@ public class ChunkLoaderMovementBehaviour implements MovementBehaviour {
+ 
+     @Override
+     public void startMoving(MovementContext context) {
+-        if (context.world.isClientSide || !(context.world instanceof ServerLevel))
++        if (context.world.isClientSide() || !(context.world instanceof ServerLevel))
+             return;
+         if (context.contraption.entity == null)
+             return;
+@@ -54,12 +54,12 @@ public class ChunkLoaderMovementBehaviour implements MovementBehaviour {
+ 
+     @Override
+     public void visitNewPosition(MovementContext context, BlockPos pos) {
+-        if (context.world.isClientSide || !(context.world instanceof ServerLevel serverLevel))
++        if (context.world.isClientSide() || !(context.world instanceof ServerLevel serverLevel))
+             return;
+         if (context.contraption.entity == null)
+             return;
+ 
+-        ResourceLocation dimension = serverLevel.dimension().location();
++        Identifier dimension = serverLevel.dimension().identifier();
+         BlockPos entityBlockPos = context.contraption.entity.blockPosition();
+         ChunkPos entityChunkPos = context.contraption.entity.chunkPosition();
+         Object tempState = context.temporaryData;
+@@ -71,7 +71,7 @@ public class ChunkLoaderMovementBehaviour implements MovementBehaviour {
+ 
+         SavedState savedState = (SavedState) tempState;
+ 
+-        if (dimension.equals(savedState.dimension) && savedState.blockPos != null && entityChunkPos.equals(new ChunkPos(savedState.blockPos)))
++        if (dimension.equals(savedState.dimension) && savedState.blockPos != null && entityChunkPos.equals(ChunkPos.containing(savedState.blockPos)))
+             return;
+ 
+         savedState.dimension = dimension;
+@@ -93,12 +93,12 @@ public class ChunkLoaderMovementBehaviour implements MovementBehaviour {
+ 
+     @Override
+     public void tick(MovementContext context) {
+-        if (context.world.isClientSide || !(context.world instanceof ServerLevel serverLevel))
++        if (context.world.isClientSide() || !(context.world instanceof ServerLevel serverLevel))
+             return;
+         if (context.contraption.entity == null)
+             return;
+ 
+-        ResourceLocation dimension = context.world.dimension().location();
++        Identifier dimension = context.world.dimension().identifier();
+         BlockPos entityBlockPos = context.contraption.entity.blockPosition();
+         Object tempState = context.temporaryData;
+ 
+@@ -123,7 +123,7 @@ public class ChunkLoaderMovementBehaviour implements MovementBehaviour {
+                 LOGGER.debug("CPL: Entity {} starts moving at chunk {}:{}, loaded {} chunks",
+                         context.contraption.entity,
+                         dimension,
+-                        new ChunkPos(entityBlockPos),
++                        ChunkPos.containing(entityBlockPos),
+                         savedState.forcedChunks.size()
+                 );
+             } else
+@@ -135,7 +135,7 @@ public class ChunkLoaderMovementBehaviour implements MovementBehaviour {
+ 
+     @Override
+     public void stopMoving(MovementContext context) {
+-        if (context.world.isClientSide || !(context.world instanceof ServerLevel))
++        if (context.world.isClientSide() || !(context.world instanceof ServerLevel))
+             return;
+         if (context.contraption.entity == null)
+             return;
+@@ -149,7 +149,7 @@ public class ChunkLoaderMovementBehaviour implements MovementBehaviour {
+             LOGGER.debug("CPL: Entity {} stops moving in {}:{}, unloaded {} chunks",
+                     context.contraption.entity,
+                     savedState.dimension,
+-                    savedState.blockPos == null ? null : new ChunkPos(savedState.blockPos),
++                    savedState.blockPos == null ? null : ChunkPos.containing(savedState.blockPos),
+                     savedState.forcedChunks.size()
+             );
+         unforceAllChunks(context.world.getServer(), context.contraption.entity.getUUID(), savedState.forcedChunks);
+@@ -184,14 +184,14 @@ public class ChunkLoaderMovementBehaviour implements MovementBehaviour {
+     public static class SavedState implements ChunkLoader {
+         private final LoaderType loaderType;
+         @Nullable
+-        public ResourceLocation dimension;
++        public Identifier dimension;
+         @Nullable
+         public BlockPos blockPos;
+         public final boolean isTrain;
+         public Set<LoadedChunkPos> forcedChunks;
+         public boolean registered = false;
+ 
+-        public SavedState(LoaderType type, @Nullable ResourceLocation dimension, @Nullable BlockPos blockPos, boolean isTrain, Set<LoadedChunkPos> forcedChunks) {
++        public SavedState(LoaderType type, @Nullable Identifier dimension, @Nullable BlockPos blockPos, boolean isTrain, Set<LoadedChunkPos> forcedChunks) {
+             loaderType = type;
+             this.dimension = dimension;
+             this.blockPos = blockPos;
+@@ -222,7 +222,7 @@ public class ChunkLoaderMovementBehaviour implements MovementBehaviour {
+         }
+ 
+         @Override
+-        public @Nullable Pair<ResourceLocation, BlockPos> getLocation() {
++        public @Nullable Pair<Identifier, BlockPos> getLocation() {
+             if (dimension == null || blockPos == null) return null;
+             return Pair.of(dimension, blockPos);
+         }
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/ContraptionRenderer.java b/src/main/java/com/hlysine/create_power_loader/content/ContraptionRenderer.java
+index 0c88e8a..88341ce 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/ContraptionRenderer.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/ContraptionRenderer.java
+@@ -5,7 +5,7 @@ import com.hlysine.create_power_loader.content.brasschunkloader.BrassChunkLoader
+ import com.simibubi.create.content.contraptions.behaviour.MovementContext;
+ import com.simibubi.create.content.contraptions.render.ContraptionMatrices;
+ import com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import com.simibubi.create.foundation.render.MultiBufferSource;
+ 
+ public class ContraptionRenderer {
+ 
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/LoaderMode.java b/src/main/java/com/hlysine/create_power_loader/content/LoaderMode.java
+index 17be869..ab635e8 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/LoaderMode.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/LoaderMode.java
+@@ -1,6 +1,6 @@
+ package com.hlysine.create_power_loader.content;
+ 
+-import net.createmod.catnip.lang.Lang;
++import net.createmod.catnip.api.lang.Lang;
+ import net.minecraft.util.StringRepresentable;
+ import org.jetbrains.annotations.NotNull;
+ 
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/LoaderType.java b/src/main/java/com/hlysine/create_power_loader/content/LoaderType.java
+index a404803..c3c160b 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/LoaderType.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/LoaderType.java
+@@ -1,6 +1,6 @@
+ package com.hlysine.create_power_loader.content;
+ 
+-import net.createmod.catnip.lang.Lang;
++import net.createmod.catnip.api.lang.Lang;
+ import net.minecraft.util.StringRepresentable;
+ import org.jetbrains.annotations.NotNull;
+ 
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/andesitechunkloader/AndesiteChunkLoaderBlockEntity.java b/src/main/java/com/hlysine/create_power_loader/content/andesitechunkloader/AndesiteChunkLoaderBlockEntity.java
+index ca97f40..1f4a04a 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/andesitechunkloader/AndesiteChunkLoaderBlockEntity.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/andesitechunkloader/AndesiteChunkLoaderBlockEntity.java
+@@ -3,12 +3,10 @@ package com.hlysine.create_power_loader.content.andesitechunkloader;
+ 
+ import com.hlysine.create_power_loader.content.AbstractChunkLoaderBlockEntity;
+ import com.hlysine.create_power_loader.content.LoaderType;
+-import net.minecraft.MethodsReturnNonnullByDefault;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockState;
+ 
+-@MethodsReturnNonnullByDefault
+ public class AndesiteChunkLoaderBlockEntity extends AbstractChunkLoaderBlockEntity {
+     private static final int LOADING_RANGE = 1;
+ 
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/brasschunkloader/BrassChunkLoaderBlockEntity.java b/src/main/java/com/hlysine/create_power_loader/content/brasschunkloader/BrassChunkLoaderBlockEntity.java
+index 774261f..07fd556 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/brasschunkloader/BrassChunkLoaderBlockEntity.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/brasschunkloader/BrassChunkLoaderBlockEntity.java
+@@ -11,9 +11,8 @@ import com.simibubi.create.foundation.blockEntity.behaviour.CenteredSideValueBox
+ import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.INamedIconOptions;
+ import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollOptionBehaviour;
+ import com.simibubi.create.foundation.gui.AllIcons;
+-import net.createmod.catnip.lang.Lang;
+-import net.createmod.catnip.math.VecHelper;
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import net.createmod.catnip.api.lang.Lang;
++import net.createmod.catnip.api.math.VecHelper;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.network.chat.Component;
+@@ -27,7 +26,6 @@ import java.util.List;
+ 
+ import static com.hlysine.create_power_loader.content.AbstractChunkLoaderBlock.ATTACHED;
+ 
+-@MethodsReturnNonnullByDefault
+ public class BrassChunkLoaderBlockEntity extends AbstractChunkLoaderBlockEntity {
+ 
+     protected ScrollOptionBehaviour<LoadingRange> loadingRange;
+@@ -44,7 +42,7 @@ public class BrassChunkLoaderBlockEntity extends AbstractChunkLoaderBlockEntity
+                 Component.translatable(CreatePowerLoader.MODID + ".brass_chunk_loader.loading_range"), this, new LoadingRangeValueBox());
+         loadingRange.value = 0;
+         loadingRange.withCallback(i -> {
+-            boolean server = (!level.isClientSide || isVirtual()) && (level instanceof ServerLevel);
++            boolean server = (!level.isClientSide() || isVirtual()) && (level instanceof ServerLevel);
+             if (server)
+                 updateForcedChunks();
+         });
+@@ -77,7 +75,7 @@ public class BrassChunkLoaderBlockEntity extends AbstractChunkLoaderBlockEntity
+         @Override
+         public Vec3 getLocalOffset(LevelAccessor level, BlockPos pos, BlockState state) {
+             Direction facing = state.getValue(AbstractChunkLoaderBlock.FACING);
+-            return super.getLocalOffset(level, pos, state).add(Vec3.atLowerCornerOf(facing.getNormal())
++            return super.getLocalOffset(level, pos, state).add(Vec3.atLowerCornerOf(facing.getUnitVec3i())
+                     .scale(-4 / 16f));
+         }
+ 
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/emptychunkloader/EmptyChunkLoaderBlockEntity.java b/src/main/java/com/hlysine/create_power_loader/content/emptychunkloader/EmptyChunkLoaderBlockEntity.java
+index e9db3de..88b6190 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/emptychunkloader/EmptyChunkLoaderBlockEntity.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/emptychunkloader/EmptyChunkLoaderBlockEntity.java
+@@ -2,12 +2,10 @@ package com.hlysine.create_power_loader.content.emptychunkloader;
+ 
+ 
+ import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
+-import net.minecraft.MethodsReturnNonnullByDefault;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockState;
+ 
+-@MethodsReturnNonnullByDefault
+ public class EmptyChunkLoaderBlockEntity extends KineticBlockEntity {
+ 
+     public EmptyChunkLoaderBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/emptychunkloader/EmptyChunkLoaderBlockItem.java b/src/main/java/com/hlysine/create_power_loader/content/emptychunkloader/EmptyChunkLoaderBlockItem.java
+index 16c9e83..734ac79 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/emptychunkloader/EmptyChunkLoaderBlockItem.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/emptychunkloader/EmptyChunkLoaderBlockItem.java
+@@ -3,12 +3,12 @@ package com.hlysine.create_power_loader.content.emptychunkloader;
+ import com.hlysine.create_power_loader.CPLBlocks;
+ import com.hlysine.create_power_loader.CPLTags.AllEntityTags;
+ import com.tterrag.registrate.util.entry.BlockEntry;
+-import net.createmod.catnip.math.VecHelper;
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import net.createmod.catnip.api.math.VecHelper;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.particles.ParticleTypes;
+ import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.sounds.SoundSource;
++import net.minecraft.util.Prediction;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.InteractionResult;
+ import net.minecraft.world.entity.LivingEntity;
+@@ -22,7 +22,6 @@ import net.minecraft.world.phys.Vec3;
+ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+ 
+-@MethodsReturnNonnullByDefault
+ @ParametersAreNonnullByDefault
+ public class EmptyChunkLoaderBlockItem extends BlockItem {
+ 
+@@ -49,7 +48,7 @@ public class EmptyChunkLoaderBlockItem extends BlockItem {
+ 
+         Level world = player.level();
+         spawnCaptureEffects(world, entity.position());
+-        if (world.isClientSide)
++        if (world.isClientSide())
+             return InteractionResult.FAIL;
+ 
+         giveChunkLoaderTo(player, heldItem, hand);
+@@ -66,13 +65,13 @@ public class EmptyChunkLoaderBlockItem extends BlockItem {
+             return;
+         }
+         player.getInventory()
+-                .placeItemBackInInventory(filled);
++                .placeItemBackInInventory(filled, Prediction.SERVER_ONLY);
+     }
+ 
+     private void spawnCaptureEffects(Level world, Vec3 vec) {
+-        if (world.isClientSide) {
++        if (world.isClientSide()) {
+             for (int i = 0; i < 80; i++) {
+-                Vec3 position = VecHelper.offsetRandomly(vec, world.random, 1.5f);
++                Vec3 position = VecHelper.offsetRandomly(vec, world.getRandom(), 1.5f);
+                 Vec3 motion = position.subtract(vec).scale(1.5f);
+                 world.addParticle(ParticleTypes.PORTAL, position.x, position.y, position.z, motion.x, motion.y, motion.z);
+             }
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/emptychunkloader/EmptyChunkLoaderRenderer.java b/src/main/java/com/hlysine/create_power_loader/content/emptychunkloader/EmptyChunkLoaderRenderer.java
+index 2a2186d..d80a38a 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/emptychunkloader/EmptyChunkLoaderRenderer.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/emptychunkloader/EmptyChunkLoaderRenderer.java
+@@ -5,10 +5,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ import com.simibubi.create.AllPartialModels;
+ import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
+-import net.createmod.catnip.render.CachedBuffers;
+-import net.createmod.catnip.render.SuperByteBuffer;
+-import net.minecraft.client.renderer.MultiBufferSource;
+-import net.minecraft.client.renderer.RenderType;
++import com.simibubi.create.foundation.render.CachedBuffers;
++import net.createmod.catnip.api.client.render.SuperByteBuffer;
++import com.simibubi.create.foundation.render.MultiBufferSource;
++import net.minecraft.client.renderer.rendertype.RenderType;
+ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+ import net.minecraft.core.Direction;
+ 
+@@ -26,7 +26,7 @@ public class EmptyChunkLoaderRenderer extends KineticBlockEntityRenderer<EmptyCh
+ 
+         Direction direction = be.getBlockState()
+                 .getValue(FACING);
+-        VertexConsumer vb = buffer.getBuffer(RenderType.cutoutMipped());
++        VertexConsumer vb = buffer.getBuffer(net.minecraft.client.renderer.rendertype.RenderTypes.cutoutMovingBlock());
+ 
+         SuperByteBuffer shaftHalf =
+                 CachedBuffers.partialFacing(AllPartialModels.SHAFT_HALF, be.getBlockState(), direction.getOpposite());
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/trains/CarriageChunkLoader.java b/src/main/java/com/hlysine/create_power_loader/content/trains/CarriageChunkLoader.java
+index a9007c2..25353a9 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/trains/CarriageChunkLoader.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/trains/CarriageChunkLoader.java
+@@ -11,10 +11,10 @@ import com.simibubi.create.content.contraptions.behaviour.MovementContext;
+ import com.simibubi.create.content.trains.entity.Carriage;
+ import com.simibubi.create.content.trains.entity.CarriageContraptionEntity;
+ import com.simibubi.create.content.trains.entity.TravellingPoint;
+-import net.createmod.catnip.data.Pair;
++import net.createmod.catnip.api.data.Pair;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.nbt.CompoundTag;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.ChunkPos;
+@@ -58,10 +58,10 @@ public class CarriageChunkLoader implements ChunkLoader {
+     }
+ 
+     @Override
+-    public Pair<ResourceLocation, BlockPos> getLocation() {
++    public Pair<Identifier, BlockPos> getLocation() {
+         if (carriage.train.graph == null) return null;
+         return Pair.of(
+-                carriage.leadingBogey().trailing().node1.getLocation().getDimension().location(),
++                carriage.leadingBogey().trailing().node1.getLocation().getDimension().identifier(),
+                 BlockPos.containing(carriage.leadingBogey().trailing().getPosition(carriage.train.graph))
+         );
+     }
+@@ -97,16 +97,16 @@ public class CarriageChunkLoader implements ChunkLoader {
+     private void addLoadTargets(Set<ChunkLoadManager.DimensionalBlockPos> loadTargets, TravellingPoint point) {
+         if (point.edge.isInterDimensional()) {
+             loadTargets.add(new ChunkLoadManager.DimensionalBlockPos(
+-                    point.node1.getLocation().getDimension().location(),
++                    point.node1.getLocation().getDimension().identifier(),
+                     BlockPos.containing(point.node1.getLocation().getLocation())
+             ));
+             loadTargets.add(new ChunkLoadManager.DimensionalBlockPos(
+-                    point.node2.getLocation().getDimension().location(),
++                    point.node2.getLocation().getDimension().identifier(),
+                     BlockPos.containing(point.node2.getLocation().getLocation())
+             ));
+         } else {
+             loadTargets.add(new ChunkLoadManager.DimensionalBlockPos(
+-                    point.node1.getLocation().getDimension().location(),
++                    point.node1.getLocation().getDimension().identifier(),
+                     BlockPos.containing(point.getPosition(carriage.train.graph))
+             ));
+         }
+@@ -152,7 +152,7 @@ public class CarriageChunkLoader implements ChunkLoader {
+ 
+     public static CarriageChunkLoader read(Carriage carriage, CompoundTag nbt) {
+         if (nbt.contains("andesite") && nbt.contains("brass"))
+-            return new CarriageChunkLoader(carriage, true, nbt.getBoolean("andesite"), nbt.getBoolean("brass"));
++            return new CarriageChunkLoader(carriage, true, nbt.getBooleanOr("andesite", false), nbt.getBooleanOr("brass", false));
+         return new CarriageChunkLoader(carriage, false, false, false);
+     }
+ }
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/trains/StationChunkLoader.java b/src/main/java/com/hlysine/create_power_loader/content/trains/StationChunkLoader.java
+index dfbaa43..07477c8 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/trains/StationChunkLoader.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/trains/StationChunkLoader.java
+@@ -8,14 +8,14 @@ import com.hlysine.create_power_loader.content.LoaderMode;
+ import com.hlysine.create_power_loader.content.LoaderType;
+ import com.simibubi.create.content.trains.graph.TrackGraph;
+ import com.simibubi.create.content.trains.station.GlobalStation;
+-import net.createmod.catnip.nbt.NBTHelper;
+-import net.createmod.catnip.data.Pair;
++import com.simibubi.create.foundation.utility.CreateNbtHelper;
++import net.createmod.catnip.api.nbt.NBTHelper;
++import net.createmod.catnip.api.data.Pair;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.nbt.CompoundTag;
+-import net.minecraft.nbt.NbtUtils;
+ import net.minecraft.nbt.Tag;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.Level;
+@@ -56,9 +56,9 @@ public class StationChunkLoader implements ChunkLoader {
+     }
+ 
+     @Override
+-    public @Nullable Pair<ResourceLocation, BlockPos> getLocation() {
++    public @Nullable Pair<Identifier, BlockPos> getLocation() {
+         return Pair.of(
+-                station.edgeLocation.getFirst().dimension.location(),
++                station.edgeLocation.getFirst().dimension.identifier(),
+                 BlockPos.containing(station.edgeLocation.getFirst().getLocation().add(station.edgeLocation.getSecond().getLocation()).scale(0.5))
+         );
+     }
+@@ -91,7 +91,7 @@ public class StationChunkLoader implements ChunkLoader {
+         Set<ChunkLoadManager.DimensionalBlockPos> loadTargets = new HashSet<>();
+         for (AttachedLoader attachment : attachments) {
+             if (isEnabledForStation(attachment.type()))
+-                loadTargets.add(new ChunkLoadManager.DimensionalBlockPos(station.blockEntityDimension.location(), attachment.pos()));
++                loadTargets.add(new ChunkLoadManager.DimensionalBlockPos(station.blockEntityDimension.identifier(), attachment.pos()));
+         }
+         ChunkLoadManager.updateForcedChunks(
+                 (ServerLevel) level,
+@@ -129,22 +129,23 @@ public class StationChunkLoader implements ChunkLoader {
+     public static StationChunkLoader read(GlobalStation station, CompoundTag nbt) {
+         StationChunkLoader loader = new StationChunkLoader(station);
+         loader.attachments.clear();
+-        loader.attachments.addAll(NBTHelper.readCompoundList(nbt.getList("Attachments", Tag.TAG_COMPOUND), AttachedLoader::read));
++        loader.attachments.addAll(NBTHelper.readCompoundList(nbt.getListOrEmpty("Attachments"), AttachedLoader::read));
+         return loader;
+     }
+ 
+     public record AttachedLoader(LoaderType type, BlockPos pos) {
+         public CompoundTag write() {
+             CompoundTag nbt = new CompoundTag();
+-            NBTHelper.writeEnum(nbt, "Type", type);
+-            nbt.put("Pos", NbtUtils.writeBlockPos(pos));
++            CreateNbtHelper.writeEnum(nbt, "Type", type);
++            nbt.put("Pos", CreateNbtHelper.writeBlockPos(pos));
+             return nbt;
+         }
+ 
+         public static AttachedLoader read(CompoundTag nbt) {
++            int[] arr = nbt.getIntArray("Pos").orElseThrow();
+             return new AttachedLoader(
+-                    NBTHelper.readEnum(nbt, "Type", LoaderType.class),
+-                    NbtUtils.readBlockPos(nbt, "Pos").orElseThrow()
++                    CreateNbtHelper.readEnum(nbt, "Type", LoaderType.class),
++                    new BlockPos(arr[0], arr[1], arr[2])
+             );
+         }
+ 
+diff --git a/src/main/java/com/hlysine/create_power_loader/content/trains/TrainChunkLoader.java b/src/main/java/com/hlysine/create_power_loader/content/trains/TrainChunkLoader.java
+index 2ce47ce..5eda452 100644
+--- a/src/main/java/com/hlysine/create_power_loader/content/trains/TrainChunkLoader.java
++++ b/src/main/java/com/hlysine/create_power_loader/content/trains/TrainChunkLoader.java
+@@ -6,14 +6,14 @@ import com.hlysine.create_power_loader.content.LoaderMode;
+ import com.hlysine.create_power_loader.content.LoaderType;
+ import com.simibubi.create.content.trains.entity.Carriage;
+ import com.simibubi.create.content.trains.entity.Train;
+-import net.createmod.catnip.data.Pair;
+-import net.createmod.catnip.nbt.NBTHelper;
++import net.createmod.catnip.api.data.Pair;
++import net.createmod.catnip.api.nbt.NBTHelper;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.nbt.ListTag;
+ import net.minecraft.nbt.Tag;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.Level;
+ import org.jetbrains.annotations.NotNull;
+ 
+@@ -54,11 +54,11 @@ public class TrainChunkLoader implements ChunkLoader {
+     }
+ 
+     @Override
+-    public Pair<ResourceLocation, BlockPos> getLocation() {
++    public Pair<Identifier, BlockPos> getLocation() {
+         if (train.graph == null) return null;
+         return train.carriages.stream().findFirst()
+                 .map(carriage -> Pair.of(
+-                        carriage.leadingBogey().trailing().node1.getLocation().getDimension().location(),
++                        carriage.leadingBogey().trailing().node1.getLocation().getDimension().identifier(),
+                         BlockPos.containing(carriage.leadingBogey().trailing().getPosition(train.graph))
+                 ))
+                 .orElse(null);
+@@ -112,7 +112,7 @@ public class TrainChunkLoader implements ChunkLoader {
+ 
+     public static TrainChunkLoader read(Train train, CompoundTag nbt) {
+         TrainChunkLoader loader = new TrainChunkLoader(train);
+-        ListTag list = nbt.getList("CarriageLoaders", Tag.TAG_COMPOUND);
++        ListTag list = nbt.getListOrEmpty("CarriageLoaders");
+         // do not use saved data if sizes don't match,
+         // because we have no idea which saved tag corresponds to which carriage
+         if (list.size() == train.carriages.size()) {
+diff --git a/src/main/java/com/hlysine/create_power_loader/mixin/GlobalStationMixin.java b/src/main/java/com/hlysine/create_power_loader/mixin/GlobalStationMixin.java
+index c2cf6a0..d6d46a4 100644
+--- a/src/main/java/com/hlysine/create_power_loader/mixin/GlobalStationMixin.java
++++ b/src/main/java/com/hlysine/create_power_loader/mixin/GlobalStationMixin.java
+@@ -39,7 +39,7 @@ public class GlobalStationMixin implements CPLGlobalStation {
+             remap = false
+     )
+     private void cpl$read(CompoundTag nbt, HolderLookup.Provider registries, boolean migration, DimensionPalette dimensions, CallbackInfo ci) {
+-        CompoundTag data = nbt.getCompound("CPLData");
++        CompoundTag data = nbt.getCompoundOrEmpty("CPLData");
+         cpl$chunkLoader = StationChunkLoader.read((GlobalStation) (Object) this, data);
+     }
+ 
+diff --git a/src/main/java/com/hlysine/create_power_loader/mixin/TrainMixin.java b/src/main/java/com/hlysine/create_power_loader/mixin/TrainMixin.java
+index 7697aee..e577f0a 100644
+--- a/src/main/java/com/hlysine/create_power_loader/mixin/TrainMixin.java
++++ b/src/main/java/com/hlysine/create_power_loader/mixin/TrainMixin.java
+@@ -54,7 +54,7 @@ public class TrainMixin implements CPLTrain {
+     )
+     private static void cpl$read(CompoundTag tag, HolderLookup.Provider registries, Map<UUID, TrackGraph> trackNetworks, DimensionPalette dimensions, CallbackInfoReturnable<Train> cir) {
+         Train train = cir.getReturnValue();
+-        ((CPLTrain) train).setLoader(TrainChunkLoader.read(train, tag.getCompound("CPLData")));
++        ((CPLTrain) train).setLoader(TrainChunkLoader.read(train, tag.getCompoundOrEmpty("CPLData")));
+     }
+ 
+     @Inject(
+diff --git a/src/main/java/com/hlysine/create_power_loader/ponder/AndesiteChunkLoaderScenes.java b/src/main/java/com/hlysine/create_power_loader/ponder/AndesiteChunkLoaderScenes.java
+index c177a47..bf0e21c 100644
+--- a/src/main/java/com/hlysine/create_power_loader/ponder/AndesiteChunkLoaderScenes.java
++++ b/src/main/java/com/hlysine/create_power_loader/ponder/AndesiteChunkLoaderScenes.java
+@@ -1,9 +1,9 @@
+ package com.hlysine.create_power_loader.ponder;
+ 
+ import com.simibubi.create.foundation.ponder.CreateSceneBuilder;
+-import net.createmod.ponder.api.PonderPalette;
+-import net.createmod.ponder.api.scene.SceneBuilder;
+-import net.createmod.ponder.api.scene.SceneBuildingUtil;
++import net.createmod.ponder.api.client.PonderPalette;
++import net.createmod.ponder.api.client.scene.SceneBuilder;
++import net.createmod.ponder.api.client.scene.SceneBuildingUtil;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ 
+diff --git a/src/main/java/com/hlysine/create_power_loader/ponder/BrassChunkLoaderScenes.java b/src/main/java/com/hlysine/create_power_loader/ponder/BrassChunkLoaderScenes.java
+index c78052f..b3acefe 100644
+--- a/src/main/java/com/hlysine/create_power_loader/ponder/BrassChunkLoaderScenes.java
++++ b/src/main/java/com/hlysine/create_power_loader/ponder/BrassChunkLoaderScenes.java
+@@ -5,15 +5,18 @@ import com.hlysine.create_power_loader.content.brasschunkloader.BrassChunkLoader
+ import com.simibubi.create.content.contraptions.actors.trainControls.ControlsBlock;
+ import com.simibubi.create.content.processing.burner.BlazeBurnerBlock;
+ import com.simibubi.create.foundation.ponder.CreateSceneBuilder;
+-import net.createmod.catnip.math.Pointing;
+-import net.createmod.ponder.api.PonderPalette;
+-import net.createmod.ponder.api.element.*;
+-import net.createmod.ponder.api.scene.SceneBuilder;
+-import net.createmod.ponder.api.scene.SceneBuildingUtil;
+-import net.createmod.ponder.api.scene.Selection;
++import net.createmod.catnip.api.math.Pointing;
++import net.createmod.ponder.api.client.PonderPalette;
++import net.createmod.ponder.api.client.element.*;
++import net.createmod.ponder.api.client.scene.SceneBuilder;
++import net.createmod.ponder.api.client.scene.SceneBuildingUtil;
++import net.createmod.ponder.api.client.scene.Selection;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+-import net.minecraft.world.entity.vehicle.Minecart;
++import net.minecraft.world.entity.EntitySpawnReason;
++import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
+ import net.minecraft.world.phys.AABB;
+ import net.minecraft.world.phys.Vec3;
+ 
+@@ -170,7 +173,7 @@ public class BrassChunkLoaderScenes {
+         scene.idle(100);
+ 
+         scene.world().showSection(util.select().fromTo(2, 1, 0, 0, 4, 5), Direction.DOWN);
+-        ElementLink<MinecartElement> cart = scene.special().createCart(util.vector().topOf(1, 0, 3), 0, Minecart::new);
++        ElementLink<MinecartElement> cart = scene.special().createCart(util.vector().topOf(1, 0, 3), 0, (w, x, y, z) -> AbstractMinecart.createMinecart(w, x, y, z, EntitySpawnReason.LOAD, new ItemStack(Items.MINECART), null));
+ 
+         scene.idle(20);
+ 
+diff --git a/src/main/java/com/hlysine/create_power_loader/ponder/EmptyChunkLoaderScenes.java b/src/main/java/com/hlysine/create_power_loader/ponder/EmptyChunkLoaderScenes.java
+index 45ce80d..620728b 100644
+--- a/src/main/java/com/hlysine/create_power_loader/ponder/EmptyChunkLoaderScenes.java
++++ b/src/main/java/com/hlysine/create_power_loader/ponder/EmptyChunkLoaderScenes.java
+@@ -2,12 +2,13 @@ package com.hlysine.create_power_loader.ponder;
+ 
+ import com.hlysine.create_power_loader.CPLBlocks;
+ import com.simibubi.create.foundation.ponder.CreateSceneBuilder;
+-import net.createmod.catnip.math.Pointing;
+-import net.createmod.ponder.api.scene.SceneBuilder;
+-import net.createmod.ponder.api.scene.SceneBuildingUtil;
++import net.createmod.catnip.api.math.Pointing;
++import net.createmod.ponder.api.client.scene.SceneBuilder;
++import net.createmod.ponder.api.client.scene.SceneBuildingUtil;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+-import net.minecraft.world.entity.EntityType;
++import net.minecraft.world.entity.EntitySpawnReason;
++import net.minecraft.world.entity.EntityTypes;
+ import net.minecraft.world.entity.monster.Ghast;
+ import net.minecraft.world.phys.Vec3;
+ 
+@@ -25,7 +26,7 @@ public class EmptyChunkLoaderScenes {
+         BlockPos center = util.grid().at(5, 1, 5);
+ 
+         scene.world().createEntity(w -> {
+-            Ghast ghastEntity = EntityType.GHAST.create(w);
++            Ghast ghastEntity = EntityTypes.GHAST.create(w, EntitySpawnReason.LOAD);
+             Vec3 v = util.vector().topOf(center);
+             ghastEntity.setPosRaw(v.x, v.y, v.z);
+             ghastEntity.setYRot(ghastEntity.yRotO = 180);
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index 3df0028..48e7dc0 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -32,7 +32,7 @@ issueTrackerURL="https://github.com/hlysine/create_power_loader/issues"
+     modId="create"
+     mandatory=true
+     versionRange="${create_version_range}"
+-    ordering="NONE"
++    ordering="AFTER"
+     side="BOTH"
+ 
+ [[mixins]]
+diff --git a/src/main/resources/create_power_loader.mixins.json b/src/main/resources/create_power_loader.mixins.json
+index 636e1ff..50d9d38 100644
+--- a/src/main/resources/create_power_loader.mixins.json
++++ b/src/main/resources/create_power_loader.mixins.json
+@@ -1,7 +1,7 @@
+ {
+   "required": true,
+   "package": "com.hlysine.create_power_loader.mixin",
+-  "compatibilityLevel": "JAVA_21",
++  "compatibilityLevel": "JAVA_25",
+   "minVersion": "0.8",
+   "refmap": "create_power_loader.refmap.json",
+   "plugin": "com.hlysine.create_power_loader.mixin.MixinPlugin",
+diff --git a/src/main/resources/data/create_power_loader/advancements/recipes/misc/crafting/empty_andesite_chunk_loader.json b/src/main/resources/data/create_power_loader/advancement/recipes/misc/crafting/empty_andesite_chunk_loader.json
+similarity index 79%
+rename from src/main/resources/data/create_power_loader/advancements/recipes/misc/crafting/empty_andesite_chunk_loader.json
+rename to src/main/resources/data/create_power_loader/advancement/recipes/misc/crafting/empty_andesite_chunk_loader.json
+index 4bec89e..ba685cf 100644
+--- a/src/main/resources/data/create_power_loader/advancements/recipes/misc/crafting/empty_andesite_chunk_loader.json
++++ b/src/main/resources/data/create_power_loader/advancement/recipes/misc/crafting/empty_andesite_chunk_loader.json
+@@ -15,7 +15,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "create_power_loader:crafting/empty_andesite_chunk_loader"
++        "recipes": "create_power_loader:empty_andesite_chunk_loader"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -28,8 +28,8 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "create_power_loader:crafting/empty_andesite_chunk_loader"
++      "create_power_loader:empty_andesite_chunk_loader"
+     ]
+   },
+   "sends_telemetry_event": false
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/create_power_loader/recipe/empty_andesite_chunk_loader.json b/src/main/resources/data/create_power_loader/recipe/empty_andesite_chunk_loader.json
+index ce16c67..d2dba8d 100644
+--- a/src/main/resources/data/create_power_loader/recipe/empty_andesite_chunk_loader.json
++++ b/src/main/resources/data/create_power_loader/recipe/empty_andesite_chunk_loader.json
+@@ -1,26 +1,17 @@
+ {
+   "type": "minecraft:crafting_shaped",
+-  "neoforge:conditions": [{"type": "neoforge:true"}],
+   "pattern": [
+     "GGG",
+     "GRG",
+     "CSC"
+   ],
+   "key": {
+-    "G": {
+-      "tag": "c:glass_blocks"
+-    },
+-    "R": {
+-      "item": "minecraft:respawn_anchor"
+-    },
+-    "S": {
+-      "item": "create:shaft"
+-    },
+-    "C": {
+-      "item": "create:andesite_casing"
+-    }
++    "G": "#c:glass_blocks",
++    "R": "minecraft:respawn_anchor",
++    "S": "create:shaft",
++    "C": "create:andesite_casing"
+   },
+   "result": {
+     "id": "create_power_loader:empty_andesite_chunk_loader"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/create_power_loader/recipe/empty_brass_chunk_loader.json b/src/main/resources/data/create_power_loader/recipe/empty_brass_chunk_loader.json
+index c4d0f84..7881912 100644
+--- a/src/main/resources/data/create_power_loader/recipe/empty_brass_chunk_loader.json
++++ b/src/main/resources/data/create_power_loader/recipe/empty_brass_chunk_loader.json
+@@ -1,23 +1,12 @@
+ {
+   "type": "create:mechanical_crafting",
+-  "neoforge:conditions": [{"type": "neoforge:true"}],
+   "accept_mirrored": false,
+   "key": {
+-    "G": {
+-      "tag": "c:glass_blocks"
+-    },
+-    "R": {
+-      "item": "minecraft:respawn_anchor"
+-    },
+-    "S": {
+-      "item": "create:shaft"
+-    },
+-    "C": {
+-      "item": "create:brass_casing"
+-    },
+-    "P": {
+-      "item": "create:precision_mechanism"
+-    }
++    "G": "#c:glass_blocks",
++    "R": "minecraft:respawn_anchor",
++    "S": "create:shaft",
++    "C": "create:brass_casing",
++    "P": "create:precision_mechanism"
+   },
+   "pattern": [
+     "GGGGG",
+@@ -29,4 +18,4 @@
+   "result": {
+     "id": "create_power_loader:empty_brass_chunk_loader"
+   }
+-}
+\ No newline at end of file
++}

@@ -1,0 +1,21 @@
+# TaCZ (Timeless and Classics Zero) — MC 26.4 Port Notes
+
+- **Target:** Minecraft `26.4` / NeoForge `26.4.0.32-beta` / NeoForm `26.4-1` / JDK `25` / Gradle `9.4.1` (ModDevGradle `2.0.150`)
+- **Output Jar:** `tacz-neoforge-26.4-1.2.0-hotfix2.jar`
+- **GL Scan:** `tacz-neoforge-26.4-1.2.0-hotfix2.jar: GL_SCAN=0/0/0/0/0 GL11=0` (and `0/0/0/0/0 GL11=0` across all 6 nested JiJ jars including `com.github.mcmodderanchor.simplebedrockmodel-2.6.4-neoforge-mc26.4.jar`)
+
+## Summary of Changes
+
+1. **Build & Submodule (`simplebedrockmodel` + `tacz`):**
+   - Migrated both `simplebedrockmodel` and `tacz` to ModDevGradle `2.0.150`, MC `26.4`, NeoForge `26.4.0.32-beta`, NeoForm `26.4-1`, Java `25`, pointing mod dependencies (`jei`, `cloth-config`, `player-animation-lib`, `controllable`, `shouldersurfing`, `accelerated-rendering`, etc.) to MC `26.4` builds/stubs cleanly.
+   - Updated `neoforge.mods.toml` version ranges for `neoforge`, `minecraft`, and `javafml`, and updated mixin configs for `JAVA_25`.
+
+2. **RenderPearl / Bedrock & Entity Rendering (`simplebedrockmodel` + `tacz`):**
+   - Replaced all direct `GL11`/`GlStateManager`/`RenderSystem` shader/texture/blend/stencil calls with RenderPearl `RenderPipeline`/`RenderType` pipelines (`TaczRenderTypes`, `BedrockModelRenderTypes`, `TaczRenderPipelines`) and `SubmitNodeCollector`/`SubmitNodeMultiBufferSource` (`SubmitNodeStorage`) compatibility layers.
+   - Ported `SlotModel`, `BedrockGunModel`/`BedrockAttachmentModel`/`BedrockAmmoModel`/`BedrockBlockModel`, `UnshadedVertexConsumer` (`setColor(int)`), `GeoArmorRenderer`, `AbstractGeoItemRenderer`, `TaczSpecialModelRenderer` (`SpecialModelRenderer` + `ItemModelResolverMixin`), all 5 `BlockEntityRenderer`s, `EntityBulletRenderer`, `TargetMinecartRenderer`, `BulletHoleParticle`, and `ArmedEntityRenderStateExtension`/`ArmedEntityRenderStateMixin` (`HumanoidRenderState`).
+   - Replaced `Minecraft.getInstance().renderBuffers()` / old `GuiGraphics` draws with `GuiGraphicsExtractor` + `GuiPipeline.TEXTURED` + `TaczPreviewItemPipRenderer`/`TaczPreviewItemPipState` (`PictureInPictureRenderer`), and updated `GunPackList` (`extractWidgetRenderState`/`extractContent`) and all screen/button widgets.
+
+3. **Core MC 26.4 API, Blocks, Items, Recipes, Networking & Compat:**
+   - Migrated `ResourceLocation` -> `Identifier`, `FastColor.ARGB32` -> `ARGB`, `Entity.level()`/`isClientSide()`/`getRandom()`, `ValueInput`/`ValueOutput` block-entity/entity serialization, `NbtCompat` + `Optional` tag readers in `Serializers`/`ClientMessageAmmoStorageInteract`/`GunItemDataAccessor`, and `ClientPacketDistributor.sendToServer`.
+   - Added `.setId(ResourceKey)` to all `ModBlocks` and `ModItems` registrations (with `Properties` constructors on all block/item classes), generated all 17 MC `26.4` `assets/tacz/items/*.json` definitions (including `gun_pegboard`/`glow_gun_pegboard` dye tint conditions and `ammo_box` `tacz:ammo_statue` range dispatch), and registered `ModClientRegistries.AMMO_STATUE_PROPERTY` on `ClientRegistries.RANGE_SELECT_ITEM_MODEL_PROPERTY_TYPE`.
+   - Migrated `GunInputHandler` (`TACZ_CATEGORY` initialized alone in `<clinit>`, with `pressBindings` lazily populated inside `getPressBindings()` so early `*Key` static loads never create a `<clinit>` cycle) + all key mappings (`KeyMapping.Category`), `PlayerModelMixin` (`PlayerModel` / `AvatarRenderState` + `AnimationRenderContext`), `AdjustmentYRotModifier` (`PartKey`), `AnimationManager` (`AvatarRenderState`), `GunModPlugin`/`GunModSubtype` (JEI 32.4), `ClientRecipeCache` + `CommonAssetsManager` (`DefaultDataComponentsBoundEvent`), `ClientSetupEvent` (`Minecraft.getInstance().execute` for `RenderHelper::initializeItemEntityStencil`), `GunPackLoader`/`DelegatingPackResources` (`Pack.ResourcesSupplier` `openMetadata`/`openResources`), `NBTIngredient`, `AmmoStorageUpgradeRecipe`, `GunPegboardDyeRecipe` (`DataComponents.DYE`), `GunSmithTableResult` (`ItemStackTemplate.CODEC`), `LootTableInjectorModifier`, and MC `26.4` client mixins (`GameRendererMixin`, `AbstractButtonMixin`, `CreativeModeInventoryScreenMixin`, `HumanoidModelMixin`, `ItemModelResolverMixin`, and `simplebedrockmodel` `GameRendererMixin` / `ItemInHandRendererMixin` on `FirstPersonHandsAndItems`).

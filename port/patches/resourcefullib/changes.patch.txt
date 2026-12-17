@@ -1,0 +1,202 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+deleted file mode 100644
+index 03d9331..0000000
+--- a/build.gradle.kts
++++ /dev/null
+@@ -1,97 +0,0 @@
+-import com.teamresourceful.publishing.GitHubPom
+-import com.teamresourceful.publishing.javaPublishing
+-import com.teamresourceful.utils.Platform
+-import com.teamresourceful.utils.getPlatform
+-
+-plugins {
+-    java
+-    id("maven-publish")
+-    alias(libs.plugins.resourceful.gradle)
+-    alias(libs.plugins.resourceful.minecraft) apply false
+-}
+-
+-subprojects {
+-    apply(plugin = "maven-publish")
+-
+-    version = rootProject.libs.versions.mod.version.get()
+-
+-    val platform = getPlatform()
+-
+-    when (platform) {
+-        Platform.COMMON -> apply(plugin = "com.teamresourceful.plugins.minecraft-platform-common")
+-        Platform.FABRIC -> apply(plugin = "com.teamresourceful.plugins.minecraft-platform-fabric")
+-        Platform.NEOFORGE -> apply(plugin = "com.teamresourceful.plugins.minecraft-platform-neoforge")
+-    }
+-
+-    if (platform != Platform.COMMON) {
+-        tasks.withType<JavaCompile> {
+-            val serviceArgs = listOf(
+-                "-Xplugin:ServicePlugin",
+-                "--service-plugin-platform=$platform",
+-                "--service-plugin-platform-class=com.teamresourceful.resourcefullib.common.lib.Platform",
+-            )
+-
+-            options.encoding = "UTF-8"
+-            options.compilerArgs.add(serviceArgs.joinToString(separator = " "))
+-        }
+-    }
+-
+-    dependencies {
+-        if (platform == Platform.COMMON) {
+-            "api"(rootProject.libs.yabn)
+-            "api"(rootProject.libs.bytecodecs)
+-        } else {
+-            annotationProcessor(rootProject.libs.service.plugin)
+-
+-            implementation(rootProject.libs.yabn)
+-            implementation(rootProject.libs.bytecodecs) {
+-                isTransitive = false
+-            }
+-
+-            if (platform == Platform.FABRIC) {
+-                "include"(rootProject.libs.yabn)
+-                "include"(rootProject.libs.bytecodecs)
+-            } else if (platform == Platform.NEOFORGE) {
+-                "jarJar"(rootProject.libs.yabn)
+-                "jarJar"(rootProject.libs.bytecodecs)
+-            }
+-        }
+-    }
+-
+-    javaPublishing {
+-        artifactId = "${rootProject.name}-${platform.name}-${rootProject.libs.versions.minecraft.get()}".lowercase()
+-
+-        pom = GitHubPom(
+-            "ResourcefulLib",
+-            "The library behind Team Resourceful mods and more.",
+-            "MIT",
+-            "https://github.com/Team-Resourceful/ResourcefulLib"
+-        )
+-
+-        repo = "https://maven.teamresourceful.com/repository/maven-releases/"
+-    }
+-}
+-
+-
+-resourcefulGradle {
+-    templates {
+-        register("readme") {
+-            source = file("templates/README.md.template")
+-            injectedValues = mapOf(
+-                "version" to libs.versions.mod.version.get(),
+-                "minecraft" to libs.versions.minecraft.get(),
+-            )
+-        }
+-        register("discord") {
+-            source = file("templates/embed.json.template")
+-            injectedValues = mapOf(
+-                "version" to libs.versions.mod.version.get(),
+-                "minecraft" to libs.versions.minecraft.get(),
+-                "neoforge" to libs.versions.neoforge.get(),
+-                "fabric" to libs.versions.fabric.api.get(),
+-                "fabric_link" to System.getenv("FABRIC_RELEASE_URL"),
+-                "neoforge_link" to System.getenv("FORGE_RELEASE_URL"),
+-            )
+-        }
+-    }
+-}
+diff --git a/common/src/main/java/com/teamresourceful/resourcefullib/client/sysinfo/defaults/OperatingSystem.java b/common/src/main/java/com/teamresourceful/resourcefullib/client/sysinfo/defaults/OperatingSystem.java
+index 505e6db..47636af 100644
+--- a/common/src/main/java/com/teamresourceful/resourcefullib/client/sysinfo/defaults/OperatingSystem.java
++++ b/common/src/main/java/com/teamresourceful/resourcefullib/client/sysinfo/defaults/OperatingSystem.java
+@@ -1,9 +1,10 @@
+ package com.teamresourceful.resourcefullib.client.sysinfo.defaults;
+ 
++import com.mojang.blaze3d.systems.RenderSystem;
++import com.mojang.renderpearl.api.device.GpuDevice;
+ import com.teamresourceful.resourcefullib.client.sysinfo.SystemInfo;
+ import com.teamresourceful.resourcefullib.client.sysinfo.SystemInfoBuilder;
+ import net.minecraft.client.Minecraft;
+-import org.lwjgl.opengl.GL11;
+ import oshi.hardware.GlobalMemory;
+ import oshi.hardware.GraphicsCard;
+ import oshi.hardware.PhysicalMemory;
+@@ -62,9 +63,11 @@ public record OperatingSystem(SystemInfoProvider info) implements Consumer<Syste
+         var hardware = info.getHardware();
+         var processor = hardware.getProcessor();
+         var window = Minecraft.getInstance().getWindow();
++        GpuDevice device = RenderSystem.tryGetDevice();
++        String gpuVendor = device != null ? device.getDeviceInfo().vendorName() : "unknown";
+         builder.append("OS", System.getProperty("os.name"));
+         builder.append("CPU", processor.getProcessorIdentifier().getName());
+-        builder.append("Display", "%dx%d (%s)", window.getWidth(), window.getHeight(), GL11.glGetString(GL11.GL_VENDOR));
++        builder.append("Display", "%dx%d (%s)", window.getWidth(), window.getHeight(), gpuVendor);
+         builder.append("Language", Locale.getDefault().getDisplayLanguage());
+         appendGPU(builder, hardware.getGraphicsCards());
+         appendMemory(builder, hardware.getMemory());
+diff --git a/gradle.properties b/gradle.properties
+index f2a641d..b36b21e 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,5 +1,2 @@
+-org.gradle.jvmargs=-Xmx2048M
+-
+-enabledPlatforms=fabric,neoforge
+-archivesBaseName=resourcefullib
+-group=com.teamresourceful.resourcefullib
+\ No newline at end of file
++org.gradle.jvmargs=-Xmx1536m
++org.gradle.daemon=false
+diff --git a/neoforge/src/main/java/com/teamresourceful/resourcefullib/client/fluid/neoforge/ResourcefulFluidTintSource.java b/neoforge/src/main/java/com/teamresourceful/resourcefullib/client/fluid/neoforge/ResourcefulFluidTintSource.java
+index 5935037..d7b0792 100644
+--- a/neoforge/src/main/java/com/teamresourceful/resourcefullib/client/fluid/neoforge/ResourcefulFluidTintSource.java
++++ b/neoforge/src/main/java/com/teamresourceful/resourcefullib/client/fluid/neoforge/ResourcefulFluidTintSource.java
+@@ -3,10 +3,12 @@ package com.teamresourceful.resourcefullib.client.fluid.neoforge;
+ import com.teamresourceful.resourcefullib.client.fluid.data.ClientFluidProperties;
+ import net.minecraft.client.renderer.block.BlockAndTintGetter;
+ import net.minecraft.core.BlockPos;
++import net.minecraft.core.TypedInstance;
++import net.minecraft.core.component.DataComponentGetter;
+ import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.material.Fluid;
+ import net.minecraft.world.level.material.FluidState;
+ import net.neoforged.neoforge.client.fluid.FluidTintSource;
+-import net.neoforged.neoforge.fluids.FluidStack;
+ import org.jspecify.annotations.NullMarked;
+ 
+ @NullMarked
+@@ -23,8 +25,8 @@ public record ResourcefulFluidTintSource(ClientFluidProperties properties) imple
+     }
+ 
+     @Override
+-    public int colorAsStack(FluidStack stack) {
+-        return this.properties.tintColor(null, null, stack.getFluid().defaultFluidState());
++    public <T extends TypedInstance<Fluid> & DataComponentGetter> int colorAsStack(T stack) {
++        return this.properties.tintColor(null, null, stack.typeHolder().value().defaultFluidState());
+     }
+ 
+     @Override
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+deleted file mode 100644
+index 3ce0537..0000000
+--- a/settings.gradle.kts
++++ /dev/null
+@@ -1,21 +0,0 @@
+-enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
+-
+-rootProject.name = "ResourcefulLib"
+-
+-pluginManagement {
+-    repositories {
+-        maven("https://maven.fabricmc.net/")
+-        maven("https://maven.architectury.dev/")
+-        maven("https://maven.teamresourceful.com/repository/maven-public/")
+-        gradlePluginPortal()
+-        mavenLocal()
+-    }
+-}
+-
+-plugins {
+-    id("com.teamresourceful.resourcefulsettings") version "0.0.12"
+-}
+-
+-include("common")
+-include("fabric")
+-include("neoforge")
+\ No newline at end of file

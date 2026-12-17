@@ -1,0 +1,3646 @@
+diff --git a/build.gradle b/build.gradle
+index 54502df..d7fb9b5 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,7 +1,7 @@
+ plugins {
+     id 'java-library'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.107'
++    id 'net.neoforged.moddev' version '2.0.150'
+     id 'idea'
+ }
+ 
+@@ -18,18 +18,21 @@ version = mod_version
+ group = mod_group_id
+ 
+ repositories {
++    mavenLocal()
+     maven { url = "https://maven.createmod.net" } // Create, Ponder, Flywheel
+     maven { url = "https://maven.ithundxr.dev/snapshots" } // Registrate
+     maven { url = "https://maven.blamejared.com" } // JEI
+ }
+ 
+ dependencies {
+-    implementation("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
++    implementation("com.simibubi.create:create-26.4:${create_version}") { transitive = false }
+     implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}")
+-    compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}")
+-    runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}")
++    implementation("net.createmod.catnip:catnip-neoforge:1.0.99999+mc${minecraft_version}")
++    compileOnly("dev.engine-room.flywheel:flywheel-neoforge:${flywheel_version}:api")
++    runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge:${flywheel_version}")
+     implementation("com.tterrag.registrate:Registrate:${registrate_version}")
+-    implementation("mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}")
++    def oalgocraftModsDir = (findProperty("oalgocraftModsDir") ?: System.getenv("OALGO_MODS_DIR") ?: "${rootProject.projectDir}/libs").toString()
++    compileOnly files("${oalgocraftModsDir}/jei-26.4-neoforge-32.4.0.8.jar")
+ }
+ 
+ base {
+@@ -37,16 +40,19 @@ base {
+ }
+ 
+ // Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+ neoForge {
+     // Specify the version of NeoForge to use.
+     version = project.neo_version
+ 
++    // disabled for 26.4
++    /*
+     parchment {
+         mappingsVersion = project.parchment_mappings_version
+         minecraftVersion = project.parchment_minecraft_version
+     }
++    */
+ 
+     // This line is optional. Access Transformers are automatically detected
+     // accessTransformers = project.files('src/main/resources/META-INF/accesstransformer.cfg')
+diff --git a/gradle.properties b/gradle.properties
+index a681117..96abdaf 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,6 +1,6 @@
+ # Sets default memory used for gradle commands. Can be overridden by user or command line properties.
+-org.gradle.jvmargs=-Xmx1G
+-org.gradle.daemon=true
++org.gradle.jvmargs=-Xmx1536m
++org.gradle.daemon=false
+ org.gradle.parallel=true
+ org.gradle.caching=true
+ org.gradle.configuration-cache=true
+@@ -8,19 +8,19 @@ org.gradle.configuration-cache=true
+ #read more on this at https://github.com/neoforged/ModDevGradle?tab=readme-ov-file#better-minecraft-parameter-names--javadoc-parchment
+ # you can also find the latest versions at: https://parchmentmc.org/docs/getting-started
+ parchment_minecraft_version=1.21.1
+-parchment_mappings_version=2024.11.17
++parchment_mappings_version=none
+ # Environment Properties
+ # You can find the latest versions here: https://projects.neoforged.net/neoforged/neoforge
+ # The Minecraft version must agree with the Neo version to get a valid artifact
+-minecraft_version=1.21.1
++minecraft_version=26.4
+ # The Minecraft version range can use any release version of Minecraft as bounds.
+ # Snapshots, pre-releases, and release candidates are not guaranteed to sort properly
+ # as they do not follow standard versioning conventions.
+-minecraft_version_range=[1.21.1]
++minecraft_version_range=[26.4,26.5)
+ # The Neo version must agree with the Minecraft version to get a valid artifact
+-neo_version=21.1.268
++neo_version=26.4.0.32-beta
+ # The loader version range can only use the major version of FML as bounds
+-loader_version_range=[1,)
++loader_version_range=[13,)
+ 
+ ## Mod Properties
+ 
+@@ -41,8 +41,8 @@ mod_group_id=com.github.talrey.createdeco
+ mod_authors=Kayla, Talrey, Ordana, Cassian
+ # The description of the mod. This is a simple multiline text string that is used for display purposes in the mod list.
+ mod_description=Decorative options for your Create factory
+-create_version = 6.0.10-280
+-ponder_version = 1.0.82
+-flywheel_version = 1.0.6
+-registrate_version = MC1.21-1.3.0+67
+-jei_version = 19.21.0.247
+\ No newline at end of file
++create_version = 6.0.11
++ponder_version = 1.0.99999
++flywheel_version = 1.0.7-mc26.4
++registrate_version = MC26.4-1.6.0+nknown
++jei_version = 19.21.0.247
+diff --git a/src/main/java/com/github/talrey/createdeco/BlockRegistry.java b/src/main/java/com/github/talrey/createdeco/BlockRegistry.java
+index fa66c2b..11fd6a1 100644
+--- a/src/main/java/com/github/talrey/createdeco/BlockRegistry.java
++++ b/src/main/java/com/github/talrey/createdeco/BlockRegistry.java
+@@ -16,7 +16,7 @@ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.util.entry.BlockEntityEntry;
+ import com.tterrag.registrate.util.entry.BlockEntry;
+ import net.minecraft.core.registries.Registries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.item.DyeColor;
+@@ -156,7 +156,7 @@ public class BlockRegistry {
+ 
+ 
+ 	private static void registerCageLamps (String metal, Function<String, Item> getter) {
+-		ResourceLocation cage = CreateDecoMod.id(
++		Identifier cage = CreateDecoMod.id(
+ 				"block/palettes/cage_lamp/"
+ 						+ metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_lamp"
+ 		);
+@@ -251,7 +251,7 @@ public class BlockRegistry {
+ 		}
+ 		else if (metal.equals("Copper")) {
+ 			LOCK_DOORS.put(metal, Doors.build(CreateDecoMod.REGISTRATE, metal, true)
+-				.recipe(Doors.lockedRecipe(Blocks.COPPER_DOOR::asItem))
++				.recipe(Doors.lockedRecipe(() -> Blocks.COPPER_DOOR.weathering().unaffected().asItem()))
+ 				.register());
+ 			return;
+ 		}
+@@ -324,7 +324,7 @@ public class BlockRegistry {
+ 			PLACARDS.put(color, CreateDecoMod.REGISTRATE.block(regName, DyedPlacardBlock::new)
+ 					.initialProperties(SharedProperties::copperMetal)
+ 					.transform(pickaxeOnly())
+-					.blockstate((ctx,prov)->BlockStateGenerator.placard(CreateDecoMod.REGISTRATE, color, ctx, prov))
++					.blockstate(() -> (ctx,prov)->BlockStateGenerator.placard(CreateDecoMod.REGISTRATE, color, ctx, prov))
+ 					.simpleItem()
+ 					.recipe( (ctx, prov)-> {
+ 						Placards.recipeCrafting(color, ctx, prov);
+@@ -363,9 +363,9 @@ public class BlockRegistry {
+ 	private static void registerCoins (String metal, Function<String, Item> getter) {
+ 		if (metal.equals("Andesite")) return;
+ 		String regName = metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_");
+-		ResourceLocation side   = CreateDecoMod.id("block/" + regName + "_coinstack_side");
+-		ResourceLocation top    = CreateDecoMod.id("block/" + regName + "_coinstack_top");
+-		ResourceLocation bottom = CreateDecoMod.id("block/" + regName + "_coinstack_bottom");
++		Identifier side   = CreateDecoMod.id("block/" + regName + "_coinstack_side");
++		Identifier top    = CreateDecoMod.id("block/" + regName + "_coinstack_top");
++		Identifier bottom = CreateDecoMod.id("block/" + regName + "_coinstack_bottom");
+ 
+ 		COIN_BLOCKS.put(metal, Coins.buildCoinStackBlock(
+ 				CreateDecoMod.REGISTRATE,
+@@ -406,7 +406,7 @@ public class BlockRegistry {
+ 
+ //	private static TagKey<Block> of (String namespace, String path) {
+ //		return BlockTags.create(
+-//			ResourceLocation.fromNamespaceAndPath(namespace, path)
++//			Identifier.fromNamespaceAndPath(namespace, path)
+ //		);
+ //	}
+ //
+diff --git a/src/main/java/com/github/talrey/createdeco/BlockStateGenerator.java b/src/main/java/com/github/talrey/createdeco/BlockStateGenerator.java
+index 4091893..e94c108 100644
+--- a/src/main/java/com/github/talrey/createdeco/BlockStateGenerator.java
++++ b/src/main/java/com/github/talrey/createdeco/BlockStateGenerator.java
+@@ -7,85 +7,87 @@ import com.simibubi.create.content.decoration.palettes.ConnectedGlassPaneBlock;
+ import com.simibubi.create.content.decoration.palettes.ConnectedPillarBlock;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateBlockstateProvider;
+-import com.tterrag.registrate.providers.RegistrateItemModelProvider;
++import com.simibubi.create.foundation.data.datagen.CreateBlockstateHelper;
++import com.simibubi.create.foundation.data.datagen.CreateItemModelHelper;
++import com.tterrag.registrate.providers.generators.RegistrateBlockModelGenerator;
++import com.tterrag.registrate.providers.generators.RegistrateItemModelGenerator;
+ import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
+ import com.tterrag.registrate.util.nullness.NonNullFunction;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.DyeColor;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.level.block.*;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+-import net.neoforged.neoforge.client.model.generators.BlockModelBuilder;
+-import net.neoforged.neoforge.client.model.generators.ConfiguredModel;
+-import net.neoforged.neoforge.client.model.generators.ModelFile;
+-import net.neoforged.neoforge.client.model.generators.MultiPartBlockStateBuilder;
++import com.simibubi.create.foundation.data.datagen.ModelBuilder.BlockModelBuilder;
++import com.simibubi.create.foundation.data.datagen.ConfiguredModel;
++import com.simibubi.create.foundation.data.datagen.ModelFile;
++import com.simibubi.create.foundation.data.datagen.MultiPartBlockStateBuilder;
+ 
+ import java.util.Locale;
+ import java.util.function.Function;
+ 
+ public class BlockStateGenerator {
+   public static void bar(
+-    String base, String post, ResourceLocation barTexture, ResourceLocation postTexture,
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov
++    String base, String post, Identifier barTexture, Identifier postTexture,
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov
+   ) {
+-    MultiPartBlockStateBuilder builder = prov.getMultipartBuilder(ctx.get());
+-    BlockModelBuilder sideModel = prov.models().withExistingParent(
++    MultiPartBlockStateBuilder builder = CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get());
++    BlockModelBuilder sideModel = CreateBlockstateHelper.models(prov).withExistingParent(
+         base + "_side", prov.mcLoc("block/iron_bars_side"))
+       .texture("bars", barTexture)
+       .texture("edge", postTexture)
+       .texture("particle", postTexture);
+-    BlockModelBuilder sideAltModel = prov.models().withExistingParent(
++    BlockModelBuilder sideAltModel = CreateBlockstateHelper.models(prov).withExistingParent(
+         base + "_side_alt", prov.mcLoc("block/iron_bars_side_alt"))
+       .texture("bars", barTexture)
+       .texture("edge", postTexture)
+       .texture("particle", postTexture);
+ 
+-    var model = builder.part().modelFile(prov.models().withExistingParent(base + "_post", prov.mcLoc("block/iron_bars_post"))
+-        .texture("bars", postTexture).texture("particle", postTexture)
+-      ).addModel();
+-      model.conditions.put(BlockStateProperties.NORTH, false);
+-      model.conditions.put(BlockStateProperties.SOUTH, false);
+-      model.conditions.put(BlockStateProperties.EAST, false);
+-      model.conditions.put(BlockStateProperties.WEST, false);
++    builder.part().modelFile(CreateBlockstateHelper.models(prov).withExistingParent(base + "_post", prov.mcLoc("block/iron_bars_post"))
++        .texture("bars", postTexture).texture("particle", postTexture))
++      .condition(BlockStateProperties.NORTH, false)
++      .condition(BlockStateProperties.SOUTH, false)
++      .condition(BlockStateProperties.EAST, false)
++      .condition(BlockStateProperties.WEST, false)
++      .end();
+     builder.part().modelFile(
+-      prov.models().withExistingParent(base + "_post_ends", prov.mcLoc("block/iron_bars_post_ends"))
++      CreateBlockstateHelper.models(prov).withExistingParent(base + "_post_ends", prov.mcLoc("block/iron_bars_post_ends"))
+         .texture("edge", postTexture).texture("particle", postTexture)
+-    ).addModel();
+-    builder.part().modelFile(sideModel).addModel().conditions.put(BlockStateProperties.NORTH, true);
+-    builder.part().modelFile(sideModel).rotationY(90).addModel().conditions.put(BlockStateProperties.EAST, true);
+-    builder.part().modelFile(sideAltModel).addModel().conditions.put(BlockStateProperties.SOUTH, true);
+-    builder.part().modelFile(sideAltModel).rotationY(90).addModel().conditions.put(BlockStateProperties.WEST, true);
++    ).end();
++    builder.part().modelFile(sideModel).condition(BlockStateProperties.NORTH, true).end();
++    builder.part().modelFile(sideModel).rotationY(90).condition(BlockStateProperties.EAST, true).end();
++    builder.part().modelFile(sideAltModel).condition(BlockStateProperties.SOUTH, true).end();
++    builder.part().modelFile(sideAltModel).rotationY(90).condition(BlockStateProperties.WEST, true).end();
+ 
+     if (!post.equals("")) {
+-      BlockModelBuilder sideOverlayModel = prov.models().withExistingParent(
++      BlockModelBuilder sideOverlayModel = CreateBlockstateHelper.models(prov).withExistingParent(
+           base + post, prov.mcLoc("block/iron_bars_side"))
+         .texture("bars", prov.modLoc("block/palettes/metal_bars/" + base + post))
+         .texture("edge", postTexture)
+         .texture("particle", postTexture);
+-      BlockModelBuilder sideOverlayAltModel = prov.models().withExistingParent(
++      BlockModelBuilder sideOverlayAltModel = CreateBlockstateHelper.models(prov).withExistingParent(
+           base + post + "_alt", prov.mcLoc("block/iron_bars_side_alt"))
+         .texture("bars", prov.modLoc("block/palettes/metal_bars/" + base + post))
+         .texture("edge", postTexture)
+         .texture("particle", postTexture);
+ 
+-      builder.part().modelFile(sideOverlayModel).addModel().conditions.put(BlockStateProperties.NORTH, true);
+-      builder.part().modelFile(sideOverlayModel).rotationY(90).addModel().conditions.put(BlockStateProperties.EAST, true);
+-      builder.part().modelFile(sideOverlayAltModel).addModel().conditions.put(BlockStateProperties.SOUTH, true);
+-      builder.part().modelFile(sideOverlayAltModel).rotationY(90).addModel().conditions.put(BlockStateProperties.WEST, true);
++      builder.part().modelFile(sideOverlayModel).condition(BlockStateProperties.NORTH, true).end();
++      builder.part().modelFile(sideOverlayModel).rotationY(90).condition(BlockStateProperties.EAST, true).end();
++      builder.part().modelFile(sideOverlayAltModel).condition(BlockStateProperties.SOUTH, true).end();
++      builder.part().modelFile(sideOverlayAltModel).rotationY(90).condition(BlockStateProperties.WEST, true).end();
+     }
+   }
+ 
+   public static void barItem(
+-    String base, String suf, ResourceLocation bartex,
+-    DataGenContext<Item, ?> ctx, RegistrateItemModelProvider prov
++    String base, String suf, Identifier bartex,
++    DataGenContext<Item, ?> ctx, RegistrateItemModelGenerator prov
+   ) {
+     if (suf.isEmpty()) {
+-      prov.singleTexture(base, prov.mcLoc("item/generated"), "layer0", bartex);
++      CreateItemModelHelper.withExistingParent(prov, base, prov.mcLoc("item/generated")).texture("layer0", bartex);
+     } else {
+-      prov.withExistingParent(base + suf, prov.mcLoc("item/generated"))
++      CreateItemModelHelper.withExistingParent(prov, base + suf, prov.mcLoc("item/generated"))
+         .texture("layer0", bartex)
+         .texture("layer1", prov.modLoc("block/palettes/metal_bars/" + base + suf));
+     }
+@@ -93,13 +95,13 @@ public class BlockStateGenerator {
+ 
+   public static void fence(
+     String metal,
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov
+   ) {
+     String regName = metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_");
+     String postDir = "block/palettes/sheet_metal/";
+     String meshDir = "block/palettes/chain_link_fence/";
+-    ResourceLocation post = prov.modLoc(postDir + regName + "_sheet_metal");
+-    ResourceLocation mesh = prov.modLoc(meshDir + regName + "_chain_link");
++    Identifier post = prov.modLoc(postDir + regName + "_sheet_metal");
++    Identifier mesh = prov.modLoc(meshDir + regName + "_chain_link");
+ 
+     char[][] states = {
+       // N    S      E      W
+@@ -113,59 +115,54 @@ public class BlockStateGenerator {
+       {'f', 'f', 't', 'f'},  // E end
+       {'f', 'f', 'f', 't'}   // W end
+     };
+-    BlockModelBuilder center = prov.models().withExistingParent(
++    BlockModelBuilder center = CreateBlockstateHelper.models(prov).withExistingParent(
+       ctx.getName() + "_post", prov.mcLoc("block/fence_post")
+     ).texture("texture", post);
+-    BlockModelBuilder side = prov.models().withExistingParent(
++    BlockModelBuilder side = CreateBlockstateHelper.models(prov).withExistingParent(
+         ctx.getName() + "_side", prov.modLoc("block/chainlink_fence_side")
+       ).texture("particle", mesh)
+       .texture("0", mesh);
+ 
+-    MultiPartBlockStateBuilder builder = prov.getMultipartBuilder(ctx.get());
++    MultiPartBlockStateBuilder builder = CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get());
+     for (char[] state : states) {
+       MultiPartBlockStateBuilder.PartBuilder part = builder.part().modelFile(center).addModel();
+       if (state[0] == 't') {
+-        part.conditions.put(BlockStateProperties.NORTH, true);
++        part.condition(BlockStateProperties.NORTH, true);
+       } else if (state[0] == 'f') {
+-        part.conditions.put(BlockStateProperties.NORTH, false);
++        part.condition(BlockStateProperties.NORTH, false);
+       } // else 'x' don't care
+       if (state[1] == 't') {
+-        part.conditions.put(BlockStateProperties.SOUTH, true);
++        part.condition(BlockStateProperties.SOUTH, true);
+       } else if (state[1] == 'f') {
+-        part.conditions.put(BlockStateProperties.SOUTH, false);
++        part.condition(BlockStateProperties.SOUTH, false);
+       } // else 'x' don't care
+       if (state[2] == 't') {
+-        part.conditions.put(BlockStateProperties.EAST, true);
++        part.condition(BlockStateProperties.EAST, true);
+       } else if (state[2] == 'f') {
+-        part.conditions.put(BlockStateProperties.EAST, false);
++        part.condition(BlockStateProperties.EAST, false);
+       } // else 'x' don't care
+       if (state[3] == 't') {
+-        part.conditions.put(BlockStateProperties.WEST, true);
++        part.condition(BlockStateProperties.WEST, true);
+       } else if (state[3] == 'f') {
+-        part.conditions.put(BlockStateProperties.WEST, false);
++        part.condition(BlockStateProperties.WEST, false);
+       } // else 'x' don't care
+-      //part.end();
++      part.end();
+     }
+-    builder.part().modelFile(center).addModel()
+-      .conditions.put(BlockStateProperties.UP, true);
+-    builder.part().modelFile(side).addModel()
+-      .conditions.put(BlockStateProperties.EAST, true);
++    builder.part().modelFile(center).condition(BlockStateProperties.UP, true).end();
++    builder.part().modelFile(side).condition(BlockStateProperties.EAST, true).end();
+     builder.part().modelFile(side)
+-      .rotationY(90).addModel()
+-      .conditions.put(BlockStateProperties.SOUTH, true);
++      .rotationY(90).condition(BlockStateProperties.SOUTH, true).end();
+     builder.part().modelFile(side)
+-      .rotationY(180).addModel()
+-      .conditions.put(BlockStateProperties.WEST, true);
++      .rotationY(180).condition(BlockStateProperties.WEST, true).end();
+     builder.part().modelFile(side)
+-      .rotationY(270).addModel()
+-      .conditions.put(BlockStateProperties.NORTH, true);
++      .rotationY(270).condition(BlockStateProperties.NORTH, true).end();
+   }
+ 
+   public static void cageLamp(
+-    ResourceLocation cage, ResourceLocation lampOn, ResourceLocation lampOff,
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov
++    Identifier cage, Identifier lampOn, Identifier lampOff,
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov
+   ) {
+-    prov.getVariantBuilder(ctx.get()).forAllStates(state -> {
++    CreateBlockstateHelper.getVariantBuilder(prov, ctx.get()).forAllStates(state -> {
+       int y = 0;
+       int x = 90;
+       switch (state.getValue(BlockStateProperties.FACING)) {
+@@ -176,7 +173,7 @@ public class BlockStateGenerator {
+         case DOWN -> x = 180;
+         default -> x = 0; // up
+       }
+-      return ConfiguredModel.builder().modelFile(prov.models()
++      return ConfiguredModel.builder().modelFile(CreateBlockstateHelper.models(prov)
+         .withExistingParent(
+           ctx.getName() + (state.getValue(BlockStateProperties.LIT) ? "" : "_off"),
+           prov.modLoc("block/cage_lamp"))
+@@ -189,33 +186,32 @@ public class BlockStateGenerator {
+ 
+   public static void catwalk(
+     CreateRegistrate reg, String metal,
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov
+   ) {
+     var name = metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_");
+ 
+-    ResourceLocation catwalkTexture = prov.modLoc("block/palettes/catwalks/" + name + "_catwalk");
+-    ResourceLocation supportTexture = prov.modLoc("block/palettes/support/" + name + "_support");
++    Identifier catwalkTexture = prov.modLoc("block/palettes/catwalks/" + name + "_catwalk");
++    Identifier supportTexture = prov.modLoc("block/palettes/support/" + name + "_support");
+ 
+-    BlockModelBuilder catwalk = prov.models()
++    BlockModelBuilder catwalk = CreateBlockstateHelper.models(prov)
+       .withExistingParent(name + "_catwalk", prov.modLoc("block/catwalk_top"))
+       .texture("2", catwalkTexture)
+       .texture("particle", catwalkTexture);
+ 
+-    BlockModelBuilder support = prov.models()
++    BlockModelBuilder support = CreateBlockstateHelper.models(prov)
+       .withExistingParent(name + "_catwalk_support", prov.modLoc("block/catwalk_support"))
+       .texture("0", supportTexture)
+       .texture("particle", supportTexture);
+ 
+ 
+-    prov.getMultipartBuilder(ctx.get()).part().modelFile(catwalk).addModel();
+-    prov.getMultipartBuilder(ctx.get()).part().modelFile(support).addModel()
+-      .conditions.put(BlockStateProperties.BOTTOM, true);
++    CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get()).part().modelFile(catwalk).addModel();
++    CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get()).part().modelFile(support).condition(BlockStateProperties.BOTTOM, true).end();
+   }
+ 
+   public static void catwalkItem(
+-    String metal, DataGenContext<Item, ?> ctx, RegistrateItemModelProvider prov
++    String metal, DataGenContext<Item, ?> ctx, RegistrateItemModelGenerator prov
+   ) {
+-    prov.withExistingParent(ctx.getName(), prov.mcLoc("block/template_trapdoor_bottom"))
++    CreateItemModelHelper.withExistingParent(prov, ctx.getName(), prov.mcLoc("block/template_trapdoor_bottom"))
+       .texture("texture",
+         prov.modLoc("block/palettes/catwalks/" + metal.toLowerCase(Locale.ROOT)
+           .replaceAll(" ", "_") + "_catwalk"
+@@ -224,72 +220,67 @@ public class BlockStateGenerator {
+   }
+ 
+   public static void catwalkStair(
+-    String texture, DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov
++    String texture, DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov
+   ) {
+-    ConfiguredModel.builder().modelFile(prov.models().getExistingFile(prov.modLoc(
++    ConfiguredModel.builder().modelFile(CreateBlockstateHelper.models(prov).getExistingFile(prov.modLoc(
+       ctx.getName()
+     )));
+   }
+ 
+   public static void catwalkRailing(
+     CreateRegistrate reg, String metal,
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov
+   ) {
+     String texture = reg.getModid() + ":block/palettes/catwalks/" + metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_catwalk";
+ 
+-    BlockModelBuilder rail_lower = prov.models().withExistingParent(ctx.getName(),
++    BlockModelBuilder rail_lower = CreateBlockstateHelper.models(prov).withExistingParent(ctx.getName(),
+         prov.modLoc("block/catwalk_rail"))
+       .texture("3", texture + "_rail")
+       .texture("particle", texture + "_rail");
+ 
+-    prov.getMultipartBuilder(ctx.get()).part().modelFile(rail_lower).rotationY(90).addModel()
+-      .conditions.put(BlockStateProperties.NORTH, true);
+-    prov.getMultipartBuilder(ctx.get()).part().modelFile(rail_lower).rotationY(-90).addModel()
+-      .conditions.put(BlockStateProperties.SOUTH, true);
+-    prov.getMultipartBuilder(ctx.get()).part().modelFile(rail_lower).rotationY(180).addModel()
+-      .conditions.put(BlockStateProperties.EAST, true);
+-    prov.getMultipartBuilder(ctx.get()).part().modelFile(rail_lower).rotationY(0).addModel()
+-      .conditions.put(BlockStateProperties.WEST, true);
++    CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get()).part().modelFile(rail_lower).rotationY(90).condition(BlockStateProperties.NORTH, true).end();
++    CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get()).part().modelFile(rail_lower).rotationY(-90).condition(BlockStateProperties.SOUTH, true).end();
++    CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get()).part().modelFile(rail_lower).rotationY(180).condition(BlockStateProperties.EAST, true).end();
++    CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get()).part().modelFile(rail_lower).rotationY(0).condition(BlockStateProperties.WEST, true).end();
+   }
+ 
+   public static void catwalkRailingItem(
+     CreateRegistrate reg, String metal,
+-    DataGenContext<Item, ?> ctx, RegistrateItemModelProvider prov
++    DataGenContext<Item, ?> ctx, RegistrateItemModelGenerator prov
+   ) {
+-    prov.withExistingParent(ctx.getName(), prov.modLoc("block/" + ctx.getName()));
++    CreateItemModelHelper.withExistingParent(prov, ctx.getName(), prov.modLoc("block/" + ctx.getName()));
+   }
+ 
+   public static void door(
+     CreateRegistrate reg, String metal, boolean locked,
+-    DataGenContext<Block, DoorBlock> ctx, RegistrateBlockstateProvider prov
++    DataGenContext<Block, DoorBlock> ctx, RegistrateBlockModelGenerator prov
+   ) {
+     String regName = (locked ? "locked_" : "")
+       + metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_");
+     String path = "block/palettes/doors/" + regName;
+-    prov.doorBlock(ctx.get(), prov.modLoc(path + "_door_bottom"), prov.modLoc(path + "_door_top"));
++    CreateBlockstateHelper.doorBlockWithRenderType(prov, ctx.get(), prov.modLoc(path + "_door_bottom"), prov.modLoc(path + "_door_top"), "cutout");
+   }
+ 
+   public static void doorItem(
+     CreateRegistrate reg, String metal,
+-    DataGenContext<Item, ?> ctx, RegistrateItemModelProvider prov
++    DataGenContext<Item, ?> ctx, RegistrateItemModelGenerator prov
+   ) {
+-    prov.singleTexture(ctx.getName(), prov.mcLoc("item/generated"),
+-      "layer0", prov.modLoc("item/" + ctx.getName())
++    CreateItemModelHelper.withExistingParent(prov, ctx.getName(), prov.mcLoc("item/generated")).texture("layer0", prov.modLoc("item/" + ctx.getName())
+     );
+   }
+ 
+   public static void hull(
+     CreateRegistrate reg, String metal,
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov
+   ) {
+     String regName = ctx.getName();
+-    ResourceLocation front = prov.modLoc("block/palettes/hull/" + regName + "_front");
+-    ResourceLocation side = prov.modLoc("block/palettes/hull/" + regName + "_side");
+-    prov.getVariantBuilder(ctx.get())
++    Identifier front = prov.modLoc("block/palettes/hull/" + regName + "_front");
++    Identifier side = prov.modLoc("block/palettes/hull/" + regName + "_side");
++    CreateBlockstateHelper.getVariantBuilder(prov, ctx.get())
+       .forAllStates(state -> {
+         Direction dir = state.getValue(BlockStateProperties.FACING);
+         return ConfiguredModel.builder()
+-          .modelFile(prov.models().withExistingParent(
++          .modelFile(CreateBlockstateHelper.models(prov).withExistingParent(
+               ctx.getName(), prov.modLoc("train_hull"))
+             .texture("0", front)
+             .texture("1", side)
+@@ -302,13 +293,13 @@ public class BlockStateGenerator {
+ 
+   public static void support(
+     CreateRegistrate reg, String metal,
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov
+   ) {
+     String regName = ctx.getName();
+-    ResourceLocation texture = prov.modLoc("block/palettes/support/" + regName);
++    Identifier texture = prov.modLoc("block/palettes/support/" + regName);
+ 
+-    prov.directionalBlock(ctx.get(),
+-      prov.models().withExistingParent(ctx.getName(), prov.modLoc("support"))
++    CreateBlockstateHelper.directionalBlock(prov, ctx.get(),
++      CreateBlockstateHelper.models(prov).withExistingParent(ctx.getName(), prov.modLoc("support"))
+         .texture("0", texture)
+         .texture("particle", texture));
+   }
+@@ -316,12 +307,12 @@ public class BlockStateGenerator {
+ 
+   public static void supportWedge(
+     CreateRegistrate reg, String metal,
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov
+   ) {
+     String regName = ctx.getName();
+-    ResourceLocation wedge = prov.modLoc("block/palettes/support_wedges/" + regName);
++    Identifier wedge = prov.modLoc("block/palettes/support_wedges/" + regName);
+ 
+-    prov.getVariantBuilder(ctx.get()).forAllStates(state -> {
++    CreateBlockstateHelper.getVariantBuilder(prov, ctx.get()).forAllStates(state -> {
+       int y = 0;
+       int x = 0;
+       var facing = state.getValue(SupportWedgeBlock.FACING);
+@@ -419,7 +410,7 @@ public class BlockStateGenerator {
+         }
+       }
+       return ConfiguredModel.builder().modelFile(
+-          prov.models().withExistingParent(
++          CreateBlockstateHelper.models(prov).withExistingParent(
+               ctx.getName() + (horizontal ? "_horizontal" : ""),
+               prov.modLoc("block/support_wedge" + (horizontal ? "_horizontal" : ""))
+             )
+@@ -433,22 +424,22 @@ public class BlockStateGenerator {
+ 
+   public static void trapdoorItem(
+     CreateRegistrate reg, String metal,
+-    DataGenContext<Item, ?> ctx, RegistrateItemModelProvider prov
++    DataGenContext<Item, ?> ctx, RegistrateItemModelGenerator prov
+   ) {
+     String regName = metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_");
+-    prov.withExistingParent(ctx.getName(), prov.mcLoc("block/template_trapdoor_bottom"))
++    CreateItemModelHelper.withExistingParent(prov, ctx.getName(), prov.mcLoc("block/template_trapdoor_bottom"))
+       .texture("texture", prov.modLoc("block/palettes/doors/" + regName + "_trapdoor"));
+   }
+ 
+   public static void placard(
+     CreateRegistrate reg, DyeColor color,
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov
+   ) {
+     String regName = color.name().toLowerCase(Locale.ROOT)
+       .replaceAll(" ", "_") + "_placard";
+ 
+-    prov.horizontalFaceBlock(ctx.get(),
+-      prov.models().withExistingParent(regName, prov.modLoc("block/dyed_placard"))
++    CreateBlockstateHelper.horizontalFaceBlock(prov, ctx.get(),
++      CreateBlockstateHelper.models(prov).withExistingParent(regName, prov.modLoc("block/dyed_placard"))
+         .texture("0", prov.modLoc("block/palettes/placard/" + regName))
+         .texture("particle", prov.modLoc("block/palettes/placard/" + regName))
+     );
+@@ -456,13 +447,13 @@ public class BlockStateGenerator {
+ 
+   public static void shippingContainer(
+     CreateRegistrate reg, DyeColor color,
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov
+   ) {
+-    prov.getVariantBuilder(ctx.getEntry()).forAllStates(state -> {
++    CreateBlockstateHelper.getVariantBuilder(prov, ctx.getEntry()).forAllStates(state -> {
+       String regName = color.name().toLowerCase(Locale.ROOT)
+         .replaceAll(" ", "_");
+ 
+-      return ConfiguredModel.builder().modelFile(prov.models().withExistingParent(
++      return ConfiguredModel.builder().modelFile(CreateBlockstateHelper.models(prov).withExistingParent(
+             regName + "_shipping_container", prov.modLoc("block/shipping_container"))
+           .texture("0", prov.modLoc("block/palettes/shipping_containers/" + regName + "/vault_bottom_small"))
+           .texture("1", prov.modLoc("block/palettes/shipping_containers/" + regName + "/vault_front_small"))
+@@ -475,12 +466,12 @@ public class BlockStateGenerator {
+   }
+ 
+   public static void coinstackBlock(
+-    ResourceLocation side, ResourceLocation bottom, ResourceLocation top,
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov
++    Identifier side, Identifier bottom, Identifier top,
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov
+   ) {
+-    prov.getVariantBuilder(ctx.getEntry()).forAllStates(state -> {
++    CreateBlockstateHelper.getVariantBuilder(prov, ctx.getEntry()).forAllStates(state -> {
+       int layer = state.getValue(BlockStateProperties.LAYERS);
+-      return ConfiguredModel.builder().modelFile(prov.models().withExistingParent(
++      return ConfiguredModel.builder().modelFile(CreateBlockstateHelper.models(prov).withExistingParent(
+             ctx.getName() + "_" + layer, prov.modLoc("block/layers_bottom_top_" + layer)
+           )
+           .texture("side", side)
+@@ -491,17 +482,17 @@ public class BlockStateGenerator {
+   }
+ 
+   public static void brick(
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov, String color
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov, String color
+   ) {
+-    prov.simpleBlock(ctx.get(), prov.models().cubeAll(ctx.getName(),
++    CreateBlockstateHelper.simpleBlock(prov, ctx.get(), CreateBlockstateHelper.models(prov).cubeAll(ctx.getName(),
+       prov.modLoc("block/palettes/bricks/" + color + "/" + ctx.getName())
+     ));
+   }
+ 
+   public static void brickStair(
+-    DataGenContext<Block, StairBlock> ctx, RegistrateBlockstateProvider prov, String color
++    DataGenContext<Block, StairBlock> ctx, RegistrateBlockModelGenerator prov, String color
+   ) {
+-    prov.stairsBlock(ctx.get(),
++    CreateBlockstateHelper.stairsBlock(prov, ctx.get(),
+       prov.modLoc("block/palettes/bricks/" + color + "/"
+         + ctx.getName().replaceAll("_stair", "")
+       )
+@@ -509,47 +500,47 @@ public class BlockStateGenerator {
+   }
+ 
+   public static void brickSlab(
+-    DataGenContext<Block, SlabBlock> ctx, RegistrateBlockstateProvider prov, String color
++    DataGenContext<Block, SlabBlock> ctx, RegistrateBlockModelGenerator prov, String color
+   ) {
+     String block = ctx.getName().replaceAll("_slab", "s");
+-    ResourceLocation blockModel = prov.modLoc("block/" + block);
+-    ResourceLocation texture = prov.modLoc(
++    Identifier blockModel = prov.modLoc("block/" + block);
++    Identifier texture = prov.modLoc(
+       "block/palettes/bricks/" + color + "/" + block
+     );
+-    prov.slabBlock(ctx.get(), blockModel, texture);
++    CreateBlockstateHelper.slabBlock(prov, ctx.get(), blockModel, texture, texture, texture);
+   }
+ 
+   public static void brickWall(
+-    DataGenContext<Block, WallBlock> ctx, RegistrateBlockstateProvider prov, String color
++    DataGenContext<Block, WallBlock> ctx, RegistrateBlockModelGenerator prov, String color
+   ) {
+     String block = ctx.getName().replaceAll("_wall", "s");
+-    ResourceLocation texture = prov.modLoc(
++    Identifier texture = prov.modLoc(
+       "block/palettes/bricks/" + color + "/" + block
+     );
+-    prov.wallBlock(ctx.get(), block, texture);
++    CreateBlockstateHelper.wallBlock(prov, ctx.get(), texture);
+   }
+ 
+   public static void window(
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov,
+-    NonNullFunction<String, ResourceLocation> sideTexture,
+-    NonNullFunction<String, ResourceLocation> endTexture
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov,
++    NonNullFunction<String, Identifier> sideTexture,
++    NonNullFunction<String, Identifier> endTexture
+   ) {
+-    prov.simpleBlock(ctx.get(), prov.models()
++    CreateBlockstateHelper.simpleBlock(prov, ctx.get(), CreateBlockstateHelper.models(prov)
+       .cubeColumn(ctx.getName(), sideTexture.apply(ctx.getName()), endTexture.apply(ctx.getName()))
+     );
+   }
+ 
+-  public static NonNullBiConsumer<DataGenContext<Block, ConnectedGlassPaneBlock>, RegistrateBlockstateProvider> windowPane (
+-    String CGPparents, String prefix, ResourceLocation sideTexture, ResourceLocation topTexture
++  public static NonNullBiConsumer<DataGenContext<Block, ConnectedGlassPaneBlock>, RegistrateBlockModelGenerator> windowPane (
++    String CGPparents, String prefix, Identifier sideTexture, Identifier topTexture
+   ) {
+-    Function<RegistrateBlockstateProvider, ModelFile>
++    Function<RegistrateBlockModelGenerator, ModelFile>
+       post = getPaneModelProvider(CGPparents, prefix, "post", sideTexture, topTexture),
+       side = getPaneModelProvider(CGPparents, prefix, "side", sideTexture, topTexture),
+       sideAlt = getPaneModelProvider(CGPparents, prefix, "side_alt", sideTexture, topTexture),
+       noSide = getPaneModelProvider(CGPparents, prefix, "noside", sideTexture, topTexture),
+       noSideAlt = getPaneModelProvider(CGPparents, prefix, "noside_alt", sideTexture, topTexture);
+ 
+-    return (c, p) -> p.paneBlock(c.get(),
++    return (c, p) -> CreateBlockstateHelper.paneBlock(p, c.get(),
+       post.apply(p),
+       side.apply(p),
+       sideAlt.apply(p),
+@@ -558,17 +549,17 @@ public class BlockStateGenerator {
+     );
+   }
+ 
+-  private static Function<RegistrateBlockstateProvider, ModelFile> getPaneModelProvider (String CGPparents, String prefix, String partial, ResourceLocation sideTexture, ResourceLocation topTexture) {
+-    return p -> p.models()
++  private static Function<RegistrateBlockModelGenerator, ModelFile> getPaneModelProvider (String CGPparents, String prefix, String partial, Identifier sideTexture, Identifier topTexture) {
++    return p -> CreateBlockstateHelper.models(p)
+       .withExistingParent(prefix + partial, CreateDecoMod.id(CGPparents + partial))
+       .texture("pane", sideTexture)
+       .texture("edge", topTexture);
+   }
+ 
+   public static void ladder(
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov, String regName
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov, String regName
+   ) {
+-    prov.horizontalBlock(ctx.get(), prov.models()
++    CreateBlockstateHelper.horizontalBlock(prov, ctx.get(), CreateBlockstateHelper.models(prov)
+       .withExistingParent(ctx.getName(), prov.modLoc("block/ladder"))
+       .texture("0", prov.modLoc("block/palettes/ladders/ladder_" + regName + "_hoop"))
+       .texture("1", prov.modLoc("block/palettes/ladders/ladder_" + regName))
+@@ -578,34 +569,28 @@ public class BlockStateGenerator {
+ 
+   public static void facade(
+     CreateRegistrate reg, String metal,
+-    DataGenContext<Block, ?> ctx, RegistrateBlockstateProvider prov
++    DataGenContext<Block, ?> ctx, RegistrateBlockModelGenerator prov
+   ) {
+     var name = metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_");
+-    ResourceLocation catwalkTexture = prov.modLoc("block/palettes/catwalks/" + name + "_catwalk");
++    Identifier catwalkTexture = prov.modLoc("block/palettes/catwalks/" + name + "_catwalk");
+ 
+-    BlockModelBuilder facade = prov.models()
++    BlockModelBuilder facade = CreateBlockstateHelper.models(prov)
+       .withExistingParent(name + "_facade", prov.modLoc("block/facade"))
+       .texture("2", catwalkTexture)
+       .texture("particle", catwalkTexture);
+ 
+-    prov.getMultipartBuilder(ctx.get()).part().modelFile(facade).rotationY(0).addModel()
+-      .conditions.put(BlockStateProperties.NORTH, true);
+-    prov.getMultipartBuilder(ctx.get()).part().modelFile(facade).rotationY(180).addModel()
+-      .conditions.put(BlockStateProperties.SOUTH, true);
+-    prov.getMultipartBuilder(ctx.get()).part().modelFile(facade).rotationY(90).addModel()
+-      .conditions.put(BlockStateProperties.EAST, true);
+-    prov.getMultipartBuilder(ctx.get()).part().modelFile(facade).rotationY(-90).addModel()
+-      .conditions.put(BlockStateProperties.WEST, true);
+-    prov.getMultipartBuilder(ctx.get()).part().modelFile(facade).rotationX(-90).addModel()
+-      .conditions.put(BlockStateProperties.UP, true);
+-    prov.getMultipartBuilder(ctx.get()).part().modelFile(facade).rotationX(90).addModel()
+-      .conditions.put(BlockStateProperties.DOWN, true);
++    CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get()).part().modelFile(facade).rotationY(0).condition(BlockStateProperties.NORTH, true).end();
++    CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get()).part().modelFile(facade).rotationY(180).condition(BlockStateProperties.SOUTH, true).end();
++    CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get()).part().modelFile(facade).rotationY(90).condition(BlockStateProperties.EAST, true).end();
++    CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get()).part().modelFile(facade).rotationY(-90).condition(BlockStateProperties.WEST, true).end();
++    CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get()).part().modelFile(facade).rotationX(-90).condition(BlockStateProperties.UP, true).end();
++    CreateBlockstateHelper.getMultipartBuilder(prov, ctx.get()).part().modelFile(facade).rotationX(90).condition(BlockStateProperties.DOWN, true).end();
+   }
+ 
+-  public static void decal(CreateRegistrate reg, String prefix, DataGenContext<Block, DecalBlock> ctx, RegistrateBlockstateProvider prov) {
++  public static void decal(CreateRegistrate reg, String prefix, DataGenContext<Block, DecalBlock> ctx, RegistrateBlockModelGenerator prov) {
+     String texture = reg.getModid() + ":block/palettes/decals/decal_" + prefix;
+ 
+-    prov.getVariantBuilder(ctx.get()).forAllStates(state -> {
++    CreateBlockstateHelper.getVariantBuilder(prov, ctx.get()).forAllStates(state -> {
+       int y = 69;
+       int x = 69;
+       Direction direction = state.getValue(DecalBlock.FACING);
+@@ -679,7 +664,7 @@ public class BlockStateGenerator {
+           }
+         }
+       }
+-      return ConfiguredModel.builder().modelFile(prov.models()
++      return ConfiguredModel.builder().modelFile(CreateBlockstateHelper.models(prov)
+         .withExistingParent(ctx.getName(), prov.modLoc("block/decal"))
+         .texture("0", reg.getModid() + ":block/palettes/decals/decal_back")
+         .texture("1", texture)
+@@ -688,29 +673,29 @@ public class BlockStateGenerator {
+     });
+   }
+ 
+-  public static void brickWallItem(DataGenContext<Item, BlockItem> ctx, RegistrateItemModelProvider prov, String color) {
++  public static void brickWallItem(DataGenContext<Item, BlockItem> ctx, RegistrateItemModelGenerator prov, String color) {
+     String block = ctx.getName().replaceAll("_wall", "s");
+-    ResourceLocation texture = prov.modLoc(
++    Identifier texture = prov.modLoc(
+       "block/palettes/bricks/" + color + "/" + block
+     );
+-    prov.wallInventory(ctx.getName(), texture);
++    CreateItemModelHelper.wallInventory(prov, ctx.getName(), texture);
+   }
+ 
+-  public static void sheetMetal(String metal, DataGenContext<Block, ConnectedPillarBlock> ctx, RegistrateBlockstateProvider prov) {
++  public static void sheetMetal(String metal, DataGenContext<Block, ConnectedPillarBlock> ctx, RegistrateBlockModelGenerator prov) {
+     var name = metal.toLowerCase().replace(" ", "_") + "_sheet_metal";
+     var side = CreateDecoMod.id("block/palettes/sheet_metal/" + name);
+     var end = CreateDecoMod.id("block/palettes/sheet_metal/" + name + "_top");
+-    prov.getVariantBuilder(ctx.getEntry())
++    CreateBlockstateHelper.getVariantBuilder(prov, ctx.getEntry())
+       .forAllStatesExcept(state -> {
+           Direction.Axis axis = state.getValue(BlockStateProperties.AXIS);
+           if (axis == Direction.Axis.Y)
+             return ConfiguredModel.builder()
+-              .modelFile(prov.models()
++              .modelFile(CreateBlockstateHelper.models(prov)
+                 .cubeColumn(ctx.getName(), side, end))
+               .uvLock(false)
+               .build();
+           return ConfiguredModel.builder()
+-            .modelFile(prov.models()
++            .modelFile(CreateBlockstateHelper.models(prov)
+               .cubeColumnHorizontal(ctx.getName() + "_horizontal", side, end))
+             .uvLock(false)
+             .rotationX(90)
+diff --git a/src/main/java/com/github/talrey/createdeco/CreateDecoMod.java b/src/main/java/com/github/talrey/createdeco/CreateDecoMod.java
+index 770270f..cf149b6 100644
+--- a/src/main/java/com/github/talrey/createdeco/CreateDecoMod.java
++++ b/src/main/java/com/github/talrey/createdeco/CreateDecoMod.java
+@@ -1,7 +1,7 @@
+ package com.github.talrey.createdeco;
+ 
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.slf4j.Logger;
+ import org.slf4j.LoggerFactory;
+ 
+@@ -17,7 +17,7 @@ public class CreateDecoMod {
+     BlockRegistry.init();
+   }
+ 
+-  public static ResourceLocation id(String path) {
+-        return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
++  public static Identifier id(String path) {
++        return Identifier.fromNamespaceAndPath(MOD_ID, path);
+     }
+ }
+diff --git a/src/main/java/com/github/talrey/createdeco/LoaderUtil.java b/src/main/java/com/github/talrey/createdeco/LoaderUtil.java
+index 5f72ebc..cacb7a8 100644
+--- a/src/main/java/com/github/talrey/createdeco/LoaderUtil.java
++++ b/src/main/java/com/github/talrey/createdeco/LoaderUtil.java
+@@ -1,7 +1,7 @@
+ package com.github.talrey.createdeco;
+ 
+ import com.simibubi.create.foundation.block.IBE;
+-import com.simibubi.create.foundation.item.ItemHelper;
++import com.simibubi.create.foundation.transfer.TransferHelper;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.world.item.context.BlockPlaceContext;
+ import net.minecraft.world.level.Level;
+@@ -11,8 +11,8 @@ import net.neoforged.neoforge.capabilities.Capabilities;
+ public class LoaderUtil {
+     public static int getSignal (IBE<?> be, BlockState pState, Level pLevel, BlockPos pPos) {
+         return be.getBlockEntityOptional(pLevel, pPos).map((vte) ->
+-                pLevel.getCapability(Capabilities.ItemHandler.BLOCK, pPos, pState, vte, null)
+-        ).map(ItemHelper::calcRedstoneFromInventory
++                pLevel.getCapability(Capabilities.Item.BLOCK, pPos, pState, vte, null)
++        ).map(TransferHelper::calcRedstoneFromInventory
+         ).orElse(0);
+     }
+ 
+diff --git a/src/main/java/com/github/talrey/createdeco/api/Bars.java b/src/main/java/com/github/talrey/createdeco/api/Bars.java
+index 8c8162e..9a83170 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/Bars.java
++++ b/src/main/java/com/github/talrey/createdeco/api/Bars.java
+@@ -5,20 +5,19 @@ import com.simibubi.create.AllTags;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.ItemPredicate;
+-import net.minecraft.client.renderer.RenderType;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapedRecipeBuilder;
+ import net.minecraft.data.recipes.SingleItemRecipeBuilder;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.crafting.Ingredient;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.IronBarsBlock;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ 
+ import java.util.Locale;
+ import java.util.function.Supplier;
+@@ -31,16 +30,16 @@ public class Bars {
+     String suf = suffix.equals("") ? "" : "_" + suffix.replace(' ', '_').toLowerCase(Locale.ROOT);
+     String post = "block/palettes/metal_bars/" + base + (doPost ? "_post" : "");
+ 
+-    ResourceLocation barTexture, postTexture;
+-    final ResourceLocation bartex, postex;
++    Identifier barTexture, postTexture;
++    final Identifier bartex, postex;
+     //try {
+     if (metal.equals("Iron")) {
+-      barTexture = ResourceLocation.fromNamespaceAndPath("minecraft", "block/iron_bars");
++      barTexture = Identifier.fromNamespaceAndPath("minecraft", "block/iron_bars");
+       postTexture = barTexture;
+     }
+     else {
+-      barTexture = ResourceLocation.fromNamespaceAndPath(reg.getModid(), "block/palettes/metal_bars/" + base);
+-      postTexture = ResourceLocation.fromNamespaceAndPath(reg.getModid(), post);
++      barTexture = Identifier.fromNamespaceAndPath(reg.getModid(), "block/palettes/metal_bars/" + base);
++      postTexture = Identifier.fromNamespaceAndPath(reg.getModid(), post);
+     }
+ 
+     // for lambda stuff, must be final
+@@ -50,13 +49,12 @@ public class Bars {
+     var block = reg.block(base + suf, IronBarsBlock::new)
+       .properties(props -> props.noOcclusion().strength(5, 6)
+         .requiresCorrectToolForDrops()
+-        .sound(SoundType.NETHERITE_BLOCK))
+-      .blockstate((ctx, prov)-> BlockStateGenerator.bar(base, suf, bartex, postex, ctx, prov))
+-      .addLayer(()-> RenderType::cutoutMipped)
++        .sound(BlockSoundSets.NETHERITE_BLOCK))
++      .blockstate(() -> (ctx, prov)-> BlockStateGenerator.bar(base, suf, bartex, postex, ctx, prov))
+       .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+       .tag(CreateDecoTags.BARS)
+       .item()
+-        .model((ctx, prov) -> BlockStateGenerator.barItem(base, suf, bartex, ctx, prov))
++        .model(() -> (ctx, prov) -> BlockStateGenerator.barItem(base, suf, bartex, ctx, prov))
+         .properties(p -> (metal.equals("Netherite")) ? p.fireResistant() : p)
+         .build();
+ 
+@@ -72,7 +70,7 @@ public class Bars {
+   ) {
+     SingleItemRecipeBuilder.stonecutting(Ingredient.of(ingot.get()), RecipeCategory.DECORATIONS, ctx.get(), 4)
+             .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-                    ItemPredicate.Builder.item().of(ingot.get()).build()
++                    ItemPredicate.Builder.item().of(prov.itemLookup(), ingot.get()).build()
+             ))
+             .save(prov, ctx.getName() + "_from_stonecutting");
+ 
+@@ -82,7 +80,7 @@ public class Bars {
+           Supplier<Item> ingot,
+           DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov
+   ) {
+-    ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, ctx.get(), 16)
++    prov.shaped(RecipeCategory.DECORATIONS, ctx.get(), 16)
+             .pattern("bbb")
+             .pattern("bbb")
+             .define('b', ingot.get())
+@@ -97,12 +95,12 @@ public class Bars {
+           DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov
+   ) {
+ 
+-    ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, ctx.get(), 16)
++    prov.shaped(RecipeCategory.DECORATIONS, ctx.get(), 16)
+             .pattern("ppp")
+             .pattern("ppp")
+             .define('p', CreateDecoTags.plate(metal))
+             .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-                    ItemPredicate.Builder.item().of(CreateDecoTags.plate(metal)).build()
++                    ItemPredicate.Builder.item().of(prov.itemLookup(), CreateDecoTags.plate(metal)).build()
+             ))
+             .save(prov, ctx.getName());
+   }
+diff --git a/src/main/java/com/github/talrey/createdeco/api/Bricks.java b/src/main/java/com/github/talrey/createdeco/api/Bricks.java
+index 18be0ad..f9b0154 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/Bricks.java
++++ b/src/main/java/com/github/talrey/createdeco/api/Bricks.java
+@@ -1,5 +1,9 @@
+ package com.github.talrey.createdeco.api;
+ 
++
++
++import net.minecraft.tags.BlockItemTags;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import com.github.talrey.createdeco.BlockRegistry;
+ import com.github.talrey.createdeco.BlockStateGenerator;
+ import com.github.talrey.createdeco.CreateDecoMod;
+@@ -7,13 +11,14 @@ import com.simibubi.create.content.decoration.palettes.AllPaletteStoneTypes;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
+ import com.tterrag.registrate.util.DataIngredient;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.StatePropertiesPredicate;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.StatePropertiesPredicate;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapedRecipeBuilder;
+ import net.minecraft.data.recipes.ShapelessRecipeBuilder;
++import net.minecraft.world.item.crafting.CookingBookCategory;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.tags.ItemTags;
+ import net.minecraft.world.item.DyeColor;
+@@ -26,8 +31,10 @@ import net.minecraft.world.level.storage.loot.LootPool;
+ import net.minecraft.world.level.storage.loot.LootTable;
+ import net.minecraft.world.level.storage.loot.entries.LootItem;
+ import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
+-import net.minecraft.world.level.storage.loot.predicates.LootItemBlockStatePropertyCondition;
+-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.world.level.storage.loot.predicates.MatchBlock;
++import net.minecraft.core.Holder;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ConstantValue;
+ 
+ import java.util.ArrayList;
+ import java.util.Arrays;
+@@ -66,9 +73,9 @@ public class Bricks {
+           .properties(props -> props
+               .strength(2, 6)
+               .requiresCorrectToolForDrops()
+-              .sound(SoundType.STONE)
++              .sound(BlockSoundSets.STONE)
+           )
+-          .blockstate((ctx, prov) -> BlockStateGenerator.brick(ctx, prov, color))
++          .blockstate(() -> (ctx, prov) -> BlockStateGenerator.brick(ctx, prov, color))
+           .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+           .lang(
+               CAPITALS.get(TYPES.indexOf(prefix))
+@@ -105,9 +112,9 @@ public class Bricks {
+         .properties(props -> props
+           .strength(2, 6)
+           .requiresCorrectToolForDrops()
+-          .sound(SoundType.STONE)
++          .sound(BlockSoundSets.STONE)
+         )
+-        .blockstate((ctx, prov) -> BlockStateGenerator.brickStair(ctx, prov, color))
++        .blockstate(() -> (ctx, prov) -> BlockStateGenerator.brickStair(ctx, prov, color))
+         .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+         .tag(BlockTags.STAIRS)
+         .lang(
+@@ -130,7 +137,7 @@ public class Bricks {
+           );
+           recipeStonecuttingStair(finalName, color, prefix, ctx, prov);
+         })
+-        .item().tag(ItemTags.STAIRS).build()
++        .item().tag(BlockItemTags.STAIRS.item()).build()
+       );
+     }
+     return ret;
+@@ -152,9 +159,9 @@ public class Bricks {
+         .properties(props -> props
+           .strength(2, 6)
+           .requiresCorrectToolForDrops()
+-          .sound(SoundType.STONE)
++          .sound(BlockSoundSets.STONE)
+         )
+-        .blockstate((ctx, prov) -> BlockStateGenerator.brickSlab(ctx, prov, color))
++        .blockstate(() -> (ctx, prov) -> BlockStateGenerator.brickSlab(ctx, prov, color))
+         .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+         .tag(BlockTags.SLABS)
+         .lang(
+@@ -166,10 +173,9 @@ public class Bricks {
+         .loot((table, block) -> {
+           LootTable.Builder builder = LootTable.lootTable();
+           LootPool.Builder pool = LootPool.lootPool();
+-          pool.setRolls(ConstantValue.exactly(1)).add(LootItem.lootTableItem(block)
+-            .apply(SetItemCountFunction.setCount(ConstantValue.exactly(2))
+-              .when(LootItemBlockStatePropertyCondition.hasBlockStateProperties(block)
+-                .setProperties(StatePropertiesPredicate.Builder.properties()
++          pool.setRolls(Holder.direct(new ConstantValue(1))).add(LootItem.lootTableItem(block)
++            .apply(SetItemCountFunction.setCount(Holder.direct(new ConstantValue(2)))
++              .when(MatchBlock.blockMatches(table.getRegistries().lookupOrThrow(Registries.BLOCK), block, StatePropertiesPredicate.Builder.properties()
+                   .hasProperty(BlockStateProperties.SLAB_TYPE, SlabType.DOUBLE)
+                 )
+               )
+@@ -211,9 +217,9 @@ public class Bricks {
+         .properties(props -> props
+           .strength(2, 6)
+             .requiresCorrectToolForDrops()
+-            .sound(SoundType.STONE)
++            .sound(BlockSoundSets.STONE)
+           )
+-          .blockstate((ctx, prov) -> BlockStateGenerator.brickWall(ctx, prov, color))
++          .blockstate(() -> (ctx, prov) -> BlockStateGenerator.brickWall(ctx, prov, color))
+           .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+           .tag(BlockTags.WALLS)
+           .lang(
+@@ -234,7 +240,7 @@ public class Bricks {
+                 );
+               recipeStonecuttingWall(finalName, color, prefix, ctx, prov);
+               })
+-          .item().tag(ItemTags.WALLS).model((ctx, prov) -> BlockStateGenerator.brickWallItem(ctx,prov, color)).build()
++          .item().tag(BlockItemTags.WALLS.item()).model(() -> (ctx, prov) -> BlockStateGenerator.brickWallItem(ctx,prov, color)).build()
+       );
+     }
+     return ret;
+@@ -243,7 +249,7 @@ public class Bricks {
+   public static <T extends Block> void recipeCrafting (
+       String color, DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov
+   ) {
+-    ShapedRecipeBuilder.shaped(RecipeCategory.BUILDING_BLOCKS, ctx.get(), 4)
++    prov.shaped(RecipeCategory.BUILDING_BLOCKS, ctx.get(), 4)
+         .pattern("bbb")
+         .pattern("bab")
+         .pattern("bbb")
+@@ -261,7 +267,7 @@ public class Bricks {
+   ) {
+     String original = color + "_bricks";
+     DyeColor dye = BlockRegistry.fromName(color);
+-    ShapelessRecipeBuilder.shapeless(RecipeCategory.BUILDING_BLOCKS, ctx.get())
++    prov.shapeless(RecipeCategory.BUILDING_BLOCKS, ctx.get())
+       .requires((dye == null)
+         ? Blocks.BRICKS
+         : BlockRegistry.BRICKS.get(dye).get(original)
+@@ -274,7 +280,7 @@ public class Bricks {
+       ))
+       .save(prov, ctx.getName() + "_from_vine");
+ 
+-    ShapelessRecipeBuilder.shapeless(RecipeCategory.BUILDING_BLOCKS, ctx.get())
++    prov.shapeless(RecipeCategory.BUILDING_BLOCKS, ctx.get())
+         .requires((dye == null)
+             ? Blocks.BRICKS
+             : BlockRegistry.BRICKS.get(dye).get(original)
+@@ -299,6 +305,7 @@ public class Bricks {
+         : BlockRegistry.BRICKS.get(dye).get(original)
+       ),
+       RecipeCategory.BUILDING_BLOCKS,
++      CookingBookCategory.BLOCKS,
+       ctx,
+       0.1f // this is the amount of XP smelting a block of stone gets you
+     );
+diff --git a/src/main/java/com/github/talrey/createdeco/api/CageLamps.java b/src/main/java/com/github/talrey/createdeco/api/CageLamps.java
+index f3259e2..2d90f47 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/CageLamps.java
++++ b/src/main/java/com/github/talrey/createdeco/api/CageLamps.java
+@@ -6,20 +6,19 @@ import com.github.talrey.createdeco.blocks.CageLampBlock;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
+ import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.ItemPredicate;
+-import net.minecraft.client.renderer.RenderType;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapedRecipeBuilder;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.world.item.DyeColor;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.level.ItemLike;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+ import org.jetbrains.annotations.Nullable;
+ import org.joml.Vector3f;
+@@ -29,19 +28,19 @@ import java.util.function.Supplier;
+ 
+ public class CageLamps {
+ 
+-  public static final ResourceLocation YELLOW_ON  = CreateDecoMod.id( "block/palettes/cage_lamp/light_default");
+-  public static final ResourceLocation YELLOW_OFF = CreateDecoMod.id( "block/palettes/cage_lamp/light_default_off");
+-  public static final ResourceLocation RED_ON     = CreateDecoMod.id( "block/palettes/cage_lamp/light_redstone");
+-  public static final ResourceLocation RED_OFF    = CreateDecoMod.id( "block/palettes/cage_lamp/light_redstone_off");
+-  public static final ResourceLocation GREEN_ON   = CreateDecoMod.id( "block/palettes/cage_lamp/light_green");
+-  public static final ResourceLocation GREEN_OFF  = CreateDecoMod.id( "block/palettes/cage_lamp/light_green_off");
+-  public static final ResourceLocation BLUE_ON    = CreateDecoMod.id( "block/palettes/cage_lamp/light_soul");
+-  public static final ResourceLocation BLUE_OFF   = CreateDecoMod.id( "block/palettes/cage_lamp/light_soul_off");
++  public static final Identifier YELLOW_ON  = CreateDecoMod.id( "block/palettes/cage_lamp/light_default");
++  public static final Identifier YELLOW_OFF = CreateDecoMod.id( "block/palettes/cage_lamp/light_default_off");
++  public static final Identifier RED_ON     = CreateDecoMod.id( "block/palettes/cage_lamp/light_redstone");
++  public static final Identifier RED_OFF    = CreateDecoMod.id( "block/palettes/cage_lamp/light_redstone_off");
++  public static final Identifier GREEN_ON   = CreateDecoMod.id( "block/palettes/cage_lamp/light_green");
++  public static final Identifier GREEN_OFF  = CreateDecoMod.id( "block/palettes/cage_lamp/light_green_off");
++  public static final Identifier BLUE_ON    = CreateDecoMod.id( "block/palettes/cage_lamp/light_soul");
++  public static final Identifier BLUE_OFF   = CreateDecoMod.id( "block/palettes/cage_lamp/light_soul_off");
+ 
+   private static ShapedRecipeBuilder cageLampRecipeBuilder (
+-    ItemLike item, Supplier<Item> light
++    RegistrateRecipeProvider prov, ItemLike item, Supplier<Item> light
+   ) {
+-    return ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, item)
++    return prov.shaped(RecipeCategory.DECORATIONS, item)
+       .pattern("n")
+       .pattern("t")
+       .pattern("p")
+@@ -63,7 +62,7 @@ public class CageLamps {
+     String metal = metalName.toLowerCase(Locale.ROOT).replaceAll(" ", "_");
+     return (ctx, prov) -> {
+       if (nonstandardMaterial != null) {
+-        cageLampRecipeBuilder(ctx.get(), light).unlockedBy("has_item",
++        cageLampRecipeBuilder(prov, ctx.get(), light).unlockedBy("has_item",
+             InventoryChangeTrigger.TriggerInstance.hasItems(nonstandardMaterial.get())
+           )
+           .define('n', nonstandardMaterial.get())
+@@ -71,9 +70,9 @@ public class CageLamps {
+           .save(prov);
+       }
+       else {
+-        cageLampRecipeBuilder(ctx.get(), light).unlockedBy("has_item",
++        cageLampRecipeBuilder(prov, ctx.get(), light).unlockedBy("has_item",
+             InventoryChangeTrigger.TriggerInstance.hasItems(
+-              ItemPredicate.Builder.item().of(CreateDecoTags.plate(metalName)).build()
++              ItemPredicate.Builder.item().of(prov.itemLookup(), CreateDecoTags.plate(metalName)).build()
+             ))
+           .define('n', CreateDecoTags.nugget(metalName))
+           .define('p', CreateDecoTags.plate(metalName))
+@@ -83,13 +82,12 @@ public class CageLamps {
+   }
+ 
+   public static BlockBuilder<CageLampBlock, ?> build (
+-    CreateRegistrate reg, String name, DyeColor color, ResourceLocation cage, ResourceLocation lampOn, ResourceLocation lampOff
++    CreateRegistrate reg, String name, DyeColor color, Identifier cage, Identifier lampOn, Identifier lampOff
+   ) {
+     return reg.block(color.getName().toLowerCase(Locale.ROOT) + "_" + name.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_lamp",
+         (p)-> new CageLampBlock(p, new Vector3f(0.3f, 0.3f, 0f)))
+-      .properties(props-> props.noOcclusion().strength(0.5f).sound(SoundType.LANTERN).lightLevel((state)-> state.getValue(BlockStateProperties.LIT)?15:0))
+-      .blockstate((ctx,prov)-> BlockStateGenerator.cageLamp(cage, lampOn, lampOff, ctx, prov))
+-      .addLayer(()-> RenderType::cutoutMipped)
++      .properties(props-> props.noOcclusion().strength(0.5f).sound(BlockSoundSets.LANTERN).lightLevel((state)-> state.getValue(BlockStateProperties.LIT)?15:0))
++      .blockstate(() -> (ctx,prov)-> BlockStateGenerator.cageLamp(cage, lampOn, lampOff, ctx, prov))
+       .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+       .lang(color.name().charAt(0) + color.name().substring(1).toLowerCase() + " " + name + " Cage Lamp")
+       .simpleItem();
+diff --git a/src/main/java/com/github/talrey/createdeco/api/Catwalks.java b/src/main/java/com/github/talrey/createdeco/api/Catwalks.java
+index e6bdcb2..a4c48ef 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/Catwalks.java
++++ b/src/main/java/com/github/talrey/createdeco/api/Catwalks.java
+@@ -14,11 +14,10 @@ import com.simibubi.create.AllTags;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.ItemPredicate;
+-import net.minecraft.advancements.critereon.StatePropertiesPredicate;
+-import net.minecraft.client.renderer.RenderType;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
++import net.minecraft.advancements.predicates.StatePropertiesPredicate;
+ import net.minecraft.core.Direction;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapedRecipeBuilder;
+@@ -28,14 +27,16 @@ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.crafting.Ingredient;
+ import net.minecraft.world.level.ItemLike;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+ import net.minecraft.world.level.storage.loot.LootPool;
+ import net.minecraft.world.level.storage.loot.LootTable;
+ import net.minecraft.world.level.storage.loot.entries.LootItem;
+ import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
+-import net.minecraft.world.level.storage.loot.predicates.LootItemBlockStatePropertyCondition;
+-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.world.level.storage.loot.predicates.MatchBlock;
++import net.minecraft.core.Holder;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ConstantValue;
+ 
+ import java.util.Locale;
+ import java.util.function.Supplier;
+@@ -48,27 +49,26 @@ public class Catwalks {
+     return reg.block(metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_catwalk", CatwalkBlock::new)
+       .properties(props->
+         props.strength(5, 6).requiresCorrectToolForDrops().noOcclusion()
+-          .sound(SoundType.NETHERITE_BLOCK)
++          .sound(BlockSoundSets.NETHERITE_BLOCK)
+       )
+ 
+       .loot((table, block) -> {
+         LootTable.Builder builder = LootTable.lootTable();
+-        LootPool.Builder catwalksPool     = LootPool.lootPool().setRolls(ConstantValue.exactly(1));
+-        LootPool.Builder supportPool     = LootPool.lootPool().setRolls(ConstantValue.exactly(1));
++        LootPool.Builder catwalksPool     = LootPool.lootPool().setRolls(Holder.direct(new ConstantValue(1)));
++        LootPool.Builder supportPool     = LootPool.lootPool().setRolls(Holder.direct(new ConstantValue(1)));
+         LootItem.Builder<?> catwalks = LootItem.lootTableItem(block);
+-        catwalks.apply(SetItemCountFunction.setCount(ConstantValue.exactly(1)));
++        catwalks.apply(SetItemCountFunction.setCount(Holder.direct(new ConstantValue(1))));
+ 
+         catwalksPool.add(catwalks);
+         table.add(block, builder.withPool(catwalksPool).withPool(supportPool));
+       })
+-      .addLayer(() -> RenderType::cutoutMipped)
+       .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+       .tag(AllTags.AllBlockTags.FAN_TRANSPARENT.tag)
+       .item(CatwalkBlockItem::new)
+       .properties(p -> (metal.equals("Netherite")) ? p.fireResistant() : p)
+-      .model((ctx,prov)-> BlockStateGenerator.catwalkItem(metal, ctx, prov))
++      .model(() -> (ctx,prov)-> BlockStateGenerator.catwalkItem(metal, ctx, prov))
+       .build()
+-      .blockstate((ctx,prov)-> BlockStateGenerator.catwalk(reg, metal, ctx, prov))
++      .blockstate(() -> (ctx,prov)-> BlockStateGenerator.catwalk(reg, metal, ctx, prov))
+       .onRegister(CreateRegistrate.connectedTextures(
+         new CatwalkCTBehaviour(SpriteShifts.CATWALK_TOPS.get(metal)).getSupplier()
+       ));
+@@ -86,29 +86,27 @@ public class Catwalks {
+       .properties(props-> props
+         .strength(5, 6)
+         .requiresCorrectToolForDrops().noOcclusion()
+-        .sound(SoundType.NETHERITE_BLOCK)
++        .sound(BlockSoundSets.NETHERITE_BLOCK)
+       )
+       .loot((table, block) -> {
+         LootTable.Builder builder = LootTable.lootTable();
+-        LootPool.Builder stairsPool     = LootPool.lootPool().setRolls(ConstantValue.exactly(1));
+-        LootPool.Builder railingsPool     = LootPool.lootPool().setRolls(ConstantValue.exactly(1));
++        LootPool.Builder stairsPool     = LootPool.lootPool().setRolls(Holder.direct(new ConstantValue(1)));
++        LootPool.Builder railingsPool     = LootPool.lootPool().setRolls(Holder.direct(new ConstantValue(1)));
+         LootItem.Builder<?> stairs = LootItem.lootTableItem(block);
+-        stairs.apply(SetItemCountFunction.setCount(ConstantValue.exactly(1)));
++        stairs.apply(SetItemCountFunction.setCount(Holder.direct(new ConstantValue(1))));
+ 
+         LootItem.Builder<?> rails = LootItem.lootTableItem(
+           BlockRegistry.CATWALK_RAILINGS.get(metal)
+         );
+ 
+-        rails.apply(SetItemCountFunction.setCount(ConstantValue.exactly(0)));
++        rails.apply(SetItemCountFunction.setCount(Holder.direct(new ConstantValue(0))));
+ 
+-        rails.apply(SetItemCountFunction.setCount(ConstantValue.exactly(1), true)
+-            .when(LootItemBlockStatePropertyCondition.hasBlockStateProperties(block)
+-                .setProperties(StatePropertiesPredicate.Builder.properties()
++        rails.apply(SetItemCountFunction.setCount(Holder.direct(new ConstantValue(1)), true)
++            .when(MatchBlock.blockMatches(table.getRegistries().lookupOrThrow(Registries.BLOCK), block, StatePropertiesPredicate.Builder.properties()
+                     .hasProperty(CatwalkStairBlock.RAILING_LEFT, true)
+                 )));
+-        rails.apply(SetItemCountFunction.setCount(ConstantValue.exactly(1), true)
+-            .when(LootItemBlockStatePropertyCondition.hasBlockStateProperties(block)
+-                .setProperties(StatePropertiesPredicate.Builder.properties()
++        rails.apply(SetItemCountFunction.setCount(Holder.direct(new ConstantValue(1)), true)
++            .when(MatchBlock.blockMatches(table.getRegistries().lookupOrThrow(Registries.BLOCK), block, StatePropertiesPredicate.Builder.properties()
+                     .hasProperty(CatwalkStairBlock.RAILING_RIGHT, true)
+                 )));
+ 
+@@ -116,11 +114,10 @@ public class Catwalks {
+         stairsPool.add(stairs);
+         table.add(block, builder.withPool(stairsPool).withPool(railingsPool));
+       })
+-      .addLayer(()-> RenderType::translucent)
+       .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+       .tag(CreateDecoTags.CATWALK_STAIRS)
+       .tag(AllTags.AllBlockTags.FAN_TRANSPARENT.tag)
+-      .blockstate((ctx,prov)-> BlockStateGenerator.catwalkStair(texture, ctx, prov))
++      .blockstate(() -> (ctx,prov)-> BlockStateGenerator.catwalkStair(texture, ctx, prov))
+       .item(CatwalkStairBlockItem::new).build();
+   }
+ 
+@@ -132,23 +129,21 @@ public class Catwalks {
+     return reg.block(metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_catwalk_railing", CatwalkRailingBlock::new)
+       .properties(props->
+         props.strength(5, 6)
+-          .requiresCorrectToolForDrops().noOcclusion().sound(SoundType.NETHERITE_BLOCK)
++          .requiresCorrectToolForDrops().noOcclusion().sound(BlockSoundSets.NETHERITE_BLOCK)
+       )
+-      .addLayer(()-> RenderType::translucent)
+       .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+       .tag(AllTags.AllBlockTags.FAN_TRANSPARENT.tag)
+-      .blockstate((ctx,prov)-> BlockStateGenerator.catwalkRailing(reg, metal, ctx, prov))
++      .blockstate(() -> (ctx,prov)-> BlockStateGenerator.catwalkRailing(reg, metal, ctx, prov))
+       .recipe((ctx,prov)-> {})
+       .loot((table, block) -> {
+         LootTable.Builder builder = LootTable.lootTable();
+-        LootPool.Builder pool     = LootPool.lootPool().setRolls(ConstantValue.exactly(1));
++        LootPool.Builder pool     = LootPool.lootPool().setRolls(Holder.direct(new ConstantValue(1)));
+         LootItem.Builder<?> entry = LootItem.lootTableItem(block);
+ 
+-        entry.apply(SetItemCountFunction.setCount(ConstantValue.exactly(0)));
++        entry.apply(SetItemCountFunction.setCount(Holder.direct(new ConstantValue(0))));
+         for (Direction dir : BlockStateProperties.HORIZONTAL_FACING.getPossibleValues()) {
+-          entry.apply(SetItemCountFunction.setCount(ConstantValue.exactly(1), true)
+-              .when(LootItemBlockStatePropertyCondition.hasBlockStateProperties(block)
+-                .setProperties(StatePropertiesPredicate.Builder.properties()
++          entry.apply(SetItemCountFunction.setCount(Holder.direct(new ConstantValue(1)), true)
++              .when(MatchBlock.blockMatches(table.getRegistries().lookupOrThrow(Registries.BLOCK), block, StatePropertiesPredicate.Builder.properties()
+                   .hasProperty(CatwalkRailingBlock.fromDirection(dir), true)
+                 )));
+         }
+@@ -165,7 +160,7 @@ public class Catwalks {
+   ) {
+     SingleItemRecipeBuilder.stonecutting(Ingredient.of(ingot.get()), RecipeCategory.DECORATIONS, ctx.get(), count)
+         .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-            ItemPredicate.Builder.item().of(ingot.get()).build()
++            ItemPredicate.Builder.item().of(prov.itemLookup(), ingot.get()).build()
+         ))
+         .save(prov, ctx.getName() + "_from_stonecutting");
+ 
+@@ -176,7 +171,7 @@ public class Catwalks {
+       DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov
+ 
+   ) {
+-    ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, ctx.get(), 2)
++    prov.shaped(RecipeCategory.DECORATIONS, ctx.get(), 2)
+         .pattern(" c")
+         .pattern("cb")
+         .define('c', BlockRegistry.CATWALKS.get(metal).get())
+@@ -192,14 +187,14 @@ public class Catwalks {
+       DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov
+ 
+   ) {
+-    ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, ctx.get(), 4)
++    prov.shaped(RecipeCategory.DECORATIONS, ctx.get(), 4)
+         .pattern(" p ")
+         .pattern("pBp")
+         .pattern(" p ")
+         .define('p', CreateDecoTags.plate(metal))
+         .define('B', barItem)
+         .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-            ItemPredicate.Builder.item().of(CreateDecoTags.plate(metal)).build()
++            ItemPredicate.Builder.item().of(prov.itemLookup(), CreateDecoTags.plate(metal)).build()
+         ))
+         .save(prov, ctx.getName() + "_forge");
+   }
+@@ -209,14 +204,14 @@ public class Catwalks {
+       DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov
+ 
+   ) {
+-    ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, ctx.get(), 8)
++    prov.shaped(RecipeCategory.DECORATIONS, ctx.get(), 8)
+         .pattern("ppp")
+         .pattern("B B")
+         .pattern("B B")
+         .define('p', CreateDecoTags.plate(metal))
+         .define('B', barItem)
+         .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-            ItemPredicate.Builder.item().of(CreateDecoTags.plate(metal)).build()
++            ItemPredicate.Builder.item().of(prov.itemLookup(), CreateDecoTags.plate(metal)).build()
+         ))
+         .save(prov, ctx.getName() + "_forge");
+   }
+diff --git a/src/main/java/com/github/talrey/createdeco/api/Coins.java b/src/main/java/com/github/talrey/createdeco/api/Coins.java
+index 312242a..20dcf87 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/Coins.java
++++ b/src/main/java/com/github/talrey/createdeco/api/Coins.java
+@@ -7,21 +7,22 @@ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.builders.ItemBuilder;
+ import com.tterrag.registrate.util.nullness.NonNullSupplier;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.StatePropertiesPredicate;
+-import net.minecraft.client.renderer.RenderType;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.StatePropertiesPredicate;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapelessRecipeBuilder;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+ import net.minecraft.world.level.storage.loot.LootPool;
+ import net.minecraft.world.level.storage.loot.LootTable;
+ import net.minecraft.world.level.storage.loot.entries.LootItem;
+ import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
+-import net.minecraft.world.level.storage.loot.predicates.LootItemBlockStatePropertyCondition;
+-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.world.level.storage.loot.predicates.MatchBlock;
++import net.minecraft.core.Holder;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ConstantValue;
+ 
+ import java.util.Locale;
+ 
+@@ -32,7 +33,7 @@ public class Coins {
+     String regName = metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_coin";
+     return reg.item(regName, Item::new)
+       .properties(p -> (metal.contains("Netherite")) ? p.fireResistant() : p)
+-      .recipe((ctx, prov)-> ShapelessRecipeBuilder.shapeless(RecipeCategory.DECORATIONS, ctx.get(), 4)
++      .recipe((ctx, prov)-> prov.shapeless(RecipeCategory.DECORATIONS, ctx.get(), 4)
+         .requires(coinstack.get())
+         .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(coinstack.get()))
+         .save(prov)
+@@ -46,7 +47,7 @@ public class Coins {
+     String regName = metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_coinstack";
+     return reg.item(regName, (p)-> new CoinStackItem(p, metal))
+       .properties(p -> (metal.contains("Netherite")) ? p.fireResistant() : p)
+-      .recipe((ctx, prov)-> ShapelessRecipeBuilder.shapeless(RecipeCategory.DECORATIONS, ctx.get())
++      .recipe((ctx, prov)-> prov.shapeless(RecipeCategory.DECORATIONS, ctx.get())
+         .requires(coin.get(), 4)
+         .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(coin.get()))
+         .save(prov)
+@@ -56,23 +57,21 @@ public class Coins {
+ 
+   public static BlockBuilder<CoinStackBlock,?> buildCoinStackBlock (
+     CreateRegistrate reg, NonNullSupplier<Item> material, String metal,
+-    ResourceLocation side, ResourceLocation bottom, ResourceLocation top
++    Identifier side, Identifier bottom, Identifier top
+   ) {
+     String regName = metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_coinstack";
+     return reg.block(regName, (p)->new CoinStackBlock(p, metal))
+-      .properties(props -> props.noOcclusion().strength(0.5f).sound(SoundType.CHAIN))
+-      .blockstate((ctx,prov)-> BlockStateGenerator.coinstackBlock(side, bottom, top, ctx, prov))
+-      .addLayer(()-> RenderType::cutoutMipped)
++      .properties(props -> props.noOcclusion().strength(0.5f).sound(BlockSoundSets.CHAIN))
++      .blockstate(() -> (ctx,prov)-> BlockStateGenerator.coinstackBlock(side, bottom, top, ctx, prov))
+       .lang(metal + "Coin Stack Block")
+       .loot((table, block) -> {
+         LootTable.Builder builder      = LootTable.lootTable();
+-        LootPool.Builder pool          = LootPool.lootPool().setRolls(ConstantValue.exactly(1));
++        LootPool.Builder pool          = LootPool.lootPool().setRolls(Holder.direct(new ConstantValue(1)));
+         for (int layer = 1; layer <= 8; layer++) {
+           LootItem.Builder<?> entry = LootItem.lootTableItem(material.get());
+-          entry.when(LootItemBlockStatePropertyCondition.hasBlockStateProperties(block)
+-            .setProperties(StatePropertiesPredicate.Builder.properties()
++          entry.when(MatchBlock.blockMatches(table.getRegistries().lookupOrThrow(Registries.BLOCK), block, StatePropertiesPredicate.Builder.properties()
+               .hasProperty(BlockStateProperties.LAYERS, layer)
+-            )).apply(SetItemCountFunction.setCount(ConstantValue.exactly(layer*4)));
++            )).apply(SetItemCountFunction.setCount(Holder.direct(new ConstantValue(layer*4))));
+           pool.add(entry);
+         }
+         table.add(block, builder.withPool(pool));
+diff --git a/src/main/java/com/github/talrey/createdeco/api/CreateDecoTags.java b/src/main/java/com/github/talrey/createdeco/api/CreateDecoTags.java
+index 8def838..1cd70ba 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/CreateDecoTags.java
++++ b/src/main/java/com/github/talrey/createdeco/api/CreateDecoTags.java
+@@ -2,7 +2,7 @@ package com.github.talrey.createdeco.api;
+ 
+ import com.github.talrey.createdeco.CreateDecoMod;
+ import com.github.talrey.createdeco.ItemRegistry;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.tags.ItemTags;
+ import net.minecraft.tags.TagKey;
+@@ -80,13 +80,13 @@ public class CreateDecoTags {
+ 
+   private static TagKey<Item> of (String namespace, String path) {
+     return ItemTags.create(
+-      ResourceLocation.fromNamespaceAndPath(namespace, path)
++      Identifier.fromNamespaceAndPath(namespace, path)
+     );
+   }
+ 
+   private static TagKey<Block> ofBlock (String namespace, String path) {
+     return BlockTags.create(
+-      ResourceLocation.fromNamespaceAndPath(namespace, path)
++      Identifier.fromNamespaceAndPath(namespace, path)
+     );
+   }
+ 
+diff --git a/src/main/java/com/github/talrey/createdeco/api/Decals.java b/src/main/java/com/github/talrey/createdeco/api/Decals.java
+index 4db447c..e93c90d 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/Decals.java
++++ b/src/main/java/com/github/talrey/createdeco/api/Decals.java
+@@ -6,14 +6,14 @@ import com.simibubi.create.AllItems;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.ItemPredicate;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.SingleItemRecipeBuilder;
+ import net.minecraft.world.item.crafting.Ingredient;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ 
+ import java.util.ArrayList;
+ import java.util.Arrays;
+@@ -44,13 +44,13 @@ public class Decals {
+           //.initialProperties(()-> Blocks.BRICKS)
+           .properties(props -> props
+               .strength(2,2)
+-              .sound(SoundType.LANTERN)
++              .sound(BlockSoundSets.LANTERN)
+               .noOcclusion()
+-              .isViewBlocking((a, b, c) -> false)
++              .isViewBlocking((a, b, c, d) -> false)
+               .isSuffocating((a, b, c) -> false)
+               .instabreak()
+           )
+-          .blockstate((ctx, prov) -> BlockStateGenerator.decal(reg, prefix, ctx, prov))
++          .blockstate(() -> (ctx, prov) -> BlockStateGenerator.decal(reg, prefix, ctx, prov))
+           .lang(CAPITALS.get(TYPES.indexOf(prefix)) + " Decal")
+           .defaultLoot()
+           .recipe(Decals::recipeStonecutting)
+@@ -63,9 +63,9 @@ public class Decals {
+   public static <T extends Block> void recipeStonecutting (
+       DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov
+   ) {
+-    SingleItemRecipeBuilder.stonecutting(Ingredient.of(AllItems.IRON_SHEET), RecipeCategory.DECORATIONS, ctx.get(), 1)
++    SingleItemRecipeBuilder.stonecutting(Ingredient.of(AllItems.IRON_SHEET.asItem()), RecipeCategory.DECORATIONS, ctx.get(), 1)
+         .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-            ItemPredicate.Builder.item().of(AllItems.IRON_SHEET).build()
++            ItemPredicate.Builder.item().of(prov.itemLookup(), AllItems.IRON_SHEET).build()
+         ))
+         .save(prov);
+   }
+diff --git a/src/main/java/com/github/talrey/createdeco/api/Doors.java b/src/main/java/com/github/talrey/createdeco/api/Doors.java
+index 566abd5..ac4805d 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/Doors.java
++++ b/src/main/java/com/github/talrey/createdeco/api/Doors.java
+@@ -1,19 +1,22 @@
+ package com.github.talrey.createdeco.api;
+ 
++
++
++import net.minecraft.tags.BlockItemTags;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import com.github.talrey.createdeco.BlockStateGenerator;
+ import com.github.talrey.createdeco.CreateDecoMod;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
+ import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.StatePropertiesPredicate;
+-import net.minecraft.client.renderer.RenderType;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.StatePropertiesPredicate;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapedRecipeBuilder;
+ import net.minecraft.data.recipes.ShapelessRecipeBuilder;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.tags.ItemTags;
+@@ -26,15 +29,17 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+ import net.minecraft.world.level.storage.loot.LootPool;
+ import net.minecraft.world.level.storage.loot.LootTable;
+ import net.minecraft.world.level.storage.loot.entries.LootItem;
+-import net.minecraft.world.level.storage.loot.predicates.LootItemBlockStatePropertyCondition;
+-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.world.level.storage.loot.predicates.MatchBlock;
++import net.minecraft.core.Holder;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ConstantValue;
+ 
+ import java.util.Locale;
+ import java.util.function.Supplier;
+ 
+ public class Doors {
+   public static final BlockSetType OPEN_METAL_DOOR = new BlockSetType(
+-    "metal", true, true, true, BlockSetType.PressurePlateSensitivity.EVERYTHING, SoundType.METAL,
++    true, true, true, BlockSetType.PressurePlateSensitivity.EVERYTHING, BlockSoundSets.METAL,
+     SoundEvents.IRON_DOOR_CLOSE, SoundEvents.IRON_DOOR_OPEN,
+     SoundEvents.IRON_TRAPDOOR_CLOSE, SoundEvents.IRON_TRAPDOOR_OPEN,
+     SoundEvents.METAL_PRESSURE_PLATE_CLICK_OFF, SoundEvents.METAL_PRESSURE_PLATE_CLICK_ON,
+@@ -44,7 +49,7 @@ public class Doors {
+   public static NonNullBiConsumer<DataGenContext<Block, DoorBlock>, RegistrateRecipeProvider> recipe (
+     Supplier<Item> ingot
+   ) {
+-    return (ctx, prov) -> ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, ctx.get(), 3)
++    return (ctx, prov) -> prov.shaped(RecipeCategory.DECORATIONS, ctx.get(), 3)
+       .pattern("mm")
+       .pattern("mm")
+       .pattern("mm")
+@@ -65,25 +70,23 @@ public class Doors {
+     return reg.block(regName, p -> new DoorBlock(locked ? BlockSetType.GOLD : OPEN_METAL_DOOR, p))
+       .initialProperties(()-> Blocks.IRON_DOOR)
+       .properties(props -> props.noOcclusion().strength(5, 5).requiresCorrectToolForDrops()
+-        .sound(SoundType.NETHERITE_BLOCK)
++        .sound(BlockSoundSets.NETHERITE_BLOCK)
+       )
+-      .blockstate((ctx, prov)-> BlockStateGenerator.door(reg, metal, locked, ctx, prov)
++      .blockstate(() -> (ctx, prov)-> BlockStateGenerator.door(reg, metal, locked, ctx, prov)
+       )
+-      .addLayer(()-> RenderType::cutoutMipped)
+       .loot((table, block)-> {
+         LootTable.Builder builder = LootTable.lootTable();
+         LootPool.Builder pool     = LootPool.lootPool();
+-        pool.setRolls(ConstantValue.exactly(1)).add(LootItem.lootTableItem(block))
+-          .when(LootItemBlockStatePropertyCondition.hasBlockStateProperties(block)
+-            .setProperties(StatePropertiesPredicate.Builder.properties()
++        pool.setRolls(Holder.direct(new ConstantValue(1))).add(LootItem.lootTableItem(block))
++          .when(MatchBlock.blockMatches(table.getRegistries().lookupOrThrow(Registries.BLOCK), block, StatePropertiesPredicate.Builder.properties()
+               .hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER)
+             ));
+         table.add(block, builder.withPool(pool));
+       })
+       .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+       .tag(BlockTags.DOORS)
+-      .item().tag(ItemTags.DOORS)
+-      .model((ctx,prov)->BlockStateGenerator.doorItem(reg, metal, ctx, prov))
++      .item().tag(BlockItemTags.DOORS.item())
++      .model(() -> (ctx,prov)->BlockStateGenerator.doorItem(reg, metal, ctx, prov))
+       .properties(props -> (metal.contains("Netherite") ? props.fireResistant() : props))
+       .build();
+   }
+@@ -91,7 +94,7 @@ public class Doors {
+   public static NonNullBiConsumer<DataGenContext<Block, DoorBlock>, RegistrateRecipeProvider> lockedRecipe (
+     Supplier<Item> originalDoor
+   ) {
+-    return (ctx,prov)->ShapelessRecipeBuilder.shapeless(RecipeCategory.DECORATIONS, ctx.get())
++    return (ctx,prov)->prov.shapeless(RecipeCategory.DECORATIONS, ctx.get())
+       .requires(Items.REDSTONE_TORCH, 1)
+       .requires(originalDoor.get())
+       .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+@@ -106,27 +109,26 @@ public class Doors {
+     String regName = metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_")
+       + "_trapdoor";
+     String path = "block/palettes/doors/" + regName ;
+-    ResourceLocation texture = CreateDecoMod.id(path);
++    Identifier texture = CreateDecoMod.id(path);
+ 
+     return reg.block(regName, p->new TrapDoorBlock(OPEN_METAL_DOOR, p))
+       .properties(props -> props.noOcclusion().strength(5, 5)
+         .requiresCorrectToolForDrops()
+-        .sound(SoundType.NETHERITE_BLOCK)
++        .sound(BlockSoundSets.NETHERITE_BLOCK)
+       )
+-      .blockstate((ctx, prov)-> prov.trapdoorBlock(ctx.get(), texture, true))
++      .blockstate(() -> (ctx, prov)-> com.simibubi.create.foundation.data.datagen.CreateBlockstateHelper.trapdoorBlockWithRenderType(prov, ctx.get(), texture, true, "cutout"))
+       .lang(metal + " Trapdoor")
+       .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+       .tag(BlockTags.TRAPDOORS)
+-      .addLayer(()-> RenderType::cutoutMipped)
+-      .item().tag(ItemTags.TRAPDOORS)
+-      .model((ctx,prov)->BlockStateGenerator.trapdoorItem(reg, metal, ctx, prov))
++      .item().tag(BlockItemTags.TRAPDOORS.item())
++      .model(() -> (ctx,prov)->BlockStateGenerator.trapdoorItem(reg, metal, ctx, prov))
+       .build();
+   }
+ 
+   public static NonNullBiConsumer<DataGenContext<Block, TrapDoorBlock>, RegistrateRecipeProvider> trapdoorRecipe (
+     Supplier<Item> ingot
+   ) {
+-    return (ctx, prov) -> ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, ctx.get())
++    return (ctx, prov) -> prov.shaped(RecipeCategory.DECORATIONS, ctx.get())
+       .pattern("mm")
+       .pattern("mm")
+       .define('m', ingot.get())
+diff --git a/src/main/java/com/github/talrey/createdeco/api/Facades.java b/src/main/java/com/github/talrey/createdeco/api/Facades.java
+index 63b7ce1..f7829ae 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/Facades.java
++++ b/src/main/java/com/github/talrey/createdeco/api/Facades.java
+@@ -4,9 +4,8 @@ import com.github.talrey.createdeco.BlockStateGenerator;
+ import com.github.talrey.createdeco.blocks.FacadeBlock;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+-import net.minecraft.client.renderer.RenderType;
+ import net.minecraft.tags.BlockTags;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ 
+ import java.util.Locale;
+ 
+@@ -19,16 +18,15 @@ public class Facades {
+     return reg.block(regName, FacadeBlock::new)
+       .properties(props -> props.strength(5, 6)
+         .requiresCorrectToolForDrops()
+-        .sound(SoundType.NETHERITE_BLOCK)
++        .sound(BlockSoundSets.NETHERITE_BLOCK)
+         .noOcclusion()
+-        .isViewBlocking((a, b, c) -> false)
++        .isViewBlocking((a, b, c, d) -> false)
+         .isSuffocating((a, b, c) -> false)
+       )
+-      .addLayer(() -> RenderType::translucent)
+       .item()
+       .build()
+       .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+-      .blockstate((ctx, prov) -> BlockStateGenerator.facade(reg, metal, ctx, prov))
++      .blockstate(() -> (ctx, prov) -> BlockStateGenerator.facade(reg, metal, ctx, prov))
+       .lang(metal + " Facade");
+   }
+ }
+diff --git a/src/main/java/com/github/talrey/createdeco/api/Hulls.java b/src/main/java/com/github/talrey/createdeco/api/Hulls.java
+index c2e364a..805a336 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/Hulls.java
++++ b/src/main/java/com/github/talrey/createdeco/api/Hulls.java
+@@ -5,17 +5,16 @@ import com.github.talrey.createdeco.blocks.HullBlock;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.ItemPredicate;
+-import net.minecraft.client.renderer.RenderType;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapedRecipeBuilder;
+ import net.minecraft.data.recipes.SingleItemRecipeBuilder;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.world.item.crafting.Ingredient;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ 
+ import java.util.Locale;
+ 
+@@ -28,24 +27,23 @@ public class Hulls {
+     return reg.block(regName, HullBlock::new)
+         .properties(props-> props.strength(5, 6)
+             .requiresCorrectToolForDrops()
+-            .sound(SoundType.NETHERITE_BLOCK)
++            .sound(BlockSoundSets.NETHERITE_BLOCK)
+             .noOcclusion()
+-            .isViewBlocking((a,b,c)->false)
++            .isViewBlocking((a, b, c, d) ->false)
+         )
+-        .addLayer(() -> RenderType::cutoutMipped)
+         .item()
+         .properties(p -> (metal.contains("Netherite")) ? p.fireResistant() : p)
+         .build()
+         .tag(BlockTags.STAIRS)
+         .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+-        .blockstate((ctx,prov)-> BlockStateGenerator.hull(reg, metal, ctx, prov))
++        .blockstate(() -> (ctx,prov)-> BlockStateGenerator.hull(reg, metal, ctx, prov))
+         .lang(metal + " Train Hull");
+   }
+ 
+   public static <T extends Block> void recipeCrafting (
+       String metal, DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov
+   ) {
+-    ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, ctx.get(), 2)
++    prov.shaped(RecipeCategory.DECORATIONS, ctx.get(), 2)
+         .pattern(" m ")
+         .pattern("mpm")
+         .pattern(" m ")
+@@ -53,7 +51,7 @@ public class Hulls {
+         .define('m', CreateDecoTags.plate(metal))
+         .define('p', CreateDecoTags.blockItem(metal))
+         .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-            ItemPredicate.Builder.item().of(CreateDecoTags.blockItem(metal)).build()
++            ItemPredicate.Builder.item().of(prov.itemLookup(), CreateDecoTags.blockItem(metal)).build()
+         ))
+         .save(prov);
+   }
+@@ -61,9 +59,9 @@ public class Hulls {
+   public static <T extends Block> void recipeStonecutting (
+       String metal, DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov
+   ) {
+-    SingleItemRecipeBuilder.stonecutting(Ingredient.of(CreateDecoTags.blockItem(metal)), RecipeCategory.DECORATIONS, ctx.get(), 1)
++    SingleItemRecipeBuilder.stonecutting(prov.tag(CreateDecoTags.blockItem(metal)), RecipeCategory.DECORATIONS, ctx.get(), 1)
+         .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-            ItemPredicate.Builder.item().of(CreateDecoTags.blockItem(metal)).build()
++            ItemPredicate.Builder.item().of(prov.itemLookup(), CreateDecoTags.blockItem(metal)).build()
+         ))
+         .save(prov, metal.toLowerCase().replaceAll(" ", "_") + "_hull_from_stonecutting");
+   }
+diff --git a/src/main/java/com/github/talrey/createdeco/api/Ladders.java b/src/main/java/com/github/talrey/createdeco/api/Ladders.java
+index 79c25a5..b4f4783 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/Ladders.java
++++ b/src/main/java/com/github/talrey/createdeco/api/Ladders.java
+@@ -5,10 +5,9 @@ import com.simibubi.create.content.decoration.MetalLadderBlock;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.ItemPredicate;
+-import net.minecraft.client.renderer.RenderType;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.SingleItemRecipeBuilder;
+ import net.minecraft.tags.BlockTags;
+@@ -16,7 +15,7 @@ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.crafting.Ingredient;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.Blocks;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ 
+ import java.util.Locale;
+ import java.util.function.Supplier;
+@@ -30,16 +29,15 @@ public class Ladders {
+ 
+     return reg.block(regName + "_ladder", MetalLadderBlock::new)
+         .initialProperties(() -> Blocks.LADDER)
+-        .addLayer(() -> RenderType::cutout)
+-        .blockstate((ctx, prov)-> BlockStateGenerator.ladder(ctx,prov,regName)
++        .blockstate(() -> (ctx, prov)-> BlockStateGenerator.ladder(ctx,prov,regName)
+         )
+-        .properties(p -> p.sound(SoundType.COPPER))
++        .properties(p -> p.sound(BlockSoundSets.COPPER))
+         .tag(BlockTags.CLIMBABLE)
+         .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+         .lang(metal + " Ladder")
+         .item()
+-        .model((ctx, prov) -> prov.blockSprite(ctx::get, prov.modLoc("block/palettes/ladders/ladder_" + regName)))
+-        //.model((c, p) -> p.blockSprite(c::get, p.modLoc("block/ladder_" + regName)))
++        .model(() -> (ctx, prov) -> com.simibubi.create.foundation.data.datagen.CreateItemModelHelper.blockSprite(prov, ctx::get, prov.modLoc("block/palettes/ladders/ladder_" + regName)))
++        //.model(() -> (c, p) -> p.blockSprite(c::get, p.modLoc("block/ladder_" + regName)))
+         .build();
+   }
+ 
+@@ -49,7 +47,7 @@ public class Ladders {
+   ) {
+     SingleItemRecipeBuilder.stonecutting(Ingredient.of(ingot.get()), RecipeCategory.DECORATIONS, ctx.get(), 2)
+         .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-            ItemPredicate.Builder.item().of(ingot.get()).build()
++            ItemPredicate.Builder.item().of(prov.itemLookup(), ingot.get()).build()
+         ))
+         .save(prov, ctx.getName() + "_from_stonecutting");
+ 
+diff --git a/src/main/java/com/github/talrey/createdeco/api/MeshFences.java b/src/main/java/com/github/talrey/createdeco/api/MeshFences.java
+index 7163a9f..0fe0874 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/MeshFences.java
++++ b/src/main/java/com/github/talrey/createdeco/api/MeshFences.java
+@@ -1,21 +1,22 @@
+ package com.github.talrey.createdeco.api;
+ 
++
++import net.minecraft.tags.BlockItemTags;
+ import com.github.talrey.createdeco.BlockStateGenerator;
+ import com.github.talrey.createdeco.blocks.MeshFenceBlock;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.ItemPredicate;
+-import net.minecraft.client.renderer.RenderType;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapedRecipeBuilder;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.tags.ItemTags;
+ import net.minecraft.world.item.Items;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ 
+ import java.util.Locale;
+ 
+@@ -24,13 +25,13 @@ public class MeshFences {
+       String metal,
+       DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov
+   ) {
+-    ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, ctx.get(), 16)
++    prov.shaped(RecipeCategory.DECORATIONS, ctx.get(), 16)
+         .pattern("psp")
+         .pattern("psp")
+         .define('p', CreateDecoTags.plate(metal))
+         .define('s', Items.STRING)
+         .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-            ItemPredicate.Builder.item().of(CreateDecoTags.plate(metal)).build()
++            ItemPredicate.Builder.item().of(prov.itemLookup(), CreateDecoTags.plate(metal)).build()
+         ))
+         .save(prov);
+   }
+@@ -38,17 +39,16 @@ public class MeshFences {
+   public static BlockBuilder<MeshFenceBlock,?> build (CreateRegistrate reg, String metal) {
+     return reg.block(metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_mesh_fence", MeshFenceBlock::new)
+       .properties(props-> props.strength(5, 6).requiresCorrectToolForDrops()
+-        .sound(SoundType.CHAIN)
++        .sound(BlockSoundSets.CHAIN)
+       )
+-      .addLayer(()-> RenderType::translucent)
+       .tag(BlockTags.FENCES)
+       .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+-      .item().tag(ItemTags.FENCES)
++      .item().tag(BlockItemTags.FENCES.item())
+       .properties(p -> (metal.equals("Netherite")) ? p.fireResistant() : p)
+-      .model((ctx,prov)-> prov.singleTexture(
+-        ctx.getName(), prov.mcLoc("item/generated"),
+-        "layer0", prov.modLoc("block/palettes/chain_link_fence/" + metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_chain_link")))
++      .model(() -> (ctx,prov)-> com.simibubi.create.foundation.data.datagen.CreateItemModelHelper.withExistingParent(
++        prov, ctx.getName(), prov.mcLoc("item/generated"))
++        .texture("layer0", prov.modLoc("block/palettes/chain_link_fence/" + metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_chain_link")))
+       .build()
+-      .blockstate((ctx,prov)-> BlockStateGenerator.fence(metal, ctx, prov));
++      .blockstate(() -> (ctx,prov)-> BlockStateGenerator.fence(metal, ctx, prov));
+   }
+ }
+diff --git a/src/main/java/com/github/talrey/createdeco/api/Placards.java b/src/main/java/com/github/talrey/createdeco/api/Placards.java
+index 66f8d93..652e9d6 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/Placards.java
++++ b/src/main/java/com/github/talrey/createdeco/api/Placards.java
+@@ -1,10 +1,12 @@
+ package com.github.talrey.createdeco.api;
+ 
++
++import net.minecraft.world.item.Item;
+ import com.simibubi.create.AllItems;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.ItemPredicate;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapelessRecipeBuilder;
+ import net.minecraft.world.item.DyeColor;
+@@ -15,26 +17,26 @@ import net.minecraft.world.level.block.Block;
+ public class Placards {
+ 
+   public static <T extends Block> void recipeCrafting (DyeColor color, DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov) {
+-    ShapelessRecipeBuilder.shapeless(RecipeCategory.DECORATIONS, ctx.get())
++    prov.shapeless(RecipeCategory.DECORATIONS, ctx.get())
+       .requires(Items.ITEM_FRAME)
+       .requires(AllItems.BRASS_SHEET)
+-      .requires(DyeItem.byColor(color))
++      .requires(Items.DYE.pick(color))
+       .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-          ItemPredicate.Builder.item().of(AllItems.BRASS_SHEET).build()
++          ItemPredicate.Builder.item().of(prov.itemLookup(), AllItems.BRASS_SHEET).build()
+       ))
+       .save(prov, color.getName() + "_placard");
+   }
+ 
+ 
+   public static <T extends Block> void recipeDyeing (DyeColor color, DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov) {
+-    ShapelessRecipeBuilder.shapeless(RecipeCategory.DECORATIONS, ctx.get())
++    prov.shapeless(RecipeCategory.DECORATIONS, ctx.get())
+       .requires(CreateDecoTags.PLACARDS)
+-      .requires(DyeItem.byColor(color))
++      .requires(Items.DYE.pick(color))
+       .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-          ItemPredicate.Builder.item().of(CreateDecoTags.PLACARDS).build()
++          ItemPredicate.Builder.item().of(prov.itemLookup(), CreateDecoTags.PLACARDS).build()
+       ))
+       .unlockedBy("has_dye", InventoryChangeTrigger.TriggerInstance.hasItems(
+-          ItemPredicate.Builder.item().of(DyeItem.byColor(color)).build()
++          ItemPredicate.Builder.item().of(prov.itemLookup(), Items.DYE.pick(color)).build()
+       ))
+       .group("dye_placard")
+       .save(prov, color.getName() + "_placard_from_dyeing");
+diff --git a/src/main/java/com/github/talrey/createdeco/api/SheetMetal.java b/src/main/java/com/github/talrey/createdeco/api/SheetMetal.java
+index 045cb7f..043d9b5 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/SheetMetal.java
++++ b/src/main/java/com/github/talrey/createdeco/api/SheetMetal.java
+@@ -7,15 +7,14 @@ import com.simibubi.create.foundation.block.connected.RotatedPillarCTBehaviour;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.ItemPredicate;
+-import net.minecraft.client.renderer.RenderType;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapedRecipeBuilder;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ 
+ import java.util.Locale;
+ 
+@@ -28,12 +27,12 @@ public class SheetMetal {
+     return reg.block(regName, ConnectedPillarBlock::new)
+         .properties(props-> props.strength(5, 6)
+             .requiresCorrectToolForDrops()
+-            .sound(SoundType.NETHERITE_BLOCK)
++            .sound(BlockSoundSets.NETHERITE_BLOCK)
+         )
+         .item()
+         .build()
+         .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+-        .blockstate((ctx,prov)-> BlockStateGenerator.sheetMetal(metal, ctx, prov))
++        .blockstate(() -> (ctx,prov)-> BlockStateGenerator.sheetMetal(metal, ctx, prov))
+         .lang(metal + " Sheet Metal")
+ 
+         .onRegister(CreateRegistrate.connectedTextures(() ->
+@@ -44,12 +43,12 @@ public class SheetMetal {
+   public static <T extends Block> void recipeCrafting (
+       String metal, DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov
+   ) {
+-    ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, ctx.get(), 4)
++    prov.shaped(RecipeCategory.DECORATIONS, ctx.get(), 4)
+         .pattern("mm")
+         .pattern("mm")
+         .define('m', CreateDecoTags.plate(metal))
+         .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-            ItemPredicate.Builder.item().of(CreateDecoTags.plate(metal)).build()
++            ItemPredicate.Builder.item().of(prov.itemLookup(), CreateDecoTags.plate(metal)).build()
+         ))
+         .save(prov);
+   }
+@@ -71,9 +70,9 @@ public class SheetMetal {
+           .properties(props -> props
+               .strength(2, 6)
+               .requiresCorrectToolForDrops()
+-              .sound(SoundType.STONE)
++              .sound(BlockSoundSets.STONE)
+           )
+-          .blockstate((ctx, prov) -> BlockStateGenerator.brickStair(ctx, prov, color))
++          .blockstate(() -> (ctx, prov) -> BlockStateGenerator.brickStair(ctx, prov, color))
+           .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+           .lang(
+               CAPITALS.get(TYPES.indexOf(prefix))
+diff --git a/src/main/java/com/github/talrey/createdeco/api/ShippingContainers.java b/src/main/java/com/github/talrey/createdeco/api/ShippingContainers.java
+index 55c77bd..0164b68 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/ShippingContainers.java
++++ b/src/main/java/com/github/talrey/createdeco/api/ShippingContainers.java
+@@ -1,5 +1,7 @@
+ package com.github.talrey.createdeco.api;
+ 
++
++import net.minecraft.world.item.Item;
+ import com.github.talrey.createdeco.BlockStateGenerator;
+ import com.github.talrey.createdeco.CreateDecoMod;
+ import com.github.talrey.createdeco.blocks.ShippingContainerBlock;
+@@ -13,9 +15,9 @@ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.simibubi.create.foundation.data.SharedProperties;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.ItemPredicate;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapedRecipeBuilder;
+ import net.minecraft.data.recipes.ShapelessRecipeBuilder;
+@@ -24,7 +26,7 @@ import net.minecraft.world.item.DyeColor;
+ import net.minecraft.world.item.DyeItem;
+ import net.minecraft.world.item.Items;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import org.apache.commons.lang3.text.WordUtils;
+ 
+@@ -46,7 +48,7 @@ public class ShippingContainers {
+       .initialProperties(SharedProperties::softMetal)
+       .properties(BlockBehaviour.Properties::requiresCorrectToolForDrops)
+ //      .properties(p -> p.mapColor(DyeColor.valueOf(color)))
+-      .properties(p -> p.sound(SoundType.NETHERITE_BLOCK).explosionResistance(1200))
++      .properties(p -> p.sound(BlockSoundSets.NETHERITE_BLOCK).explosionResistance(1200))
+       .transform(pickaxeOnly())
+       .item(ShippingContainerBlockItem::new)
+         .build()
+@@ -54,30 +56,30 @@ public class ShippingContainers {
+       //String visName =  color.name().charAt(0) + color.name().substring(1).toLowerCase().replaceAll("_", " ")
+       .lang(visName + " Shipping Container")
+ 
+-      .blockstate((ctx, prov) -> BlockStateGenerator.shippingContainer(CreateDecoMod.REGISTRATE, color, ctx, prov))
++      .blockstate(() -> (ctx, prov) -> BlockStateGenerator.shippingContainer(CreateDecoMod.REGISTRATE, color, ctx, prov))
+       .transform(MountedItemStorageType.mountedItemStorage(AllMountedStorageTypes.VAULT))
+       .onRegister(connectedTextures(ShippingContainerCTBehavior::new));
+   }
+ 
+   public static <T extends Block> void recipeCrafting (DyeColor color, DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov) {
+-    ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, ctx.get())
++    prov.shaped(RecipeCategory.DECORATIONS, ctx.get())
+       .pattern("CS")
+       .pattern("SB")
+       .define('S', AllItems.IRON_SHEET)
+-      .define('C', DyeItem.byColor(color))
++      .define('C', Items.DYE.pick(color))
+       .define('B', Items.BARREL)
+       .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-        ItemPredicate.Builder.item().of(AllItems.IRON_SHEET).build()
++        ItemPredicate.Builder.item().of(prov.itemLookup(), AllItems.IRON_SHEET).build()
+       ))
+       .save(prov, color.getName() + "_shipping_container");
+   }
+ 
+   public static <T extends Block> void recipeDyeing (DyeColor color, DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov) {
+-    ShapelessRecipeBuilder.shapeless(RecipeCategory.DECORATIONS, ctx.get())
+-      .requires(DyeItem.byColor(color))
++    prov.shapeless(RecipeCategory.DECORATIONS, ctx.get())
++      .requires(Items.DYE.pick(color))
+       .requires(AllBlocks.ITEM_VAULT.asItem())
+       .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-        ItemPredicate.Builder.item().of(AllBlocks.ITEM_VAULT.asItem()).build()
++        ItemPredicate.Builder.item().of(prov.itemLookup(), AllBlocks.ITEM_VAULT.asItem()).build()
+       ))
+       .save(prov, color.getName() + "_shipping_container_from_dyeing_vaults");
+   }
+diff --git a/src/main/java/com/github/talrey/createdeco/api/Supports.java b/src/main/java/com/github/talrey/createdeco/api/Supports.java
+index 67e1827..5bcb818 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/Supports.java
++++ b/src/main/java/com/github/talrey/createdeco/api/Supports.java
+@@ -5,16 +5,15 @@ import com.github.talrey.createdeco.blocks.SupportBlock;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
+ import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.client.renderer.RenderType;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapedRecipeBuilder;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ 
+ import java.util.Locale;
+ import java.util.function.Supplier;
+@@ -28,16 +27,15 @@ public class Supports {
+     return reg.block(regName, SupportBlock::new)
+       .properties(props -> props.strength(5, 6)
+         .requiresCorrectToolForDrops()
+-        .sound(SoundType.NETHERITE_BLOCK)
++        .sound(BlockSoundSets.NETHERITE_BLOCK)
+         .noOcclusion()
+-        .isViewBlocking((a, b, c) -> false)
++        .isViewBlocking((a, b, c, d) -> false)
+         .isSuffocating((a, b, c) -> false)
+       )
+-      .addLayer(() -> RenderType::translucent)
+       .item()
+       .build()
+       .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+-      .blockstate((ctx, prov) -> BlockStateGenerator.support(reg, metal, ctx, prov))
++      .blockstate(() -> (ctx, prov) -> BlockStateGenerator.support(reg, metal, ctx, prov))
+       .lang(metal + " Support");
+   }
+ 
+@@ -45,7 +43,7 @@ public class Supports {
+     Supplier<Item> ingot
+   ) {
+     return (ctx,prov)->
+-      ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, ctx.get(), 4)
++      prov.shaped(RecipeCategory.DECORATIONS, ctx.get(), 4)
+         .pattern(" b ")
+         .pattern("b b")
+         .pattern(" b ")
+diff --git a/src/main/java/com/github/talrey/createdeco/api/Wedges.java b/src/main/java/com/github/talrey/createdeco/api/Wedges.java
+index e0dc218..6f80e65 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/Wedges.java
++++ b/src/main/java/com/github/talrey/createdeco/api/Wedges.java
+@@ -5,15 +5,14 @@ import com.github.talrey.createdeco.blocks.SupportWedgeBlock;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.builders.BlockBuilder;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.ItemPredicate;
+-import net.minecraft.client.renderer.RenderType;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapedRecipeBuilder;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ 
+ import java.util.Locale;
+ 
+@@ -26,16 +25,15 @@ public class Wedges {
+     return reg.block(regName, SupportWedgeBlock::new)
+       .properties(props -> props.strength(5, 6)
+         .requiresCorrectToolForDrops()
+-        .sound(SoundType.NETHERITE_BLOCK)
++        .sound(BlockSoundSets.NETHERITE_BLOCK)
+         .noOcclusion()
+-        .isViewBlocking((a, b, c) -> false)
++        .isViewBlocking((a, b, c, d) -> false)
+         .isSuffocating((a, b, c) -> false)
+       )
+-      .addLayer(() -> RenderType::translucent)
+       .item()
+       .build()
+       .tag(BlockTags.MINEABLE_WITH_PICKAXE)
+-      .blockstate((ctx, prov) -> BlockStateGenerator.supportWedge(reg, metal, ctx, prov))
++      .blockstate(() -> (ctx, prov) -> BlockStateGenerator.supportWedge(reg, metal, ctx, prov))
+       .lang(metal + " Support Wedge");
+   }
+ 
+@@ -44,12 +42,12 @@ public class Wedges {
+           DataGenContext<Block, T> ctx, RegistrateRecipeProvider prov
+   ) {
+ 
+-    ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, ctx.get(), 3)
++    prov.shaped(RecipeCategory.DECORATIONS, ctx.get(), 3)
+         .pattern(" p")
+         .pattern("pp")
+         .define('p', CreateDecoTags.plate(metal))
+         .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-            ItemPredicate.Builder.item().of(CreateDecoTags.plate(metal)).build()
++            ItemPredicate.Builder.item().of(prov.itemLookup(), CreateDecoTags.plate(metal)).build()
+         ))
+         .save(prov);
+ 
+diff --git a/src/main/java/com/github/talrey/createdeco/api/Windows.java b/src/main/java/com/github/talrey/createdeco/api/Windows.java
+index bb399ae..ed4d375 100644
+--- a/src/main/java/com/github/talrey/createdeco/api/Windows.java
++++ b/src/main/java/com/github/talrey/createdeco/api/Windows.java
+@@ -11,20 +11,21 @@ import com.simibubi.create.foundation.block.connected.GlassPaneCTBehaviour;
+ import com.simibubi.create.foundation.block.connected.HorizontalCTBehaviour;
+ import com.simibubi.create.foundation.data.CreateRegistrate;
+ import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateBlockstateProvider;
+-import com.tterrag.registrate.providers.RegistrateRecipeProvider;
++import com.tterrag.registrate.providers.generators.RegistrateBlockModelGenerator;
++import com.simibubi.create.foundation.data.datagen.CreateItemModelHelper;
++import com.tterrag.registrate.providers.generators.RegistrateRecipeProvider;
+ import com.tterrag.registrate.util.DataIngredient;
+ import com.tterrag.registrate.util.entry.BlockEntry;
+ import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
+ import com.tterrag.registrate.util.nullness.NonNullConsumer;
+ import com.tterrag.registrate.util.nullness.NonNullFunction;
+-import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+-import net.minecraft.advancements.critereon.ItemPredicate;
+-import net.minecraft.client.renderer.RenderType;
++import com.tterrag.registrate.util.nullness.NonNullSupplier;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.data.recipes.RecipeCategory;
+ import net.minecraft.data.recipes.ShapedRecipeBuilder;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.item.crafting.Ingredient;
+@@ -46,7 +47,7 @@ public class Windows {
+     return p.isValidSpawn(Windows::never)
+         .isRedstoneConductor(Windows::never)
+         .isSuffocating(Windows::never)
+-        .isViewBlocking(Windows::never);
++        .isViewBlocking((a, b, c, d) -> false);
+   }
+ 
+   private static boolean never(BlockState state, BlockGetter getter, BlockPos pos) {
+@@ -58,101 +59,99 @@ public class Windows {
+   }
+ 
+   public static BlockEntry<WindowBlock> metalWindowBlock(String metal) {
+-    return metalWindowBlock(metal, () -> RenderType::cutoutMipped, false);
++    return metalWindowBlock(metal, false);
+   }
+ 
+   public static BlockEntry<WindowBlock> metalWindowBlock(String metal,
+-                                                          Supplier<Supplier<RenderType>> renderType, boolean translucent) {
++                                                          boolean translucent) {
+     String name = metal + "_window";
+-    NonNullFunction<String, ResourceLocation> end_texture = $ -> CreateDecoMod.id(palettesDir() + $);
+-    NonNullFunction<String, ResourceLocation> side_texture = n -> CreateDecoMod.id(palettesDir() + n);
+-    return windowBlock(name, () -> SpriteShifts.METAL_WINDOWS.get(metal), renderType,
++    NonNullFunction<String, Identifier> end_texture = $ -> CreateDecoMod.id(palettesDir() + $);
++    NonNullFunction<String, Identifier> side_texture = n -> CreateDecoMod.id(palettesDir() + n);
++    return windowBlock(name, () -> SpriteShifts.METAL_WINDOWS.get(metal),
+         translucent, end_texture, side_texture, Blocks.GLASS::defaultMapColor);
+   }
+ 
+ 
+   public static BlockEntry<WindowBlock> windowBlock(String name,
+-                                                    Supplier<CTSpriteShiftEntry> ct, Supplier<Supplier<RenderType>> renderType, boolean translucent,
+-                                                    NonNullFunction<String, ResourceLocation> endTexture, NonNullFunction<String, ResourceLocation> sideTexture,
++                                                    Supplier<CTSpriteShiftEntry> ct, boolean translucent,
++                                                    NonNullFunction<String, Identifier> endTexture, NonNullFunction<String, Identifier> sideTexture,
+                                                     Supplier<MapColor> color) {
+     return CreateDecoMod.REGISTRATE.block(name.toLowerCase(Locale.ROOT).replace(" ", "_"), p -> new WindowBlock(p, translucent))
+       //.onRegister(connectedTextures(() -> new HorizontalCTBehaviour(ct.get())))
+       .onRegister(CreateRegistrate.connectedTextures(() ->
+         new HorizontalCTBehaviour(SpriteShifts.METAL_WINDOWS.get(name.replace("_window", ""))
+       )))
+-      .addLayer(renderType)
+-      .recipe((c, p) -> ShapedRecipeBuilder.shaped(RecipeCategory.BUILDING_BLOCKS, c.get(), 2)
++      .recipe((c, p) -> p.shaped(RecipeCategory.BUILDING_BLOCKS, c.get(), 2)
+         .pattern(" # ")
+         .pattern("#X#")
+-        .define('#', Ingredient.of(CreateDecoTags.ingot(name.replace("_window", ""))))
+-        .define('X', Tags.Items.GLASS_BLOCKS_COLORLESS)
++        .define('#', CreateDecoTags.ingot(name.replace("_window", "")))
++        .define('X', Tags.BlockItems.GLASS_BLOCKS_COLORLESS.item())
+         .unlockedBy("has_item", InventoryChangeTrigger.TriggerInstance.hasItems(
+-          ItemPredicate.Builder.item().of(CreateDecoTags.ingot(name.replace("_window", "")))
++          ItemPredicate.Builder.item().of(p.itemLookup(), CreateDecoTags.ingot(name.replace("_window", "")))
+         ))
+         .save(p))
+       .initialProperties(() -> Blocks.GLASS)
+       .properties(Windows::glassProperties)
+       .properties(p -> p.mapColor(color.get()))
+       .loot((t, g) -> t.dropWhenSilkTouch(g))
+-      .blockstate((ctx,prov)-> BlockStateGenerator.window(ctx, prov, sideTexture, endTexture))
++      .blockstate(() -> (ctx,prov)-> BlockStateGenerator.window(ctx, prov, sideTexture, endTexture))
+       .tag(BlockTags.IMPERMEABLE)
+-      .tag(Tags.Blocks.GLASS_BLOCKS)
++      .tag(Tags.BlockItems.GLASS_BLOCKS.block())
+       .simpleItem()
+       .register();
+   }
+ 
+   public static BlockEntry<ConnectedGlassPaneBlock> metalWindowPane(String metal,
+                                                                      Supplier<? extends Block> parent) {
+-    return metalWindowPane(metal, parent, () -> RenderType::cutoutMipped);
++    return metalWindowPane(metal, parent, true);
+   }
+ 
+   public static BlockEntry<ConnectedGlassPaneBlock> metalWindowPane(String metal,
+-                                                                     Supplier<? extends Block> parent, Supplier<Supplier<RenderType>> renderType) {
++                                                                     Supplier<? extends Block> parent, boolean unusedFlag) {
+     String name = metal.toLowerCase(Locale.ROOT).replace(" ", "_") + "_window";
+-    ResourceLocation topTexture = CreateDecoMod.id(palettesDir() + name + "_end");
+-    ResourceLocation sideTexture = CreateDecoMod.id(palettesDir() + name);
++    Identifier topTexture = CreateDecoMod.id(palettesDir() + name + "_end");
++    Identifier sideTexture = CreateDecoMod.id(palettesDir() + name);
+     return connectedGlassPane(name, parent, () -> SpriteShifts.METAL_WINDOWS.get(metal), sideTexture,
+-        sideTexture, topTexture, renderType);
++        sideTexture, topTexture);
+   }
+ 
+   private static BlockEntry<ConnectedGlassPaneBlock> connectedGlassPane(String name, Supplier<? extends Block> parent,
+-                                                                        Supplier<CTSpriteShiftEntry> ctshift, ResourceLocation sideTexture, ResourceLocation itemSideTexture,
+-                                                                        ResourceLocation topTexture, Supplier<Supplier<RenderType>> renderType) {
++                                                                        Supplier<CTSpriteShiftEntry> ctshift, Identifier sideTexture, Identifier itemSideTexture,
++                                                                        Identifier topTexture) {
+     NonNullConsumer<? super ConnectedGlassPaneBlock> connectedTextures =
+         connectedTextures(() -> new GlassPaneCTBehaviour(ctshift.get()));
+     String CGPparents = "block/connected_glass_pane/";
+     String prefix = name + "_pane_";
+ 
+-    return glassPane(name, parent, itemSideTexture, topTexture, ConnectedGlassPaneBlock::new, renderType,
+-        connectedTextures, BlockStateGenerator.windowPane(CGPparents, prefix, sideTexture, topTexture));
++    return glassPane(name, parent, itemSideTexture, topTexture, ConnectedGlassPaneBlock::new,
++        connectedTextures, () -> BlockStateGenerator.windowPane(CGPparents, prefix, sideTexture, topTexture));
+   }
+ 
+   private static <G extends GlassPaneBlock> BlockEntry<G> glassPane(String name, Supplier<? extends Block> parent,
+-                                                                    ResourceLocation sideTexture, ResourceLocation topTexture, NonNullFunction<BlockBehaviour.Properties, G> factory,
+-                                                                    Supplier<Supplier<RenderType>> renderType, NonNullConsumer<? super G> connectedTextures,
+-                                                                    NonNullBiConsumer<DataGenContext<Block, G>, RegistrateBlockstateProvider> stateProvider) {
++                                                                    Identifier sideTexture, Identifier topTexture, NonNullFunction<BlockBehaviour.Properties, G> factory,
++                                                                    NonNullConsumer<? super G> connectedTextures,
++                                                                    NonNullSupplier<NonNullBiConsumer<DataGenContext<Block, G>, RegistrateBlockModelGenerator>> stateProvider) {
+     name += "_pane";
+ 
+     return CreateDecoMod.REGISTRATE.block(name, factory)
+       .onRegister(connectedTextures)
+-      .addLayer(renderType)
+       .initialProperties(() -> Blocks.GLASS_PANE)
+       .properties(p -> p.mapColor(parent.get()
+         .defaultMapColor()))
+       .blockstate(stateProvider)
+-      .tag(Tags.Blocks.GLASS_PANES)
+-      .recipe((c, p) -> ShapedRecipeBuilder.shaped(RecipeCategory.BUILDING_BLOCKS, c.get(), 16)
++      .tag(Tags.BlockItems.GLASS_PANES.block())
++      .recipe((c, p) -> p.shaped(RecipeCategory.BUILDING_BLOCKS, c.get(), 16)
+         .pattern("###")
+         .pattern("###")
+         .define('#', parent.get())
+-        .unlockedBy("has_ingredient", RegistrateRecipeProvider.has(parent.get()))
++        .unlockedBy("has_ingredient", p.has(parent.get()))
+         .save(p))
+       .loot((t, g) -> t.dropWhenSilkTouch(g))
+       .item()
+-        .model((c, p) -> p.withExistingParent(c.getName(), CreateDecoMod.id("item/pane"))
++        .model(() -> (c, p) -> CreateItemModelHelper.withExistingParent(p, c.getName(), CreateDecoMod.id("item/pane"))
+           .texture("pane", sideTexture)
+           .texture("edge", topTexture))
+-        .tag(Tags.Items.GLASS_PANES)
++        .tag(Tags.BlockItems.GLASS_PANES.item())
+         .build()
+       .register();
+   }
+diff --git a/src/main/java/com/github/talrey/createdeco/blocks/CageLampBlock.java b/src/main/java/com/github/talrey/createdeco/blocks/CageLampBlock.java
+index e7bf335..afd4cbf 100644
+--- a/src/main/java/com/github/talrey/createdeco/blocks/CageLampBlock.java
++++ b/src/main/java/com/github/talrey/createdeco/blocks/CageLampBlock.java
+@@ -1,6 +1,5 @@
+ package com.github.talrey.createdeco.blocks;
+ 
+-import com.mojang.serialization.MapCodec;
+ import com.simibubi.create.content.equipment.wrench.IWrenchable;
+ import com.simibubi.create.foundation.block.ProperWaterloggedBlock;
+ import net.minecraft.core.BlockPos;
+@@ -8,7 +7,8 @@ import net.minecraft.core.Direction;
+ import net.minecraft.core.particles.DustParticleOptions;
+ import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.sounds.SoundSource;
+-import net.minecraft.world.InteractionHand;
++import net.minecraft.util.ARGB;
++import net.minecraft.util.RandomSource;
+ import net.minecraft.world.InteractionResult;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.context.BlockPlaceContext;
+@@ -16,6 +16,7 @@ import net.minecraft.world.level.BlockGetter;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.LevelAccessor;
+ import net.minecraft.world.level.LevelReader;
++import net.minecraft.world.level.ScheduledTickAccess;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.DirectionalBlock;
+@@ -25,6 +26,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+ import net.minecraft.world.level.material.FluidState;
+ import net.minecraft.world.level.pathfinder.PathComputationType;
++import net.minecraft.world.level.redstone.Orientation;
+ import net.minecraft.world.phys.BlockHitResult;
+ import net.minecraft.world.phys.shapes.CollisionContext;
+ import net.minecraft.world.phys.shapes.VoxelShape;
+@@ -66,7 +68,7 @@ public class CageLampBlock extends DirectionalBlock implements ProperWaterlogged
+ 
+   public CageLampBlock(Properties props, Vector3f color) {
+     super(props);
+-    this.particle = new DustParticleOptions(color, 0.3f);
++    this.particle = new DustParticleOptions(ARGB.colorFromFloat(1.0F, color.x(), color.y(), color.z()), 0.3f);
+     this.registerDefaultState(this.defaultBlockState()
+       .setValue(BlockStateProperties.LIT, false)
+       .setValue(BlockStateProperties.INVERTED, false)
+@@ -101,10 +103,10 @@ public class CageLampBlock extends DirectionalBlock implements ProperWaterlogged
+   }
+ 
+   @Override
+-  public BlockState updateShape (BlockState state, Direction from, BlockState neighbor, LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+-    updateWater(level, state, pos);
++  protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess tickAccess, BlockPos pos, Direction from, BlockPos neighborPos, BlockState neighbor, RandomSource random) {
++    updateWater(level, tickAccess, state, pos);
+     return !this.canSurvive(state, level, pos) ? Blocks.AIR.defaultBlockState() :
+-      super.updateShape(state, from, neighbor, level, pos, neighborPos);
++      super.updateShape(state, level, tickAccess, pos, from, neighborPos, neighbor, random);
+   }
+ 
+   @Override
+@@ -118,17 +120,14 @@ public class CageLampBlock extends DirectionalBlock implements ProperWaterlogged
+   }
+ 
+   @Override
+-  public void neighborChanged (BlockState state, Level level, BlockPos pos, Block neighbor, BlockPos neighborPos, boolean bool) {
+-    Direction face = state.getValue(BlockStateProperties.FACING);
+-    if (pos.relative(face.getOpposite()).equals(neighborPos)) {
+-      BlockState next = toggle(state, level, pos);
+-    }
++  protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighbor, @Nullable Orientation orientation, boolean movedByPiston) {
++    toggle(state, level, pos);
+   }
+ 
+   @Override
+   protected InteractionResult useWithoutItem (BlockState state, Level level, BlockPos pos, Player entity, BlockHitResult hitResult) {
+     BlockState next = this.toggle(state.cycle(BlockStateProperties.INVERTED), level, pos);
+-    if (level.isClientSide) {
++    if (level.isClientSide()) {
+       return InteractionResult.SUCCESS;
+     } else {
+       float pitch = next.getValue(BlockStateProperties.INVERTED) ? 0.6f : 0.5f;
+@@ -138,7 +137,7 @@ public class CageLampBlock extends DirectionalBlock implements ProperWaterlogged
+   }
+ 
+   private BlockState toggle (BlockState state, Level level, BlockPos pos) {
+-    if (level.isClientSide) {
++    if (level.isClientSide()) {
+       makeParticle(state, level, pos);
+     }
+     BlockState next = state.setValue(BlockStateProperties.LIT, shouldBeLit(state, level, pos));
+@@ -178,9 +177,4 @@ public class CageLampBlock extends DirectionalBlock implements ProperWaterlogged
+   protected boolean isPathfindable(BlockState blockState, PathComputationType pathComputationType) {
+     return false;
+   }
+-
+-  @Override
+-  protected MapCodec<? extends DirectionalBlock> codec() {
+-        return null;
+-    }
+ }
+diff --git a/src/main/java/com/github/talrey/createdeco/blocks/CatwalkBlock.java b/src/main/java/com/github/talrey/createdeco/blocks/CatwalkBlock.java
+index 051b9ff..e2d892f 100644
+--- a/src/main/java/com/github/talrey/createdeco/blocks/CatwalkBlock.java
++++ b/src/main/java/com/github/talrey/createdeco/blocks/CatwalkBlock.java
+@@ -1,5 +1,7 @@
+ package com.github.talrey.createdeco.blocks;
+ 
++
++import net.minecraft.world.entity.LivingEntity;
+ import com.simibubi.create.content.equipment.wrench.IWrenchable;
+ import com.simibubi.create.foundation.block.ProperWaterloggedBlock;
+ import net.minecraft.core.BlockPos;
+@@ -90,13 +92,13 @@ public class CatwalkBlock extends Block implements IWrenchable, ProperWaterlogge
+   }
+ 
+   @Override
+-  public boolean canPlaceLiquid(@Nullable Player playerEntity, BlockGetter world, BlockPos pos, BlockState state, Fluid fluid) {
+-    return !state.getValue(BlockStateProperties.WATERLOGGED) && fluid == Fluids.WATER;
++  public boolean canPlaceLiquid(@Nullable LivingEntity playerEntity, BlockGetter world, BlockPos pos, BlockState state, FluidState fluid) {
++    return !state.getValue(BlockStateProperties.WATERLOGGED) && fluid.is(Fluids.WATER);
+   }
+ 
+   @Override
+   public FluidState getFluidState(BlockState state) {
+-    return state.getValue(BlockStateProperties.WATERLOGGED) ? Fluids.WATER.getSource(false) : Fluids.EMPTY.defaultFluidState();
++    return state.getValue(BlockStateProperties.WATERLOGGED) ? Fluids.WATER.getSource() : Fluids.EMPTY.defaultFluidState();
+   }
+ 
+   @Override
+@@ -112,7 +114,7 @@ public class CatwalkBlock extends Block implements IWrenchable, ProperWaterlogge
+   }
+ 
+   public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+-    if (!level.isClientSide) {
++    if (!level.isClientSide()) {
+       level.scheduleTick(pos, this, 1);
+     }
+ 
+diff --git a/src/main/java/com/github/talrey/createdeco/blocks/CatwalkRailingBlock.java b/src/main/java/com/github/talrey/createdeco/blocks/CatwalkRailingBlock.java
+index d6a8aeb..198a783 100644
+--- a/src/main/java/com/github/talrey/createdeco/blocks/CatwalkRailingBlock.java
++++ b/src/main/java/com/github/talrey/createdeco/blocks/CatwalkRailingBlock.java
+@@ -1,5 +1,7 @@
+ package com.github.talrey.createdeco.blocks;
+ 
++
++import net.minecraft.world.entity.LivingEntity;
+ import com.simibubi.create.content.equipment.wrench.IWrenchable;
+ import com.simibubi.create.foundation.block.ProperWaterloggedBlock;
+ import net.minecraft.core.BlockPos;
+@@ -28,9 +30,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
+ import net.minecraft.world.phys.shapes.Shapes;
+ import net.minecraft.world.phys.shapes.VoxelShape;
+ import org.jetbrains.annotations.Nullable;
+-import org.lwjgl.system.NonnullDefault;
+ 
+-@NonnullDefault
+ public class CatwalkRailingBlock extends Block implements IWrenchable, ProperWaterloggedBlock {
+   private static final VoxelShape VOXEL_NORTH = Block.box(
+           0d, 0d, 0d,
+@@ -70,7 +70,7 @@ public class CatwalkRailingBlock extends Block implements IWrenchable, ProperWat
+   @Override
+   public InteractionResult onSneakWrenched(BlockState state, UseOnContext context) {
+     BlockPos pos   = context.getClickedPos();
+-    Vec3 subbox    = context.getClickLocation().subtract(pos.getCenter());
++    Vec3 subbox    = context.getClickLocation().subtract(Vec3.atCenterOf(pos));
+     Direction face = context.getClickedFace();
+     Level level    = context.getLevel();
+     Player player  = context.getPlayer();
+@@ -178,19 +178,19 @@ public class CatwalkRailingBlock extends Block implements IWrenchable, ProperWat
+   }
+ 
+   @Override
+-  public boolean canPlaceLiquid(@Nullable Player playerEntity, BlockGetter world, BlockPos pos, BlockState state, Fluid fluid) {
+-    return !state.getValue(BlockStateProperties.WATERLOGGED) && fluid == Fluids.WATER;
++  public boolean canPlaceLiquid(@Nullable LivingEntity playerEntity, BlockGetter world, BlockPos pos, BlockState state, FluidState fluid) {
++    return !state.getValue(BlockStateProperties.WATERLOGGED) && fluid.is(Fluids.WATER);
+   }
+ 
+   // used to ensure the block doesn't leave a ghost behind if all 4 sides are gone
+   @Override
+-  public void neighborChanged (
++  protected void neighborChanged (
+           BlockState state, Level level, BlockPos pos,
+-          Block neighborBlock, BlockPos neighborPos, boolean movedByPiston
++          Block neighborBlock, @Nullable net.minecraft.world.level.redstone.Orientation orientation, boolean movedByPiston
+   ) {
+ 
+     if (isEmpty(state)) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 0);
+-    super.neighborChanged(state, level, pos, neighborBlock, neighborPos, movedByPiston);
++    super.neighborChanged(state, level, pos, neighborBlock, orientation, movedByPiston);
+   }
+ 
+   public static boolean isRailing (ItemStack test) {
+@@ -225,7 +225,7 @@ public class CatwalkRailingBlock extends Block implements IWrenchable, ProperWat
+ 
+   @Override
+   public FluidState getFluidState(BlockState state) {
+-    return state.getValue(BlockStateProperties.WATERLOGGED) ? Fluids.WATER.getSource(false) : Fluids.EMPTY.defaultFluidState();
++    return state.getValue(BlockStateProperties.WATERLOGGED) ? Fluids.WATER.getSource() : Fluids.EMPTY.defaultFluidState();
+   }
+ 
+   @Override
+diff --git a/src/main/java/com/github/talrey/createdeco/blocks/CatwalkStairBlock.java b/src/main/java/com/github/talrey/createdeco/blocks/CatwalkStairBlock.java
+index be9a298..5c407e0 100644
+--- a/src/main/java/com/github/talrey/createdeco/blocks/CatwalkStairBlock.java
++++ b/src/main/java/com/github/talrey/createdeco/blocks/CatwalkStairBlock.java
+@@ -1,5 +1,7 @@
+ package com.github.talrey.createdeco.blocks;
+ 
++
++import net.minecraft.world.entity.LivingEntity;
+ import com.github.talrey.createdeco.BlockRegistry;
+ import com.simibubi.create.content.equipment.wrench.IWrenchable;
+ import com.simibubi.create.foundation.block.ProperWaterloggedBlock;
+@@ -113,13 +115,13 @@ public class CatwalkStairBlock extends Block implements IWrenchable, ProperWater
+   }
+ 
+   @Override
+-  public boolean canPlaceLiquid(@Nullable Player playerEntity, BlockGetter world, BlockPos pos, BlockState state, Fluid fluid) {
+-    return !state.getValue(BlockStateProperties.WATERLOGGED) && fluid == Fluids.WATER;
++  public boolean canPlaceLiquid(@Nullable LivingEntity playerEntity, BlockGetter world, BlockPos pos, BlockState state, FluidState fluid) {
++    return !state.getValue(BlockStateProperties.WATERLOGGED) && fluid.is(Fluids.WATER);
+   }
+ 
+   @Override
+   public FluidState getFluidState(BlockState state) {
+-    return state.getValue(BlockStateProperties.WATERLOGGED) ? Fluids.WATER.getSource(false) : Fluids.EMPTY.defaultFluidState();
++    return state.getValue(BlockStateProperties.WATERLOGGED) ? Fluids.WATER.getSource() : Fluids.EMPTY.defaultFluidState();
+   }
+ 
+   @Override
+@@ -152,7 +154,7 @@ public class CatwalkStairBlock extends Block implements IWrenchable, ProperWater
+   @Override
+   public InteractionResult onSneakWrenched (BlockState state, UseOnContext context) {
+     BlockPos pos   = context.getClickedPos();
+-    Vec3 subbox    = context.getClickLocation().subtract(pos.getCenter());
++    Vec3 subbox    = context.getClickLocation().subtract(Vec3.atCenterOf(pos));
+     Level level    = context.getLevel();
+     Player player  = context.getPlayer();
+ 
+diff --git a/src/main/java/com/github/talrey/createdeco/blocks/CoinStackBlock.java b/src/main/java/com/github/talrey/createdeco/blocks/CoinStackBlock.java
+index a13362a..c55203d 100644
+--- a/src/main/java/com/github/talrey/createdeco/blocks/CoinStackBlock.java
++++ b/src/main/java/com/github/talrey/createdeco/blocks/CoinStackBlock.java
+@@ -83,10 +83,10 @@ public class CoinStackBlock extends Block implements ProperWaterloggedBlock {
+   }
+ 
+   @Override
+-  public BlockState updateShape (BlockState stateIn, Direction facing, BlockState facingState, LevelAccessor worldIn, BlockPos currentPos, BlockPos facingPos) {
+-    updateWater(worldIn, stateIn, currentPos);
++  protected BlockState updateShape(BlockState stateIn, net.minecraft.world.level.LevelReader worldIn, net.minecraft.world.level.ScheduledTickAccess tickAccess, BlockPos currentPos, Direction facing, BlockPos facingPos, BlockState facingState, net.minecraft.util.RandomSource random) {
++    updateWater(worldIn, tickAccess, stateIn, currentPos);
+     if (facing == Direction.DOWN && !canSupportCenter(worldIn, facingPos, Direction.UP)) return Blocks.AIR.defaultBlockState();
+-    return super.updateShape(stateIn, facing, facingState, worldIn, currentPos, facingPos);
++    return super.updateShape(stateIn, worldIn, tickAccess, currentPos, facing, facingPos, facingState, random);
+   }
+ 
+   @Nullable
+@@ -101,7 +101,7 @@ public class CoinStackBlock extends Block implements ProperWaterloggedBlock {
+   }
+ 
+   @Override
+-  public ItemStack getCloneItemStack (LevelReader level, BlockPos pos, BlockState state) {
++  protected ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData) {
+     return ItemRegistry.COINSTACKS.containsKey(material)
+       ? ItemRegistry.COINSTACKS.get(material).asStack()
+       : new ItemStack(Items.AIR);
+diff --git a/src/main/java/com/github/talrey/createdeco/blocks/DecalBlock.java b/src/main/java/com/github/talrey/createdeco/blocks/DecalBlock.java
+index 4ff3803..1729b2f 100644
+--- a/src/main/java/com/github/talrey/createdeco/blocks/DecalBlock.java
++++ b/src/main/java/com/github/talrey/createdeco/blocks/DecalBlock.java
+@@ -1,6 +1,5 @@
+ package com.github.talrey.createdeco.blocks;
+ 
+-import com.mojang.serialization.MapCodec;
+ import com.simibubi.create.content.equipment.wrench.IWrenchable;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+@@ -25,13 +24,7 @@ public class DecalBlock extends FaceAttachedHorizontalDirectionalBlock implement
+     super(properties);
+     this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(FACE, AttachFace.WALL));
+   }
+-
+-    @Override
+-    protected MapCodec<? extends FaceAttachedHorizontalDirectionalBlock> codec() {
+-        return null;
+-    }
+-
+-    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
++public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+     Direction direction = state.getValue(FACING);
+     return switch (state.getValue(FACE)) {
+       case FLOOR -> FLOOR_AABB;
+diff --git a/src/main/java/com/github/talrey/createdeco/blocks/FacadeBlock.java b/src/main/java/com/github/talrey/createdeco/blocks/FacadeBlock.java
+index a34733c..841e888 100644
+--- a/src/main/java/com/github/talrey/createdeco/blocks/FacadeBlock.java
++++ b/src/main/java/com/github/talrey/createdeco/blocks/FacadeBlock.java
+@@ -1,6 +1,5 @@
+ package com.github.talrey.createdeco.blocks;
+ 
+-import com.mojang.serialization.MapCodec;
+ import com.simibubi.create.content.equipment.wrench.IWrenchable;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+@@ -26,28 +25,22 @@ public class FacadeBlock extends MultifaceBlock implements IWrenchable, SimpleWa
+     super(properties);
+     this.registerDefaultState(this.defaultBlockState().setValue(WATERLOGGED, false));
+   }
+-
+-    @Override
+-    protected MapCodec<? extends MultifaceBlock> codec() {
+-        return null;
+-    }
+-
+-    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
++protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+     super.createBlockStateDefinition(builder);
+     builder.add(WATERLOGGED);
+   }
+ 
+-  public BlockState updateShape(BlockState state, Direction direction, BlockState neighborState, LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
++  protected BlockState updateShape(BlockState state, LevelReader level, net.minecraft.world.level.ScheduledTickAccess tickAccess, BlockPos pos, Direction direction, BlockPos neighborPos, BlockState neighborState, net.minecraft.util.RandomSource random) {
+     if (state.getValue(WATERLOGGED)) {
+-      level.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
++      tickAccess.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
+     }
+ 
+-    return super.updateShape(state, direction, neighborState, level, pos, neighborPos);
++    return super.updateShape(state, level, tickAccess, pos, direction, neighborPos, neighborState, random);
+   }
+ 
+ 
+   public FluidState getFluidState(BlockState state) {
+-    return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
++    return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
+   }
+ 
+   public boolean propagatesSkylightDown(BlockState state, BlockGetter level, BlockPos pos) {
+diff --git a/src/main/java/com/github/talrey/createdeco/blocks/HullBlock.java b/src/main/java/com/github/talrey/createdeco/blocks/HullBlock.java
+index 2477fb4..d431cfd 100644
+--- a/src/main/java/com/github/talrey/createdeco/blocks/HullBlock.java
++++ b/src/main/java/com/github/talrey/createdeco/blocks/HullBlock.java
+@@ -1,6 +1,5 @@
+ package com.github.talrey.createdeco.blocks;
+ 
+-import com.mojang.serialization.MapCodec;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.world.item.context.BlockPlaceContext;
+ import net.minecraft.world.level.BlockGetter;
+@@ -31,13 +30,7 @@ public class HullBlock extends DirectionalBlock {
+   public HullBlock (Properties props) {
+     super(props);
+   }
+-
+-    @Override
+-    protected MapCodec<? extends DirectionalBlock> codec() {
+-        return null;
+-    }
+-
+-    @Override
++@Override
+   protected void createBlockStateDefinition (StateDefinition.Builder<Block, BlockState> builder) {
+     builder.add(FACING);
+   }
+diff --git a/src/main/java/com/github/talrey/createdeco/blocks/ShippingContainerBlock.java b/src/main/java/com/github/talrey/createdeco/blocks/ShippingContainerBlock.java
+index 63cb12b..f39ee59 100644
+--- a/src/main/java/com/github/talrey/createdeco/blocks/ShippingContainerBlock.java
++++ b/src/main/java/com/github/talrey/createdeco/blocks/ShippingContainerBlock.java
+@@ -12,10 +12,11 @@ import com.simibubi.create.foundation.utility.SameSizeCombinedInvWrapper;
+ import com.tterrag.registrate.util.entry.BlockEntityEntry;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.world.item.DyeColor;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockState;
+@@ -23,10 +24,13 @@ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+-import net.neoforged.neoforge.items.ItemStackHandler;
++import com.simibubi.create.foundation.transfer.CreateItemStackHandler;
++import net.neoforged.neoforge.transfer.ResourceHandler;
++import net.neoforged.neoforge.transfer.item.ItemResource;
+ import org.jetbrains.annotations.Nullable;
+ 
++import java.util.Optional;
++
+ public class ShippingContainerBlock extends ItemVaultBlock {
+   public final DyeColor COLOR;
+ 
+@@ -71,12 +75,7 @@ public class ShippingContainerBlock extends ItemVaultBlock {
+   }
+ 
+   // Vaults are less noisy when placed in batch
+-  public static final SoundType SILENCED_METAL =
+-    new SoundType(0.1F, 1.5F,
+-      SoundEvents.NETHERITE_BLOCK_BREAK, SoundEvents.NETHERITE_BLOCK_STEP,
+-      SoundEvents.NETHERITE_BLOCK_PLACE, SoundEvents.NETHERITE_BLOCK_HIT,
+-      SoundEvents.NETHERITE_BLOCK_FALL
+-    );
++  public static final BlockSoundSet SILENCED_METAL = new BlockSoundSet(0.1F, 1.5F, SoundEvents.NETHERITE_BLOCK);
+ 
+ //    @Override
+ //    public SoundType getSoundType(BlockState state, LevelReader world, BlockPos pos, net.minecraft.world.entity.Entity entity) {
+@@ -100,7 +99,7 @@ public class ShippingContainerBlock extends ItemVaultBlock {
+ 
+       for (BlockEntityEntry<Entity> vault : BlockRegistry.CONTAINER_ENTITIES.values()) {
+         event.registerBlockEntity(
+-                Capabilities.ItemHandler.BLOCK,
++                Capabilities.Item.BLOCK,
+                 vault.get(),
+                 (be, context) -> {
+                   be.initCapability();
+@@ -179,7 +178,8 @@ public class ShippingContainerBlock extends ItemVaultBlock {
+       }
+ 
+       boolean alongZ = ShippingContainerBlock.getVaultBlockAxis(getBlockState()) == Direction.Axis.Z;
+-      IItemHandlerModifiable[] invs = new IItemHandlerModifiable[length * radius * radius];
++      @SuppressWarnings("unchecked")
++      ResourceHandler<ItemResource>[] invs = new ResourceHandler[length * radius * radius];
+       for (int yOffset = 0; yOffset < length; yOffset++) {
+         for (int xOffset = 0; xOffset < radius; xOffset++) {
+           for (int zOffset = 0; zOffset < radius; zOffset++) {
+@@ -188,7 +188,7 @@ public class ShippingContainerBlock extends ItemVaultBlock {
+             Entity vaultAt =
+                     ConnectivityHandler.partAt(getType(), getLevel(), vaultPos);
+             invs[yOffset * radius * radius + xOffset * radius + zOffset] =
+-                    vaultAt != null ? vaultAt.inventory : new ItemStackHandler();
++                    vaultAt != null ? vaultAt.inventory : new CreateItemStackHandler();
+           }
+         }
+       }
+diff --git a/src/main/java/com/github/talrey/createdeco/blocks/SupportBlock.java b/src/main/java/com/github/talrey/createdeco/blocks/SupportBlock.java
+index 28aa590..1c9e779 100644
+--- a/src/main/java/com/github/talrey/createdeco/blocks/SupportBlock.java
++++ b/src/main/java/com/github/talrey/createdeco/blocks/SupportBlock.java
+@@ -1,17 +1,16 @@
+ package com.github.talrey.createdeco.blocks;
+ 
+-import com.mojang.serialization.MapCodec;
++
++import net.minecraft.world.entity.LivingEntity;
+ import com.simibubi.create.foundation.block.ProperWaterloggedBlock;
+ import com.simibubi.create.foundation.placement.PoleHelper;
+-import net.createmod.catnip.placement.IPlacementHelper;
+-import net.createmod.catnip.placement.PlacementHelpers;
+-import net.createmod.catnip.placement.PlacementOffset;
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import net.createmod.catnip.api.placement.IPlacementHelper;
++import net.createmod.catnip.api.placement.PlacementHelpers;
++import net.createmod.catnip.api.placement.PlacementOffset;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.InteractionResult;
+-import net.minecraft.world.ItemInteractionResult;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.ItemStack;
+@@ -65,7 +64,7 @@ public class SupportBlock extends DirectionalBlock implements ProperWaterloggedB
+   private static final VoxelShape Y = Shapes.join(UP,    DOWN,  BooleanOp.OR);
+   private static final VoxelShape Z = Shapes.join(NORTH, SOUTH, BooleanOp.OR);
+ 
+-  private static final int placementHelperId = PlacementHelpers.register(new SupportBlock.PlacementHelper());
++  private static final IPlacementHelper placementHelper = PlacementHelpers.register(new SupportBlock.PlacementHelper());
+ 
+   public SupportBlock (Properties props) {
+     super(props);
+@@ -73,26 +72,20 @@ public class SupportBlock extends DirectionalBlock implements ProperWaterloggedB
+             .setValue(WATERLOGGED, false));
+   }
+ 
+-    @Override
+-    protected MapCodec<? extends DirectionalBlock> codec() {
+-        return null;
+-    }
+-
+     @Override
+   protected void createBlockStateDefinition (StateDefinition.Builder<Block, BlockState> builder) {
+     builder.add(BlockStateProperties.WATERLOGGED, FACING);
+   }
+ 
+   @Override
+-  protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level world, BlockPos pos, Player player, InteractionHand hand, BlockHitResult ray) {
++  protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level world, BlockPos pos, Player player, InteractionHand hand, BlockHitResult ray) {
+     ItemStack heldItem = player.getItemInHand(hand);
+ 
+-    IPlacementHelper placementHelper = PlacementHelpers.get(placementHelperId);
+     if (!placementHelper.matchesItem(heldItem))
+-      return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
++      return InteractionResult.TRY_WITH_EMPTY_HAND;
+ 
+     return placementHelper.getOffset(player, world, state, pos, ray)
+-      .placeInWorld(world, ((BlockItem) heldItem.getItem()), player, hand, ray);
++      .placeInLevel(world, ((BlockItem) heldItem.getItem()), player, hand, ray);
+   }
+ 
+   @Nullable
+@@ -106,13 +99,13 @@ public class SupportBlock extends DirectionalBlock implements ProperWaterloggedB
+   }
+ 
+   @Override
+-  public boolean canPlaceLiquid(@Nullable Player playerEntity, BlockGetter world, BlockPos pos, BlockState state, Fluid fluid) {
+-    return !state.getValue(BlockStateProperties.WATERLOGGED) && fluid == Fluids.WATER;
++  public boolean canPlaceLiquid(@Nullable LivingEntity playerEntity, BlockGetter world, BlockPos pos, BlockState state, FluidState fluid) {
++    return !state.getValue(BlockStateProperties.WATERLOGGED) && fluid.is(Fluids.WATER);
+   }
+ 
+   @Override
+   public FluidState getFluidState (BlockState state) {
+-    return state.getValue(BlockStateProperties.WATERLOGGED) ? Fluids.WATER.getSource(false) : Fluids.EMPTY.defaultFluidState();
++    return state.getValue(BlockStateProperties.WATERLOGGED) ? Fluids.WATER.getSource() : Fluids.EMPTY.defaultFluidState();
+   }
+ 
+   @Override
+@@ -143,7 +136,6 @@ public class SupportBlock extends DirectionalBlock implements ProperWaterloggedB
+     return false;
+   }
+ 
+-  @MethodsReturnNonnullByDefault
+   private static class PlacementHelper extends PoleHelper<Direction> {
+     public PlacementHelper() {
+       super(state -> SupportBlock.isSupportBlock(state.getBlock()),
+diff --git a/src/main/java/com/github/talrey/createdeco/blocks/SupportWedgeBlock.java b/src/main/java/com/github/talrey/createdeco/blocks/SupportWedgeBlock.java
+index db0d432..e9ff315 100644
+--- a/src/main/java/com/github/talrey/createdeco/blocks/SupportWedgeBlock.java
++++ b/src/main/java/com/github/talrey/createdeco/blocks/SupportWedgeBlock.java
+@@ -12,7 +12,7 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+ import net.minecraft.world.level.block.state.properties.BooleanProperty;
+-import net.minecraft.world.level.block.state.properties.DirectionProperty;
++import net.minecraft.world.level.block.state.properties.EnumProperty;
+ import net.minecraft.world.level.block.state.properties.IntegerProperty;
+ import net.minecraft.world.level.material.FluidState;
+ import net.minecraft.world.level.material.Fluids;
+@@ -22,7 +22,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
+ import org.jetbrains.annotations.Nullable;
+ 
+ public class SupportWedgeBlock extends Block implements IWrenchable, SimpleWaterloggedBlock {
+-    public static final DirectionProperty FACING;
++    public static final EnumProperty<Direction> FACING;
+     public static final IntegerProperty ORIENTATION = IntegerProperty.create("orientation", 1, 4);
+     public static final BooleanProperty WATERLOGGED;
+     protected static final VoxelShape NORTH_1_AABB;
+@@ -149,15 +149,16 @@ public class SupportWedgeBlock extends Block implements IWrenchable, SimpleWater
+         return null;
+     }
+ 
+-    public BlockState updateShape(BlockState state, Direction direction, BlockState neighborState, LevelAccessor level, BlockPos currentPos, BlockPos neighborPos) {
++    @Override
++    protected BlockState updateShape(BlockState state, net.minecraft.world.level.LevelReader level, net.minecraft.world.level.ScheduledTickAccess tickAccess, BlockPos currentPos, Direction direction, BlockPos neighborPos, BlockState neighborState, net.minecraft.util.RandomSource random) {
+         if (state.getValue(WATERLOGGED)) {
+-            level.scheduleTick(currentPos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
++            tickAccess.scheduleTick(currentPos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
+         }
+-        return super.updateShape(state, direction, neighborState, level, currentPos, neighborPos);
++        return super.updateShape(state, level, tickAccess, currentPos, direction, neighborPos, neighborState, random);
+     }
+ 
+     public FluidState getFluidState(BlockState state) {
+-        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
++        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
+     }
+ 
+     static {
+diff --git a/src/main/java/com/github/talrey/createdeco/connected/CatwalkCTBehaviour.java b/src/main/java/com/github/talrey/createdeco/connected/CatwalkCTBehaviour.java
+index cf7d52b..2017a2b 100644
+--- a/src/main/java/com/github/talrey/createdeco/connected/CatwalkCTBehaviour.java
++++ b/src/main/java/com/github/talrey/createdeco/connected/CatwalkCTBehaviour.java
+@@ -5,7 +5,7 @@ import com.simibubi.create.foundation.block.connected.ConnectedTextureBehaviour;
+ import com.simibubi.create.foundation.block.connected.SimpleCTBehaviour;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+-import net.minecraft.world.level.BlockAndTintGetter;
++import net.minecraft.client.renderer.block.BlockAndTintGetter;
+ import net.minecraft.world.level.block.state.BlockState;
+ 
+ import java.util.function.Supplier;
+diff --git a/src/main/java/com/github/talrey/createdeco/connected/ShippingContainerCTBehavior.java b/src/main/java/com/github/talrey/createdeco/connected/ShippingContainerCTBehavior.java
+index 22f627c..37ee04c 100644
+--- a/src/main/java/com/github/talrey/createdeco/connected/ShippingContainerCTBehavior.java
++++ b/src/main/java/com/github/talrey/createdeco/connected/ShippingContainerCTBehavior.java
+@@ -8,7 +8,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.item.DyeColor;
+-import net.minecraft.world.level.BlockAndTintGetter;
++import net.minecraft.client.renderer.block.BlockAndTintGetter;
+ import net.minecraft.world.level.block.state.BlockState;
+ import org.jetbrains.annotations.Nullable;
+ 
+diff --git a/src/main/java/com/github/talrey/createdeco/connected/SpriteShifts.java b/src/main/java/com/github/talrey/createdeco/connected/SpriteShifts.java
+index 3af96de..48299d5 100644
+--- a/src/main/java/com/github/talrey/createdeco/connected/SpriteShifts.java
++++ b/src/main/java/com/github/talrey/createdeco/connected/SpriteShifts.java
+@@ -6,9 +6,9 @@ import com.simibubi.create.foundation.block.connected.AllCTTypes;
+ import com.simibubi.create.foundation.block.connected.CTSpriteShiftEntry;
+ import com.simibubi.create.foundation.block.connected.CTSpriteShifter;
+ import com.simibubi.create.foundation.block.connected.CTType;
+-import net.createmod.catnip.data.Couple;
+-import net.createmod.catnip.platform.CatnipServices;
+-import net.minecraft.resources.ResourceLocation;
++import net.createmod.catnip.api.data.Couple;
++import net.createmod.catnip.api.platform.services.PlatformHelper;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.DyeColor;
+ 
+ import java.util.HashMap;
+@@ -39,26 +39,26 @@ public class SpriteShifts {
+ 
+     for (String metal : ItemRegistry.METAL_TYPES.keySet()) {
+       String path = "block/palettes/sheet_metal/" + metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_sheet_metal";
+-      ResourceLocation blockTexture     = ResourceLocation.fromNamespaceAndPath(CreateDecoMod.MOD_ID, path);
+-      ResourceLocation connectedTexture = ResourceLocation.fromNamespaceAndPath(CreateDecoMod.MOD_ID, path + "_connected");
++      Identifier blockTexture     = Identifier.fromNamespaceAndPath(CreateDecoMod.MOD_ID, path);
++      Identifier connectedTexture = Identifier.fromNamespaceAndPath(CreateDecoMod.MOD_ID, path + "_connected");
+       SHEET_METAL_SIDES.put(metal, make(AllCTTypes.VERTICAL, blockTexture, connectedTexture));
+ 
+       path = "block/palettes/catwalks/" + metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_catwalk";
+-      blockTexture     = ResourceLocation.fromNamespaceAndPath(CreateDecoMod.MOD_ID, path);
+-      connectedTexture = ResourceLocation.fromNamespaceAndPath(CreateDecoMod.MOD_ID, path + "_connected");
++      blockTexture     = Identifier.fromNamespaceAndPath(CreateDecoMod.MOD_ID, path);
++      connectedTexture = Identifier.fromNamespaceAndPath(CreateDecoMod.MOD_ID, path + "_connected");
+       CATWALK_TOPS.put(metal, make(AllCTTypes.OMNIDIRECTIONAL, blockTexture, connectedTexture));
+ 
+       path = "block/palettes/windows/" + metal.toLowerCase(Locale.ROOT).replaceAll(" ", "_") + "_window";
+-      blockTexture     = ResourceLocation.fromNamespaceAndPath(CreateDecoMod.MOD_ID, path);
+-      connectedTexture = ResourceLocation.fromNamespaceAndPath(CreateDecoMod.MOD_ID, path + "_connected");
++      blockTexture     = Identifier.fromNamespaceAndPath(CreateDecoMod.MOD_ID, path);
++      connectedTexture = Identifier.fromNamespaceAndPath(CreateDecoMod.MOD_ID, path + "_connected");
+       METAL_WINDOWS.put(metal, make(AllCTTypes.VERTICAL, blockTexture, connectedTexture));
+     }
+   }
+ 
+-  private static CTSpriteShiftEntry make (CTType type, ResourceLocation blockTexture, ResourceLocation connectedTexture) {
++  private static CTSpriteShiftEntry make (CTType type, Identifier blockTexture, Identifier connectedTexture) {
+     String key = blockTexture + "->" + connectedTexture + "+" + type.getId();
+     CTSpriteShiftEntry entry = new CTSpriteShiftEntry(type);
+-    if (CatnipServices.PLATFORM.getEnv().isClient())
++    if (PlatformHelper.INSTANCE.getEnv().isClient())
+       entry.set(blockTexture, connectedTexture);
+     return entry;
+   }
+@@ -68,7 +68,7 @@ public class SpriteShifts {
+     final String prefixed = "block/palettes/shipping_containers/" + color + "/vault_" + face;
+       return Couple.createWithContext(medium -> {
+         CTSpriteShiftEntry entry = new CTSpriteShiftEntry(AllCTTypes.RECTANGLE);
+-        if (CatnipServices.PLATFORM.getEnv().isClient())
++        if (PlatformHelper.INSTANCE.getEnv().isClient())
+           entry.set(CreateDecoMod.id(prefixed + "_small"),
+                     CreateDecoMod.id(medium ? prefixed + "_medium" : prefixed + "_large")
+           );
+diff --git a/src/main/java/com/github/talrey/createdeco/items/CatwalkBlockItem.java b/src/main/java/com/github/talrey/createdeco/items/CatwalkBlockItem.java
+index 9459086..4d88522 100644
+--- a/src/main/java/com/github/talrey/createdeco/items/CatwalkBlockItem.java
++++ b/src/main/java/com/github/talrey/createdeco/items/CatwalkBlockItem.java
+@@ -1,10 +1,9 @@
+ package com.github.talrey.createdeco.items;
+ 
+ import com.github.talrey.createdeco.blocks.CatwalkBlock;
+-import net.createmod.catnip.placement.IPlacementHelper;
+-import net.createmod.catnip.placement.PlacementHelpers;
+-import net.createmod.catnip.placement.PlacementOffset;
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import net.createmod.catnip.api.placement.IPlacementHelper;
++import net.createmod.catnip.api.placement.PlacementHelpers;
++import net.createmod.catnip.api.placement.PlacementOffset;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.InteractionResult;
+@@ -20,11 +19,11 @@ import java.util.List;
+ import java.util.function.Predicate;
+ 
+ public class CatwalkBlockItem extends BlockItem {
+-  private final int placementHelperID;
++  private final IPlacementHelper placementHelper;
+ 
+   public CatwalkBlockItem (CatwalkBlock block, Properties props) {
+     super(block, props);
+-    placementHelperID = PlacementHelpers.register(new CatwalkHelper());
++    placementHelper = PlacementHelpers.register(new CatwalkHelper());
+   }
+ 
+   @Override
+@@ -35,15 +34,14 @@ public class CatwalkBlockItem extends BlockItem {
+     Player player  = ctx.getPlayer();
+ 
+     BlockState state        = world.getBlockState(pos);
+-    IPlacementHelper helper = PlacementHelpers.get(placementHelperID);
++    IPlacementHelper helper = placementHelper;
+     BlockHitResult ray = new BlockHitResult(ctx.getClickLocation(), face, pos, true);
+     if (helper.matchesState(state) && player != null) {
+-      return helper.getOffset(player, world, state, pos, ray).placeInWorld(world, this, player, ctx.getHand(), ray).result();
++      return helper.getOffset(player, world, state, pos, ray).placeInLevel(world, this, player, ctx.getHand(), ray);
+     }
+     return super.useOn(ctx);
+   }
+ 
+-  @MethodsReturnNonnullByDefault
+   public static class CatwalkHelper implements IPlacementHelper {
+     @Override
+     public Predicate<ItemStack> getItemPredicate () {
+@@ -59,7 +57,7 @@ public class CatwalkBlockItem extends BlockItem {
+     public PlacementOffset getOffset(Player player, Level world, BlockState state, BlockPos pos, BlockHitResult ray) {
+       Direction face = ray.getDirection();
+       if (face.getAxis() != Direction.Axis.Y) {
+-        return PlacementOffset.success(pos.offset(face.getNormal()), offsetState -> offsetState);
++        return PlacementOffset.success(pos.offset(face.getUnitVec3i()), offsetState -> offsetState);
+       }
+       List<Direction> dirs = IPlacementHelper.orderedByDistanceExceptAxis(pos, ray.getLocation(), Direction.Axis.Y);
+       for (Direction dir : dirs) {
+diff --git a/src/main/java/com/github/talrey/createdeco/items/CatwalkStairBlockItem.java b/src/main/java/com/github/talrey/createdeco/items/CatwalkStairBlockItem.java
+index 606d708..bf8eb3a 100644
+--- a/src/main/java/com/github/talrey/createdeco/items/CatwalkStairBlockItem.java
++++ b/src/main/java/com/github/talrey/createdeco/items/CatwalkStairBlockItem.java
+@@ -2,10 +2,9 @@ package com.github.talrey.createdeco.items;
+ 
+ import com.github.talrey.createdeco.blocks.CatwalkBlock;
+ import com.github.talrey.createdeco.blocks.CatwalkStairBlock;
+-import net.createmod.catnip.placement.IPlacementHelper;
+-import net.createmod.catnip.placement.PlacementHelpers;
+-import net.createmod.catnip.placement.PlacementOffset;
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import net.createmod.catnip.api.placement.IPlacementHelper;
++import net.createmod.catnip.api.placement.PlacementHelpers;
++import net.createmod.catnip.api.placement.PlacementOffset;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.InteractionResult;
+@@ -22,11 +21,11 @@ import java.util.List;
+ import java.util.function.Predicate;
+ 
+ public class CatwalkStairBlockItem extends BlockItem {
+-  private final int placementHelperID;
++  private final IPlacementHelper placementHelper;
+ 
+   public CatwalkStairBlockItem (CatwalkStairBlock block, Properties props) {
+     super(block, props);
+-    placementHelperID = PlacementHelpers.register(new CatwalkStairBlockItem.CatwalkHelper());
++    placementHelper = PlacementHelpers.register(new CatwalkStairBlockItem.CatwalkHelper());
+   }
+ 
+   @Override
+@@ -37,16 +36,15 @@ public class CatwalkStairBlockItem extends BlockItem {
+     Player player  = ctx.getPlayer();
+ 
+     BlockState state        = world.getBlockState(pos);
+-    IPlacementHelper helper = PlacementHelpers.get(placementHelperID);
++    IPlacementHelper helper = placementHelper;
+     BlockHitResult ray = new BlockHitResult(ctx.getClickLocation(), face, pos, true);
+     if (helper.matchesState(state) && player != null && !player.isShiftKeyDown()) {
+       return helper.getOffset(player, world, state, pos, ray)
+-        .placeInWorld(world, this, player, ctx.getHand(), ray).result();
++        .placeInLevel(world, this, player, ctx.getHand(), ray);
+     }
+     return super.useOn(ctx);
+   }
+ 
+-  @MethodsReturnNonnullByDefault
+   public static class CatwalkHelper implements IPlacementHelper {
+     @Override
+     public Predicate<ItemStack> getItemPredicate () {
+@@ -61,7 +59,7 @@ public class CatwalkStairBlockItem extends BlockItem {
+     @Override
+     public PlacementOffset getOffset(Player player, Level world, BlockState state, BlockPos pos, BlockHitResult ray) {
+ //      if (face.getAxis() != Direction.Axis.Y) {
+-//        return PlacementOffset.success(pos.offset(face.getNormal()), offsetState -> offsetState);
++//        return PlacementOffset.success(pos.offset(face.getUnitVec3i()), offsetState -> offsetState);
+ //      }
+       List<Direction> dirs = IPlacementHelper.orderedByDistanceExceptAxis(pos, ray.getLocation(), Direction.Axis.Y);
+       for (Direction dir : dirs) {
+diff --git a/src/main/java/com/github/talrey/createdeco/items/CoinStackItem.java b/src/main/java/com/github/talrey/createdeco/items/CoinStackItem.java
+index 109b15b..2773a4c 100644
+--- a/src/main/java/com/github/talrey/createdeco/items/CoinStackItem.java
++++ b/src/main/java/com/github/talrey/createdeco/items/CoinStackItem.java
+@@ -41,7 +41,7 @@ public class CoinStackItem extends Item {
+       return true;
+     }
+     else {
+-      BlockPos offset = ctx.getClickedPos().offset(ctx.getClickedFace().getNormal());
++      BlockPos offset = ctx.getClickedPos().relative(ctx.getClickedFace());
+       target = ctx.getLevel().getBlockState(offset);
+       if (target.canBeReplaced(bictx)) {
+         if (!CoinStackBlock.canSurvive(ctx.getLevel(), offset)) return false;
+@@ -60,7 +60,7 @@ public class CoinStackItem extends Item {
+     if (placeBlock (ctx)) {
+       ctx.getItemInHand().shrink(1);
+       ctx.getLevel().playSound(
+-        null, ctx.getClickedPos(), SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 1f, 1f
++        null, ctx.getClickedPos(), SoundEvents.CHAIN.placeSound().orElseThrow().value(), SoundSource.BLOCKS, 1f, 1f
+       );
+       return InteractionResult.SUCCESS;
+     }
+diff --git a/src/main/java/com/github/talrey/createdeco/items/RailingBlockItem.java b/src/main/java/com/github/talrey/createdeco/items/RailingBlockItem.java
+index 5310efa..07183ef 100644
+--- a/src/main/java/com/github/talrey/createdeco/items/RailingBlockItem.java
++++ b/src/main/java/com/github/talrey/createdeco/items/RailingBlockItem.java
+@@ -3,10 +3,9 @@ package com.github.talrey.createdeco.items;
+ import com.github.talrey.createdeco.BlockRegistry;
+ import com.github.talrey.createdeco.blocks.CatwalkRailingBlock;
+ import com.github.talrey.createdeco.blocks.CatwalkStairBlock;
+-import net.createmod.catnip.placement.IPlacementHelper;
+-import net.createmod.catnip.placement.PlacementHelpers;
+-import net.createmod.catnip.placement.PlacementOffset;
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import net.createmod.catnip.api.placement.IPlacementHelper;
++import net.createmod.catnip.api.placement.PlacementHelpers;
++import net.createmod.catnip.api.placement.PlacementOffset;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.sounds.SoundSource;
+@@ -25,11 +24,11 @@ import java.util.List;
+ import java.util.function.Predicate;
+ 
+ public class RailingBlockItem extends BlockItem {
+-  private final int placementHelperID;
++  private final IPlacementHelper placementHelper;
+ 
+   public RailingBlockItem (CatwalkRailingBlock block, Properties props) {
+     super(block, props);
+-    placementHelperID = PlacementHelpers.register(new RailingHelper());
++    placementHelper = PlacementHelpers.register(new RailingHelper());
+   }
+ 
+   @Override
+@@ -41,7 +40,7 @@ public class RailingBlockItem extends BlockItem {
+     ItemStack stack = ctx.getItemInHand();
+ 
+     BlockState state        = level.getBlockState(pos);
+-    IPlacementHelper helper = PlacementHelpers.get(placementHelperID);
++    IPlacementHelper helper = placementHelper;
+     BlockHitResult ray = new BlockHitResult(ctx.getClickLocation(), face, pos, true);
+ 
+     if (player == null) return InteractionResult.PASS;
+@@ -62,9 +61,12 @@ public class RailingBlockItem extends BlockItem {
+ 
+ 
+       if (state.getValue(left ? CatwalkStairBlock.RAILING_LEFT : CatwalkStairBlock.RAILING_RIGHT)) return InteractionResult.PASS;
+-      var soundType = state.getSoundType();
++      var soundSet = state.getSounds(level, pos, player);
++      var placeSound = this.getPlaceSound(state, level, pos, player);
+       level.setBlock(pos, state.setValue(left ? CatwalkStairBlock.RAILING_LEFT : CatwalkStairBlock.RAILING_RIGHT, true), 3);
+-      level.playSound(player, pos, this.getPlaceSound(state), SoundSource.BLOCKS, (soundType.getVolume() + 1.0F) / 2.0F, soundType.getPitch() * 0.8F);
++      if (placeSound != null) {
++        level.playSound(player, pos, placeSound.value(), SoundSource.BLOCKS, (soundSet.volume() + 1.0F) / 2.0F, soundSet.pitch() * 0.8F);
++      }
+       level.gameEvent(GameEvent.BLOCK_PLACE, pos, GameEvent.Context.of(player, state));
+       if (!player.getAbilities().instabuild) {
+         stack.shrink(1);
+@@ -75,17 +77,20 @@ public class RailingBlockItem extends BlockItem {
+     PlacementOffset offset = null;
+     if (helper.matchesState(state)) {
+       offset = helper.getOffset(player, level, state, pos, ray);
+-      //return offset.placeInWorld(world, this, player, ctx.getHand(), ray);
++      //return offset.placeInLevel(world, this, player, ctx.getHand(), ray);
+     }
+ 
+     if (offset != null && offset.isSuccessful() && !player.isShiftKeyDown() //&& railMatchTest
+     ) {
+       state = offset.getGhostState(); //level.getBlockState(offset.getBlockPos());
+       var offsetPos = offset.getBlockPos();
+-      var soundType = state.getSoundType();
++      var soundSet = state.getSounds(level, offsetPos, player);
++      var placeSound = this.getPlaceSound(state, level, offsetPos, player);
+ 
+       level.setBlock(offsetPos, offset.getTransform().apply(state), 3);
+-      level.playSound(player, offsetPos, this.getPlaceSound(state), SoundSource.BLOCKS, (soundType.getVolume() + 1.0F) / 2.0F, soundType.getPitch() * 0.8F);
++      if (placeSound != null) {
++        level.playSound(player, offsetPos, placeSound.value(), SoundSource.BLOCKS, (soundSet.volume() + 1.0F) / 2.0F, soundSet.pitch() * 0.8F);
++      }
+       level.gameEvent(GameEvent.BLOCK_PLACE, offsetPos, GameEvent.Context.of(player, state));
+       if (!player.getAbilities().instabuild) {
+         stack.shrink(1);
+@@ -96,7 +101,6 @@ public class RailingBlockItem extends BlockItem {
+     return super.useOn(ctx);
+   }
+ 
+-  @MethodsReturnNonnullByDefault
+   public static class RailingHelper implements IPlacementHelper {
+     @Override
+     public Predicate<ItemStack> getItemPredicate () {
+diff --git a/src/main/java/com/github/talrey/createdeco/items/ShippingContainerBlockItem.java b/src/main/java/com/github/talrey/createdeco/items/ShippingContainerBlockItem.java
+index 6a3e134..d1cda5a 100644
+--- a/src/main/java/com/github/talrey/createdeco/items/ShippingContainerBlockItem.java
++++ b/src/main/java/com/github/talrey/createdeco/items/ShippingContainerBlockItem.java
+@@ -5,7 +5,7 @@ import com.github.talrey.createdeco.LoaderUtil;
+ import com.github.talrey.createdeco.blocks.ShippingContainerBlock;
+ import com.simibubi.create.api.connectivity.ConnectivityHandler;
+ import com.simibubi.create.content.logistics.vault.ItemVaultItem;
+-import net.createmod.catnip.math.VecHelper;
++import net.createmod.catnip.api.math.VecHelper;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.InteractionResult;
+diff --git a/src/main/resources/createdeco-common.mixins.json b/src/main/resources/createdeco-common.mixins.json
+index 0a954e9..9614e50 100644
+--- a/src/main/resources/createdeco-common.mixins.json
++++ b/src/main/resources/createdeco-common.mixins.json
+@@ -2,7 +2,7 @@
+   "required": true,
+   "minVersion": "0.8",
+   "package": "com.github.talrey.createdeco.mixin",
+-  "compatibilityLevel": "JAVA_17",
++  "compatibilityLevel": "JAVA_25",
+   "client": [
+   ],
+   "mixins": [
+diff --git a/src/main/resources/createdeco.mixins.json b/src/main/resources/createdeco.mixins.json
+index c15ac25..b111b22 100644
+--- a/src/main/resources/createdeco.mixins.json
++++ b/src/main/resources/createdeco.mixins.json
+@@ -2,7 +2,7 @@
+   "required": true,
+   "minVersion": "0.8",
+   "package": "com.github.talrey.createdeco.mixin.forge",
+-  "compatibilityLevel": "JAVA_17",
++  "compatibilityLevel": "JAVA_25",
+   "client": [
+   ],
+   "mixins": [
+diff --git a/src/main/resources/data/createdeco/recipe/placard.json b/src/main/resources/data/createdeco/recipe/placard.json
+index b29d409..9b996ae 100644
+--- a/src/main/resources/data/createdeco/recipe/placard.json
++++ b/src/main/resources/data/createdeco/recipe/placard.json
+@@ -3,12 +3,8 @@
+   "category": "misc",
+   "group": "dye_placard",
+   "ingredients": [
+-    {
+-      "tag": "createdeco:placards"
+-    },
+-    {
+-      "item": "minecraft:white_dye"
+-    }
++    "#createdeco:placards",
++    "minecraft:white_dye"
+   ],
+   "result": {
+     "count": 1,
+diff --git a/src/main/resources/data/createdeco/recipe/pressing/andesite_sheet.json b/src/main/resources/data/createdeco/recipe/pressing/andesite_sheet.json
+index 5bd72ee..197a193 100644
+--- a/src/main/resources/data/createdeco/recipe/pressing/andesite_sheet.json
++++ b/src/main/resources/data/createdeco/recipe/pressing/andesite_sheet.json
+@@ -1,13 +1,11 @@
+ {
+   "type": "create:pressing",
+   "ingredients": [
+-    {
+-      "item": "create:andesite_alloy"
+-    }
++    "create:andesite_alloy"
+   ],
+   "results": [
+     {
+       "id": "createdeco:andesite_sheet"
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/createdeco/recipe/pressing/coins/brass_coin.json b/src/main/resources/data/createdeco/recipe/pressing/coins/brass_coin.json
+index 7e6f084..9782fc1 100644
+--- a/src/main/resources/data/createdeco/recipe/pressing/coins/brass_coin.json
++++ b/src/main/resources/data/createdeco/recipe/pressing/coins/brass_coin.json
+@@ -1,13 +1,11 @@
+ {
+   "type": "create:pressing",
+   "ingredients": [
+-    {
+-      "item": "create:brass_nugget"
+-    }
++    "create:brass_nugget"
+   ],
+   "results": [
+     {
+       "id": "createdeco:brass_coin"
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/createdeco/recipe/pressing/coins/copper_coin.json b/src/main/resources/data/createdeco/recipe/pressing/coins/copper_coin.json
+index 2feedd3..8015c13 100644
+--- a/src/main/resources/data/createdeco/recipe/pressing/coins/copper_coin.json
++++ b/src/main/resources/data/createdeco/recipe/pressing/coins/copper_coin.json
+@@ -1,13 +1,11 @@
+ {
+   "type": "create:pressing",
+   "ingredients": [
+-    {
+-      "item": "create:copper_nugget"
+-    }
++    "create:copper_nugget"
+   ],
+   "results": [
+     {
+       "id": "createdeco:copper_coin"
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/createdeco/recipe/pressing/coins/gold_coin.json b/src/main/resources/data/createdeco/recipe/pressing/coins/gold_coin.json
+index cf03a49..c1c06b7 100644
+--- a/src/main/resources/data/createdeco/recipe/pressing/coins/gold_coin.json
++++ b/src/main/resources/data/createdeco/recipe/pressing/coins/gold_coin.json
+@@ -1,13 +1,11 @@
+ {
+   "type": "create:pressing",
+   "ingredients": [
+-    {
+-      "item": "minecraft:gold_nugget"
+-    }
++    "minecraft:gold_nugget"
+   ],
+   "results": [
+     {
+       "id": "createdeco:gold_coin"
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/createdeco/recipe/pressing/coins/industrial_iron_coin.json b/src/main/resources/data/createdeco/recipe/pressing/coins/industrial_iron_coin.json
+index d0cd825..6bf183c 100644
+--- a/src/main/resources/data/createdeco/recipe/pressing/coins/industrial_iron_coin.json
++++ b/src/main/resources/data/createdeco/recipe/pressing/coins/industrial_iron_coin.json
+@@ -1,13 +1,11 @@
+ {
+   "type": "create:pressing",
+   "ingredients": [
+-    {
+-      "item": "createdeco:industrial_iron_nugget"
+-    }
++    "createdeco:industrial_iron_nugget"
+   ],
+   "results": [
+     {
+       "id": "createdeco:industrial_iron_coin"
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/createdeco/recipe/pressing/coins/iron_coin.json b/src/main/resources/data/createdeco/recipe/pressing/coins/iron_coin.json
+index c59d6af..003d387 100644
+--- a/src/main/resources/data/createdeco/recipe/pressing/coins/iron_coin.json
++++ b/src/main/resources/data/createdeco/recipe/pressing/coins/iron_coin.json
+@@ -1,13 +1,11 @@
+ {
+   "type": "create:pressing",
+   "ingredients": [
+-    {
+-      "item": "minecraft:iron_nugget"
+-    }
++    "minecraft:iron_nugget"
+   ],
+   "results": [
+     {
+       "id": "createdeco:iron_coin"
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/createdeco/recipe/pressing/coins/netherite_coin.json b/src/main/resources/data/createdeco/recipe/pressing/coins/netherite_coin.json
+index a8a8394..5fd958e 100644
+--- a/src/main/resources/data/createdeco/recipe/pressing/coins/netherite_coin.json
++++ b/src/main/resources/data/createdeco/recipe/pressing/coins/netherite_coin.json
+@@ -1,13 +1,11 @@
+ {
+   "type": "create:pressing",
+   "ingredients": [
+-    {
+-      "item": "createdeco:netherite_nugget"
+-    }
++    "createdeco:netherite_nugget"
+   ],
+   "results": [
+     {
+       "id": "createdeco:netherite_coin"
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/createdeco/recipe/pressing/coins/zinc_coin.json b/src/main/resources/data/createdeco/recipe/pressing/coins/zinc_coin.json
+index ad86833..63f01fe 100644
+--- a/src/main/resources/data/createdeco/recipe/pressing/coins/zinc_coin.json
++++ b/src/main/resources/data/createdeco/recipe/pressing/coins/zinc_coin.json
+@@ -1,13 +1,11 @@
+ {
+   "type": "create:pressing",
+   "ingredients": [
+-    {
+-      "item": "create:zinc_nugget"
+-    }
++    "create:zinc_nugget"
+   ],
+   "results": [
+     {
+       "id": "createdeco:zinc_coin"
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/createdeco/recipe/pressing/industrial_iron_sheet.json b/src/main/resources/data/createdeco/recipe/pressing/industrial_iron_sheet.json
+index 2d14767..dca8364 100644
+--- a/src/main/resources/data/createdeco/recipe/pressing/industrial_iron_sheet.json
++++ b/src/main/resources/data/createdeco/recipe/pressing/industrial_iron_sheet.json
+@@ -1,13 +1,11 @@
+ {
+   "type": "create:pressing",
+   "ingredients": [
+-    {
+-      "item": "createdeco:industrial_iron_ingot"
+-    }
++    "createdeco:industrial_iron_ingot"
+   ],
+   "results": [
+     {
+       "id": "createdeco:industrial_iron_sheet"
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/createdeco/recipe/pressing/zinc_sheet.json b/src/main/resources/data/createdeco/recipe/pressing/zinc_sheet.json
+index 644af29..cc6789b 100644
+--- a/src/main/resources/data/createdeco/recipe/pressing/zinc_sheet.json
++++ b/src/main/resources/data/createdeco/recipe/pressing/zinc_sheet.json
+@@ -1,13 +1,11 @@
+ {
+   "type": "create:pressing",
+   "ingredients": [
+-    {
+-      "item": "create:zinc_ingot"
+-    }
++    "create:zinc_ingot"
+   ],
+   "results": [
+     {
+       "id": "createdeco:zinc_sheet"
+     }
+   ]
+-}
+\ No newline at end of file
++}

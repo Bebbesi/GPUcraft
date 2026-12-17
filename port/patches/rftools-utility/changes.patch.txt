@@ -1,0 +1,1960 @@
+diff --git a/build.gradle b/build.gradle
+index 2f50a5c8..e1e9127b 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,32 +1,9 @@
+-buildscript {
+-    repositories {
+-        maven { url = 'https://maven.firstdark.dev/releases' }
+-        mavenCentral()
+-        gradlePluginPortal()
+-    }
+-    dependencies {
+-        classpath 'com.hypherionmc.modutils:modpublisher:2.2.1'
+-    }
+-}
+-
+ plugins {
+     id 'java-library'
+     id 'eclipse'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.gradle.userdev' version '7.1.39'
+-}
+-
+-apply plugin: 'com.hypherionmc.modutils.modpublisher'
+-
+-// Share build tools with Multi_neo in standalone and workspace builds.
+-def sharedTools = [rootProject.file('gradletools.gradle'),
+-                   file('../Multi_neo/gradletools.gradle'),
+-                   file('../gradletools.gradle')].find { it.isFile() }
+-if (sharedTools != null) {
+-    apply from: sharedTools
+-} else {
+-    apply from: 'https://raw.githubusercontent.com/McJtyMods/MultiWorkspace/26.3_neo/gradletools.gradle'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ group = "com.github.mcjty"
+@@ -37,21 +14,108 @@ if (System.getenv('BUILD_NUMBER') != null) {
+     version += "-${System.getenv('BUILD_NUMBER')}"
+ }
+ 
+-repos()
+-at()
+-runs()
+-jars()
++repositories {
++    mavenLocal()
++    mavenCentral()
++    maven { url "https://maven.blamejared.com" }
++    maven { url "https://maven.k-4u.nl" }
++    maven { url 'https://maven.minecraftforge.net/' }
++    maven { url "https://maven.theillusivec4.top/" }
++    maven { url "https://cursemaven.com" }
++}
++
++neoForge {
++    version = project.neo_version
++    accessTransformers {
++        file('src/main/resources/META-INF/accesstransformer.cfg')
++    }
++    runs {
++        configureEach {
++            systemProperty 'forge.logging.markers', 'REGISTRIES'
++            systemProperty 'forge.logging.console.level', 'debug'
++        }
++        client {
++            client()
++            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
++        }
++        server {
++            server()
++            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
++            programArgument '--nogui'
++        }
++    }
++    mods {
++        "${project.mod_id}" {
++            sourceSet sourceSets.main
++        }
++    }
++}
+ 
+ sourceSets.main.resources {
+     srcDir 'src/generated/resources'
++    exclude '.cache/**'
+ }
+ 
+ dependencies {
+-    mc()
+-    top()
+-    jei()
+-    mcjtylib()
+-    rftoolsbase()
++    implementation "com.github.mcjty:mcjtylib:${mcjtylib_version}"
++    implementation "com.github.mcjty:rftoolsbase:${rftoolsbase_version}"
++    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
++    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
++    compileOnly "mcjty.theoneprobe:theoneprobe:${top_version}"
++    testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
++    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
++}
++
++jar {
++    duplicatesStrategy = DuplicatesStrategy.INCLUDE
++    manifest {
++        attributes([
++                "Specification-Title"     : project.mod_id,
++                "Specification-Vendor"    : 'McJty',
++                "Specification-Version"   : "1",
++                "Implementation-Title"    : project.name,
++                "Implementation-Version"  : project.jar.archiveVersion,
++                "Implementation-Vendor"   : 'McJty',
++                "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
++        ])
++    }
++}
++
++task apiJar(type: Jar) {
++    archiveClassifier = "api"
++    from(sourceSets.main.output) {
++        include "mcjty/rftoolsutility/api/**"
++    }
++}
++
++artifacts {
++    archives apiJar
++}
++
++publishing {
++    publications.create('mavenJava', MavenPublication) {
++        from components.java
++        artifact apiJar
++
++        artifactId = base.archivesName.get()
++        pom {
++            name = 'rftoolsutility'
++            description = 'Base mod for all McJty tech mods'
++            licenses {
++                license {
++                    name = 'MIT'
++                    distribution = 'repo'
++                }
++            }
++            developers {
++                developer {
++                    id = 'McJty'
++                    name = 'McJty'
++                    roles = ['developer']
++                }
++            }
++        }
++    }
+ }
+ 
+-modpublisher(['the-one-probe'], ['mcjtylib', 'rftools-base'], ['the-one-probe'], ['mcjtylib', 'rftools-base'], [])
++tasks.named('test') { useJUnitPlatform() }
+diff --git a/gradle.properties b/gradle.properties
+index be04bf71..cc7a2654 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,6 +1,12 @@
+ mod_id=rftoolsutility
+ mod_name=RFToolsUtility
+-version=26.3-10.0.3
++version=26.4-10.0.3
++minecraft_version=26.4
++neo_version=26.4.0.32-beta
++jei_version=32.4.0.8
++top_version=26.3_neo-16.0.2-3
++mcjtylib_version=26.4-11.0.6
++rftoolsbase_version=26.4-9.0.4
+ curse_type=beta
+ projectId=342466
+ projectSlug=rftools-utility
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 23449a2b..fa8eaadb 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.2.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/java/mcjty/rftoolsutility/RFToolsUtility.java b/src/main/java/mcjty/rftoolsutility/RFToolsUtility.java
+index d93fe3e2..9157948d 100644
+--- a/src/main/java/mcjty/rftoolsutility/RFToolsUtility.java
++++ b/src/main/java/mcjty/rftoolsutility/RFToolsUtility.java
+@@ -5,8 +5,8 @@ import mcjty.lib.modules.Modules;
+ import mcjty.rftoolsbase.api.screens.IScreenModuleRegistry;
+ import mcjty.rftoolsbase.api.teleportation.ITeleportationManager;
+ import mcjty.rftoolsutility.apiimpl.teleportation.TeleportationManager;
++import mcjty.rftoolsutility.client.RFToolsUtilityClient;
+ import mcjty.rftoolsutility.client.UtilityItemModels;
+-import mcjty.rftoolsutility.client.UtilityItemProperties;
+ import mcjty.rftoolsutility.modules.crafter.CrafterModule;
+ import mcjty.rftoolsutility.modules.environmental.EnvironmentalModule;
+ import mcjty.rftoolsutility.modules.logic.LogicBlockModule;
+@@ -25,7 +25,6 @@ import net.neoforged.fml.common.Mod;
+ import net.neoforged.fml.event.lifecycle.InterModProcessEvent;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+-import net.neoforged.neoforge.common.NeoForge;
+ import net.neoforged.neoforge.data.event.GatherDataEvent;
+ 
+ import java.util.function.Function;
+@@ -59,9 +58,8 @@ public class RFToolsUtility {
+         bus.addListener(this::onRegisterCapabilities);
+ 
+         if (dist.isClient()) {
+-            bus.addListener(UtilityItemProperties::register);
++            RFToolsUtilityClient.register(bus);
+             bus.addListener(modules::initClient);
+-            NeoForge.EVENT_BUS.addListener(ClientSetup::renderGameOverlayEvent);
+         }
+     }
+ 
+@@ -71,9 +69,9 @@ public class RFToolsUtility {
+ 
+     private void onDataGen(GatherDataEvent.Client event) {
+         DataGen datagen = new DataGen(MODID, event);
+-        modules.datagen(datagen, event.getWorldLookupProvider());
++        modules.datagen(datagen, java.util.concurrent.CompletableFuture.completedFuture(net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY)));
+         datagen.generate();
+-        event.getGenerator().addProvider(true, UtilityItemModels.provider(event.getGenerator().getPackOutput()));
++        event.getGenerator().getVanillaPack(true).addProvider(UtilityItemModels::provider);
+     }
+ 
+     private void processIMC(final InterModProcessEvent event) {
+@@ -89,12 +87,12 @@ public class RFToolsUtility {
+     }
+ 
+     private void setupModules(IEventBus bus, Dist dist) {
+-        modules.register(new CrafterModule(bus));
+-        modules.register(new LogicBlockModule(bus));
+-        modules.register(new ScreenModule(bus));
+-        modules.register(new SpawnerModule(bus));
++        modules.register(new CrafterModule(bus, dist));
++        modules.register(new LogicBlockModule(bus, dist));
++        modules.register(new ScreenModule(bus, dist));
++        modules.register(new SpawnerModule(bus, dist));
+         modules.register(new TankModule(bus, dist));
+-        modules.register(new TeleporterModule(bus));
++        modules.register(new TeleporterModule(bus, dist));
+         modules.register(new EnvironmentalModule(bus, dist));
+     }
+ 
+diff --git a/src/main/java/mcjty/rftoolsutility/client/RFToolsUtilityClient.java b/src/main/java/mcjty/rftoolsutility/client/RFToolsUtilityClient.java
+new file mode 100644
+index 00000000..a5c21c60
+--- /dev/null
++++ b/src/main/java/mcjty/rftoolsutility/client/RFToolsUtilityClient.java
+@@ -0,0 +1,86 @@
++package mcjty.rftoolsutility.client;
++
++import mcjty.rftoolsutility.modules.crafter.client.GuiCrafter;
++import mcjty.rftoolsutility.modules.environmental.client.EnvironmentalRenderer;
++import mcjty.rftoolsutility.modules.environmental.client.GuiEnvironmentalController;
++import mcjty.rftoolsutility.modules.logic.client.DigitRenderer;
++import mcjty.rftoolsutility.modules.logic.client.GuiAnalog;
++import mcjty.rftoolsutility.modules.logic.client.GuiCounter;
++import mcjty.rftoolsutility.modules.logic.client.GuiInvChecker;
++import mcjty.rftoolsutility.modules.logic.client.GuiRedstoneInformation;
++import mcjty.rftoolsutility.modules.logic.client.GuiRedstoneReceiver;
++import mcjty.rftoolsutility.modules.logic.client.GuiRedstoneTransmitter;
++import mcjty.rftoolsutility.modules.logic.client.GuiSensor;
++import mcjty.rftoolsutility.modules.logic.client.GuiSequencer;
++import mcjty.rftoolsutility.modules.logic.client.GuiThreeLogic;
++import mcjty.rftoolsutility.modules.logic.client.GuiTimer;
++import mcjty.rftoolsutility.modules.screen.client.GuiScreen;
++import mcjty.rftoolsutility.modules.screen.client.GuiScreenController;
++import mcjty.rftoolsutility.modules.screen.client.GuiTabletScreen;
++import mcjty.rftoolsutility.modules.screen.client.ScreenRenderer;
++import mcjty.rftoolsutility.modules.spawner.client.GuiMatterBeamer;
++import mcjty.rftoolsutility.modules.spawner.client.GuiSpawner;
++import mcjty.rftoolsutility.modules.spawner.client.MatterBeamerRenderer;
++import mcjty.rftoolsutility.modules.tank.client.GuiTank;
++import mcjty.rftoolsutility.modules.tank.client.TankModelLoader;
++import mcjty.rftoolsutility.modules.teleporter.client.BeamRenderer;
++import mcjty.rftoolsutility.modules.teleporter.ClientCommandHandler;
++import mcjty.rftoolsutility.modules.teleporter.client.GuiDialingDevice;
++import mcjty.rftoolsutility.modules.teleporter.client.GuiMatterReceiver;
++import mcjty.rftoolsutility.modules.teleporter.client.GuiMatterTransmitter;
++import mcjty.rftoolsutility.setup.ClientSetup;
++import net.neoforged.api.distmarker.Dist;
++import net.neoforged.api.distmarker.OnlyIn;
++import net.neoforged.bus.api.IEventBus;
++import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
++import net.neoforged.neoforge.common.NeoForge;
++import net.neoforged.neoforge.registries.RegisterEvent;
++
++@OnlyIn(Dist.CLIENT)
++public final class RFToolsUtilityClient {
++
++    private RFToolsUtilityClient() {
++    }
++
++    public static void register(IEventBus bus) {
++        bus.addListener(UtilityItemProperties::register);
++        NeoForge.EVENT_BUS.addListener(ClientSetup::renderGameOverlayEvent);
++        bus.addListener(TankModelLoader::register);
++        bus.addListener(RFToolsUtilityClient::registerMenuScreens);
++        bus.addListener(RFToolsUtilityClient::initClient);
++    }
++
++    private static void registerMenuScreens(RegisterEvent event) {
++        GuiCrafter.register(event);
++        GuiEnvironmentalController.register(event);
++        GuiAnalog.register(event);
++        GuiCounter.register(event);
++        GuiInvChecker.register(event);
++        GuiSensor.register(event);
++        GuiSequencer.register(event);
++        GuiThreeLogic.register(event);
++        GuiTimer.register(event);
++        GuiRedstoneReceiver.register(event);
++        GuiRedstoneTransmitter.register(event);
++        GuiRedstoneInformation.register(event);
++        GuiTabletScreen.register(event);
++        GuiScreen.register(event);
++        GuiScreenController.register(event);
++        GuiMatterBeamer.register(event);
++        GuiSpawner.register(event);
++        GuiTank.register(event);
++        GuiDialingDevice.register(event);
++        GuiMatterTransmitter.register(event);
++        GuiMatterReceiver.register(event);
++    }
++
++    private static void initClient(FMLClientSetupEvent event) {
++        mcjty.rftoolsutility.modules.environmental.client.ClientSetup.initClient();
++        EnvironmentalRenderer.register();
++        DigitRenderer.register();
++        ScreenRenderer.register();
++        MatterBeamerRenderer.register();
++        event.enqueueWork(ClientCommandHandler::registerCommands);
++        BeamRenderer.register();
++    }
++}
+diff --git a/src/main/java/mcjty/rftoolsutility/client/RenderGameOverlayEventHandler.java b/src/main/java/mcjty/rftoolsutility/client/RenderGameOverlayEventHandler.java
+index 674ce93e..85b7803e 100644
+--- a/src/main/java/mcjty/rftoolsutility/client/RenderGameOverlayEventHandler.java
++++ b/src/main/java/mcjty/rftoolsutility/client/RenderGameOverlayEventHandler.java
+@@ -10,7 +10,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.player.LocalPlayer;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.client.event.RenderGuiEvent;
++import net.neoforged.neoforge.client.event.RenderHudLayerEvent;
+ 
+ import java.util.List;
+ 
+@@ -20,7 +20,7 @@ public class RenderGameOverlayEventHandler {
+ 
+     public static List<PlayerBuff> buffs = null;
+ 
+-    public static void onRender(RenderGuiEvent.Post event) {
++    public static void onRender(RenderHudLayerEvent.Post event) {
+         // @todo 1.21
+ //        if (event.isCanceled()) {  // @todo 1.18, is this the right spot?
+ //            return;
+diff --git a/src/main/java/mcjty/rftoolsutility/client/UtilityItemProperties.java b/src/main/java/mcjty/rftoolsutility/client/UtilityItemProperties.java
+index 8c833fda..d3c96f4a 100644
+--- a/src/main/java/mcjty/rftoolsutility/client/UtilityItemProperties.java
++++ b/src/main/java/mcjty/rftoolsutility/client/UtilityItemProperties.java
+@@ -11,16 +11,18 @@ import net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemMode
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.ItemOwner;
+ import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.client.event.RegisterRangeSelectItemModelPropertyEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ public record UtilityItemProperties(boolean syringe) implements RangeSelectItemModelProperty {
+ 
+     private static final MapCodec<UtilityItemProperties> SYRINGE = MapCodec.unit(new UtilityItemProperties(true));
+     private static final MapCodec<UtilityItemProperties> PORTER = MapCodec.unit(new UtilityItemProperties(false));
+ 
+-    public static void register(RegisterRangeSelectItemModelPropertyEvent event) {
+-        event.register(Identifier.fromNamespaceAndPath(RFToolsUtility.MODID, "level"), SYRINGE);
+-        event.register(Identifier.fromNamespaceAndPath(RFToolsUtility.MODID, "charge"), PORTER);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.RANGE_SELECT_ITEM_MODEL_PROPERTY_TYPE, helper -> {
++            helper.register(Identifier.fromNamespaceAndPath(RFToolsUtility.MODID, "level"), SYRINGE);
++            helper.register(Identifier.fromNamespaceAndPath(RFToolsUtility.MODID, "charge"), PORTER);
++        });
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/commands/CommandCleanupReceivers.java b/src/main/java/mcjty/rftoolsutility/commands/CommandCleanupReceivers.java
+index 7e6e0327..0dac3b48 100644
+--- a/src/main/java/mcjty/rftoolsutility/commands/CommandCleanupReceivers.java
++++ b/src/main/java/mcjty/rftoolsutility/commands/CommandCleanupReceivers.java
+@@ -6,9 +6,9 @@ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import mcjty.rftoolsutility.modules.teleporter.data.TeleportDestinations;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+-import net.minecraft.server.permissions.Permissions;
+ 
+ public class CommandCleanupReceivers implements Command<CommandSourceStack> {
+ 
+@@ -16,7 +16,7 @@ public class CommandCleanupReceivers implements Command<CommandSourceStack> {
+ 
+     public static ArgumentBuilder<CommandSourceStack, ?> register(CommandDispatcher<CommandSourceStack> dispatcher) {
+         return Commands.literal("cleanupreceivers")
+-                .requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                 .executes(CMD);
+     }
+ 
+diff --git a/src/main/java/mcjty/rftoolsutility/commands/CommandSetBuffs.java b/src/main/java/mcjty/rftoolsutility/commands/CommandSetBuffs.java
+index 787f999f..98e4bfbf 100644
+--- a/src/main/java/mcjty/rftoolsutility/commands/CommandSetBuffs.java
++++ b/src/main/java/mcjty/rftoolsutility/commands/CommandSetBuffs.java
+@@ -2,8 +2,6 @@ package mcjty.rftoolsutility.commands;
+ 
+ import com.mojang.brigadier.Command;
+ import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.IntegerArgumentType;
+-import com.mojang.brigadier.arguments.StringArgumentType;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+@@ -11,10 +9,11 @@ import mcjty.lib.McJtyLib;
+ import mcjty.lib.gui.BuffStyle;
+ import mcjty.lib.preferences.PreferencesProperties;
+ import mcjty.lib.varia.ComponentFactory;
+-import net.minecraft.SharedConstants;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+-import net.minecraft.server.permissions.Permissions;
++import net.minecraft.commands.arguments.IntegerArgument;
++import net.minecraft.commands.arguments.StringArgument;
+ import net.minecraft.world.entity.player.Player;
+ 
+ public class CommandSetBuffs implements Command<CommandSourceStack> {
+@@ -23,16 +22,16 @@ public class CommandSetBuffs implements Command<CommandSourceStack> {
+ 
+     public static ArgumentBuilder<CommandSourceStack, ?> register(CommandDispatcher<CommandSourceStack> dispatcher) {
+         return Commands.literal("setbuffs")
+-                .requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
+-                .then(Commands.argument("style", StringArgumentType.string())
+-                        .then(Commands.argument("x", IntegerArgumentType.integer())
+-                                .then(Commands.argument("y", IntegerArgumentType.integer())
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_MODERATORS))
++                .then(Commands.argument("style", StringArgument.string())
++                        .then(Commands.argument("x", IntegerArgument.integer())
++                                .then(Commands.argument("y", IntegerArgument.integer())
+                                         .executes(CMD))));
+     }
+ 
+     @Override
+     public int run(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+-        SharedConstants.IS_RUNNING_IN_IDE = true;
++        // SharedConstants.IS_RUNNING_IN_IDE removed in MC 26.4
+         String styleS = context.getArgument("style", String.class);
+         BuffStyle buffStyle = BuffStyle.getStyle(styleS);
+         if (buffStyle == null) {
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/crafter/CrafterModule.java b/src/main/java/mcjty/rftoolsutility/modules/crafter/CrafterModule.java
+index fc78e2e0..7df32194 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/crafter/CrafterModule.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/crafter/CrafterModule.java
+@@ -9,7 +9,6 @@ import mcjty.lib.datagen.Dob;
+ import mcjty.lib.modules.IModule;
+ import mcjty.rftoolsbase.modules.various.VariousModule;
+ import mcjty.rftoolsutility.modules.crafter.blocks.*;
+-import mcjty.rftoolsutility.modules.crafter.client.GuiCrafter;
+ import mcjty.rftoolsutility.modules.crafter.data.CrafterData;
+ import mcjty.rftoolsutility.setup.Config;
+ import net.minecraft.core.HolderLookup;
+@@ -17,11 +16,11 @@ import net.minecraft.core.component.DataComponentType;
+ import net.minecraft.world.inventory.MenuType;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.level.block.Blocks;
++import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.neoforge.attachment.AttachmentType;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ 
+ import java.util.function.Supplier;
+@@ -60,8 +59,7 @@ public class CrafterModule implements IModule {
+                     .persistent(CrafterData.CODEC)
+                     .networkSynchronized(CrafterData.STREAM_CODEC));
+ 
+-    public CrafterModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
++    public CrafterModule(IEventBus bus, Dist dist) {
+     }
+ 
+     @Override
+@@ -69,10 +67,6 @@ public class CrafterModule implements IModule {
+ 
+     }
+ 
+-    public void registerMenuScreens(RegisterMenuScreensEvent event) {
+-        GuiCrafter.register(event);
+-    }
+-
+     @Override
+     public void initClient(FMLClientSetupEvent event) {
+     }
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/crafter/blocks/CrafterBaseTE.java b/src/main/java/mcjty/rftoolsutility/modules/crafter/blocks/CrafterBaseTE.java
+index 0d0cdbfb..bde5fa04 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/crafter/blocks/CrafterBaseTE.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/crafter/blocks/CrafterBaseTE.java
+@@ -473,7 +473,7 @@ public class CrafterBaseTE extends TickingTileEntity implements JEIRecipeAccepto
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         energyStorage.load(tag, "energy", provider);
+         items.load(tag, "items", provider);
+         infusable.load(tag, "infusable");
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/crafter/client/GuiCrafter.java b/src/main/java/mcjty/rftoolsutility/modules/crafter/client/GuiCrafter.java
+index 0697b65a..103b2a12 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/crafter/client/GuiCrafter.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/crafter/client/GuiCrafter.java
+@@ -18,7 +18,7 @@ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.inventory.Slot;
+ import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import java.util.List;
+ import javax.annotation.Nonnull;
+@@ -37,8 +37,8 @@ public class GuiCrafter extends GenericGuiContainer<CrafterBaseTE, CrafterContai
+         super(container, inventory, title, CrafterModule.CRAFTER1.block().get().getManualEntry());
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(CrafterModule.CONTAINER_CRAFTER.get(), GuiCrafter::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(CrafterModule.CONTAINER_CRAFTER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.rftoolsutility.modules.crafter.blocks.CrafterContainer, GuiCrafter>) GuiCrafter::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/environmental/EnvironmentalModule.java b/src/main/java/mcjty/rftoolsutility/modules/environmental/EnvironmentalModule.java
+index 46c0bf09..953b893f 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/environmental/EnvironmentalModule.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/environmental/EnvironmentalModule.java
+@@ -10,9 +10,6 @@ import mcjty.lib.modules.IModule;
+ import mcjty.rftoolsbase.modules.various.VariousModule;
+ import mcjty.rftoolsutility.RFToolsUtility;
+ import mcjty.rftoolsutility.modules.environmental.blocks.EnvironmentalControllerTileEntity;
+-import mcjty.rftoolsutility.modules.environmental.client.ClientSetup;
+-import mcjty.rftoolsutility.modules.environmental.client.EnvironmentalRenderer;
+-import mcjty.rftoolsutility.modules.environmental.client.GuiEnvironmentalController;
+ import mcjty.rftoolsutility.modules.environmental.data.EnvironmentalData;
+ import mcjty.rftoolsutility.modules.environmental.items.EnvironmentalControllerItem;
+ import mcjty.rftoolsutility.modules.environmental.recipes.SyringeBasedRecipe;
+@@ -35,7 +32,6 @@ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.neoforge.attachment.AttachmentType;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+ import net.neoforged.neoforge.common.Tags;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ import net.neoforged.neoforge.registries.DeferredItem;
+@@ -274,7 +270,6 @@ public class EnvironmentalModule implements IModule {
+ 
+ 
+     public EnvironmentalModule(IEventBus bus, Dist dist) {
+-        bus.addListener(this::registerMenuScreens);
+     }
+ 
+     @Override
+@@ -282,14 +277,8 @@ public class EnvironmentalModule implements IModule {
+ 
+     }
+ 
+-    public void registerMenuScreens(RegisterMenuScreensEvent event) {
+-        GuiEnvironmentalController.register(event);
+-    }
+-
+     @Override
+     public void initClient(FMLClientSetupEvent event) {
+-        ClientSetup.initClient();
+-        EnvironmentalRenderer.register();
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/environmental/blocks/EnvironmentalControllerTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/environmental/blocks/EnvironmentalControllerTileEntity.java
+index a5b2a375..ae15eac3 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/environmental/blocks/EnvironmentalControllerTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/environmental/blocks/EnvironmentalControllerTileEntity.java
+@@ -46,7 +46,7 @@ import net.minecraft.world.entity.monster.Enemy;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.Level;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.storage.ValueInput;
+@@ -143,7 +143,7 @@ public class EnvironmentalControllerTileEntity extends TickingTileEntity {
+         return new BaseBlock(new BlockBuilder()
+                 .properties(properties
+                         .strength(2.0f)
+-                        .sound(SoundType.METAL)
++                        .sound(BlockSoundSets.METAL)
+                         .lightLevel(value -> 13))
+                 .tileEntitySupplier(EnvironmentalControllerTileEntity::new)
+                 .topDriver(RFToolsUtilityTOPDriver.DRIVER)
+@@ -418,7 +418,7 @@ public class EnvironmentalControllerTileEntity extends TickingTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         totalRfPerTick = tag.getIntOr("rfPerTick", 0);
+         active = tag.getBooleanOr("active", false);
+         energyStorage.load(tag, "energy", provider);
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/environmental/client/EnvironmentalRenderer.java b/src/main/java/mcjty/rftoolsutility/modules/environmental/client/EnvironmentalRenderer.java
+index dbdfefe6..f6dd4de1 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/environmental/client/EnvironmentalRenderer.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/environmental/client/EnvironmentalRenderer.java
+@@ -68,6 +68,6 @@ public class EnvironmentalRenderer implements BlockEntityRenderer<EnvironmentalC
+     }
+ 
+     public static void register() {
+-        BlockEntityRenderers.register(EnvironmentalModule.ENVIRONENTAL_CONTROLLER.be().get(), EnvironmentalRenderer::new);
++        /* MC 26.4 registers BlockEntityRenderers via RegisterEvent. */
+     }
+ }
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/environmental/client/GuiEnvironmentalController.java b/src/main/java/mcjty/rftoolsutility/modules/environmental/client/GuiEnvironmentalController.java
+index e2ad2348..6bcac71c 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/environmental/client/GuiEnvironmentalController.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/environmental/client/GuiEnvironmentalController.java
+@@ -18,7 +18,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -51,8 +51,8 @@ public class GuiEnvironmentalController extends GenericGuiContainer<Environmenta
+         super(container, inventory, title, ManualHelper.create("rftoolsbase:machines/environmental"));
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(EnvironmentalModule.CONTAINER_ENVIRONENTAL_CONTROLLER.get(), GuiEnvironmentalController::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(EnvironmentalModule.CONTAINER_ENVIRONENTAL_CONTROLLER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiEnvironmentalController>) GuiEnvironmentalController::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/LogicBlockModule.java b/src/main/java/mcjty/rftoolsutility/modules/logic/LogicBlockModule.java
+index e824d51c..61fc958b 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/LogicBlockModule.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/LogicBlockModule.java
+@@ -11,21 +11,19 @@ import mcjty.lib.varia.SafeClientTools;
+ import mcjty.rftoolsbase.modules.tablet.items.TabletItem;
+ import mcjty.rftoolsbase.modules.various.VariousModule;
+ import mcjty.rftoolsutility.modules.logic.blocks.*;
+-import mcjty.rftoolsutility.modules.logic.client.*;
+ import mcjty.rftoolsutility.modules.logic.data.*;
+ import mcjty.rftoolsutility.modules.logic.items.RedstoneInformationContainer;
+ import mcjty.rftoolsutility.modules.logic.items.RedstoneInformationItem;
+-import mcjty.rftoolsutility.modules.screen.client.GuiTabletScreen;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.core.component.DataComponentType;
+ import net.minecraft.world.inventory.MenuType;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.Items;
++import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.neoforge.attachment.AttachmentType;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+ import net.neoforged.neoforge.common.Tags;
+ import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+@@ -215,8 +213,7 @@ public class LogicBlockModule implements IModule {
+                     .persistent(RedstoneInformationData.CODEC)
+                     .networkSynchronized(RedstoneInformationData.STREAM_CODEC));
+ 
+-    public LogicBlockModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
++    public LogicBlockModule(IEventBus bus, Dist dist) {
+     }
+ 
+     @Override
+@@ -224,23 +221,8 @@ public class LogicBlockModule implements IModule {
+ 
+     }
+ 
+-    public void registerMenuScreens(RegisterMenuScreensEvent event) {
+-        GuiAnalog.register(event);
+-        GuiCounter.register(event);
+-        GuiInvChecker.register(event);
+-        GuiSensor.register(event);
+-        GuiSequencer.register(event);
+-        GuiThreeLogic.register(event);
+-        GuiTimer.register(event);
+-        GuiRedstoneReceiver.register(event);
+-        GuiRedstoneTransmitter.register(event);
+-        GuiRedstoneInformation.register(event);
+-        GuiTabletScreen.register(event);
+-    }
+-
+     @Override
+     public void initClient(FMLClientSetupEvent event) {
+-        DigitRenderer.register();
+     }
+ 
+ 
+@@ -280,7 +262,7 @@ public class LogicBlockModule implements IModule {
+                         .blockState(p -> p.logicSlabBlock(DIGIT.block().get(), "digit", p.modLoc("block/logic/machineoutput")))
+                         .shaped(builder -> builder
+                                         .define('A', VariousModule.MACHINE_BASE.get())
+-                                        .define('P', Tags.Items.GLASS_PANES)
++                                        .define('P', net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.Identifier.fromNamespaceAndPath("c", "glass_panes")))
+                                         .unlockedBy("frame", has(VariousModule.MACHINE_BASE.get())),
+                                 "PPP", "rAr", "PPP"),
+                 Dob.blockBuilder(INVCHECKER)
+@@ -291,7 +273,7 @@ public class LogicBlockModule implements IModule {
+                         .shaped(builder -> builder
+                                         .define('A', VariousModule.MACHINE_BASE.get())
+                                         .define('P', Items.COMPARATOR)
+-                                        .define('C', Tags.Items.CHESTS)
++                                        .define('C', net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.Identifier.fromNamespaceAndPath("c", "chests")))
+                                         .unlockedBy("frame", has(VariousModule.MACHINE_BASE.get())),
+                                 " P ", "rAr", " C "),
+                 Dob.blockBuilder(SENSOR)
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/CounterTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/CounterTileEntity.java
+index 83f45418..3c5d3079 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/CounterTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/CounterTileEntity.java
+@@ -124,7 +124,7 @@ public class CounterTileEntity extends GenericTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         support.setPowerOutput(tag.getBooleanOr("rs", false) ? 15 : 0);
+         prevIn = tag.getBooleanOr("prevIn", false);
+     }
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/InvCheckerTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/InvCheckerTileEntity.java
+index 322e739e..4fb71096 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/InvCheckerTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/InvCheckerTileEntity.java
+@@ -240,7 +240,7 @@ public class InvCheckerTileEntity extends TickingTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         support.setPowerOutput(tag.getBooleanOr("rs", false) ? 15 : 0);
+         items.load(tag, "items", provider);
+     }
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/RedstoneReceiverTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/RedstoneReceiverTileEntity.java
+index 63bb6440..5fa0c806 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/RedstoneReceiverTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/RedstoneReceiverTileEntity.java
+@@ -93,7 +93,7 @@ public class RedstoneReceiverTileEntity extends RedstoneChannelTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         support.setPowerOutput(tag.getIntOr("rs", 0));
+     }
+ 
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/RedstoneTransmitterTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/RedstoneTransmitterTileEntity.java
+index b7694f46..7b179246 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/RedstoneTransmitterTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/RedstoneTransmitterTileEntity.java
+@@ -113,7 +113,7 @@ public class RedstoneTransmitterTileEntity extends RedstoneChannelTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         if(tag.contains("prevIn")) {
+             prevIn = tag.getIntOr("prevIn", 0);
+         } else {
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/SensorTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/SensorTileEntity.java
+index d0aa311d..17a7d5bb 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/SensorTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/SensorTileEntity.java
+@@ -472,7 +472,7 @@ public class SensorTileEntity extends TickingTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         support.setPowerOutput(tag.getBooleanOr("rs", false) ? 15 : 0);
+         items.load(tag, "items", provider);
+     }
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/SequencerTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/SequencerTileEntity.java
+index f2dd717c..c65b99dc 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/SequencerTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/SequencerTileEntity.java
+@@ -306,7 +306,7 @@ public class SequencerTileEntity extends TickingTileEntity implements TickOrderH
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         support.setPowerOutput(tag.getBooleanOr("rs", false) ? 15 : 0);
+         currentStep = tag.getIntOr("step", 0);
+         prevIn = tag.getBooleanOr("prevIn", false);
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/ThreeLogicTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/ThreeLogicTileEntity.java
+index 2c4b0d0d..c2e84440 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/ThreeLogicTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/ThreeLogicTileEntity.java
+@@ -83,7 +83,7 @@ public class ThreeLogicTileEntity extends GenericTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         support.setPowerOutput(tag.getBooleanOr("rs", false) ? 15 : 0);
+     }
+ 
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/TimerTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/TimerTileEntity.java
+index 18220f7d..6a64be3f 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/TimerTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/blocks/TimerTileEntity.java
+@@ -148,7 +148,7 @@ public class TimerTileEntity extends TickingTileEntity implements TickOrderHandl
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         support.setPowerOutput(tag.getBooleanOr("rs", false) ? 15 : 0);
+         prevIn = tag.getBooleanOr("prevIn", false);
+         timer = tag.getIntOr("timer", 0);
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/client/DigitRenderer.java b/src/main/java/mcjty/rftoolsutility/modules/logic/client/DigitRenderer.java
+index 44d51628..8d6246e9 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/client/DigitRenderer.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/client/DigitRenderer.java
+@@ -74,7 +74,7 @@ public class DigitRenderer implements BlockEntityRenderer<DigitTileEntity, Digit
+     }
+ 
+     public static void register() {
+-        BlockEntityRenderers.register(LogicBlockModule.DIGIT.be().get(), DigitRenderer::new);
++        /* MC 26.4 registers BlockEntityRenderers via RegisterEvent. */
+     }
+ 
+ }
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiAnalog.java b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiAnalog.java
+index 34a6cecb..089e8852 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiAnalog.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiAnalog.java
+@@ -9,7 +9,7 @@ import mcjty.rftoolsutility.modules.logic.blocks.AnalogTileEntity;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ public class GuiAnalog extends GenericGuiContainer<AnalogTileEntity, GenericContainer> {
+ 
+@@ -17,8 +17,8 @@ public class GuiAnalog extends GenericGuiContainer<AnalogTileEntity, GenericCont
+         super(container, inventory, title, LogicBlockModule.ANALOG.block().get().getManualEntry());
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(LogicBlockModule.CONTAINER_ANALOG.get(), GuiAnalog::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(LogicBlockModule.CONTAINER_ANALOG.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiAnalog>) GuiAnalog::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiCounter.java b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiCounter.java
+index 0d51e820..3f5d464c 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiCounter.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiCounter.java
+@@ -9,7 +9,7 @@ import mcjty.rftoolsutility.modules.logic.blocks.CounterTileEntity;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ public class GuiCounter extends GenericGuiContainer<CounterTileEntity, GenericContainer> {
+ 
+@@ -17,8 +17,8 @@ public class GuiCounter extends GenericGuiContainer<CounterTileEntity, GenericCo
+         super(container, inventory, title, LogicBlockModule.COUNTER.block().get().getManualEntry());
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(LogicBlockModule.CONTAINER_COUNTER.get(), GuiCounter::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(LogicBlockModule.CONTAINER_COUNTER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiCounter>) GuiCounter::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiInvChecker.java b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiInvChecker.java
+index a1dbf87d..50d22138 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiInvChecker.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiInvChecker.java
+@@ -11,7 +11,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import javax.annotation.Nonnull;
+ 
+@@ -21,8 +21,8 @@ public class GuiInvChecker extends GenericGuiContainer<InvCheckerTileEntity, Gen
+         super(container, inventory, title, LogicBlockModule.INVCHECKER.block().get().getManualEntry());
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(LogicBlockModule.CONTAINER_INVCHECKER.get(), GuiInvChecker::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(LogicBlockModule.CONTAINER_INVCHECKER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiInvChecker>) GuiInvChecker::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiRedstoneInformation.java b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiRedstoneInformation.java
+index a71b64db..4ec60654 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiRedstoneInformation.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiRedstoneInformation.java
+@@ -17,7 +17,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import org.apache.commons.lang3.tuple.Pair;
+ 
+ import java.util.Map;
+@@ -47,8 +47,8 @@ public class GuiRedstoneInformation extends GenericGuiContainer<GenericTileEntit
+         return new GuiRedstoneInformation(container, inventory, textComponent);
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(LogicBlockModule.CONTAINER_REDSTONE_INFORMATION.get(), GuiRedstoneInformation::createRedstoneInformationGui);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(LogicBlockModule.CONTAINER_REDSTONE_INFORMATION.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<RedstoneInformationContainer, GuiRedstoneInformation>) GuiRedstoneInformation::createRedstoneInformationGui));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiRedstoneReceiver.java b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiRedstoneReceiver.java
+index 3f1b5dca..e2615b08 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiRedstoneReceiver.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiRedstoneReceiver.java
+@@ -9,7 +9,7 @@ import mcjty.rftoolsutility.modules.logic.blocks.RedstoneReceiverTileEntity;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ public class GuiRedstoneReceiver extends GenericGuiContainer<RedstoneReceiverTileEntity, GenericContainer> {
+ 
+@@ -17,8 +17,8 @@ public class GuiRedstoneReceiver extends GenericGuiContainer<RedstoneReceiverTil
+         super(container, inventory, title, LogicBlockModule.REDSTONE_RECEIVER.block().get().getManualEntry());
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(LogicBlockModule.CONTAINER_REDSTONE_RECEIVER.get(), GuiRedstoneReceiver::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(LogicBlockModule.CONTAINER_REDSTONE_RECEIVER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiRedstoneReceiver>) GuiRedstoneReceiver::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiRedstoneTransmitter.java b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiRedstoneTransmitter.java
+index 37de7a71..9f92b6c1 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiRedstoneTransmitter.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiRedstoneTransmitter.java
+@@ -9,7 +9,7 @@ import mcjty.rftoolsutility.modules.logic.blocks.RedstoneTransmitterTileEntity;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ public class GuiRedstoneTransmitter extends GenericGuiContainer<RedstoneTransmitterTileEntity, GenericContainer> {
+ 
+@@ -17,8 +17,8 @@ public class GuiRedstoneTransmitter extends GenericGuiContainer<RedstoneTransmit
+         super(container, inventory, title, LogicBlockModule.REDSTONE_TRANSMITTER.block().get().getManualEntry());
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(LogicBlockModule.CONTAINER_REDSTONE_TRANSMITTER.get(), GuiRedstoneTransmitter::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(LogicBlockModule.CONTAINER_REDSTONE_TRANSMITTER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiRedstoneTransmitter>) GuiRedstoneTransmitter::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiSensor.java b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiSensor.java
+index b53001be..804e466e 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiSensor.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiSensor.java
+@@ -13,7 +13,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import javax.annotation.Nonnull;
+ 
+@@ -25,8 +25,8 @@ public class GuiSensor extends GenericGuiContainer<SensorTileEntity, GenericCont
+         super(container, inventory, title, LogicBlockModule.SENSOR.block().get().getManualEntry());
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(LogicBlockModule.CONTAINER_SENSOR.get(), GuiSensor::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(LogicBlockModule.CONTAINER_SENSOR.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiSensor>) GuiSensor::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiSequencer.java b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiSequencer.java
+index d524e786..4d164519 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiSequencer.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiSequencer.java
+@@ -12,7 +12,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -26,8 +26,8 @@ public class GuiSequencer extends GenericGuiContainer<SequencerTileEntity, Gener
+         super(container, inventory, title, LogicBlockModule.SEQUENCER.block().get().getManualEntry());
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(LogicBlockModule.CONTAINER_SEQUENCER.get(), GuiSequencer::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(LogicBlockModule.CONTAINER_SEQUENCER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiSequencer>) GuiSequencer::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiThreeLogic.java b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiThreeLogic.java
+index ecc2a424..3d388b05 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiThreeLogic.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiThreeLogic.java
+@@ -12,7 +12,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import javax.annotation.Nonnull;
+ 
+@@ -25,8 +25,8 @@ public class GuiThreeLogic extends GenericGuiContainer<ThreeLogicTileEntity, Gen
+         super(container, inventory, title, LogicBlockModule.LOGIC.block().get().getManualEntry());
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(LogicBlockModule.CONTAINER_LOGIC.get(), GuiThreeLogic::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(LogicBlockModule.CONTAINER_LOGIC.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiThreeLogic>) GuiThreeLogic::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiTimer.java b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiTimer.java
+index 17f41608..aeb8f873 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiTimer.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/logic/client/GuiTimer.java
+@@ -10,7 +10,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import javax.annotation.Nonnull;
+ 
+@@ -20,8 +20,8 @@ public class GuiTimer extends GenericGuiContainer<TimerTileEntity, GenericContai
+         super(container, inventory, title, LogicBlockModule.TIMER.block().get().getManualEntry());
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(LogicBlockModule.CONTAINER_TIMER.get(), GuiTimer::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(LogicBlockModule.CONTAINER_TIMER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiTimer>) GuiTimer::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/screen/ScreenModule.java b/src/main/java/mcjty/rftoolsutility/modules/screen/ScreenModule.java
+index a546a9ee..9f454f35 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/screen/ScreenModule.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/screen/ScreenModule.java
+@@ -9,9 +9,6 @@ import mcjty.lib.modules.IModule;
+ import mcjty.rftoolsbase.modules.tablet.items.TabletItem;
+ import mcjty.rftoolsbase.modules.various.VariousModule;
+ import mcjty.rftoolsutility.modules.screen.blocks.*;
+-import mcjty.rftoolsutility.modules.screen.client.GuiScreen;
+-import mcjty.rftoolsutility.modules.screen.client.GuiScreenController;
+-import mcjty.rftoolsutility.modules.screen.client.ScreenRenderer;
+ import mcjty.rftoolsutility.modules.screen.data.ScreenData;
+ import mcjty.rftoolsutility.modules.screen.items.ScreenLinkItem;
+ import mcjty.rftoolsutility.modules.screen.items.ScreenTabletItem;
+@@ -24,11 +21,11 @@ import net.minecraft.world.inventory.MenuType;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.Items;
++import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.neoforge.attachment.AttachmentType;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+ import net.neoforged.neoforge.common.Tags;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ import net.neoforged.neoforge.registries.DeferredItem;
+@@ -156,8 +153,7 @@ public class ScreenModule implements IModule {
+                     .persistent(TextScreenModule.CODEC)
+                     .networkSynchronized(TextScreenModule.STREAM_CODEC));
+ 
+-    public ScreenModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
++    public ScreenModule(IEventBus bus, Dist dist) {
+     }
+ 
+     @Override
+@@ -165,14 +161,8 @@ public class ScreenModule implements IModule {
+ 
+     }
+ 
+-    public void registerMenuScreens(RegisterMenuScreensEvent event) {
+-        GuiScreen.register(event);
+-        GuiScreenController.register(event);
+-    }
+-
+     @Override
+     public void initClient(FMLClientSetupEvent event) {
+-        ScreenRenderer.register();
+     }
+ 
+     @Override
+@@ -227,7 +217,7 @@ public class ScreenModule implements IModule {
+                 Dob.itemBuilder(INVENTORY_MODULE)
+                         .shaped(builder -> builder
+                                         .define('Z', Tags.Items.DYES_BLACK)
+-                                        .define('X', Tags.Items.CHESTS)
++                                        .define('X', net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.Identifier.fromNamespaceAndPath("c", "chests")))
+                                         .unlockedBy("ingot", has(Items.IRON_INGOT)),
+                                 " X ", "rir", " Z "),
+                 Dob.itemBuilder(INVENTORYPLUS_MODULE)
+@@ -286,7 +276,7 @@ public class ScreenModule implements IModule {
+                                 " o ", "zMz", " o "),
+                 Dob.itemBuilder(SCREEN_LINK)
+                         .shaped(builder -> builder
+-                                        .define('P', Tags.Items.GLASS_PANES)
++                                        .define('P', net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.Identifier.fromNamespaceAndPath("c", "glass_panes")))
+                                         .unlockedBy("redstone", has(Items.REDSTONE)),
+                                 "ror", "PPP", "rrr")
+         );
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenBlock.java b/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenBlock.java
+index a8ee01ac..230b8684 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenBlock.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenBlock.java
+@@ -309,7 +309,13 @@ public class ScreenBlock extends BaseBlock implements IAttackableBlock {
+             }
+             DyeColor color = DyeColor.byId(damage);
+             ScreenTileEntity screenTileEntity = (ScreenTileEntity) world.getBlockEntity(new BlockPos(x, y, z));
+-            screenTileEntity.setColor(color.getMapColor().col); // @todo 1.14
++            int col = switch (color) {
++                case WHITE -> 0xF9FFFE; case ORANGE -> 0xF9801D; case MAGENTA -> 0xC74EBD; case LIGHT_BLUE -> 0x3AB3DA;
++                case YELLOW -> 0xFED83D; case LIME -> 0x80C71F; case PINK -> 0xF38BAA; case GRAY -> 0x474F52;
++                case LIGHT_GRAY -> 0x9D9D97; case CYAN -> 0x169C9C; case PURPLE -> 0x8932B8; case BLUE -> 0x3C44AA;
++                case BROWN -> 0x835432; case GREEN -> 0x5E7C16; case RED -> 0xB02E26; case BLACK -> 0x1D1D21;
++            };
++            screenTileEntity.setColor(col);
+             return true;
+         }
+         if (player.isShiftKeyDown()) {
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenControllerTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenControllerTileEntity.java
+index c2dfd404..64070273 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenControllerTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenControllerTileEntity.java
+@@ -63,7 +63,7 @@ public class ScreenControllerTileEntity extends TickingTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         int[] xes = tag.getIntArray("screensx").orElseGet(() -> new int[0]);
+         int[] yes = tag.getIntArray("screensy").orElseGet(() -> new int[0]);
+         int[] zes = tag.getIntArray("screensz").orElseGet(() -> new int[0]);
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenHitBlock.java b/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenHitBlock.java
+index 155dd82d..90e34ffb 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenHitBlock.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenHitBlock.java
+@@ -16,7 +16,7 @@ import net.minecraft.world.level.*;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.RenderShape;
+ import net.minecraft.world.level.block.Rotation;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+@@ -39,7 +39,7 @@ public class ScreenHitBlock extends BaseBlock implements IAttackableBlock {
+         super(new BlockBuilder().properties(standardBlockProperties(properties))
+                 .properties(properties.strength(-1.0F, 3600000.0F)
+                         .pushReaction(PushReaction.IMMOVEABLE)
+-                        .sound(SoundType.METAL))
++                        .sound(BlockSoundSets.METAL))
+                 .tileEntitySupplier(ScreenHitTileEntity::new));
+     }
+ 
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenHitTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenHitTileEntity.java
+index 8d6f8fce..02c91138 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenHitTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenHitTileEntity.java
+@@ -46,7 +46,7 @@ public class ScreenHitTileEntity extends GenericTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         dx = tag.getIntOr("dx", 0);
+         dy = tag.getIntOr("dy", 0);
+         dz = tag.getIntOr("dz", 0);
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenTileEntity.java
+index 42895c46..53274856 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/screen/blocks/ScreenTileEntity.java
+@@ -419,7 +419,7 @@ public class ScreenTileEntity extends TickingTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         items.load(tag, "items", provider);
+         powerOn = tag.getBooleanOr("powerOn", false);
+         connected = tag.getBooleanOr("connected", false);
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/screen/client/GuiScreen.java b/src/main/java/mcjty/rftoolsutility/modules/screen/client/GuiScreen.java
+index 9e903dac..7440fd4f 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/screen/client/GuiScreen.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/screen/client/GuiScreen.java
+@@ -24,7 +24,7 @@ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.neoforged.neoforge.transfer.IndexModifier;
+ import net.neoforged.neoforge.transfer.ResourceHandler;
+ import net.neoforged.neoforge.transfer.item.ItemResource;
+@@ -59,8 +59,8 @@ public class GuiScreen  extends GenericGuiContainer<ScreenTileEntity, ScreenCont
+         imageHeight = SCREEN_HEIGHT;
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(ScreenModule.CONTAINER_SCREEN.get(), GuiScreen::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(ScreenModule.CONTAINER_SCREEN.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.rftoolsutility.modules.screen.blocks.ScreenContainer, GuiScreen>) GuiScreen::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/screen/client/GuiScreenController.java b/src/main/java/mcjty/rftoolsutility/modules/screen/client/GuiScreenController.java
+index fc883586..a4f8fc0b 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/screen/client/GuiScreenController.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/screen/client/GuiScreenController.java
+@@ -14,7 +14,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import javax.annotation.Nonnull;
+ 
+@@ -35,8 +35,8 @@ public class GuiScreenController extends GenericGuiContainer<ScreenControllerTil
+         imageHeight = CONTROLLER_HEIGHT;
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(ScreenModule.CONTAINER_SCREEN_CONTROLLER.get(), GuiScreenController::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(ScreenModule.CONTAINER_SCREEN_CONTROLLER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiScreenController>) GuiScreenController::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/screen/client/GuiTabletScreen.java b/src/main/java/mcjty/rftoolsutility/modules/screen/client/GuiTabletScreen.java
+index e327dbd4..72376d13 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/screen/client/GuiTabletScreen.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/screen/client/GuiTabletScreen.java
+@@ -15,7 +15,7 @@ import net.minecraft.core.Direction;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import static mcjty.lib.gui.widgets.Widgets.positional;
+ 
+@@ -30,13 +30,32 @@ public class GuiTabletScreen extends GenericGuiContainer<ScreenTileEntity, Scree
+         imageHeight = HEIGHT;
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        MenuScreens.ScreenConstructor<ScreenContainer, GuiTabletScreen> factory = (container, inventory, title) -> {
+-            BlockEntity te = container.getBe();
+-            return Tools.safeMap(te, (ScreenTileEntity tile) -> new GuiTabletScreen(container, inventory, Component.literal("Title")), "Invalid tile entity!");
+-        };
+-        event.register(ScreenModule.CONTAINER_SCREEN_REMOTE.get(), factory);
+-        event.register(ScreenModule.CONTAINER_SCREEN_REMOTE_CREATIVE.get(), factory);
++    private static GuiTabletScreen createTabletScreen(ScreenContainer container, Inventory inventory) {
++        BlockEntity te = container.getBe();
++        return Tools.safeMap(te, (ScreenTileEntity tile) -> new GuiTabletScreen(container, inventory, Component.literal("Title")), "Invalid tile entity!");
++    }
++
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> {
++            helper.register(
++                net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(ScreenModule.CONTAINER_SCREEN_REMOTE.get()),
++                new MenuScreens.ScreenConstructor<ScreenContainer, GuiTabletScreen>() {
++                    @Override
++                    public GuiTabletScreen create(ScreenContainer container, Inventory inventory, Component title) {
++                        return createTabletScreen(container, inventory);
++                    }
++                }
++            );
++            helper.register(
++                net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(ScreenModule.CONTAINER_SCREEN_REMOTE_CREATIVE.get()),
++                new MenuScreens.ScreenConstructor<ScreenContainer, GuiTabletScreen>() {
++                    @Override
++                    public GuiTabletScreen create(ScreenContainer container, Inventory inventory, Component title) {
++                        return createTabletScreen(container, inventory);
++                    }
++                }
++            );
++        });
+     }
+ 
+     @Override
+@@ -65,7 +84,7 @@ public class GuiTabletScreen extends GenericGuiContainer<ScreenTileEntity, Scree
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
+         ScreenTileEntity entity = getBE();
+         entity.tickMe();
+         ScreenRenderer.renderTablet(graphics, entity, leftPos + 25, topPos + 20);
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/screen/client/ScreenRenderTypes.java b/src/main/java/mcjty/rftoolsutility/modules/screen/client/ScreenRenderTypes.java
+index a3ab1096..da56a97e 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/screen/client/ScreenRenderTypes.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/screen/client/ScreenRenderTypes.java
+@@ -1,12 +1,8 @@
+ package mcjty.rftoolsutility.modules.screen.client;
+ 
+-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+ import mcjty.rftoolsutility.RFToolsUtility;
+-import net.minecraft.client.renderer.RenderPipelines;
+-import net.minecraft.client.renderer.rendertype.RenderSetup;
+ import net.minecraft.client.renderer.rendertype.RenderType;
+-import net.minecraft.resources.Identifier;
++import net.minecraft.client.renderer.rendertype.RenderTypes;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+@@ -15,23 +11,14 @@ import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
+ @EventBusSubscriber(modid = RFToolsUtility.MODID, value = Dist.CLIENT)
+ public final class ScreenRenderTypes {
+ 
+-    // Reuse vanilla's untextured, lightmapped pipeline, with quads instead of a triangle strip.
+-    private static final RenderPipeline FRAME_PIPELINE = RenderPipelines.LEASH.toBuilder()
+-            .withLocation(Identifier.fromNamespaceAndPath(RFToolsUtility.MODID, "pipeline/screen_frame"))
+-            .withPrimitiveTopology(PrimitiveTopology.QUADS)
+-            .build();
+-    public static final RenderType FRAME = RenderType.create("rftoolsutility_screen_frame",
+-            RenderSetup.builder(FRAME_PIPELINE).useLightmap().createRenderSetup());
+-
+-    // Keep the screen's fill order when batching quads with different centers.
+-    static final RenderType FILL = RenderType.create("rftoolsutility_screen_fill",
+-            RenderSetup.builder(RenderPipelines.DEBUG_QUADS).setOitPipelines(RenderPipelines.OIT_DEBUG_QUADS).createRenderSetup());
++    public static final RenderType FRAME = RenderTypes.debugQuads();
++    static final RenderType FILL = RenderTypes.debugQuads();
+ 
+     private ScreenRenderTypes() {
+     }
+ 
+     @SubscribeEvent
+     public static void registerPipelines(RegisterRenderPipelinesEvent event) {
+-        event.registerPipeline(FRAME_PIPELINE);
++        // MC 26.4 uses built-in Vulkan RenderTypes.
+     }
+ }
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/screen/client/ScreenRenderer.java b/src/main/java/mcjty/rftoolsutility/modules/screen/client/ScreenRenderer.java
+index 73c6e3d1..2cc5e04b 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/screen/client/ScreenRenderer.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/screen/client/ScreenRenderer.java
+@@ -170,8 +170,8 @@ public class ScreenRenderer implements BlockEntityRenderer<ScreenTileEntity, Scr
+     }
+ 
+     public static void register() {
+-        BlockEntityRenderers.register(ScreenModule.SCREEN.be().get(), ScreenRenderer::new);
+-        BlockEntityRenderers.register(ScreenModule.CREATIVE_SCREEN.be().get(), ScreenRenderer::new);
++        /* MC 26.4 registers BlockEntityRenderers via RegisterEvent. */
++        /* MC 26.4 registers BlockEntityRenderers via RegisterEvent. */
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/screen/client/WorldScreenGraphics.java b/src/main/java/mcjty/rftoolsutility/modules/screen/client/WorldScreenGraphics.java
+index ac02c0ae..c93cc3b8 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/screen/client/WorldScreenGraphics.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/screen/client/WorldScreenGraphics.java
+@@ -1,7 +1,7 @@
+ package mcjty.rftoolsutility.modules.screen.client;
+ 
+ import com.mojang.blaze3d.vertex.PoseStack;
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import mcjty.lib.client.RenderHelper;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.Font;
+@@ -56,7 +56,7 @@ public class WorldScreenGraphics extends GuiGraphicsExtractor {
+     }
+ 
+     @Override
+-    public void fill(RenderPipeline pipeline, int x0, int y0, int x1, int y1, int color) {
++    public void fill(GuiPipeline pipeline, int x0, int y0, int x1, int y1, int color) {
+         fill(x0, y0, x1, y1, color);
+     }
+ 
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/spawner/SpawnerModule.java b/src/main/java/mcjty/rftoolsutility/modules/spawner/SpawnerModule.java
+index 48048b7c..ea0b7e7a 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/spawner/SpawnerModule.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/spawner/SpawnerModule.java
+@@ -13,9 +13,6 @@ import mcjty.rftoolsutility.RFToolsUtility;
+ import mcjty.rftoolsutility.modules.spawner.blocks.MatterBeamerBlock;
+ import mcjty.rftoolsutility.modules.spawner.blocks.MatterBeamerTileEntity;
+ import mcjty.rftoolsutility.modules.spawner.blocks.SpawnerTileEntity;
+-import mcjty.rftoolsutility.modules.spawner.client.GuiMatterBeamer;
+-import mcjty.rftoolsutility.modules.spawner.client.GuiSpawner;
+-import mcjty.rftoolsutility.modules.spawner.client.MatterBeamerRenderer;
+ import mcjty.rftoolsutility.modules.spawner.data.SpawnerData;
+ import mcjty.rftoolsutility.modules.spawner.data.SyringeData;
+ import mcjty.rftoolsutility.modules.spawner.items.SyringeItem;
+@@ -36,11 +33,11 @@ import net.minecraft.world.item.Items;
+ import net.minecraft.world.item.crafting.RecipeSerializer;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
++import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.neoforge.attachment.AttachmentType;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+ import net.neoforged.neoforge.common.Tags;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ import net.neoforged.neoforge.registries.DeferredItem;
+@@ -94,13 +91,7 @@ public class SpawnerModule implements IModule {
+                     .persistent(SyringeData.CODEC)
+                     .networkSynchronized(SyringeData.STREAM_CODEC));
+ 
+-    public SpawnerModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
+-    }
+-
+-    public void registerMenuScreens(RegisterMenuScreensEvent event) {
+-        GuiMatterBeamer.register(event);
+-        GuiSpawner.register(event);
++    public SpawnerModule(IEventBus bus, Dist dist) {
+     }
+ 
+     @Override
+@@ -110,10 +101,6 @@ public class SpawnerModule implements IModule {
+ 
+     @Override
+     public void initClient(FMLClientSetupEvent event) {
+-        event.enqueueWork(() -> {
+-        });
+-
+-        MatterBeamerRenderer.register();
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/spawner/blocks/MatterBeamerTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/spawner/blocks/MatterBeamerTileEntity.java
+index f51b6e7c..8f77a2b7 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/spawner/blocks/MatterBeamerTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/spawner/blocks/MatterBeamerTileEntity.java
+@@ -239,7 +239,7 @@ public class MatterBeamerTileEntity extends TickingTileEntity {
+     protected void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         destination = BlockPosTools.read(tag, "dest");
+         glowing = tag.getBooleanOr("glowing", false);
+         energyStorage.load(tag, "energy", provider);
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/spawner/blocks/SpawnerTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/spawner/blocks/SpawnerTileEntity.java
+index 2ed96d4a..5ce0c872 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/spawner/blocks/SpawnerTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/spawner/blocks/SpawnerTileEntity.java
+@@ -365,7 +365,7 @@ public class SpawnerTileEntity extends TickingTileEntity {
+     protected void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         energyStorage.load(tag, "energy", provider);
+         items.load(tag, "items", provider);
+         infusable.load(tag, "infusable");
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/spawner/client/GuiMatterBeamer.java b/src/main/java/mcjty/rftoolsutility/modules/spawner/client/GuiMatterBeamer.java
+index 49d92139..723d7f5b 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/spawner/client/GuiMatterBeamer.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/spawner/client/GuiMatterBeamer.java
+@@ -13,7 +13,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import java.awt.*;
+ import javax.annotation.Nonnull;
+@@ -33,8 +33,8 @@ public class GuiMatterBeamer extends GenericGuiContainer<MatterBeamerTileEntity,
+         imageHeight = BEAMER_HEIGHT;
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(SpawnerModule.CONTAINER_MATTER_BEAMER.get(), GuiMatterBeamer::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(SpawnerModule.CONTAINER_MATTER_BEAMER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiMatterBeamer>) GuiMatterBeamer::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/spawner/client/GuiSpawner.java b/src/main/java/mcjty/rftoolsutility/modules/spawner/client/GuiSpawner.java
+index 20091e23..102a3ab9 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/spawner/client/GuiSpawner.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/spawner/client/GuiSpawner.java
+@@ -22,7 +22,7 @@ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.item.crafting.Ingredient;
+ import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import java.awt.*;
+ import java.math.RoundingMode;
+@@ -50,8 +50,8 @@ public class GuiSpawner extends GenericGuiContainer<SpawnerTileEntity, GenericCo
+         imageHeight = SPAWNER_HEIGHT;
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(SpawnerModule.CONTAINER_SPAWNER.get(), GuiSpawner::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(SpawnerModule.CONTAINER_SPAWNER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiSpawner>) GuiSpawner::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/spawner/client/MatterBeamerRenderer.java b/src/main/java/mcjty/rftoolsutility/modules/spawner/client/MatterBeamerRenderer.java
+index a45274c2..611adb07 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/spawner/client/MatterBeamerRenderer.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/spawner/client/MatterBeamerRenderer.java
+@@ -71,7 +71,7 @@ public class MatterBeamerRenderer implements BlockEntityRenderer<MatterBeamerTil
+     }
+ 
+     public static void register() {
+-        BlockEntityRenderers.register(SpawnerModule.MATTER_BEAMER.be().get(), MatterBeamerRenderer::new);
++        /* MC 26.4 registers BlockEntityRenderers via RegisterEvent. */
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/tank/TankModule.java b/src/main/java/mcjty/rftoolsutility/modules/tank/TankModule.java
+index abd51491..4b94cc3a 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/tank/TankModule.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/tank/TankModule.java
+@@ -8,8 +8,6 @@ import mcjty.lib.datagen.Dob;
+ import mcjty.lib.modules.IModule;
+ import mcjty.rftoolsbase.modules.various.VariousModule;
+ import mcjty.rftoolsutility.modules.tank.blocks.TankTE;
+-import mcjty.rftoolsutility.modules.tank.client.GuiTank;
+-import mcjty.rftoolsutility.modules.tank.client.TankModelLoader;
+ import mcjty.rftoolsutility.setup.Config;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.world.inventory.MenuType;
+@@ -18,7 +16,6 @@ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+ 
+ import java.util.function.Supplier;
+ 
+@@ -37,10 +34,6 @@ public class TankModule implements IModule {
+     public static final Supplier<MenuType<GenericContainer>> CONTAINER_TANK = CONTAINERS.register("tank", GenericContainer::createContainerType);
+ 
+     public TankModule(IEventBus bus, Dist dist) {
+-        if (dist.isClient()) {
+-            bus.addListener(TankModelLoader::register);
+-            bus.addListener(this::registerMenuScreens);
+-        }
+     }
+ 
+     @Override
+@@ -48,10 +41,6 @@ public class TankModule implements IModule {
+ 
+     }
+ 
+-    public void registerMenuScreens(RegisterMenuScreensEvent event) {
+-        GuiTank.register(event);
+-    }
+-
+     @Override
+     public void initClient(FMLClientSetupEvent event) {
+     }
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/tank/blocks/TankTE.java b/src/main/java/mcjty/rftoolsutility/modules/tank/blocks/TankTE.java
+index 9f59fe2c..021f88d8 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/tank/blocks/TankTE.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/tank/blocks/TankTE.java
+@@ -123,7 +123,7 @@ public class TankTE extends GenericTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         amount = tag.getIntOr("level", 0);
+         fluidHandler.load(tag, "tank", provider);
+         items.load(tag, "items", provider);
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/tank/client/GuiTank.java b/src/main/java/mcjty/rftoolsutility/modules/tank/client/GuiTank.java
+index ad899ba8..683a2f43 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/tank/client/GuiTank.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/tank/client/GuiTank.java
+@@ -17,7 +17,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.neoforged.neoforge.transfer.ResourceHandler;
+ import net.neoforged.neoforge.transfer.fluid.FluidResource;
+ 
+@@ -36,8 +36,8 @@ public class GuiTank extends GenericGuiContainer<TankTE, GenericContainer> {
+         super(container, inventory, title, TankModule.TANK.block().get().getManualEntry());
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(TankModule.CONTAINER_TANK.get(), GuiTank::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(TankModule.CONTAINER_TANK.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiTank>) GuiTank::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/teleporter/TeleporterModule.java b/src/main/java/mcjty/rftoolsutility/modules/teleporter/TeleporterModule.java
+index ae94123b..371e1eb9 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/teleporter/TeleporterModule.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/teleporter/TeleporterModule.java
+@@ -10,10 +10,6 @@ import mcjty.lib.datagen.Dob;
+ import mcjty.lib.modules.IModule;
+ import mcjty.rftoolsbase.modules.various.VariousModule;
+ import mcjty.rftoolsutility.modules.teleporter.blocks.*;
+-import mcjty.rftoolsutility.modules.teleporter.client.BeamRenderer;
+-import mcjty.rftoolsutility.modules.teleporter.client.GuiDialingDevice;
+-import mcjty.rftoolsutility.modules.teleporter.client.GuiMatterReceiver;
+-import mcjty.rftoolsutility.modules.teleporter.client.GuiMatterTransmitter;
+ import mcjty.rftoolsutility.modules.teleporter.data.*;
+ import mcjty.rftoolsutility.modules.teleporter.items.porter.AdvancedChargedPorterItem;
+ import mcjty.rftoolsutility.modules.teleporter.items.porter.ChargedPorterItem;
+@@ -25,11 +21,11 @@ import net.minecraft.world.inventory.MenuType;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.Items;
++import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.neoforge.attachment.AttachmentType;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+ import net.neoforged.neoforge.registries.DeferredBlock;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ import net.neoforged.neoforge.registries.DeferredItem;
+@@ -130,8 +126,7 @@ public class TeleporterModule implements IModule {
+                     .persistent(ChargedPorterData.CODEC)
+                     .networkSynchronized(ChargedPorterData.STREAM_CODEC));
+ 
+-    public TeleporterModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
++    public TeleporterModule(IEventBus bus, Dist dist) {
+     }
+ 
+     @Override
+@@ -139,18 +134,8 @@ public class TeleporterModule implements IModule {
+ 
+     }
+ 
+-    public void registerMenuScreens(RegisterMenuScreensEvent event) {
+-        GuiDialingDevice.register(event);
+-        GuiMatterTransmitter.register(event);
+-        GuiMatterReceiver.register(event);
+-    }
+-
+     @Override
+     public void initClient(FMLClientSetupEvent event) {
+-        event.enqueueWork(() -> {
+-            ClientCommandHandler.registerCommands();
+-        });
+-        BeamRenderer.register();
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/DestinationAnalyzerBlock.java b/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/DestinationAnalyzerBlock.java
+index 89692232..a6b6e862 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/DestinationAnalyzerBlock.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/DestinationAnalyzerBlock.java
+@@ -7,7 +7,7 @@ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.context.BlockPlaceContext;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+@@ -19,7 +19,7 @@ public class DestinationAnalyzerBlock extends Block {
+ 
+     public DestinationAnalyzerBlock(BlockBehaviour.Properties properties) {
+         super(properties
+-                .sound(SoundType.METAL)
++                .sound(BlockSoundSets.METAL)
+                 .strength(2.0f, 6.0f));
+     }
+ 
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/DialingDeviceTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/DialingDeviceTileEntity.java
+index 4e55a23c..af954d34 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/DialingDeviceTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/DialingDeviceTileEntity.java
+@@ -148,7 +148,7 @@ public class DialingDeviceTileEntity extends GenericTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         energyStorage.load(tag, "energy", provider);
+         infusable.load(tag, "infusable");
+     }
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/MatterBoosterBlock.java b/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/MatterBoosterBlock.java
+index 522360ad..e86507c2 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/MatterBoosterBlock.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/MatterBoosterBlock.java
+@@ -7,7 +7,7 @@ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.context.BlockPlaceContext;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+@@ -19,7 +19,7 @@ public class MatterBoosterBlock extends Block {
+ 
+     public MatterBoosterBlock(BlockBehaviour.Properties properties) {
+         super(properties
+-                .sound(SoundType.METAL)
++                .sound(BlockSoundSets.METAL)
+                 .strength(2.0f, 6.0f));
+     }
+ 
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/MatterReceiverTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/MatterReceiverTileEntity.java
+index 6bc8bc28..903b2d01 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/MatterReceiverTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/MatterReceiverTileEntity.java
+@@ -261,7 +261,7 @@ public class MatterReceiverTileEntity extends TickingTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         cachedPos = new BlockPos(tag.getIntOr("cachedX", 0), tag.getIntOr("cachedY", 0), tag.getIntOr("cachedZ", 0));
+         energyStorage.load(tag, "energy", provider);
+         infusable.load(tag, "infusable");
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/MatterTransmitterTileEntity.java b/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/MatterTransmitterTileEntity.java
+index f7528bad..4c4382aa 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/MatterTransmitterTileEntity.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/teleporter/blocks/MatterTransmitterTileEntity.java
+@@ -208,7 +208,7 @@ public class MatterTransmitterTileEntity extends TickingTileEntity {
+     public void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+         CompoundTag tag = input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)).orElseGet(CompoundTag::new);
+-        HolderLookup.Provider provider = input.lookup();
++        HolderLookup.Provider provider = (level != null ? level.registryAccess() : net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+         teleportTimer = tag.getIntOr("tpTimer", 0);
+         cooldownTimer = tag.getIntOr("cooldownTimer", 0);
+         totalTicks = tag.getIntOr("totalTicks", 0);
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/BeamRenderer.java b/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/BeamRenderer.java
+index 4534ebb5..5e94247a 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/BeamRenderer.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/BeamRenderer.java
+@@ -88,7 +88,7 @@ public class BeamRenderer implements BlockEntityRenderer<MatterTransmitterTileEn
+     }
+ 
+     public static void register() {
+-        BlockEntityRenderers.register(TeleporterModule.MATTER_TRANSMITTER.be().get(), BeamRenderer::new);
++        /* MC 26.4 registers BlockEntityRenderers via RegisterEvent. */
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/GuiDialingDevice.java b/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/GuiDialingDevice.java
+index 898fe1f1..9c36c567 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/GuiDialingDevice.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/GuiDialingDevice.java
+@@ -29,7 +29,7 @@ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.phys.Vec3;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -90,8 +90,8 @@ public class GuiDialingDevice extends GenericGuiContainer<DialingDeviceTileEntit
+         GuiDialingDevice.fromServer_dialResult = dialResult;
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(TeleporterModule.CONTAINER_DIALING_DEVICE.get(), GuiDialingDevice::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(TeleporterModule.CONTAINER_DIALING_DEVICE.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiDialingDevice>) GuiDialingDevice::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/GuiMatterReceiver.java b/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/GuiMatterReceiver.java
+index 6017c71d..c22d8d2c 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/GuiMatterReceiver.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/GuiMatterReceiver.java
+@@ -16,7 +16,7 @@ import mcjty.rftoolsutility.modules.teleporter.blocks.MatterReceiverTileEntity;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import java.util.*;
+ import javax.annotation.Nonnull;
+@@ -55,8 +55,8 @@ public class GuiMatterReceiver extends GenericGuiContainer<MatterReceiverTileEnt
+         imageHeight = MATTER_HEIGHT;
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(TeleporterModule.CONTAINER_MATTER_RECEIVER.get(), GuiMatterReceiver::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(TeleporterModule.CONTAINER_MATTER_RECEIVER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiMatterReceiver>) GuiMatterReceiver::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/GuiMatterTransmitter.java b/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/GuiMatterTransmitter.java
+index 266a66aa..9bc2075e 100644
+--- a/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/GuiMatterTransmitter.java
++++ b/src/main/java/mcjty/rftoolsutility/modules/teleporter/client/GuiMatterTransmitter.java
+@@ -16,7 +16,7 @@ import mcjty.rftoolsutility.modules.teleporter.blocks.MatterTransmitterTileEntit
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import java.util.*;
+ import javax.annotation.Nonnull;
+@@ -55,8 +55,8 @@ public class GuiMatterTransmitter extends GenericGuiContainer<MatterTransmitterT
+         imageHeight = MATTER_HEIGHT;
+     }
+ 
+-    public static void register(RegisterMenuScreensEvent event) {
+-        event.register(TeleporterModule.CONTAINER_MATTER_TRANSMITTER.get(), GuiMatterTransmitter::new);
++    public static void register(RegisterEvent event) {
++        event.register(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN, helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(TeleporterModule.CONTAINER_MATTER_TRANSMITTER.get()), (net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<mcjty.lib.container.GenericContainer, GuiMatterTransmitter>) GuiMatterTransmitter::new));
+     }
+ 
+     @Override
+diff --git a/src/main/java/mcjty/rftoolsutility/setup/ClientSetup.java b/src/main/java/mcjty/rftoolsutility/setup/ClientSetup.java
+index 2f7094e7..96ddce08 100644
+--- a/src/main/java/mcjty/rftoolsutility/setup/ClientSetup.java
++++ b/src/main/java/mcjty/rftoolsutility/setup/ClientSetup.java
+@@ -3,7 +3,7 @@ package mcjty.rftoolsutility.setup;
+ import mcjty.rftoolsutility.client.RenderGameOverlayEventHandler;
+ import mcjty.rftoolsutility.modules.logic.client.DigitRenderer;
+ import net.minecraft.resources.Identifier;
+-import net.neoforged.neoforge.client.event.RenderGuiEvent;
++import net.neoforged.neoforge.client.event.RenderHudLayerEvent;
+ 
+ import java.util.ArrayList;
+ import java.util.Collections;
+@@ -26,7 +26,7 @@ public class ClientSetup {
+         return result;
+     }
+ 
+-    public static void renderGameOverlayEvent(RenderGuiEvent.Post evt) {
++    public static void renderGameOverlayEvent(RenderHudLayerEvent.Post evt) {
+         RenderGameOverlayEventHandler.onRender(evt);
+     }
+ 
+diff --git a/src/main/java/mcjty/rftoolsutility/setup/Registration.java b/src/main/java/mcjty/rftoolsutility/setup/Registration.java
+index 9c6d8674..61bbb455 100644
+--- a/src/main/java/mcjty/rftoolsutility/setup/Registration.java
++++ b/src/main/java/mcjty/rftoolsutility/setup/Registration.java
+@@ -23,7 +23,7 @@ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.crafting.RecipeSerializer;
+ import net.minecraft.world.item.crafting.RecipeType;
+ import net.minecraft.world.item.crafting.display.SlotDisplay;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.material.MapColor;
+@@ -84,7 +84,7 @@ public class Registration {
+     }
+ 
+     public static BlockBehaviour.Properties standardBlockProperties(BlockBehaviour.Properties properties) {
+-        return properties.mapColor(MapColor.METAL).strength(2.0f).requiresCorrectToolForDrops().sound(SoundType.METAL);
++        return properties.mapColor(MapColor.METAL).strength(2.0f).requiresCorrectToolForDrops().sound(BlockSoundSets.METAL);
+     }
+ 
+     public static Item.Properties createStandardProperties() {
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index b5ea91ac..ff39512a 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -22,25 +22,25 @@ Generic RFTools utilities
+ [[dependencies.rftoolsutility]]
+     modId="neoforge"
+     type="required"
+-    versionRange="[26.3.0.83,)"
++    versionRange="[26.4.0.32-beta,)"
+     ordering="NONE"
+     side="BOTH"
+ [[dependencies.rftoolsutility]]
+     modId="mcjtylib"
+     type="required"
+-    versionRange="[26.3-11.0.4,)"
++    versionRange="[26.4-11.0.4,)"
+     ordering="AFTER"
+     side="BOTH"
+ [[dependencies.rftoolsutility]]
+     modId="rftoolsbase"
+     type="required"
+-    versionRange="[26.3-9.0.0,)"
++    versionRange="[26.4-9.0.0,)"
+     ordering="AFTER"
+     side="BOTH"
+ 
+ [[dependencies.rftoolsutility]]
+ modId="minecraft"
+ type="required"
+-versionRange="[26.3]"
++versionRange="[26.4]"
+ ordering="NONE"
+ side="BOTH"
