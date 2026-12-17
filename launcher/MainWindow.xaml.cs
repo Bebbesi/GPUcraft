@@ -65,6 +65,7 @@ public partial class MainWindow : Window
         MemorySlider.Value = LauncherSettings.MemoryGb;
         ShowMemory();
         _memoryReady = true;
+        ShowGameFolder();
 
         _account = AccountStore.Load();
         UpdateAccountUi();
@@ -688,6 +689,82 @@ public partial class MainWindow : Window
 
     private void ShowMemory() => MemorySlider.Tag = $"Memory: {(int)MemorySlider.Value} GB";
 
+    // ------------------------------------------------------------------ game folder
+    // An installed launcher keeps the game in %LOCALAPPDATA%\OalgoCraft unless the player picks another folder here.
+    // A developer's copy always uses the project's _client.
+
+    private void ShowGameFolder()
+    {
+        var paths = _launchService.Paths;
+        GameFolderLine.Visibility = paths.IsDeveloperCopy ? Visibility.Collapsed : Visibility.Visible;
+        GameFolderText.Text = "Installed in " + paths.ProjectRoot;
+        GameFolderText.ToolTip = paths.ProjectRoot;
+    }
+
+    private async void ChangeFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _gameProcess is not null || _launchService.Paths.IsDeveloperCopy)
+            return;
+        var current = _launchService.Paths.ProjectRoot;
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Choose where to install OalgoCraft",
+            InitialDirectory = Directory.Exists(current) ? Path.GetDirectoryName(current) : null
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        var target = GameFolderMover.Resolve(dialog.FolderName);
+        if (GameFolderMover.Problem(current, target) is { } problem)
+        {
+            MessageBox.Show(this, problem, "Game folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var installed = GameFolderMover.HasContent(current);
+        var targetUsed = GameFolderMover.HasContent(target);
+        if (installed && !targetUsed)
+        {
+            var answer = MessageBox.Show(this,
+                $"Move the installed game, with your worlds and settings, to\n{target}?\n\n" +
+                "Yes: move it there.\nNo: leave it where it is and download the game again into the new folder.",
+                "Game folder", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Cancel)
+                return;
+            if (answer == MessageBoxResult.Yes)
+            {
+                SetBusy(true);
+                try
+                {
+                    await GameFolderMover.MoveAsync(current, target, new Progress<string>(text => SetStatus(text)),
+                        CancellationToken.None);
+                }
+                catch (Exception exception)
+                {
+                    SetBusy(false);
+                    SetStatus("The game could not be moved. It is still in " + current + ".", error: true);
+                    MessageBox.Show(this, exception.Message, "Could not move the game",
+                        MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+            }
+        }
+        else if (targetUsed && !Directory.Exists(Path.Combine(target, "_client")))
+        {
+            if (MessageBox.Show(this, $"{target} already has files in it. Install OalgoCraft there anyway?",
+                    "Game folder", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+        }
+
+        LauncherSettings.GameFolder = string.Equals(target, LauncherPaths.DefaultDataRoot, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : target;
+        // Every service was built for the old folder: start the launcher again so all of them use the new one.
+        if (Environment.ProcessPath is { } exe)
+            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = AppContext.BaseDirectory });
+        Application.Current.Shutdown();
+    }
+
     // ------------------------------------------------------------------ state
 
     private void CheckPack()
@@ -739,6 +816,7 @@ public partial class MainWindow : Window
         RepairButton.IsEnabled = open;
         FilesButton.IsEnabled = _accessGranted;
         MemorySlider.IsEnabled = open;
+        ChangeFolderButton.IsEnabled = open;
         AccountActionButton.IsEnabled = open;
         LauncherLogoutButton.IsEnabled = idle;
     }

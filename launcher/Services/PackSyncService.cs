@@ -33,12 +33,16 @@ public sealed class PackSyncService : IDisposable
         "config", "defaultconfigs", "kubejs", "resourcepacks", "shaderpacks", "mods", "global_packs", "datapacks"
     };
 
+    /// <summary>How many mod jars download at the same time.</summary>
+    public const int ParallelModDownloads = 8;
+
     private readonly LauncherPaths _paths;
     private readonly HttpClient _http;
 
     public PackSyncService(LauncherPaths paths) : this(paths, new SocketsHttpHandler
     {
         ConnectTimeout = TimeSpan.FromSeconds(10),
+        MaxConnectionsPerServer = ParallelModDownloads,
         AllowAutoRedirect = true, // GitHub release downloads redirect to its file host
         AutomaticDecompression = DecompressionMethods.None
     })
@@ -240,15 +244,41 @@ public sealed class PackSyncService : IDisposable
                    !File.Exists(path) || new FileInfo(path).Length != m.Size;
         }).ToList();
 
+        // Several jars at once: most are small, so one at a time spends most of its time waiting for each request.
         var downloaded = 0;
-        foreach (var mod in toFetch)
+        long bytes = 0, lastReport = 0;
+        var totalBytes = Math.Max(1, toFetch.Sum(m => Math.Max(0, m.Size)));
+        var gate = new object();
+        void Report()
         {
-            await DownloadAsync(mod.Url, Path.Combine(ModsDirectory, mod.Name), mod.Size,
-                $"Downloading mods {downloaded + 1}/{toFetch.Count}: {mod.Name}", progress, ct);
-            manifest.Mods[mod.Name] = mod.ETag;
-            SaveManifest(manifest);
-            downloaded++;
+            var mb = Interlocked.Read(ref bytes) >> 20;
+            progress.Report($"Downloading mods {Volatile.Read(ref downloaded)}/{toFetch.Count}… " +
+                            $"{mb} of {totalBytes >> 20} MB");
         }
+        void Received(long count)
+        {
+            var now = Interlocked.Add(ref bytes, count);
+            var last = Interlocked.Read(ref lastReport);
+            if (now - last >= 1 << 20 && Interlocked.CompareExchange(ref lastReport, now, last) == last)
+                Report();
+        }
+
+        if (toFetch.Count > 0)
+            Report();
+        await Parallel.ForEachAsync(toFetch,
+            new ParallelOptions { MaxDegreeOfParallelism = ParallelModDownloads, CancellationToken = ct },
+            async (mod, token) =>
+            {
+                await DownloadAsync(mod.Url, Path.Combine(ModsDirectory, mod.Name), mod.Size, label: null, progress,
+                    token, Received);
+                lock (gate)
+                {
+                    manifest.Mods[mod.Name] = mod.ETag;
+                    SaveManifest(manifest);
+                }
+                Interlocked.Increment(ref downloaded);
+                Report();
+            });
 
         // Mods the bucket no longer has: remove the copies this launcher put there.
         var names = wanted.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -269,9 +299,12 @@ public sealed class PackSyncService : IDisposable
 
     // ------------------------------------------------------------------ downloads
 
-    /// <summary>Downloads to a .part file beside the target, checks the size, then moves it into place.</summary>
-    private async Task DownloadAsync(Uri url, string destination, long expectedSize, string label,
-        IProgress<string> progress, CancellationToken ct)
+    /// <summary>
+    /// Downloads to a .part file beside the target, checks the size, then moves it into place. With a
+    /// <paramref name="label"/> it reports its own progress; <paramref name="received"/> gets each chunk's size.
+    /// </summary>
+    private async Task DownloadAsync(Uri url, string destination, long expectedSize, string? label,
+        IProgress<string> progress, CancellationToken ct, Action<long>? received = null)
     {
         var part = destination + ".part";
         try
@@ -286,12 +319,14 @@ public sealed class PackSyncService : IDisposable
                 var buffer = new byte[1 << 16];
                 long total = 0, lastReport = -1;
                 int read;
-                progress.Report(label + "…");
+                if (label is not null)
+                    progress.Report(label + "…");
                 while ((read = await source.ReadAsync(buffer, ct)) > 0)
                 {
                     await target.WriteAsync(buffer.AsMemory(0, read), ct);
                     total += read;
-                    if (expectedSize > 4 << 20 && total - lastReport >= 1 << 20)
+                    received?.Invoke(read);
+                    if (label is not null && expectedSize > 4 << 20 && total - lastReport >= 1 << 20)
                     {
                         lastReport = total;
                         progress.Report($"{label}… {Math.Min(100, total * 100 / expectedSize)}%");

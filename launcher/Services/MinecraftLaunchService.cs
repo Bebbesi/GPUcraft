@@ -526,10 +526,14 @@ public sealed class LauncherPaths
     /// <summary>Minecraft and NeoForge are installed (the pack itself may still be missing).</summary>
     public bool IsGameInstalled => File.Exists(NeoForgeVersionJson) && File.Exists(MinecraftVersionJson);
 
-    /// <summary>Where an installed launcher keeps the game: %LOCALAPPDATA%\OalgoCraft.</summary>
-    public static string DataRoot => SelfInstaller.TestRoot is { } test
+    /// <summary>The game folder when the player has not chosen one: %LOCALAPPDATA%\OalgoCraft.</summary>
+    public static string DefaultDataRoot => SelfInstaller.TestRoot is { } test
         ? Path.Combine(test, "Data")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OalgoCraft");
+
+    /// <summary>Where an installed launcher keeps the game: the folder chosen in the launcher, else the default.</summary>
+    public static string DataRoot =>
+        (SelfInstaller.TestRoot is null ? LauncherSettings.GameFolder : null) ?? DefaultDataRoot;
 
     private LauncherPaths(string projectRoot, bool developerCopy)
     {

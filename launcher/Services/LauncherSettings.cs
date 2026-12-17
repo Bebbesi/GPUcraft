@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace OalgoCraft.Launcher.Services;
 
@@ -26,28 +27,50 @@ public static class LauncherSettings
 
     public static int MemoryGb
     {
-        get
-        {
-            try
-            {
-                if (File.Exists(SettingsFilePath))
-                {
-                    using var document = JsonDocument.Parse(File.ReadAllText(SettingsFilePath));
-                    if (document.RootElement.TryGetProperty("memoryGb", out var value) && value.TryGetInt32(out var gb))
-                        return Math.Clamp(gb, MinMemoryGb, MaxMemoryGb);
-                }
-            }
-            catch
-            {
-                // A damaged settings file falls back to the default.
-            }
+        get => Read()["memoryGb"] is JsonValue value && value.TryGetValue(out int gb)
+            ? Math.Clamp(gb, MinMemoryGb, MaxMemoryGb)
+            : Math.Clamp(DefaultMemoryGb, MinMemoryGb, MaxMemoryGb);
+        set => Write("memoryGb", JsonValue.Create(Math.Clamp(value, MinMemoryGb, MaxMemoryGb)));
+    }
 
-            return Math.Clamp(DefaultMemoryGb, MinMemoryGb, MaxMemoryGb);
-        }
-        set
+    /// <summary>
+    /// The folder the player chose for the game (Minecraft, NeoForge, the pack, worlds), or null for the default
+    /// %LOCALAPPDATA%\OalgoCraft. Only a full local path counts; anything else falls back to the default.
+    /// </summary>
+    public static string? GameFolder
+    {
+        get => Read()["gameFolder"] is JsonValue value && value.TryGetValue(out string? path) &&
+               !string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path)
+            ? Path.GetFullPath(path)
+            : null;
+        set => Write("gameFolder", value is null ? null : JsonValue.Create(Path.GetFullPath(value)));
+    }
+
+    private static JsonObject Read()
+    {
+        try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsFilePath)!);
-            File.WriteAllText(SettingsFilePath, JsonSerializer.Serialize(new { memoryGb = Math.Clamp(value, MinMemoryGb, MaxMemoryGb) }));
+            if (File.Exists(SettingsFilePath) && JsonNode.Parse(File.ReadAllText(SettingsFilePath)) is JsonObject settings)
+                return settings;
         }
+        catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
+        {
+            // A damaged settings file falls back to the defaults.
+        }
+        return new JsonObject();
+    }
+
+    /// <summary>Sets one setting and keeps the others; null removes it.</summary>
+    private static void Write(string key, JsonNode? value)
+    {
+        var settings = Read();
+        if (value is null)
+            settings.Remove(key);
+        else
+            settings[key] = value;
+        Directory.CreateDirectory(Path.GetDirectoryName(SettingsFilePath)!);
+        var temporary = SettingsFilePath + ".tmp";
+        File.WriteAllText(temporary, settings.ToJsonString());
+        File.Move(temporary, SettingsFilePath, overwrite: true);
     }
 }

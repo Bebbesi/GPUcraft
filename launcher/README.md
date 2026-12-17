@@ -27,8 +27,9 @@ just skips the check. A developer build never updates itself. A release whose ex
 still counts as different, so always attach the newest build. The exe is not code-signed, so Windows SmartScreen shows
 "Windows protected your PC" the first time: **More info** → **Run anyway**.
 
-**Nothing is downloaded when the launcher opens.** The first **Play** (or **Repair files**) downloads into
-`%LOCALAPPDATA%\OalgoCraft`, about 3 GB, each file checked against its publisher's hash:
+**Nothing is downloaded when the launcher opens.** The first **Play** (or **Repair files**) downloads into the game
+folder, `%LOCALAPPDATA%\OalgoCraft` unless the player chose another, about 3 GB, each file checked against its
+publisher's hash:
 
 1. Java 25 (Eclipse Temurin JRE from Adoptium), only if the PC has no Java 25 or newer; kept in `_client\runtime`.
 2. Minecraft 26.4 and its libraries and assets from Mojang (assets are copied from the official launcher's
@@ -41,6 +42,15 @@ rebuilding the setup exe moves every player to them on their next Play.
 
 Later starts skip steps 1-3. A developer's copy (the launcher run inside this project, beside `_client`) uses that
 `_client` as before.
+
+**Game folder.** Under the memory slider the launcher shows where the game is installed; **Change** picks another
+folder or drive. A plain folder gets an `OalgoCraft` folder inside it (a folder already named `OalgoCraft`, or one
+that already holds an install, is used as it is), so the game never shares a folder with other files: uninstalling
+can delete the whole game folder. With the game already installed it asks whether to move it, worlds and settings
+included (on the same drive a rename; across drives a copy, and the old folder is deleted only once every file has
+arrived), or to leave it and download into the new folder. Then the launcher restarts. The choice is kept in
+`%APPDATA%\OalgoCraftLauncher\settings.json` (`gameFolder`). Windows and Program Files are refused (they need
+administrator rights). A developer's copy always uses its `_client`.
 
 ## Start it
 
@@ -90,8 +100,8 @@ Each time the launcher opens (once access is confirmed) and before **Play**, it 
    not are removed.
 2. **The `.jar` files in the Cloudflare R2 bucket** (`mod`), into `_client/game/mods` (made if missing). The access
    server lists them and signs a 15-minute download link for each, for whitelisted players only, so the launcher holds
-   no R2 key and a player taken off the whitelist cannot download them. Only new or changed jars are downloaded; jars
-   removed from the bucket are removed from `mods`.
+   no R2 key and a player taken off the whitelist cannot download them. Only new or changed jars are downloaded, 8 at a
+   time; jars removed from the bucket are removed from `mods`.
 
 **Repair files** downloads both again and writes them over what is there. The launcher records what it installed in
 `_client/game/.oalgocraft-install.json` and only ever removes files listed there: a player's own extra mods and settings
