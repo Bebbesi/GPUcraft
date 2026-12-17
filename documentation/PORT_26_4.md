@@ -768,6 +768,7 @@ La pack 1.21.1 resta completamente invariata.
 - **2 nuovi jar open-source compilati per MC 26.4 / NeoForge `26.4.0.32-beta`** (**30 jar propri/portati totali**, inclusi i 28 di Wave 5, **0** chiamate OpenGL/GLFW/GlStateManager):
   - `better_lib-neoforge-26.4-2.1.3.jar` (`MIT`, da `Reggarfgod/Better_Lib` branch `Multi-Ver` @ `0390813`): portate 31 file (`Gradle 9.6.0`, `ModDevGradle 2.0.150`, `GatherDataEvent` `event.addProvider`/`event.registries()`, `GuiGraphicsExtractor`/`extractRenderState`, `TextureProvider`, `Math.clamp`, visibilità widget). Patch: `port/patches/better-library/changes.patch.txt`.
   - `FarmersDelight-26.4-1.3.3-fix8.jar` (`MIT`, da `BuaichiZY/FarmersDelight_26_Neo.ver` branch `26.2` @ `0066398`): portati 90 file (`ModDevGradle 2.0.150`, `JEI 32.4.0.8`, `ResourceHandlerRecipeInput` + `ItemStacksResourceHandler`, `GuiGraphicsExtractor`/`RegisterHudLayersEvent`, worldgen, blocchi/item/loot/mixin; escluse integrazioni opzionali `crafttweaker`/`emi`/`data`). Superato dal port Wave 31 (`FarmersDelight-26.4-1.3.0`), la patch in `port/patches/farmers-delight/` è quella di Wave 31.
+
 ### Risultati Wave 6 + Liste Extra 1 & 2 (2026-12-14)
 - **Totale jar MC 26.4 pronti in locale (git-ignored)**: **178 jar** (**52** propri/portati in `_build/port-26-jars/` + **108** `BUMP` base + **18** nuovi `BUMP` in `_build/port-26-extra-bump/`).
 - **Filtro Liste Extra (`port/extra-pack/`)**:

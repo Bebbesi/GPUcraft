@@ -54,7 +54,7 @@
 | Dip. | Last MC | Slug | License | GL |
 |---|---|---|---|---|
 | 16 | 1.21.1 | mekanism | MIT | 0 |
-| 11 | 26.4 (port) | farmers-delight | MIT (COMPILED: 1.3.3-fix8) | 0 |
+| 11 | 26.4 (port) | farmers-delight | MIT (COMPILED: 26.4-1.3.0, Wave 31) | 0 |
 | 5 | 1.21.1 | dragonlib | GPL-3.0-or-later | 0 |
 | 4 | 1.21.1 | mechanicals-lib | LGPL-3.0-only | 114 |
 | 3 | 26.1.2 | create-dragons-plus | LGPL-3.0-or-later | 2 |
