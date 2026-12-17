@@ -1,0 +1,18 @@
+# Blueprint — MC 26.4 Port Notes
+
+- **Slug:** `blueprint`
+- **Upstream Source:** Team Abnormals `blueprint` (`8.2.6` / MC `1.21.1`)
+- **License:** `LicenseRef-Abnormals-License` (restricted; source and patch files are kept out of the public `port/` repository tree; local build workspace lives in `_build/port-src-lan/projects/blueprint/`)
+- **Target:** Minecraft `26.4` / NeoForge `26.4.0.32-beta` / ModDevGradle `2.0.150` / JDK `25`
+- **Maven Coordinates Published Locally:** `com.teamabnormals:blueprint:26.4-8.2.6`
+- **Output Artifact:** `blueprint-26.4-8.2.6.jar`
+
+## Port Summary
+- Updated build tooling to MDG `2.0.150` / JDK `25` and NeoForge `26.4.0.32-beta` with updated access transformers (`FireBlock#setFlammable`, `AbstractBoat#getDropItem`).
+- Migrated registries, identifiers (`Identifier`, `Util`), block/item auto-ID mixins (`BlockBehaviourPropertiesMixin`, `ItemPropertiesMixin`), boat entities/renderers (`AbstractBoat`, `AbstractBoatRenderer`, `BlueprintBoatTypes`), falling block entities (`ValueInput`/`ValueOutput`, `FallingBlockEntityMixin` `Level.setBlockAndUpdate`), dispenser behaviors (`DispenserBlockMixin` + `DataUtil.AlternativeDispenseBehavior`), villager/wanderer trade injection (`TradeUtil` with lazy `Supplier<ItemStack>` in `BlueprintTrade` + mixins), `LeafPileBlock` (inheriting `WATERLOGGED` from MC 26.4 `MultifaceBlock`), `AdvancementModificationManager` registration via `AddServerReloadListenersEvent` (`BlueprintEvents`), and worldgen/entity sync mixins (`ModdedBiomeSource.createResolver`, `BlueprintTreeFeature`, `FeatureMixin` via `TrunkPlacer.placeBelowTrunkBlock`, `StructureMixin`, `StructureStartMixin`, `StructureTemplateMixin` `@ModifyVariable` `index = 24`, `ServerEntityMixin` `Entity.needsSync:Z` `ordinal = 2`).
+- Isolated client setup, renderer registration, `BlueprintChestMaterials`, `BlueprintBoatModels`, and `ClientRegistries` (`BlueprintClient.init`) out of `@Mod(Blueprint.MOD_ID)` (`Blueprint`), `BlueprintBoatTypes`, and `BlockSubRegistryHelper` so dedicated-server `getConstructors()`, `@Mod` construction, and `ItemSubRegistryHelper`/`BlockSubRegistryHelper`/`EntitySubRegistryHelper` never load `net.minecraft.client.*` / `EntityRenderer` / `EntityModel`.
+- Migrated rendering to MC 26.4 RenderPearl/RenderSetup (`BlueprintRenderTypes`, `BlueprintChestBlockEntityRenderer`, `BlueprintChestSpecialRenderer`, `EndimatorEntityModel`, `SlabfishHatRenderLayer`, `OnlineImageCache`, `DynamicItemModel`, `BlueprintPalettedPermutations`, `CameraMixin` via `Camera.update`, `RabbitRendererMixin` via `RabbitRenderState`/`ContextKey`) and removed unused legacy 1.21.1 OpenGL shader assets.
+- Migrated generated JSON schemas (`13` vanilla recipes `{"item"/"tag"}` -> flat string/tag, `13` `recipe_unlocked` `"recipe"` -> `"recipes"`, `worldgen/biome/original_source_marker.json`).
+- Verified `GL_SCAN=0/0/0/0/0 GL11=0` via `scan_gl.py` and verified all 7 `@Mod` constructors + `ItemSubRegistryHelper` / `BlockSubRegistryHelper` / `EntitySubRegistryHelper` on a dedicated-server `URLClassLoader` (`Dist.DEDICATED_SERVER`) forbidding `net.minecraft.client.*` / `net.neoforged.neoforge.client.*` / `com.mojang.blaze3d.*`.
+- Live client Vulkan fix (T3.3): moved Blueprint.ENDIMATION_LOADER registration in BlueprintClient.init from RegisterColorHandlersEvent.BlockTintSources (ReloadableResourceManager.registerReloadListener) to AddClientReloadListenersEvent (event.addListener(Blueprint.location("endimation_loader"), Blueprint.ENDIMATION_LOADER)), eliminating the AddClientReloadListenersEvent early-listener crash during Minecraft.<init>.
+- Gate 1 `T3.3` atlas/palette fix: updated `BlueprintTrims` from `trims/color_palettes/*` to MC `26.4` `trim_base` / `trim/*` palette IDs (`textures/palettes/`).

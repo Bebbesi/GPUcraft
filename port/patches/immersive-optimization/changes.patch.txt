@@ -1,0 +1,177 @@
+diff --git a/build.gradle b/build.gradle
+index 1c121e7..7f645c0 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,7 +2,7 @@ plugins {
+     // see https://fabricmc.net/develop/ for new versions
+     id 'net.fabricmc.fabric-loom' version '1.17.14' apply false
+     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+-    id 'net.neoforged.moddev' version '2.0.148' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
+ }
+ 
+ def getAppVersion = { ->
+diff --git a/common/src/main/java/net/conczin/immersive_optimization/Commands.java b/common/src/main/java/net/conczin/immersive_optimization/Commands.java
+index 3560a9c..0c6ee16 100644
+--- a/common/src/main/java/net/conczin/immersive_optimization/Commands.java
++++ b/common/src/main/java/net/conczin/immersive_optimization/Commands.java
+@@ -1,14 +1,14 @@
+ package net.conczin.immersive_optimization;
+ 
+ import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.BoolArgumentType;
+-import com.mojang.brigadier.arguments.StringArgumentType;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
+ import net.conczin.immersive_optimization.config.Config;
+ import net.minecraft.commands.CommandSourceStack;
++import net.minecraft.commands.arguments.BooleanArgument;
++import net.minecraft.commands.arguments.StringArgument;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.server.level.ServerPlayer;
+ 
+@@ -17,7 +17,7 @@ import java.util.function.Consumer;
+ public class Commands {
+     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+         dispatcher.register(LiteralArgumentBuilder.<CommandSourceStack>literal("io")
+-                .requires(net.minecraft.commands.Commands.hasPermission(net.minecraft.commands.Commands.LEVEL_OWNERS))
++                .requires(net.minecraft.commands.Commands.hasPermission(net.minecraft.commands.CommandPermissionLevels.LEVEL_OWNERS))
+                 .then(LiteralArgumentBuilder.<CommandSourceStack>literal("report")
+                         .executes(context -> {
+                             StringBuilder sb = new StringBuilder();
+@@ -88,9 +88,9 @@ public class Commands {
+ 
+     private static ArgumentBuilder<CommandSourceStack, ?> toggle(String name, Consumer<Boolean> consumer) {
+         return LiteralArgumentBuilder.<CommandSourceStack>literal(name)
+-                .then(RequiredArgumentBuilder.<CommandSourceStack, Boolean>argument("enabled", BoolArgumentType.bool())
++                .then(RequiredArgumentBuilder.<CommandSourceStack, Boolean>argument("enabled", BooleanArgument.bool())
+                         .executes(context -> {
+-                            consumer.accept(BoolArgumentType.getBool(context, "enabled"));
++                            consumer.accept(BooleanArgument.getBool(context, "enabled"));
+                             TickScheduler.INSTANCE.reset();
+                             Config.getInstance().save();
+                             send(context, "Config updated!");
+@@ -109,9 +109,9 @@ public class Commands {
+ 
+     private static ArgumentBuilder<CommandSourceStack, ?> rule(String name, boolean enabled, RuleToggle toggle) {
+         return LiteralArgumentBuilder.<CommandSourceStack>literal(name)
+-                .then(RequiredArgumentBuilder.<CommandSourceStack, String>argument("id", StringArgumentType.greedyString())
++                .then(RequiredArgumentBuilder.<CommandSourceStack, String>argument("id", StringArgument.greedyString())
+                         .executes(context -> {
+-                            String id = StringArgumentType.getString(context, "id");
++                            String id = StringArgument.getString(context, "id");
+                             Config config = Config.getInstance();
+                             boolean added = toggle.toggle(config, id, enabled);
+                             config.save();
+diff --git a/common/src/main/java/net/conczin/immersive_optimization/client/OptimizationDebugEntry.java b/common/src/main/java/net/conczin/immersive_optimization/client/OptimizationDebugEntry.java
+index 978f1de..7a28fb0 100644
+--- a/common/src/main/java/net/conczin/immersive_optimization/client/OptimizationDebugEntry.java
++++ b/common/src/main/java/net/conczin/immersive_optimization/client/OptimizationDebugEntry.java
+@@ -18,7 +18,7 @@ public class OptimizationDebugEntry implements DebugScreenEntry {
+         if (level != null) {
+             TickScheduler.LevelData data = TickScheduler.INSTANCE.getLevelData(level);
+             if (data != null) {
+-                displayer.addLine("[IO] " + data.toLog());
++                displayer.addPriorityLine("[IO] " + data.toLog());
+             }
+         }
+     }
+diff --git a/common/src/main/java/net/conczin/immersive_optimization/mixin/client/LevelRendererMixin.java b/common/src/main/java/net/conczin/immersive_optimization/mixin/client/LevelRendererMixin.java
+index 7120084..65bc1ce 100644
+--- a/common/src/main/java/net/conczin/immersive_optimization/mixin/client/LevelRendererMixin.java
++++ b/common/src/main/java/net/conczin/immersive_optimization/mixin/client/LevelRendererMixin.java
+@@ -4,7 +4,6 @@ import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
+ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+ import net.conczin.immersive_optimization.TickScheduler;
+ import net.minecraft.client.renderer.state.level.CameraRenderState;
+-import org.joml.Vector4f;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+@@ -13,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ @Mixin(net.minecraft.client.renderer.LevelRenderer.class)
+ public class LevelRendererMixin {
+     @Inject(method = "render", at = @At("HEAD"))
+-    private void immersiveOptimization$render(GraphicsResourceAllocator graphicsResourceAllocator, boolean renderBlockOutline, CameraRenderState cameraRenderState, GpuBufferSlice fogBuffer, Vector4f fogColor, boolean shouldRenderSky, boolean consistentDepthRequired, CallbackInfo ci) {
++    private void immersiveOptimization$render(GraphicsResourceAllocator graphicsResourceAllocator, boolean renderBlockOutline, CameraRenderState cameraRenderState, GpuBufferSlice fogBuffer, boolean consistentDepthRequired, CallbackInfo ci) {
+         TickScheduler.INSTANCE.frustum = aabb -> cameraRenderState.cullFrustum != null && cameraRenderState.cullFrustum.isVisible(aabb.inflate(1.0));
+     }
+ }
+diff --git a/gradle.properties b/gradle.properties
+index d6e8f88..224198d 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -3,17 +3,17 @@ group=net.conczin
+ java_version=25
+ 
+ # Common
+-minecraft_version=26.3
+-minecraft_version_range=[26.3, 26.4)
++minecraft_version=26.4
++minecraft_version_range=[26.4,)
+ # https://projects.neoforged.net/neoforged/neoform
+-neo_form_version=26.3-1
++neo_form_version=26.4-1
+ # https://parchmentmc.org/docs/getting-started#choose-a-version
+ parchment_minecraft=1.21.10
+ parchment_version=2025.10.12
+ 
+ # NeoForge
+-neoforge_version=26.3.0.115
+-neoforge_version_range=[26.3,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4,)
+ neoforge_loader_version_range=[4,)
+ 
+ # Fabric
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 5dd3c01..fa8eaad 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/neoforge/src/main/java/net/conczin/immersive_optimization/ModBusEventsClient.java b/neoforge/src/main/java/net/conczin/immersive_optimization/ModBusEventsClient.java
+index 846aa75..947b373 100644
+--- a/neoforge/src/main/java/net/conczin/immersive_optimization/ModBusEventsClient.java
++++ b/neoforge/src/main/java/net/conczin/immersive_optimization/ModBusEventsClient.java
+@@ -1,15 +1,17 @@
+ package net.conczin.immersive_optimization;
+ 
+ import net.conczin.immersive_optimization.client.OptimizationDebugEntry;
++import net.minecraft.client.core.registries.ClientRegistries;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+-import net.neoforged.neoforge.client.event.RegisterDebugEntriesEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ @EventBusSubscriber(modid = Constants.MOD_ID, value = Dist.CLIENT)
+ public class ModBusEventsClient {
+     @SubscribeEvent
+-    public static void onRegisterDebugScreenEntries(RegisterDebugEntriesEvent event) {
+-        event.register(OptimizationDebugEntry.ID, new OptimizationDebugEntry());
++    public static void onRegisterDebugScreenEntries(RegisterEvent event) {
++        event.register(ClientRegistries.DEBUG_SCREEN_ENTRY, helper ->
++                helper.register(OptimizationDebugEntry.ID, new OptimizationDebugEntry()));
+     }
+ }
+\ No newline at end of file
+diff --git a/settings.gradle b/settings.gradle
+index 909a6d4..95ca615 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -23,5 +23,5 @@ plugins {
+ // This should match the folder name of the project, or else IDEA may complain (see https://youtrack.jetbrains.com/issue/IDEA-317606)
+ rootProject.name = 'ImmersiveOptimization'
+ include("common")
+-include("fabric")
++// include("fabric")
+ include("neoforge")

@@ -1,0 +1,1656 @@
+diff --git a/build.gradle b/build.gradle
+index e04f213..1813b41 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,159 +1,38 @@
+ plugins {
+     id 'java-library'
+-    id 'eclipse'
+-    id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '1.0.7'
+-}
+-
+-tasks.named('wrapper', Wrapper).configure {
+-    // Define wrapper values here so as to not have to always do so when updating gradlew.properties.
+-    // Switching this to Wrapper.DistributionType.ALL will download the full gradle sources that comes with
+-    // documentation attached on cursor hover of gradle classes and methods. However, this comes with increased
+-    // file size for Gradle. If you do switch this to ALL, run the Gradle wrapper task twice afterwards.
+-    // (Verify by checking gradle/wrapper/gradle-wrapper.properties to see if distributionUrl now points to `-all`)
+-    distributionType = Wrapper.DistributionType.BIN
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ version = mod_version
+ group = mod_group_id
+ 
+-repositories {
+-    mavenLocal()
+-    maven {
+-        url = "https://api.modrinth.com/maven"
+-    }
+-    maven {
+-        url "https://cursemaven.com"
+-        content {
+-            includeGroup "curse.maven"
+-        }
+-    }
+-    maven { url = "https://raw.github.com/0999312/MMMaven/main/repository" }
+-}
+-
+ base {
+     archivesName = mod_id
+ }
+ 
+-// Mojang ships Java 21 to end users starting in 1.20.5, so mods should target Java 21.
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
++
++sourceSets.main.java {
++    exclude 'cn/mcmod_mmf/mmlib/data/Abstract*'
++    exclude 'cn/mcmod_mmf/mmlib/data/compat/**'
++    exclude 'cn/mcmod_mmf/mmlib/data/loot/Abstartct*'
++    exclude 'cn/mcmod_mmf/mmlib/client/model/DynamicItemBakedModel.java'
++    exclude 'cn/mcmod_mmf/mmlib/client/model/MultiModelBakedModel.java'
++}
+ 
+ neoForge {
+-    // Specify the version of NeoForge to use.
+     version = project.neo_version
+ 
+-    parchment {
+-        mappingsVersion = project.parchment_mappings_version
+-        minecraftVersion = project.parchment_minecraft_version
+-    }
+-
+-    // This line is optional. Access Transformers are automatically detected
+-    // accessTransformers = project.files('src/main/resources/META-INF/accesstransformer.cfg')
+-
+-    // Default run configurations.
+-    // These can be tweaked, removed, or duplicated as needed.
+-    runs {
+-        client {
+-            client()
+-
+-            // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
+-            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+-        }
+-
+-        server {
+-            server()
+-            programArgument '--nogui'
+-            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+-        }
+-
+-        // This run config launches GameTestServer and runs all registered gametests, then exits.
+-        // By default, the server will crash when no gametests are provided.
+-        // The gametest system is also enabled by default for other run configs under the /test command.
+-        gameTestServer {
+-            type = "gameTestServer"
+-            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+-        }
+-
+-        data {
+-            data()
+-
+-            // example of overriding the workingDirectory set in configureEach above, uncomment if you want to use it
+-            // gameDirectory = project.file('run-data')
+-
+-            // Specify the modid for data generation, where to output the resulting resource, and where to look for existing resources.
+-            programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+-        }
+-
+-        // applies to all the run configs above
+-        configureEach {
+-            // Recommended logging data for a userdev environment
+-            // The markers can be added/remove as needed separated by commas.
+-            // "SCAN": For mods scan.
+-            // "REGISTRIES": For firing of registry events.
+-            // "REGISTRYDUMP": For getting the contents of all registries.
+-            systemProperty 'forge.logging.markers', 'REGISTRIES'
+-
+-            // Recommended logging level for the console
+-            // You can set various levels here.
+-            // Please read: https://stackoverflow.com/questions/2031163/when-to-use-the-different-log-levels
+-            logLevel = org.slf4j.event.Level.DEBUG
+-        }
+-    }
+-
+     mods {
+-        // define mod <-> source bindings
+-        // these are used to tell the game which sources are for which mod
+-        // mostly optional in a single mod project
+-        // but multi mod projects should define one per mod
+         "${mod_id}" {
+             sourceSet(sourceSets.main)
+         }
+     }
+ }
+ 
+-// Include resources generated by data generators.
+ sourceSets.main.resources { srcDir 'src/generated/resources' }
+ 
+-// Sets up a dependency configuration called 'localRuntime'.
+-// This configuration should be used instead of 'runtimeOnly' to declare
+-// a dependency that will be present for runtime testing but that is
+-// "optional", meaning it will not be pulled by dependents of this mod.
+-configurations {
+-    runtimeClasspath.extendsFrom localRuntime
+-}
+-
+-dependencies {
+-    // Example optional mod dependency with JEI
+-    // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
+-    // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"
+-    // compileOnly "mezz.jei:jei-${mc_version}-neoforge-api:${jei_version}"
+-    // We add the full version to localRuntime, not runtimeOnly, so that we do not publish a dependency on it
+-    // localRuntime "mezz.jei:jei-${mc_version}-neoforge:${jei_version}"
+-
+-    // Example mod dependency using a mod jar from ./libs with a flat dir repository
+-    // This maps to ./libs/coolmod-${mc_version}-${coolmod_version}.jar
+-    // The group id is ignored when searching -- in this case, it is "blank"
+-    // implementation "blank:coolmod-${mc_version}:${coolmod_version}"
+-
+-    // Example mod dependency using a file as dependency
+-    // implementation files("libs/coolmod-${mc_version}-${coolmod_version}.jar")
+-
+-    // Example project dependency using a sister or child project:
+-    // implementation project(":myproject")
+-
+-    // For more info:
+-    // http://www.gradle.org/docs/current/userguide/artifact_dependencies_tutorial.html
+-    // http://www.gradle.org/docs/current/userguide/dependency_management.html
+-     implementation "maven.modrinth:sodium:mc1.21-0.6.0-beta.2-neoforge"
+-     implementation "maven.modrinth:iris:1.8.0-beta.2+1.21-neoforge"
+-     implementation "curse.maven:accelerated-rendering-1314021:8448200"
+-}
+-
+-// This block of code expands all declared replace properties in the specified resource targets.
+-// A missing property will result in an error. Properties are expanded using ${} Groovy notation.
+-// When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
+-// See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html
+ tasks.withType(ProcessResources).configureEach {
+     var replaceProperties = [
+             minecraft_version      : minecraft_version,
+@@ -175,28 +54,15 @@ tasks.withType(ProcessResources).configureEach {
+     }
+ }
+ 
+-// Example configuration to allow publishing using the maven-publish plugin
+ publishing {
+     publications {
+         register('mavenJava', MavenPublication) {
+             from components.java
+         }
+     }
+-    repositories {
+-        maven {
+-            url "file://${maven_loc}"
+-        }
+-    }
+ }
+ 
+ tasks.withType(JavaCompile).configureEach {
+-    options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+-}
+-
+-// IDEA no longer automatically downloads sources/javadoc jars for dependencies, so we need to explicitly enable the behavior.
+-idea {
+-    module {
+-        downloadSources = true
+-        downloadJavadoc = true
+-    }
++    options.encoding = 'UTF-8'
++    options.getRelease().set(25)
+ }
+diff --git a/gradle.properties b/gradle.properties
+index a84ae54..09cfda2 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,6 +1,6 @@
+ # Sets default memory used for gradle commands. Can be overridden by user or command line properties.
+-org.gradle.jvmargs=-Xmx1G
+-org.gradle.daemon=true
++org.gradle.jvmargs=-Xmx1536m
++org.gradle.daemon=false
+ org.gradle.parallel=true
+ org.gradle.caching=false
+ org.gradle.configuration-cache=false
+@@ -12,17 +12,17 @@ parchment_mappings_version=2024.06.02
+ # Environment Properties
+ # You can find the latest versions here: https://projects.neoforged.net/neoforged/neoforge
+ # The Minecraft version must agree with the Neo version to get a valid artifact
+-minecraft_version=1.21.1
++minecraft_version=26.4
+ # The Minecraft version range can use any release version of Minecraft as bounds.
+ # Snapshots, pre-releases, and release candidates are not guaranteed to sort properly
+ # as they do not follow standard versioning conventions.
+-minecraft_version_range=[1.21.1,1.22)
++minecraft_version_range=[26.4,27.0)
+ # The Neo version must agree with the Minecraft version to get a valid artifact
+-neo_version=21.1.54
++neo_version=26.4.0.32-beta
+ # The Neo version range can use any version of Neo as bounds
+-neo_version_range=[21.1.0,)
++neo_version_range=[26.4.0.32-beta,)
+ # The loader version range can only use the major version of FML as bounds
+-loader_version_range=[4,)
++loader_version_range=[1,)
+ 
+ maven_loc = /D:/maven/MMMaven/repository
+ 
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/Main.java b/src/main/java/cn/mcmod_mmf/mmlib/Main.java
+index 2384769..365c02c 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/Main.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/Main.java
+@@ -3,7 +3,7 @@ package cn.mcmod_mmf.mmlib;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.sounds.SoundEvent;
+ import net.minecraft.sounds.SoundSource;
+@@ -37,14 +37,14 @@ public class Main {
+     public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT,
+             MODID);
+     public static final DeferredHolder<SoundEvent, SoundEvent> presented_by_zaia = SOUNDS.register("presented_by_zaia",
+-            () -> SoundEvent.createVariableRangeEvent(ResourceLocation.tryBuild(MODID, "presented_by_zaia")));
++            () -> SoundEvent.createVariableRangeEvent(Identifier.tryBuild(MODID, "presented_by_zaia")));
+ 
+     public Main(IEventBus modEventBus, ModContainer modContainer) {
+         modEventBus.addListener(this::setup);
+         NeoForge.EVENT_BUS.register(this);
+         SOUNDS.register(modEventBus);
+         GLMRegistry.GLM.register(modEventBus);
+-        modContainer.registerConfig(ModConfig.Type.COMMON, MMLibConfig.COMMON_CONFIG);
++        modContainer.registerConfig(ModConfig.Type.SYNCED, MMLibConfig.COMMON_CONFIG);
+     }
+ 
+     private void setup(FMLCommonSetupEvent event) {
+@@ -64,7 +64,7 @@ public class Main {
+         if (MMLibConfig.INFO.get()) {
+             String key = april_first ? "mm_lib.info.welcome_foolish" : "mm_lib.info.welcome";
+             Component component = Component.translatable(key, event.getEntity().getName().getString());
+-            event.getEntity().displayClientMessage(component, false);
++            event.getEntity().sendSystemMessage(component);
+             if (april_first) {
+                 if (event.getEntity() instanceof ServerPlayer player) {
+                     player.connection.send(new ClientboundSoundPacket(
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/block/BaseHorizonBlock.java b/src/main/java/cn/mcmod_mmf/mmlib/block/BaseHorizonBlock.java
+index 766e983..65cbb96 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/block/BaseHorizonBlock.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/block/BaseHorizonBlock.java
+@@ -1,7 +1,5 @@
+ package cn.mcmod_mmf.mmlib.block;
+ 
+-import com.mojang.serialization.MapCodec;
+-
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+@@ -9,7 +7,6 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+ 
+ public class BaseHorizonBlock extends HorizontalDirectionalBlock {
+-	public static final MapCodec<BaseHorizonBlock> CODEC = simpleCodec(BaseHorizonBlock::new);
+     public BaseHorizonBlock(Properties p_54120_) {
+         super(p_54120_);
+         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
+@@ -20,9 +17,4 @@ public class BaseHorizonBlock extends HorizontalDirectionalBlock {
+         super.createBlockStateDefinition(builder);
+         builder.add(FACING);
+     }
+-
+-	@Override
+-	protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
+-		return CODEC;
+-	}
+ }
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/block/FacingSlab.java b/src/main/java/cn/mcmod_mmf/mmlib/block/FacingSlab.java
+index a2030b8..9b59ecb 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/block/FacingSlab.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/block/FacingSlab.java
+@@ -9,11 +9,11 @@ import net.minecraft.world.level.block.SlabBlock;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+-import net.minecraft.world.level.block.state.properties.DirectionProperty;
++import net.minecraft.world.level.block.state.properties.EnumProperty;
+ import net.minecraft.world.level.block.state.properties.SlabType;
+ 
+ public class FacingSlab extends SlabBlock {
+-    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
++    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+     public FacingSlab(Properties prop) {
+         super(prop);
+         this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.NORTH));
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/block/HighCropBlock.java b/src/main/java/cn/mcmod_mmf/mmlib/block/HighCropBlock.java
+index e1870db..3e59fd5 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/block/HighCropBlock.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/block/HighCropBlock.java
+@@ -10,6 +10,7 @@ import net.minecraft.world.level.ItemLike;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Block;
++import net.minecraft.world.level.block.BonemealSource;
+ import net.minecraft.world.level.block.BonemealableBlock;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+@@ -96,7 +97,7 @@ public class HighCropBlock extends BaseCropBlock {
+     }
+     
+     @Override
+-    public boolean isValidBonemealTarget(LevelReader worldIn, BlockPos pos, BlockState state) {
++    public boolean isValidBonemealTarget(LevelReader worldIn, BlockPos pos, BlockState state, BonemealSource source) {
+         BlockState upperState = worldIn.getBlockState(pos.above());
+         if (upperState.is(this)) {
+             return !(this.isMaxAge(upperState));
+@@ -108,12 +109,12 @@ public class HighCropBlock extends BaseCropBlock {
+     }
+ 
+     @Override
+-    public boolean isBonemealSuccess(Level worldIn, RandomSource rand, BlockPos pos, BlockState state) {
++    public boolean isBonemealSuccess(Level worldIn, RandomSource rand, BlockPos pos, BlockState state, BonemealSource source) {
+         return true;
+     }
+ 
+     @Override
+-    public void performBonemeal(ServerLevel worldIn, RandomSource rand, BlockPos pos, BlockState state) {
++    public void performBonemeal(ServerLevel worldIn, RandomSource rand, BlockPos pos, BlockState state, BonemealSource source) {
+         int ageGrowth = Math.min(this.getAge(state) + this.getBonemealAgeIncrease(worldIn), 15);
+         if (ageGrowth <= this.getMaxAge()) {
+             worldIn.setBlockAndUpdate(pos, state.setValue(AGE, ageGrowth));
+@@ -125,8 +126,8 @@ public class HighCropBlock extends BaseCropBlock {
+             BlockState top = worldIn.getBlockState(pos.above());
+             if (top.is(this)) {
+                 BonemealableBlock growable = (BonemealableBlock) worldIn.getBlockState(pos.above()).getBlock();
+-                if (growable.isValidBonemealTarget(worldIn, pos.above(), top)) {
+-                    growable.performBonemeal(worldIn, worldIn.getRandom(), pos.above(), top);
++                if (growable.isValidBonemealTarget(worldIn, pos.above(), top, source)) {
++                    growable.performBonemeal(worldIn, worldIn.getRandom(), pos.above(), top, source);
+                 }
+             } else {
+                 int remainingGrowth = ageGrowth - this.getMaxAge() - 1;
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/block/entity/SyncedBlockEntity.java b/src/main/java/cn/mcmod_mmf/mmlib/block/entity/SyncedBlockEntity.java
+index a1486b4..5bd9388 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/block/entity/SyncedBlockEntity.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/block/entity/SyncedBlockEntity.java
+@@ -3,7 +3,7 @@ package cn.mcmod_mmf.mmlib.block.entity;
+ import javax.annotation.Nullable;
+ 
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.core.HolderLookup.Provider;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+ import net.minecraft.world.level.block.Block;
+@@ -26,7 +26,7 @@ public class SyncedBlockEntity extends BlockEntity {
+     }
+     
+     @Override
+-    public CompoundTag getUpdateTag(Provider registries) {
++    public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
+     	return this.saveWithoutMetadata(registries);
+     }
+ 
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/client/RenderUtils.java b/src/main/java/cn/mcmod_mmf/mmlib/client/RenderUtils.java
+index 7a84b35..1893f6d 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/client/RenderUtils.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/client/RenderUtils.java
+@@ -1,8 +1,6 @@
+ package cn.mcmod_mmf.mmlib.client;
+ 
+-import com.mojang.blaze3d.systems.RenderSystem;
+-import net.minecraft.client.renderer.GameRenderer;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ public class RenderUtils {
+ 	
+@@ -11,9 +9,7 @@ public class RenderUtils {
+      * 
+      * @param texture Texture
+      */
+-    public static void bindTexture(ResourceLocation texture) {
+-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+-        RenderSystem.setShaderTexture(0, texture);
++    public static void bindTexture(Identifier texture) {
+     }
+ 
+     /**
+@@ -25,9 +21,8 @@ public class RenderUtils {
+      * @param blue    Blue tint
+      * @param alpha   Alpha tint
+      */
+-    public static void setup(ResourceLocation texture, float red, float green, float blue, float alpha) {
++    public static void setup(Identifier texture, float red, float green, float blue, float alpha) {
+         bindTexture(texture);
+-        RenderSystem.setShaderColor(red, green, blue, alpha);
+     }
+ 
+     /**
+@@ -35,16 +30,11 @@ public class RenderUtils {
+      * 
+      * @param texture Texture
+      */
+-    public static void setup(ResourceLocation texture) {
++    public static void setup(Identifier texture) {
+         setup(texture, 1.0f, 1.0f, 1.0f, 1.0f);
+     }
+     
+     public static void setColorRGBA(int color) {
+-        float a = alpha(color) / 255.0F;
+-        float r = red(color) / 255.0F;
+-        float g = green(color) / 255.0F;
+-        float b = blue(color) / 255.0F;
+-        RenderSystem.setShaderColor(r, g, b, a);
+     }
+ 
+     public static int alpha(int c) {
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockArmorModel.java b/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockArmorModel.java
+index 34ae2e3..884c8ab 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockArmorModel.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockArmorModel.java
+@@ -1,45 +1,41 @@
+ package cn.mcmod_mmf.mmlib.client.model;
+ 
+ import cn.mcmod_mmf.mmlib.client.model.pojo.BedrockModelPOJO;
+-import net.minecraft.world.entity.LivingEntity;
+-import net.minecraft.world.entity.decoration.ArmorStand;
++import net.minecraft.client.renderer.entity.state.ArmorStandRenderState;
++import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+ 
+-public class BedrockArmorModel extends BedrockHumanoidModel<LivingEntity> {
++public class BedrockArmorModel extends BedrockHumanoidModel<HumanoidRenderState> {
+ 
+     public BedrockArmorModel(BedrockModelPOJO pojo) {
+         super(pojo);
+     }
+ 
+     @Override
+-    public void setupAnim(LivingEntity entityIn, float limbSwing, float limbSwingAmount, float ageInTicks,
+-            float netHeadYaw, float headPitch) {
+-        // [VanillaCopy] ModelArmorStandArmor
+-        // this prevents helmets from always facing south, and the armor "breathing" on
+-        // the stand
+-        if (entityIn instanceof ArmorStand) {
+-            ArmorStand entityarmorstand = (ArmorStand) entityIn;
+-            this.head.xRot = 0.017453292F * entityarmorstand.getHeadPose().getX();
+-            this.head.yRot = 0.017453292F * entityarmorstand.getHeadPose().getY();
+-            this.head.zRot = 0.017453292F * entityarmorstand.getHeadPose().getZ();
++    public void setupAnim(HumanoidRenderState state) {
++        if (state instanceof ArmorStandRenderState entityarmorstand) {
++            this.head.xRot = 0.017453292F * entityarmorstand.headPose.x();
++            this.head.yRot = 0.017453292F * entityarmorstand.headPose.y();
++            this.head.zRot = 0.017453292F * entityarmorstand.headPose.z();
+             this.head.setPos(0.0F, 1.0F, 0.0F);
+-            this.body.xRot = 0.017453292F * entityarmorstand.getBodyPose().getX();
+-            this.body.yRot = 0.017453292F * entityarmorstand.getBodyPose().getY();
+-            this.body.zRot = 0.017453292F * entityarmorstand.getBodyPose().getZ();
+-            this.leftArm.xRot = 0.017453292F * entityarmorstand.getLeftArmPose().getX();
+-            this.leftArm.yRot = 0.017453292F * entityarmorstand.getLeftArmPose().getY();
+-            this.leftArm.zRot = 0.017453292F * entityarmorstand.getLeftArmPose().getZ();
+-            this.rightArm.xRot = 0.017453292F * entityarmorstand.getRightArmPose().getX();
+-            this.rightArm.yRot = 0.017453292F * entityarmorstand.getRightArmPose().getY();
+-            this.rightArm.zRot = 0.017453292F * entityarmorstand.getRightArmPose().getZ();
+-            this.leftLeg.xRot = 0.017453292F * entityarmorstand.getLeftLegPose().getX();
+-            this.leftLeg.yRot = 0.017453292F * entityarmorstand.getLeftLegPose().getY();
+-            this.leftLeg.zRot = 0.017453292F * entityarmorstand.getLeftLegPose().getZ();
++            this.body.xRot = 0.017453292F * entityarmorstand.bodyPose.x();
++            this.body.yRot = 0.017453292F * entityarmorstand.bodyPose.y();
++            this.body.zRot = 0.017453292F * entityarmorstand.bodyPose.z();
++            this.leftArm.xRot = 0.017453292F * entityarmorstand.leftArmPose.x();
++            this.leftArm.yRot = 0.017453292F * entityarmorstand.leftArmPose.y();
++            this.leftArm.zRot = 0.017453292F * entityarmorstand.leftArmPose.z();
++            this.rightArm.xRot = 0.017453292F * entityarmorstand.rightArmPose.x();
++            this.rightArm.yRot = 0.017453292F * entityarmorstand.rightArmPose.y();
++            this.rightArm.zRot = 0.017453292F * entityarmorstand.rightArmPose.z();
++            this.leftLeg.xRot = 0.017453292F * entityarmorstand.leftLegPose.x();
++            this.leftLeg.yRot = 0.017453292F * entityarmorstand.leftLegPose.y();
++            this.leftLeg.zRot = 0.017453292F * entityarmorstand.leftLegPose.z();
+             this.leftLeg.setPos(1.9F, 11.0F, 0.0F);
+-            this.rightLeg.xRot = 0.017453292F * entityarmorstand.getRightLegPose().getX();
+-            this.rightLeg.yRot = 0.017453292F * entityarmorstand.getRightLegPose().getY();
+-            this.rightLeg.zRot = 0.017453292F * entityarmorstand.getRightLegPose().getZ();
++            this.rightLeg.xRot = 0.017453292F * entityarmorstand.rightLegPose.x();
++            this.rightLeg.yRot = 0.017453292F * entityarmorstand.rightLegPose.y();
++            this.rightLeg.zRot = 0.017453292F * entityarmorstand.rightLegPose.z();
+             this.rightLeg.setPos(-1.9F, 11.0F, 0.0F);
+-        } else
+-            super.setupAnim(entityIn, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
++        } else {
++            super.setupAnim(state);
++        }
+     }
+ }
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockEntityModel.java b/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockEntityModel.java
+index 8fcbe12..9c1693f 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockEntityModel.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockEntityModel.java
+@@ -2,6 +2,7 @@ package cn.mcmod_mmf.mmlib.client.model;
+ 
+ import java.util.HashMap;
+ import java.util.List;
++import java.util.Map;
+ 
+ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+@@ -15,13 +16,14 @@ import cn.mcmod_mmf.mmlib.client.model.bedrock.BedrockPart;
+ import cn.mcmod_mmf.mmlib.client.model.pojo.BedrockModelPOJO;
+ import cn.mcmod_mmf.mmlib.client.model.pojo.BonesItem;
+ import net.minecraft.client.model.EntityModel;
+-import net.minecraft.client.renderer.RenderType;
+-import net.minecraft.world.entity.Entity;
++import net.minecraft.client.model.geom.ModelPart;
++import net.minecraft.client.renderer.entity.state.EntityRenderState;
++import net.minecraft.client.renderer.rendertype.RenderTypes;
+ import net.minecraft.world.phys.AABB;
+ /**
+  * Simple Bedrock Entity Model, No need for other change.
+  */
+-public class BedrockEntityModel<T extends Entity> extends EntityModel<T> implements BedrockModel {
++public class BedrockEntityModel<T extends EntityRenderState> extends EntityModel<T> implements BedrockModel {
+ 
+     protected final HashMap<String, BedrockPart> modelMap;
+     private final HashMap<String, BonesItem> indexBones;
+@@ -31,7 +33,7 @@ public class BedrockEntityModel<T extends Entity> extends EntityModel<T> impleme
+     private boolean emissive;
+ 
+     public BedrockEntityModel() {
+-        super(RenderType::entityTranslucent);
++        super(new ModelPart(List.of(), Map.of()), RenderTypes::entityTranslucent);
+         modelMap = Maps.newHashMap();
+         indexBones = Maps.newHashMap();
+         shouldRender = Lists.newLinkedList();
+@@ -44,9 +46,8 @@ public class BedrockEntityModel<T extends Entity> extends EntityModel<T> impleme
+         loadModel(pojo);
+     }
+ 
+-    @Override
+     @ParametersAreNonnullByDefault
+-	public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight, int packedOverlay,
++	public void renderBedrockToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight, int packedOverlay,
+ 			int color) {
+       for (BedrockPart model : this.getShouldRender()) {
+ 	      model.render(poseStack, buffer, packedLight, packedOverlay, color);
+@@ -79,8 +80,7 @@ public class BedrockEntityModel<T extends Entity> extends EntityModel<T> impleme
+     }
+ 
+     @Override
+-    public void setupAnim(T entityIn, float limbSwing, float limbSwingAmount, float ageInTicks,
+-            float netHeadYaw, float headPitch) {
++    public void setupAnim(T state) {
+ 
+     }
+ 
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockHumanoidModel.java b/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockHumanoidModel.java
+index d2cb5e9..508d32f 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockHumanoidModel.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockHumanoidModel.java
+@@ -7,12 +7,12 @@ import cn.mcmod_mmf.mmlib.client.model.bedrock.BedrockPart;
+ import cn.mcmod_mmf.mmlib.client.model.pojo.BedrockModelPOJO;
+ import cn.mcmod_mmf.mmlib.utils.BedrockAnimationUtils;
+ import net.minecraft.client.model.HumanoidModel;
++import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.HumanoidArm;
+-import net.minecraft.world.entity.LivingEntity;
+ 
+-public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityModel<T> {
++public class BedrockHumanoidModel<T extends HumanoidRenderState> extends BedrockEntityModel<T> {
+ 
+     public static final float OVERLAY_SCALE = 0.25F;
+     public static final float HAT_OVERLAY_SCALE = 0.5F;
+@@ -58,15 +58,17 @@ public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityM
+         return ImmutableList.of(this.body, this.rightArm, this.leftArm, this.rightLeg, this.leftLeg);
+     }
+ 
+-    public void prepareMobModel(T entity, float p_102862_, float p_102863_, float p_102864_) {
+-        this.swimAmount = entity.getSwimAmount(p_102864_);
+-        super.prepareMobModel(entity, p_102862_, p_102863_, p_102864_);
+-    }
+-
+-    public void setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw,
+-            float headPitch) {
+-        boolean flag = entity.getFallFlyingTicks() > 4;
+-        boolean flag1 = entity.isVisuallySwimming();
++    @Override
++    public void setupAnim(T state) {
++        this.swimAmount = state.swimAmount;
++        this.crouching = state.isCrouching;
++        float limbSwing = state.walkAnimationPos;
++        float limbSwingAmount = state.walkAnimationSpeed;
++        float ageInTicks = state.ageInTicks;
++        float netHeadYaw = state.yRot;
++        float headPitch = state.xRot;
++        boolean flag = state.isFallFlying;
++        boolean flag1 = state.isVisuallySwimming;
+         this.head.yRot = netHeadYaw * ((float) Math.PI / 180F);
+         if (flag) {
+             this.head.xRot = (-(float) Math.PI / 4F);
+@@ -85,13 +87,7 @@ public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityM
+         this.rightArm.x = -5.0F;
+         this.leftArm.z = 0.0F;
+         this.leftArm.x = 5.0F;
+-        float f = 1.0F;
+-        if (flag) {
+-            f = (float) entity.getDeltaMovement().lengthSqr();
+-            f /= 0.2F;
+-            f *= f * f;
+-        }
+-
++        float f = state.speedValue;
+         if (f < 1.0F) {
+             f = 1.0F;
+         }
+@@ -106,7 +102,7 @@ public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityM
+         this.leftLeg.yRot = 0.0F;
+         this.rightLeg.zRot = 0.0F;
+         this.leftLeg.zRot = 0.0F;
+-        if (this.riding) {
++        if (state.isPassenger) {
+             this.rightArm.xRot += (-(float) Math.PI / 5F);
+             this.leftArm.xRot += (-(float) Math.PI / 5F);
+             this.rightLeg.xRot = -1.4137167F;
+@@ -119,27 +115,27 @@ public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityM
+ 
+         this.rightArm.yRot = 0.0F;
+         this.leftArm.yRot = 0.0F;
+-        boolean flag2 = entity.getMainArm() == HumanoidArm.RIGHT;
+-        if (entity.isUsingItem()) {
+-            boolean flag3 = entity.getUsedItemHand() == InteractionHand.MAIN_HAND;
++        boolean flag2 = state.mainArm == HumanoidArm.RIGHT;
++        if (state.isUsingItem) {
++            boolean flag3 = state.useItemHand == InteractionHand.MAIN_HAND;
+             if (flag3 == flag2) {
+-                this.poseRightArm(entity);
++                this.poseRightArm(state);
+             } else {
+-                this.poseLeftArm(entity);
++                this.poseLeftArm(state);
+             }
+         } else {
+             boolean flag4 = flag2 ? this.leftArmPose.isTwoHanded() : this.rightArmPose.isTwoHanded();
+             if (flag2 != flag4) {
+-                this.poseLeftArm(entity);
+-                this.poseRightArm(entity);
++                this.poseLeftArm(state);
++                this.poseRightArm(state);
+             } else {
+-                this.poseRightArm(entity);
+-                this.poseLeftArm(entity);
++                this.poseRightArm(state);
++                this.poseLeftArm(state);
+             }
+         }
+ 
+-        this.setupAttackAnimation(entity, ageInTicks);
+-        if (this.crouching) {
++        this.setupAttackAnimation(state, ageInTicks);
++        if (state.isCrouching) {
+             this.body.xRot = 0.5F;
+             this.rightArm.xRot += 0.4F;
+             this.leftArm.xRot += 0.4F;
+@@ -173,10 +169,10 @@ public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityM
+ 
+         if (this.swimAmount > 0.0F) {
+             float f5 = limbSwing % 26.0F;
+-            HumanoidArm humanoidarm = this.getAttackArm(entity);
+-            float f1 = humanoidarm == HumanoidArm.RIGHT && this.attackTime > 0.0F ? 0.0F : this.swimAmount;
+-            float f2 = humanoidarm == HumanoidArm.LEFT && this.attackTime > 0.0F ? 0.0F : this.swimAmount;
+-            if (!entity.isUsingItem()) {
++            HumanoidArm humanoidarm = this.getAttackArm(state);
++            float f1 = humanoidarm == HumanoidArm.RIGHT && state.swingAnimation > 0.0F ? 0.0F : this.swimAmount;
++            float f2 = humanoidarm == HumanoidArm.LEFT && state.swingAnimation > 0.0F ? 0.0F : this.swimAmount;
++            if (!state.isUsingItem) {
+                 if (f5 < 14.0F) {
+                     this.leftArm.xRot = this.rotlerpRad(f2, this.leftArm.xRot, 0.0F);
+                     this.rightArm.xRot = Mth.lerp(f1, this.rightArm.xRot, 0.0F);
+@@ -228,7 +224,7 @@ public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityM
+             this.rightArm.xRot = this.rightArm.xRot * 0.5F - ((float) Math.PI / 10F);
+             this.rightArm.yRot = 0.0F;
+             break;
+-        case THROW_SPEAR:
++        case THROW_TRIDENT:
+             this.rightArm.xRot = this.rightArm.xRot * 0.5F - (float) Math.PI;
+             this.rightArm.yRot = 0.0F;
+             break;
+@@ -245,7 +241,7 @@ public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityM
+             BedrockAnimationUtils.animateCrossbowHold(this.rightArm, this.leftArm, this.head, true);
+             break;
+         case SPYGLASS:
+-            this.rightArm.xRot = Mth.clamp(this.head.xRot - 1.9198622F - (p_102876_.isCrouching() ? 0.2617994F : 0.0F),
++            this.rightArm.xRot = Math.clamp(this.head.xRot - 1.9198622F - (p_102876_.isCrouching ? 0.2617994F : 0.0F),
+                     -2.4F, 3.3F);
+             this.rightArm.yRot = this.head.yRot - 0.2617994F;
+         case TOOT_HORN:
+@@ -269,7 +265,7 @@ public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityM
+             this.leftArm.xRot = this.leftArm.xRot * 0.5F - ((float) Math.PI / 10F);
+             this.leftArm.yRot = 0.0F;
+             break;
+-        case THROW_SPEAR:
++        case THROW_TRIDENT:
+             this.leftArm.xRot = this.leftArm.xRot * 0.5F - (float) Math.PI;
+             this.leftArm.yRot = 0.0F;
+             break;
+@@ -286,7 +282,7 @@ public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityM
+             BedrockAnimationUtils.animateCrossbowHold(this.rightArm, this.leftArm, this.head, false);
+             break;
+         case SPYGLASS:
+-            this.leftArm.xRot = Mth.clamp(this.head.xRot - 1.9198622F - (p_102879_.isCrouching() ? 0.2617994F : 0.0F),
++            this.leftArm.xRot = Math.clamp(this.head.xRot - 1.9198622F - (p_102879_.isCrouching ? 0.2617994F : 0.0F),
+                     -2.4F, 3.3F);
+             this.leftArm.yRot = this.head.yRot + 0.2617994F;
+         case TOOT_HORN:
+@@ -298,10 +294,10 @@ public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityM
+     }
+ 
+     protected void setupAttackAnimation(T p_102858_, float p_102859_) {
+-        if (!(this.attackTime <= 0.0F)) {
++        if (!(p_102858_.swingAnimation <= 0.0F)) {
+             HumanoidArm humanoidarm = this.getAttackArm(p_102858_);
+             BedrockPart modelpart = this.getArm(humanoidarm);
+-            float f = this.attackTime;
++            float f = p_102858_.swingAnimation;
+             this.body.yRot = Mth.sin(Mth.sqrt(f) * ((float) Math.PI * 2F)) * 0.2F;
+             if (humanoidarm == HumanoidArm.LEFT) {
+                 this.body.yRot *= -1.0F;
+@@ -314,15 +310,15 @@ public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityM
+             this.rightArm.yRot += this.body.yRot;
+             this.leftArm.yRot += this.body.yRot;
+             this.leftArm.xRot += this.body.yRot;
+-            f = 1.0F - this.attackTime;
++            f = 1.0F - p_102858_.swingAnimation;
+             f *= f;
+             f *= f;
+             f = 1.0F - f;
+             float f1 = Mth.sin(f * (float) Math.PI);
+-            float f2 = Mth.sin(this.attackTime * (float) Math.PI) * -(this.head.xRot - 0.7F) * 0.75F;
++            float f2 = Mth.sin(p_102858_.swingAnimation * (float) Math.PI) * -(this.head.xRot - 0.7F) * 0.75F;
+             modelpart.xRot -= f1 * 1.2F + f2;
+             modelpart.yRot += this.body.yRot * 2.0F;
+-            modelpart.zRot += Mth.sin(this.attackTime * (float) Math.PI) * -0.4F;
++            modelpart.zRot += Mth.sin(p_102858_.swingAnimation * (float) Math.PI) * -0.4F;
+         }
+     }
+ 
+@@ -344,7 +340,6 @@ public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityM
+     }
+ 
+     public void copyPropertiesTo(BedrockHumanoidModel<T> p_102873_) {
+-        super.copyPropertiesTo(p_102873_);
+         p_102873_.leftArmPose = this.leftArmPose;
+         p_102873_.rightArmPose = this.rightArmPose;
+         p_102873_.crouching = this.crouching;
+@@ -378,8 +373,7 @@ public class BedrockHumanoidModel<T extends LivingEntity> extends BedrockEntityM
+     }
+ 
+     protected HumanoidArm getAttackArm(T p_102857_) {
+-        HumanoidArm humanoidarm = p_102857_.getMainArm();
+-        return p_102857_.swingingArm == InteractionHand.MAIN_HAND ? humanoidarm : humanoidarm.getOpposite();
++        return p_102857_.mainArm;
+     }
+ 
+ }
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockModelResourceLoader.java b/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockModelResourceLoader.java
+index bc2d08d..be9d744 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockModelResourceLoader.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/client/model/BedrockModelResourceLoader.java
+@@ -6,21 +6,22 @@ import com.google.gson.JsonElement;
+ 
+ import cn.mcmod_mmf.mmlib.Main;
+ import cn.mcmod_mmf.mmlib.utils.ClientUtil;
+-import cn.mcmod_mmf.mmlib.utils.DataGenUtil;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.FileToIdConverter;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.packs.resources.ResourceManager;
+ import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
++import net.minecraft.util.ExtraCodecs;
+ import net.minecraft.util.profiling.ProfilerFiller;
+ 
+-public class BedrockModelResourceLoader extends SimpleJsonResourceReloadListener {
++public class BedrockModelResourceLoader extends SimpleJsonResourceReloadListener<JsonElement> {
+     private final String resource_path;
+     public BedrockModelResourceLoader(String path) {
+-        super(DataGenUtil.DATA_GSON, path);
++        super(ExtraCodecs.JSON, FileToIdConverter.json(path));
+         this.resource_path = path;
+     }
+ 
+     @Override
+-    protected void apply(Map<ResourceLocation, JsonElement> map, ResourceManager manager, ProfilerFiller profiler) {
++    protected void apply(Map<Identifier, JsonElement> map, ResourceManager manager, ProfilerFiller profiler) {
+         ClientUtil.MODEL_MAP.clear();
+         Main.getLogger().info("Started Loading Bedrock Model from : {}", resource_path);
+         if(map.isEmpty())
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/client/model/SimpleBedrockModel.java b/src/main/java/cn/mcmod_mmf/mmlib/client/model/SimpleBedrockModel.java
+index 0ae4b22..2b63f35 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/client/model/SimpleBedrockModel.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/client/model/SimpleBedrockModel.java
+@@ -10,7 +10,7 @@ import cn.mcmod_mmf.mmlib.client.model.bedrock.BedrockPart;
+ import cn.mcmod_mmf.mmlib.client.model.pojo.BedrockModelPOJO;
+ import cn.mcmod_mmf.mmlib.client.model.pojo.BonesItem;
+ import net.minecraft.client.model.Model;
+-import net.minecraft.client.renderer.RenderType;
++import net.minecraft.client.renderer.rendertype.RenderTypes;
+ import net.minecraft.world.phys.AABB;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.api.distmarker.OnlyIn;
+@@ -18,9 +18,13 @@ import net.neoforged.api.distmarker.OnlyIn;
+ import javax.annotation.ParametersAreNonnullByDefault;
+ import java.util.HashMap;
+ import java.util.List;
++import java.util.Map;
++
++import net.minecraft.client.model.geom.ModelPart;
++import net.minecraft.util.Unit;
+ 
+ @OnlyIn(Dist.CLIENT)
+-public class SimpleBedrockModel extends Model implements BedrockModel {
++public class SimpleBedrockModel extends Model<Unit> implements BedrockModel {
+ 
+     protected final HashMap<String, BedrockPart> modelMap;
+     private final HashMap<String, BonesItem> indexBones;
+@@ -30,7 +34,7 @@ public class SimpleBedrockModel extends Model implements BedrockModel {
+     private boolean emissive;
+ 
+     public SimpleBedrockModel() {
+-        super(RenderType::entityTranslucent);
++        super(new ModelPart(List.of(), Map.of()), RenderTypes::entityTranslucent);
+         modelMap = Maps.newHashMap();
+         indexBones = Maps.newHashMap();
+         shouldRender = Lists.newArrayList();
+@@ -44,9 +48,8 @@ public class SimpleBedrockModel extends Model implements BedrockModel {
+         loadModel(pojo);
+     }
+     
+-    @Override
+     @ParametersAreNonnullByDefault
+-	public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight, int packedOverlay,
++	public void renderBedrockToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight, int packedOverlay,
+ 			int color) {
+       for (BedrockPart model : this.getShouldRender()) {
+ 	      model.render(poseStack, buffer, packedLight, packedOverlay, color);
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/client/model/StandardArmorModel.java b/src/main/java/cn/mcmod_mmf/mmlib/client/model/StandardArmorModel.java
+index a38e073..ceb4078 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/client/model/StandardArmorModel.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/client/model/StandardArmorModel.java
+@@ -2,46 +2,42 @@ package cn.mcmod_mmf.mmlib.client.model;
+ 
+ import net.minecraft.client.model.HumanoidModel;
+ import net.minecraft.client.model.geom.ModelPart;
+-import net.minecraft.world.entity.LivingEntity;
+-import net.minecraft.world.entity.decoration.ArmorStand;
++import net.minecraft.client.renderer.entity.state.ArmorStandRenderState;
++import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+ 
+-public class StandardArmorModel extends HumanoidModel<LivingEntity> {
++public class StandardArmorModel extends HumanoidModel<HumanoidRenderState> {
+ 
+     public StandardArmorModel(ModelPart root) {
+         super(root);
+     }
+ 
+     @Override
+-    public void setupAnim(LivingEntity entityIn, float limbSwing, float limbSwingAmount, float ageInTicks,
+-            float netHeadYaw, float headPitch) {
+-        // [VanillaCopy] ModelArmorStandArmor
+-        // this prevents helmets from always facing south, and the armor "breathing" on
+-        // the stand
+-        if (entityIn instanceof ArmorStand) {
+-            ArmorStand entityarmorstand = (ArmorStand) entityIn;
+-            this.head.xRot = 0.017453292F * entityarmorstand.getHeadPose().getX();
+-            this.head.yRot = 0.017453292F * entityarmorstand.getHeadPose().getY();
+-            this.head.zRot = 0.017453292F * entityarmorstand.getHeadPose().getZ();
++    public void setupAnim(HumanoidRenderState state) {
++        if (state instanceof ArmorStandRenderState entityarmorstand) {
++            this.head.xRot = 0.017453292F * entityarmorstand.headPose.x();
++            this.head.yRot = 0.017453292F * entityarmorstand.headPose.y();
++            this.head.zRot = 0.017453292F * entityarmorstand.headPose.z();
+             this.head.setPos(0.0F, 1.0F, 0.0F);
+-            this.body.xRot = 0.017453292F * entityarmorstand.getBodyPose().getX();
+-            this.body.yRot = 0.017453292F * entityarmorstand.getBodyPose().getY();
+-            this.body.zRot = 0.017453292F * entityarmorstand.getBodyPose().getZ();
+-            this.leftArm.xRot = 0.017453292F * entityarmorstand.getLeftArmPose().getX();
+-            this.leftArm.yRot = 0.017453292F * entityarmorstand.getLeftArmPose().getY();
+-            this.leftArm.zRot = 0.017453292F * entityarmorstand.getLeftArmPose().getZ();
+-            this.rightArm.xRot = 0.017453292F * entityarmorstand.getRightArmPose().getX();
+-            this.rightArm.yRot = 0.017453292F * entityarmorstand.getRightArmPose().getY();
+-            this.rightArm.zRot = 0.017453292F * entityarmorstand.getRightArmPose().getZ();
+-            this.leftLeg.xRot = 0.017453292F * entityarmorstand.getLeftLegPose().getX();
+-            this.leftLeg.yRot = 0.017453292F * entityarmorstand.getLeftLegPose().getY();
+-            this.leftLeg.zRot = 0.017453292F * entityarmorstand.getLeftLegPose().getZ();
++            this.body.xRot = 0.017453292F * entityarmorstand.bodyPose.x();
++            this.body.yRot = 0.017453292F * entityarmorstand.bodyPose.y();
++            this.body.zRot = 0.017453292F * entityarmorstand.bodyPose.z();
++            this.leftArm.xRot = 0.017453292F * entityarmorstand.leftArmPose.x();
++            this.leftArm.yRot = 0.017453292F * entityarmorstand.leftArmPose.y();
++            this.leftArm.zRot = 0.017453292F * entityarmorstand.leftArmPose.z();
++            this.rightArm.xRot = 0.017453292F * entityarmorstand.rightArmPose.x();
++            this.rightArm.yRot = 0.017453292F * entityarmorstand.rightArmPose.y();
++            this.rightArm.zRot = 0.017453292F * entityarmorstand.rightArmPose.z();
++            this.leftLeg.xRot = 0.017453292F * entityarmorstand.leftLegPose.x();
++            this.leftLeg.yRot = 0.017453292F * entityarmorstand.leftLegPose.y();
++            this.leftLeg.zRot = 0.017453292F * entityarmorstand.leftLegPose.z();
+             this.leftLeg.setPos(1.9F, 11.0F, 0.0F);
+-            this.rightLeg.xRot = 0.017453292F * entityarmorstand.getRightLegPose().getX();
+-            this.rightLeg.yRot = 0.017453292F * entityarmorstand.getRightLegPose().getY();
+-            this.rightLeg.zRot = 0.017453292F * entityarmorstand.getRightLegPose().getZ();
++            this.rightLeg.xRot = 0.017453292F * entityarmorstand.rightLegPose.x();
++            this.rightLeg.yRot = 0.017453292F * entityarmorstand.rightLegPose.y();
++            this.rightLeg.zRot = 0.017453292F * entityarmorstand.rightLegPose.z();
+             this.rightLeg.setPos(-1.9F, 11.0F, 0.0F);
+-            this.hat.copyFrom(this.head);
+-        } else
+-            super.setupAnim(entityIn, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
++            this.hat.loadPose(this.head.storePose());
++        } else {
++            super.setupAnim(state);
++        }
+     }
+ }
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/client/model/bedrock/BedrockPart.java b/src/main/java/cn/mcmod_mmf/mmlib/client/model/bedrock/BedrockPart.java
+index 9dffee9..16fb48b 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/client/model/bedrock/BedrockPart.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/client/model/bedrock/BedrockPart.java
+@@ -13,7 +13,7 @@ import java.util.List;
+ import java.util.Random;
+ 
+ import org.apache.commons.compress.utils.Lists;
+-import org.joml.Quaternionf;
++import org.joml.Matrix4f;
+ 
+ @OnlyIn(Dist.CLIENT)
+ public class BedrockPart {
+@@ -83,7 +83,7 @@ public class BedrockPart {
+     public void translateAndRotate(PoseStack poseStack) {
+         poseStack.translate(this.x / 16.0F, this.y / 16.0F, this.z / 16.0F);
+         if (this.xRot != 0.0F || this.yRot != 0.0F || this.zRot != 0.0F) {
+-           poseStack.mulPose((new Quaternionf()).rotationZYX(this.zRot, this.yRot, this.xRot));
++           poseStack.mulPose(new Matrix4f().rotationZYX(this.zRot, this.yRot, this.xRot));
+         }
+      }
+ 
+@@ -114,12 +114,12 @@ public class BedrockPart {
+     }
+ 
+     public void loadPose(PartPose p_171323_) {
+-        this.x = p_171323_.x;
+-        this.y = p_171323_.y;
+-        this.z = p_171323_.z;
+-        this.xRot = p_171323_.xRot;
+-        this.yRot = p_171323_.yRot;
+-        this.zRot = p_171323_.zRot;
++        this.x = p_171323_.x();
++        this.y = p_171323_.y();
++        this.z = p_171323_.z();
++        this.xRot = p_171323_.xRot();
++        this.yRot = p_171323_.yRot();
++        this.zRot = p_171323_.zRot();
+     }
+ 
+     public void copyFrom(BedrockPart p_104316_) {
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/client/particle/TrailParticle.java b/src/main/java/cn/mcmod_mmf/mmlib/client/particle/TrailParticle.java
+index 10d92a0..03b95d7 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/client/particle/TrailParticle.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/client/particle/TrailParticle.java
+@@ -2,13 +2,14 @@ package cn.mcmod_mmf.mmlib.client.particle;
+ 
+ import net.minecraft.client.multiplayer.ClientLevel;
+ import net.minecraft.client.particle.ParticleRenderType;
+-import net.minecraft.client.particle.TextureSheetParticle;
++import net.minecraft.client.particle.SingleQuadParticle;
++import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+ 
+-public abstract class TrailParticle extends TextureSheetParticle {
++public abstract class TrailParticle extends SingleQuadParticle {
+ 
+     public TrailParticle(ClientLevel p_i232351_1_, double p_i232351_2_, double p_i232351_4_, double p_i232351_6_,
+-            double p_i232351_8_, double p_i232351_10_, double p_i232351_12_) {
+-        super(p_i232351_1_, p_i232351_2_, p_i232351_4_ - 0.5D, p_i232351_6_);
++            double p_i232351_8_, double p_i232351_10_, double p_i232351_12_, TextureAtlasSprite sprite) {
++        super(p_i232351_1_, p_i232351_2_, p_i232351_4_ - 0.5D, p_i232351_6_, sprite);
+         this.setSize(0.02F, 0.02F);
+         this.quadSize *= this.random.nextFloat() * 0.6F + 0.2F;
+         this.xd = p_i232351_8_ * (double) 0.2F + (Math.random() * 2.0D - 1.0D) * (double) 0.02F;
+@@ -34,8 +35,13 @@ public abstract class TrailParticle extends TextureSheetParticle {
+     }
+ 
+     @Override
+-    public ParticleRenderType getRenderType() {
+-        return ParticleRenderType.PARTICLE_SHEET_OPAQUE;
++    public ParticleRenderType getGroup() {
++        return ParticleRenderType.SINGLE_QUADS;
++    }
++
++    @Override
++    protected Layer getLayer() {
++        return Layer.OPAQUE;
+     }
+ 
+ }
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/container/ItemResultSlot.java b/src/main/java/cn/mcmod_mmf/mmlib/container/ItemResultSlot.java
+index e555d8f..e716f87 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/container/ItemResultSlot.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/container/ItemResultSlot.java
+@@ -4,19 +4,25 @@ import javax.annotation.Nonnull;
+ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+ import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.inventory.Slot;
+ import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.items.IItemHandler;
+-import net.neoforged.neoforge.items.SlotItemHandler;
++import net.neoforged.neoforge.transfer.IndexModifier;
++import net.neoforged.neoforge.transfer.ResourceHandler;
++import net.neoforged.neoforge.transfer.item.ItemResource;
++import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
++import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
+ 
+ @ParametersAreNonnullByDefault
+-public class ItemResultSlot extends SlotItemHandler {
+-//    public final CookingPotBlockEntity tileEntity;
++public class ItemResultSlot extends ResourceHandlerSlot {
+     private final Player player;
+     private int removeCount;
+ 
+-    public ItemResultSlot(Player player, IItemHandler inventoryIn, int index, int xPosition, int yPosition) {
+-        super(inventoryIn, index, xPosition, yPosition);
+-//        this.tileEntity = tile;
++    public ItemResultSlot(Player player, ItemStacksResourceHandler inventoryIn, int index, int xPosition, int yPosition) {
++        this(player, inventoryIn, inventoryIn::set, index, xPosition, yPosition);
++    }
++
++    public ItemResultSlot(Player player, ResourceHandler<ItemResource> inventoryIn, IndexModifier<ItemResource> slotModifier, int index, int xPosition, int yPosition) {
++        super(inventoryIn, slotModifier, index, xPosition, yPosition, Slot.Section.RESULT);
+         this.player = player;
+     }
+ 
+@@ -49,7 +55,7 @@ public class ItemResultSlot extends SlotItemHandler {
+ 
+     @Override
+     protected void checkTakeAchievements(ItemStack stack) {
+-        stack.onCraftedBy(this.player.level(), this.player, this.removeCount);
++        stack.onCraftedBy(this.player, this.removeCount);
+ 
+         if (!this.player.level().isClientSide()) {
+ //            tileEntity.clearUsedRecipes(this.player);
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/data/loot/modifier/AddLootTableModifier.java b/src/main/java/cn/mcmod_mmf/mmlib/data/loot/modifier/AddLootTableModifier.java
+index 78c0718..36012cf 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/data/loot/modifier/AddLootTableModifier.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/data/loot/modifier/AddLootTableModifier.java
+@@ -4,6 +4,7 @@ import com.google.common.base.Suppliers;
+ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
++import net.minecraft.core.Holder;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.item.ItemStack;
+@@ -14,6 +15,7 @@ import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
+ import net.neoforged.neoforge.common.loot.LootModifier;
+ 
+ import javax.annotation.Nonnull;
++import java.util.Optional;
+ import java.util.function.Supplier;
+ 
+ /**
+@@ -28,8 +30,8 @@ public class AddLootTableModifier extends LootModifier
+ 
+     private final ResourceKey<LootTable> lootTable;
+ 
+-    protected AddLootTableModifier(LootItemCondition[] conditionsIn, ResourceKey<LootTable> lootTable) {
+-        super(conditionsIn);
++    protected AddLootTableModifier(Optional<Holder<LootItemCondition>> condition, int priority, ResourceKey<LootTable> lootTable) {
++        super(condition, priority);
+         this.lootTable = lootTable;
+     }
+ 
+@@ -42,7 +44,7 @@ public class AddLootTableModifier extends LootModifier
+     @Override
+     protected ObjectArrayList<ItemStack> doApply(ObjectArrayList<ItemStack> generatedLoot, LootContext context) {
+         if (this.canApplyModifier()) {
+-            context.getResolver().get(Registries.LOOT_TABLE, this.lootTable).ifPresent((extraTable) -> {
++            context.getResolver().get(this.lootTable).ifPresent((extraTable) -> {
+ 				extraTable.value().getRandomItemsRaw(context, LootTable.createStackSplitter(context.getLevel(), generatedLoot::add));
+ 			});
+         }
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/data/loot/modifier/GLMRegistry.java b/src/main/java/cn/mcmod_mmf/mmlib/data/loot/modifier/GLMRegistry.java
+index 3ebfac4..3673eb6 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/data/loot/modifier/GLMRegistry.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/data/loot/modifier/GLMRegistry.java
+@@ -10,6 +10,6 @@ import net.neoforged.neoforge.registries.DeferredRegister;
+ import net.neoforged.neoforge.registries.NeoForgeRegistries;
+ 
+ public class GLMRegistry {
+-    public static final DeferredRegister<MapCodec<? extends IGlobalLootModifier>> GLM = DeferredRegister.create(NeoForgeRegistries.GLOBAL_LOOT_MODIFIER_SERIALIZERS, Main.MODID);
++    public static final DeferredRegister<MapCodec<? extends IGlobalLootModifier>> GLM = DeferredRegister.create(NeoForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, Main.MODID);
+     public static final Supplier<MapCodec<? extends IGlobalLootModifier>> ADD_LOOT_TABLE = GLM.register("add_loot_table", AddLootTableModifier.CODEC);
+ }
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/fluid/ConsumerFluidTank.java b/src/main/java/cn/mcmod_mmf/mmlib/fluid/ConsumerFluidTank.java
+index 18a4249..548a85e 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/fluid/ConsumerFluidTank.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/fluid/ConsumerFluidTank.java
+@@ -3,26 +3,30 @@ package cn.mcmod_mmf.mmlib.fluid;
+ import java.util.function.Consumer;
+ 
+ import net.neoforged.neoforge.fluids.FluidStack;
+-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
++import net.neoforged.neoforge.transfer.fluid.FluidResource;
++import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
+ 
+-public class ConsumerFluidTank extends FluidTank {
++public class ConsumerFluidTank extends FluidStacksResourceHandler {
+ 
+-	private Consumer<FluidStack> updateCallback;
++	private final Consumer<FluidStack> updateCallback;
+ 
+ 	public ConsumerFluidTank(int capacity, Consumer<FluidStack> updateCallback) {
+-		super(capacity);
++		super(1, capacity);
+ 		this.updateCallback = updateCallback;
+ 	}
+ 
++	public FluidStack getFluid() {
++		return this.stacks.get(0);
++	}
++
+ 	@Override
+-	protected void onContentsChanged() {
+-		super.onContentsChanged();
++	protected void onContentsChanged(int index, FluidStack previousContents) {
++		super.onContentsChanged(index, previousContents);
+ 		updateCallback.accept(getFluid());
+ 	}
+ 
+-	@Override
+ 	public void setFluid(FluidStack stack) {
+-		super.setFluid(stack);
++		this.set(0, FluidResource.of(stack), stack.getAmount());
+ 		updateCallback.accept(stack);
+ 	}
+ 
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/item/ItemDrinkBase.java b/src/main/java/cn/mcmod_mmf/mmlib/item/ItemDrinkBase.java
+index ea58d0f..f26a0bf 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/item/ItemDrinkBase.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/item/ItemDrinkBase.java
+@@ -2,18 +2,12 @@ package cn.mcmod_mmf.mmlib.item;
+ 
+ import cn.mcmod_mmf.mmlib.item.info.FoodInfo;
+ import net.minecraft.world.item.Item;
+-import net.minecraft.world.item.ItemStack;
+-import net.minecraft.world.item.UseAnim;
++import net.minecraft.world.item.ItemUseAnimation;
+ 
+ public class ItemDrinkBase extends ItemFoodBase {
+ 
+     public ItemDrinkBase(Item.Properties prop, FoodInfo info) {
+-        super(prop, info);
+-    }
+-
+-    @Override
+-    public UseAnim getUseAnimation(ItemStack stack) {
+-        return UseAnim.DRINK;
++        super(prop, info, ItemUseAnimation.DRINK);
+     }
+     
+     @Override
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/item/ItemFoodBase.java b/src/main/java/cn/mcmod_mmf/mmlib/item/ItemFoodBase.java
+index a0e370a..7479959 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/item/ItemFoodBase.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/item/ItemFoodBase.java
+@@ -1,75 +1,72 @@
+ package cn.mcmod_mmf.mmlib.item;
+ 
+-import java.util.List;
+-import java.util.Optional;
+-
+-import org.jetbrains.annotations.Nullable;
+-
+ import cn.mcmod_mmf.mmlib.item.info.FoodInfo;
+-import net.minecraft.sounds.SoundEvent;
++import net.minecraft.util.Prediction;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.ItemStackTemplate;
++import net.minecraft.world.item.ItemUseAnimation;
++import net.minecraft.world.item.component.Consumable;
++import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;
+ import net.minecraft.world.level.Level;
+ 
+ public class ItemFoodBase extends Item implements IFoodLike {
+     private final FoodInfo info;
+ 
+     public ItemFoodBase(Item.Properties prop, FoodInfo info) {
+-        super(prop.food(
+-        		new FoodProperties(info.getAmount(), info.getCalories(), info.isAlwaysEat(), info.getEatTime(), 
+-        				Optional.empty(), List.of())
+-        		));
++        this(prop, info, ItemUseAnimation.EAT);
++    }
++
++    protected ItemFoodBase(Item.Properties prop, FoodInfo info, ItemUseAnimation animation) {
++        super(prop.food(buildFood(info), buildConsumable(info, animation)));
+         this.info = info;
+     }
+ 
++    public static FoodProperties buildFood(FoodInfo info) {
++        FoodProperties.Builder food = new FoodProperties.Builder()
++                .nutrition(info.getAmount())
++                .saturationModifier(info.getCalories());
++        if (info.isAlwaysEat())
++            food.alwaysEdible();
++        return food.build();
++    }
++
++    public static Consumable buildConsumable(FoodInfo info, ItemUseAnimation animation) {
++        Consumable.Builder consumable = Consumable.builder()
++                .animation(animation)
++                .consumeSeconds(Math.max(0.05F, info.getEatTime() / 20.0F));
++        info.getEffects().forEach(k -> consumable.onConsume(new ApplyStatusEffectsConsumeEffect(k.getFirst().get(), k.getSecond())));
++        return consumable.build();
++    }
++
+     @Override
+     public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity) {
+         ItemStack itemstack = super.finishUsingItem(stack, level, entity);
+-        if (stack.getCount() > 0) {
+-            if (entity instanceof Player) {
+-                Player entityplayer = (Player) entity;
+-                if (entityplayer.getAbilities().instabuild)
+-                    return itemstack;
+-                if (!entityplayer.addItem(this.getCraftingRemainingItem(stack)))
+-                    entityplayer.drop(this.getCraftingRemainingItem(stack), true);
++        ItemStackTemplate remainder = stack.getCraftingRemainder();
++        ItemStack remainderStack = remainder != null ? remainder.create() : ItemStack.EMPTY;
++        if (!remainderStack.isEmpty()) {
++            if (stack.getCount() > 0) {
++                if (entity instanceof Player entityplayer) {
++                    if (entityplayer.getAbilities().instabuild)
++                        return itemstack;
++                    if (!entityplayer.addItem(remainderStack))
++                        entityplayer.drop(remainderStack, true, Prediction.SERVER_ONLY);
++                }
++                return itemstack;
+             }
+-            return itemstack;
++            return entity instanceof Player player && player.getAbilities().instabuild ? itemstack : remainderStack;
+         }
+-        return entity instanceof Player && ((Player) entity).getAbilities().instabuild ? itemstack
+-                : this.getCraftingRemainingItem(stack);
++        return itemstack;
+     }
+ 
+-    @Override
+-    public SoundEvent getDrinkingSound() {
+-        return super.getDrinkingSound();
+-    }
+-
+-    @Override
+-    public SoundEvent getEatingSound() {
+-        return super.getEatingSound();
+-    }
+-    
+     @Override
+     public FoodInfo getFoodInfo() {
+         return info;
+     }
+ 
+-	@Override
+-	public @Nullable FoodProperties getFoodProperties(ItemStack stack, @Nullable LivingEntity entity) {
+-		FoodProperties.Builder food = new FoodProperties.Builder().nutrition(getFoodInfo().getAmount())
+-		      .saturationModifier(getFoodInfo().getCalories());
+-		if (getFoodInfo().isAlwaysEat())
+-		  food.alwaysEdible();
+-		if (getFoodInfo().getEatTime() <= 16)
+-		  food.fast();
+-		this.getFoodInfo().getEffects().forEach((k) -> food.effect(k.getFirst(), k.getSecond()));
+-		
+-		return food.build();
+-	}
+-
+ 	@Override
+ 	public int getUseDuration(ItemStack stack, LivingEntity p_344979_) {
+ 	    if (this.getFoodInfo() != null)
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/item/ItemFoodSeeds.java b/src/main/java/cn/mcmod_mmf/mmlib/item/ItemFoodSeeds.java
+index f42bfea..67441bd 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/item/ItemFoodSeeds.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/item/ItemFoodSeeds.java
+@@ -1,40 +1,19 @@
+ package cn.mcmod_mmf.mmlib.item;
+ 
+-import org.jetbrains.annotations.Nullable;
+-
+ import cn.mcmod_mmf.mmlib.item.info.FoodInfo;
+ import net.minecraft.world.entity.LivingEntity;
+-import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.Item;
+-import net.minecraft.world.item.ItemNameBlockItem;
++import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.ItemUseAnimation;
+ import net.minecraft.world.level.block.Block;
+ 
+-import java.util.List;
+-import java.util.Optional;
+-
+-public class ItemFoodSeeds extends ItemNameBlockItem implements IFoodLike{
++public class ItemFoodSeeds extends BlockItem implements IFoodLike{
+     private final FoodInfo info;
+     public ItemFoodSeeds(Block block, Item.Properties prop, FoodInfo info) {
+-        super(block, prop.food( 
+-     		new FoodProperties(info.getAmount(), info.getCalories(), info.isAlwaysEat(), info.getEatTime(),  
+-     				Optional.empty(), List.of()) 
+-     		));
++        super(block, prop.food(ItemFoodBase.buildFood(info), ItemFoodBase.buildConsumable(info, ItemUseAnimation.EAT)));
+         this.info = info;
+     }
+-    
+-	@Override
+-	public @Nullable FoodProperties getFoodProperties(ItemStack stack, @Nullable LivingEntity entity) {
+-		FoodProperties.Builder food = new FoodProperties.Builder().nutrition(getFoodInfo().getAmount())
+-		      .saturationModifier(getFoodInfo().getCalories());
+-		if (getFoodInfo().isAlwaysEat())
+-		  food.alwaysEdible();
+-		if (getFoodInfo().getEatTime() <= 16)
+-		  food.fast();
+-		this.getFoodInfo().getEffects().forEach((k) -> food.effect(k.getFirst(), k.getSecond()));
+-		
+-		return food.build();
+-	}
+ 
+ 	@Override
+ 	public int getUseDuration(ItemStack stack, LivingEntity p_344979_) {
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/level/StructuresUtils.java b/src/main/java/cn/mcmod_mmf/mmlib/level/StructuresUtils.java
+index 952774c..db99df6 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/level/StructuresUtils.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/level/StructuresUtils.java
+@@ -7,8 +7,8 @@ import com.mojang.datafixers.util.Pair;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.Registry;
+ import net.minecraft.core.registries.Registries;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.resources.ResourceLocation;
+ import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
+ import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
+ import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
+@@ -18,13 +18,13 @@ public class StructuresUtils {
+ 	public static void addBuildingToPool(
+ 			Registry<StructureTemplatePool> templatePoolRegistry, 
+ 			Registry<StructureProcessorList> processorListRegistry, 
+-			ResourceLocation poolRL, String nbtPieceRL, int weight) {
+-		StructureTemplatePool pool = templatePoolRegistry.get(poolRL);
++			Identifier poolRL, String nbtPieceRL, int weight) {
++		StructureTemplatePool pool = templatePoolRegistry.getValue(poolRL);
+ 		if (pool == null) return;
+ 
+-		ResourceLocation emptyProcessor = ResourceLocation.withDefaultNamespace("empty");
++		Identifier emptyProcessor = Identifier.withDefaultNamespace("empty");
+ 		Holder<StructureProcessorList> processorHolder = 
+-				processorListRegistry.getHolderOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, emptyProcessor));
++				processorListRegistry.getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, emptyProcessor));
+ 
+ 		SinglePoolElement piece = SinglePoolElement.single(nbtPieceRL, processorHolder)
+ 				.apply(StructureTemplatePool.Projection.RIGID);
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/mixin/TradeWithVillagerInvoker.java b/src/main/java/cn/mcmod_mmf/mmlib/mixin/TradeWithVillagerInvoker.java
+index 52cb290..3f06128 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/mixin/TradeWithVillagerInvoker.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/mixin/TradeWithVillagerInvoker.java
+@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.gen.Invoker;
+ 
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.entity.ai.behavior.TradeWithVillager;
+-import net.minecraft.world.entity.npc.Villager;
++import net.minecraft.world.entity.npc.villager.Villager;
+ import net.minecraft.world.item.Item;
+ 
+ @Mixin(value = TradeWithVillager.class)
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/mixin/TradeWithVillagerMixin.java b/src/main/java/cn/mcmod_mmf/mmlib/mixin/TradeWithVillagerMixin.java
+index a840f81..67b7f9a 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/mixin/TradeWithVillagerMixin.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/mixin/TradeWithVillagerMixin.java
+@@ -9,8 +9,8 @@ import cn.mcmod_mmf.mmlib.utils.VillagerUtils;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.entity.ai.behavior.TradeWithVillager;
+ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+-import net.minecraft.world.entity.npc.Villager;
+-import net.minecraft.world.entity.npc.VillagerProfession;
++import net.minecraft.world.entity.npc.villager.Villager;
++import net.minecraft.world.entity.npc.villager.VillagerProfession;
+ 
+ @Mixin(value = TradeWithVillager.class)
+ public abstract class TradeWithVillagerMixin {
+@@ -18,7 +18,7 @@ public abstract class TradeWithVillagerMixin {
+ 	private void onTick(ServerLevel level, Villager owner, long gameTime, CallbackInfo ci) {
+ 		Villager villager = (Villager)owner.getBrain().getMemory(MemoryModuleType.INTERACTION_TARGET).get();
+         if (!(owner.distanceToSqr(villager) > 5.0)) {
+-            if (owner.hasExcessFood() && (owner.getVillagerData().getProfession() == VillagerProfession.FARMER || villager.wantsMoreFood())) {
++            if (owner.hasExcessFood() && (owner.getVillagerData().profession().is(VillagerProfession.FARMER) || villager.wantsMoreFood())) {
+             	TradeWithVillagerInvoker.throwHalfStackInvoker(owner, VillagerUtils.getFoodPoints().keySet(), villager);
+             }
+     	}
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/mixin/VillagerInvoker.java b/src/main/java/cn/mcmod_mmf/mmlib/mixin/VillagerInvoker.java
+index 1c85b9e..fb66c4c 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/mixin/VillagerInvoker.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/mixin/VillagerInvoker.java
+@@ -3,7 +3,7 @@ package cn.mcmod_mmf.mmlib.mixin;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.gen.Invoker;
+ 
+-import net.minecraft.world.entity.npc.Villager;
++import net.minecraft.world.entity.npc.villager.Villager;
+ 
+ @Mixin(value = Villager.class)
+ public interface VillagerInvoker {
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/mixin/VillagerMixin.java b/src/main/java/cn/mcmod_mmf/mmlib/mixin/VillagerMixin.java
+index c7612c6..5b4d807 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/mixin/VillagerMixin.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/mixin/VillagerMixin.java
+@@ -8,15 +8,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ 
+ import cn.mcmod_mmf.mmlib.utils.VillagerUtils;
++import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.SimpleContainer;
+-import net.minecraft.world.entity.npc.Villager;
++import net.minecraft.world.entity.npc.villager.Villager;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ 
+ @Mixin(value = Villager.class)
+ public abstract class VillagerMixin implements VillagerInvoker{
+ 	@Inject(method = "wantsToPickUp", at = @At(value = "TAIL"), cancellable = true)
+-	private void onWantsToPickUp(ItemStack stack, CallbackInfoReturnable<Boolean> ci) {
++	private void onWantsToPickUp(ServerLevel level, ItemStack stack, CallbackInfoReturnable<Boolean> ci) {
+ 		Item item = stack.getItem();
+ 		boolean result = ci.getReturnValue() || (VillagerUtils.getFoodPoints().containsKey(item)) && 
+ 				((Villager) (Object) this).getInventory().canAddItem(stack);
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/utils/BedrockAnimationUtils.java b/src/main/java/cn/mcmod_mmf/mmlib/utils/BedrockAnimationUtils.java
+index e9734fa..803f46a 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/utils/BedrockAnimationUtils.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/utils/BedrockAnimationUtils.java
+@@ -1,11 +1,10 @@
+ package cn.mcmod_mmf.mmlib.utils;
+ 
+ import cn.mcmod_mmf.mmlib.client.model.bedrock.BedrockPart;
++import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.entity.HumanoidArm;
+-import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.entity.Mob;
+-import net.minecraft.world.item.CrossbowItem;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.api.distmarker.OnlyIn;
+ 
+@@ -20,15 +19,15 @@ public class BedrockAnimationUtils {
+       BedrockPart1.xRot = -1.5F + p_102100_.xRot;
+    }
+ 
+-   public static void animateCrossbowCharge(BedrockPart p_102087_, BedrockPart p_102088_, LivingEntity p_102089_, boolean p_102090_) {
++   public static void animateCrossbowCharge(BedrockPart p_102087_, BedrockPart p_102088_, HumanoidRenderState state, boolean p_102090_) {
+       BedrockPart BedrockPart = p_102090_ ? p_102087_ : p_102088_;
+       BedrockPart BedrockPart1 = p_102090_ ? p_102088_ : p_102087_;
+       BedrockPart.yRot = p_102090_ ? -0.8F : 0.8F;
+       BedrockPart.xRot = -0.97079635F;
+       BedrockPart1.xRot = BedrockPart.xRot;
+-      float f = (float)CrossbowItem.getChargeDuration(p_102089_.getUseItem(), p_102089_);
+-      float f1 = Mth.clamp((float)p_102089_.getTicksUsingItem(), 0.0F, f);
+-      float f2 = f1 / f;
++      float f = state.maxCrossbowChargeDuration;
++      float f1 = Math.clamp(state.ticksUsingItem, 0.0F, f);
++      float f2 = f > 0.0F ? f1 / f : 0.0F;
+       BedrockPart1.yRot = Mth.lerp(f2, 0.4F, 0.85F) * (float)(p_102090_ ? 1 : -1);
+       BedrockPart1.xRot = Mth.lerp(f2, BedrockPart1.xRot, (-(float)Math.PI / 2F));
+    }
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/utils/ClientUtil.java b/src/main/java/cn/mcmod_mmf/mmlib/utils/ClientUtil.java
+index db03b8b..4d3143e 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/utils/ClientUtil.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/utils/ClientUtil.java
+@@ -7,16 +7,16 @@ import com.google.gson.JsonElement;
+ import cn.mcmod_mmf.mmlib.Main;
+ import cn.mcmod_mmf.mmlib.client.model.bedrock.BedrockVersion;
+ import cn.mcmod_mmf.mmlib.client.model.pojo.BedrockModelPOJO;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.api.distmarker.OnlyIn;
+ 
+ @OnlyIn(Dist.CLIENT)
+ public class ClientUtil {
+-    public static final HashMap<ResourceLocation, BedrockModelPOJO> MODEL_MAP = Maps.newHashMap();
++    public static final HashMap<Identifier, BedrockModelPOJO> MODEL_MAP = Maps.newHashMap();
+ 
+     @OnlyIn(Dist.CLIENT)
+-    public static void loadModel(ResourceLocation modelLocation, JsonElement element) {
++    public static void loadModel(Identifier modelLocation, JsonElement element) {
+         BedrockModelPOJO pojo = DataGenUtil.DATA_GSON.fromJson(element, BedrockModelPOJO.class);
+ 
+         if(pojo.getFormatVersion() == null) {
+@@ -56,7 +56,7 @@ public class ClientUtil {
+     }
+ 
+     @OnlyIn(Dist.CLIENT)
+-    public static BedrockModelPOJO getModelPOJO(ResourceLocation modelLocation) {
++    public static BedrockModelPOJO getModelPOJO(Identifier modelLocation) {
+         return MODEL_MAP.get(modelLocation);
+     }
+ 
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/utils/DataGenUtil.java b/src/main/java/cn/mcmod_mmf/mmlib/utils/DataGenUtil.java
+index 9995144..5558474 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/utils/DataGenUtil.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/utils/DataGenUtil.java
+@@ -2,13 +2,17 @@ package cn.mcmod_mmf.mmlib.utils;
+ 
+ import com.google.gson.Gson;
+ import com.google.gson.GsonBuilder;
++import com.google.gson.JsonDeserializer;
++import com.google.gson.JsonPrimitive;
++import com.google.gson.JsonSerializer;
+ import cn.mcmod_mmf.mmlib.client.model.pojo.CubesItem;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import java.nio.file.Path;
+ 
+ public class DataGenUtil {
+     public static final Gson DATA_GSON = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting()
+-            .registerTypeAdapter(ResourceLocation.class, new ResourceLocation.Serializer())
++            .registerTypeAdapter(Identifier.class, (JsonSerializer<Identifier>) (src, type, ctx) -> new JsonPrimitive(src.toString()))
++            .registerTypeAdapter(Identifier.class, (JsonDeserializer<Identifier>) (json, type, ctx) -> Identifier.parse(json.getAsString()))
+             .registerTypeAdapter(CubesItem.class, new CubesItem.Deserializer()).create();
+ 
+     public static Path createPath(Path path, String namespace, String type, String name) {
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/utils/TagUtils.java b/src/main/java/cn/mcmod_mmf/mmlib/utils/TagUtils.java
+index e607b63..e3da786 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/utils/TagUtils.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/utils/TagUtils.java
+@@ -1,7 +1,7 @@
+ package cn.mcmod_mmf.mmlib.utils;
+ 
+ import net.minecraft.core.registries.Registries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.tags.FluidTags;
+ import net.minecraft.tags.ItemTags;
+@@ -13,34 +13,34 @@ import net.minecraft.world.level.material.Fluid;
+ 
+ public class TagUtils {
+     public static TagKey<Item> modItemTag(String modid, String path) {
+-        return ItemTags.create(ResourceLocation.tryBuild(modid, path));
++        return ItemTags.create(Identifier.tryBuild(modid, path));
+     }
+ 
+     public static TagKey<Block> modBlockTag(String modid, String path) {
+-        return BlockTags.create(ResourceLocation.tryBuild(modid, path));
++        return BlockTags.create(Identifier.tryBuild(modid, path));
+     }
+     
+     public static TagKey<EntityType<?>> modEntityTag(String modid, String path) {
+-        return TagKey.create(Registries.ENTITY_TYPE, ResourceLocation.tryBuild(modid, path));
++        return TagKey.create(Registries.ENTITY_TYPE, Identifier.tryBuild(modid, path));
+     }
+ 
+     public static TagKey<Fluid> modFluidTag(String modid, String path) {
+-        return FluidTags.create(ResourceLocation.tryBuild(modid, path));
++        return FluidTags.create(Identifier.tryBuild(modid, path));
+     }
+     
+     public static TagKey<Item> forgeItemTag(String path) {
+-        return ItemTags.create(ResourceLocation.tryBuild("c", path));
++        return ItemTags.create(Identifier.tryBuild("c", path));
+     }
+     
+     public static TagKey<Block> forgeBlockTag(String path) {
+-        return BlockTags.create(ResourceLocation.tryBuild("c", path));
++        return BlockTags.create(Identifier.tryBuild("c", path));
+     }
+     
+     public static TagKey<EntityType<?>> forgeEntityTag(String path) {
+-        return TagKey.create(Registries.ENTITY_TYPE, ResourceLocation.tryBuild("c", path));
++        return TagKey.create(Registries.ENTITY_TYPE, Identifier.tryBuild("c", path));
+     }
+ 
+     public static TagKey<Fluid> forgeFluidTag(String path) {
+-        return FluidTags.create(ResourceLocation.tryBuild("c", path));
++        return FluidTags.create(Identifier.tryBuild("c", path));
+     }
+ }
+diff --git a/src/main/java/cn/mcmod_mmf/mmlib/utils/VillagerUtils.java b/src/main/java/cn/mcmod_mmf/mmlib/utils/VillagerUtils.java
+index fd99e85..3ee2fb0 100644
+--- a/src/main/java/cn/mcmod_mmf/mmlib/utils/VillagerUtils.java
++++ b/src/main/java/cn/mcmod_mmf/mmlib/utils/VillagerUtils.java
+@@ -5,11 +5,11 @@ import java.util.Map;
+ import com.google.common.collect.ImmutableMap;
+ import com.google.common.collect.Maps;
+ 
+-import net.minecraft.world.entity.npc.Villager;
++import net.minecraft.world.entity.npc.villager.Villager;
+ import net.minecraft.world.item.Item;
+ 
+ public class VillagerUtils {
+-	private static final Map<Item, Integer> FOOD_POINTS = Maps.newHashMap(Villager.FOOD_POINTS);
++	private static final Map<Item, Integer> FOOD_POINTS = Maps.newHashMap();
+ 	public static void addFoodToVillage(Item item, int food) {
+ 		FOOD_POINTS.put(item, food);
+ 	}
+diff --git a/src/main/resources/mixins.mmlib.json b/src/main/resources/mixins.mmlib.json
+index 972e14a..0ed4b3f 100644
+--- a/src/main/resources/mixins.mmlib.json
++++ b/src/main/resources/mixins.mmlib.json
+@@ -1,7 +1,7 @@
+ {
+   "required": true,
+   "package": "cn.mcmod_mmf.mmlib.mixin",
+-  "compatibilityLevel": "JAVA_17",
++  "compatibilityLevel": "JAVA_25",
+   "refmap": "mixins.mmlib.refmap.json",
+ 	"mixins": [
+     "VillagerMixin",

@@ -1,0 +1,197 @@
+diff --git a/common/src/main/java/me/cominixo/betterf3/config/gui/ModConfigScreen.java b/common/src/main/java/me/cominixo/betterf3/config/gui/ModConfigScreen.java
+index 2472384..0cfeb81 100644
+--- a/common/src/main/java/me/cominixo/betterf3/config/gui/ModConfigScreen.java
++++ b/common/src/main/java/me/cominixo/betterf3/config/gui/ModConfigScreen.java
+@@ -64,9 +64,8 @@ public class ModConfigScreen extends Screen {
+     }
+ 
+     @Override
+-    public void extractRenderState(
+-            final GuiGraphicsExtractor context, final int mouseX, final int mouseY, final float delta) {
+-        super.extractRenderState(context, mouseX, mouseY, delta);
++    public void extractRenderState(final GuiGraphicsExtractor context) {
++        super.extractRenderState(context);
+         context.centeredText(this.font, this.title, this.width / 2, 20, 16777215);
+     }
+ }
+diff --git a/common/src/main/java/me/cominixo/betterf3/config/gui/modules/ModuleListWidget.java b/common/src/main/java/me/cominixo/betterf3/config/gui/modules/ModuleListWidget.java
+index 8640ed4..b4973e5 100644
+--- a/common/src/main/java/me/cominixo/betterf3/config/gui/modules/ModuleListWidget.java
++++ b/common/src/main/java/me/cominixo/betterf3/config/gui/modules/ModuleListWidget.java
+@@ -11,7 +11,7 @@ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.ObjectSelectionList;
+ import net.minecraft.client.input.MouseButtonEvent;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ 
+@@ -196,14 +196,11 @@ public class ModuleListWidget extends ObjectSelectionList<ModuleListWidget.Modul
+         }
+ 
+         @Override
+-        public void extractContent(
+-                final GuiGraphicsExtractor context,
+-                final int mouseX,
+-                final int mouseY,
+-                final boolean hovered,
+-                final float tickDelta) {
++        public void extractContent(final GuiGraphicsExtractor context, final boolean hovered) {
+             final int x = this.getContentX();
+             final int y = this.getContentY();
++            final int mouseX = (int) this.client.mouseHandler.getScaledXPos(this.client.getWindow());
++            final int mouseY = (int) this.client.mouseHandler.getScaledYPos(this.client.getWindow());
+             context.text(this.client.font, this.module.toString(), x + 35, y + 1, 0xffffffff, true);
+ 
+             final Component exampleText;
+@@ -239,7 +236,7 @@ public class ModuleListWidget extends ObjectSelectionList<ModuleListWidget.Modul
+                 if (index > 0) {
+                     if (v < 16 && w < 16) {
+                         context.blitSprite(
+-                                RenderPipelines.GUI_TEXTURED,
++                                GuiPipeline.TEXTURED,
+                                 Identifier.parse("server_list/move_up_highlighted"),
+                                 x,
+                                 y,
+@@ -247,14 +244,14 @@ public class ModuleListWidget extends ObjectSelectionList<ModuleListWidget.Modul
+                                 32);
+                     } else {
+                         context.blitSprite(
+-                                RenderPipelines.GUI_TEXTURED, Identifier.parse("server_list/move_up"), x, y, 32, 32);
++                                GuiPipeline.TEXTURED, Identifier.parse("server_list/move_up"), x, y, 32, 32);
+                     }
+                 }
+ 
+                 if (index < ModuleListWidget.this.moduleEntries.size() - 1) {
+                     if (v < 16 && w > 16) {
+                         context.blitSprite(
+-                                RenderPipelines.GUI_TEXTURED,
++                                GuiPipeline.TEXTURED,
+                                 Identifier.parse("server_list/move_down_highlighted"),
+                                 x,
+                                 y,
+@@ -262,7 +259,7 @@ public class ModuleListWidget extends ObjectSelectionList<ModuleListWidget.Modul
+                                 32);
+                     } else {
+                         context.blitSprite(
+-                                RenderPipelines.GUI_TEXTURED, Identifier.parse("server_list/move_down"), x, y, 32, 32);
++                                GuiPipeline.TEXTURED, Identifier.parse("server_list/move_down"), x, y, 32, 32);
+                     }
+                 }
+             }
+diff --git a/common/src/main/java/me/cominixo/betterf3/config/gui/modules/ModulesScreen.java b/common/src/main/java/me/cominixo/betterf3/config/gui/modules/ModulesScreen.java
+index 192d80f..a018c07 100644
+--- a/common/src/main/java/me/cominixo/betterf3/config/gui/modules/ModulesScreen.java
++++ b/common/src/main/java/me/cominixo/betterf3/config/gui/modules/ModulesScreen.java
+@@ -113,9 +113,8 @@ public final class ModulesScreen extends Screen {
+     }
+ 
+     @Override
+-    public void extractRenderState(
+-            final GuiGraphicsExtractor context, final int mouseX, final int mouseY, final float delta) {
+-        super.extractRenderState(context, mouseX, mouseY, delta);
++    public void extractRenderState(final GuiGraphicsExtractor context) {
++        super.extractRenderState(context);
+         context.centeredText(this.font, this.title, this.width / 2, 20, 0xFFFFFFFF);
+     }
+ 
+diff --git a/common/src/main/java/me/cominixo/betterf3/mixin/DebugMixin.java b/common/src/main/java/me/cominixo/betterf3/mixin/DebugMixin.java
+index 6a5a7d0..2e00da1 100644
+--- a/common/src/main/java/me/cominixo/betterf3/mixin/DebugMixin.java
++++ b/common/src/main/java/me/cominixo/betterf3/mixin/DebugMixin.java
+@@ -13,8 +13,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.DebugScreenOverlay;
+ import net.minecraft.client.gui.components.debug.DebugEntryNoop;
+ import net.minecraft.client.gui.components.debug.DebugScreenEntries;
++import net.minecraft.client.gui.components.debug.DebugScreenEntry;
+ import net.minecraft.client.gui.components.debug.DebugScreenEntryList;
+ import net.minecraft.resources.Identifier;
++import net.minecraft.resources.ResourceKey;
+ import net.minecraft.util.Util;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -40,10 +42,7 @@ public abstract class DebugMixin {
+     private Minecraft minecraft;
+ 
+     @Unique
+-    private static final Identifier BETTERF3_RESOURCE = DebugScreenEntries.register("betterf3", new DebugEntryNoop());
+-
+-    @Unique
+-    private static final List<Identifier> BETTERF3_LIST = List.of(BETTERF3_RESOURCE);
++    private static final List<ResourceKey<DebugScreenEntry>> BETTERF3_LIST = List.of();
+ 
+     @Unique
+     private boolean betterf3$posePushed;
+@@ -78,7 +77,7 @@ public abstract class DebugMixin {
+                             value = "INVOKE",
+                             target =
+                                     "Lnet/minecraft/client/gui/components/debug/DebugScreenEntryList;getCurrentlyEnabled()Ljava/util/Collection;"))
+-    private Collection<Identifier> currentlyEnabled(final DebugScreenEntryList instance) {
++    private Collection<ResourceKey<DebugScreenEntry>> currentlyEnabled(final DebugScreenEntryList instance) {
+         if (!GeneralOptions.disableMod && this.minecraft.debugEntries.isOverlayVisible()) {
+             return BETTERF3_LIST;
+         }
+diff --git a/common/src/main/java/me/cominixo/betterf3/mixin/KeyboardMixin.java b/common/src/main/java/me/cominixo/betterf3/mixin/KeyboardMixin.java
+index a8d487e..8311940 100644
+--- a/common/src/main/java/me/cominixo/betterf3/mixin/KeyboardMixin.java
++++ b/common/src/main/java/me/cominixo/betterf3/mixin/KeyboardMixin.java
+@@ -44,7 +44,7 @@ public abstract class KeyboardMixin {
+                 this.minecraft
+                         .options
+                         .simulationDistance()
+-                        .set(Mth.clamp(
++                        .set(Math.clamp(
+                                 (this.minecraft.options.simulationDistance().get() + (event.hasShiftDown() ? -1 : 1)),
+                                 5,
+                                 32));
+@@ -55,7 +55,7 @@ public abstract class KeyboardMixin {
+                 this.minecraft
+                         .options
+                         .renderDistance()
+-                        .set(Mth.clamp(
++                        .set(Math.clamp(
+                                 (this.minecraft.options.renderDistance().get() + (event.hasShiftDown() ? -1 : 1)),
+                                 2,
+                                 32));
+diff --git a/common/src/main/java/me/cominixo/betterf3/modules/SoundModule.java b/common/src/main/java/me/cominixo/betterf3/modules/SoundModule.java
+index fb7f654..737f6de 100644
+--- a/common/src/main/java/me/cominixo/betterf3/modules/SoundModule.java
++++ b/common/src/main/java/me/cominixo/betterf3/modules/SoundModule.java
+@@ -47,16 +47,8 @@ public class SoundModule extends BaseModule {
+      */
+     public void update(final Minecraft client) {
+ 
+-        final String debugString = client.getSoundManager().getChannelDebugString();
+-        final String[] staticHandlerList = debugString
+-                .substring(8)
+-                .substring(0, debugString.indexOf(" "))
+-                .replace(" +", "")
+-                .split("/");
+-        final String[] streamingHandlerList = debugString
+-                .substring(debugString.indexOf("+") + 1)
+-                .replace(" ", "")
+-                .split("/");
++        final String[] staticHandlerList = new String[] {"0", "0"};
++        final String[] streamingHandlerList = new String[] {"0", "0"};
+ 
+         final String playing = I18n.get("text.betterf3.line.playing");
+         final String maximum = I18n.get("text.betterf3.line.maximum");
+diff --git a/neoforge/src/main/resources/META-INF/neoforge.mods.toml b/neoforge/src/main/resources/META-INF/neoforge.mods.toml
+index a45fae2..7cb7628 100644
+--- a/neoforge/src/main/resources/META-INF/neoforge.mods.toml
++++ b/neoforge/src/main/resources/META-INF/neoforge.mods.toml
+@@ -33,11 +33,11 @@ config = "betterf3.mixins.json"
+ [[dependencies.betterf3]]
+ modId = "minecraft"
+ mandatory = true
+-versionRange = "[26.3,)"
++versionRange = "[26.4,)"
+ ordering = "NONE"
+ side = "BOTH"
+ 
+ [[dependencies.betterf3]]
+ modId = "cloth_config"
+-versionRange = "[26.3.0,)"
++versionRange = "[26.4.0,)"
+ mandatory = true

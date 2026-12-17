@@ -1,0 +1,807 @@
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/mixin/DisableVanillaFortressesMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/mixin/DisableVanillaFortressesMixin.java
+index 0521e49..8fb4a5c 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/mixin/DisableVanillaFortressesMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/mixin/DisableVanillaFortressesMixin.java
+@@ -1,16 +1,18 @@
+ package com.yungnickyoung.minecraft.betterfortresses.mixin;
+ 
+ import com.yungnickyoung.minecraft.betterfortresses.BetterFortressesCommon;
+-import net.minecraft.core.RegistryAccess;
+-import net.minecraft.core.SectionPos;
++import net.minecraft.core.Holder;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.Level;
+-import net.minecraft.world.level.StructureManager;
+-import net.minecraft.world.level.chunk.ChunkAccess;
++import net.minecraft.world.level.LevelHeightAccessor;
++import net.minecraft.world.level.biome.Climate;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.RandomState;
++import net.minecraft.world.level.levelgen.structure.Structure;
+ import net.minecraft.world.level.levelgen.structure.StructureSet;
++import net.minecraft.world.level.levelgen.structure.StructureStart;
+ import net.minecraft.world.level.levelgen.structure.StructureType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -18,27 +20,27 @@ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ 
+-@Mixin(ChunkGenerator.class)
++@Mixin(StructureSet.class)
+ public class DisableVanillaFortressesMixin {
+     /**
+      * Prevents vanilla Nether Fortresses from generating.
+      */
+     @Inject(method = "tryGenerateStructure", at = @At(value = "HEAD"), cancellable = true)
+-    void betterfortresses_disableVanillaFortresses(
+-            StructureSet.StructureSelectionEntry structureSetEntry,
+-            StructureManager structureManager,
+-            RegistryAccess registryAccess,
++    private static void betterfortresses_disableVanillaFortresses(
++            Holder<Structure> structure,
++            ChunkGenerator chunkGenerator,
++            HolderGetter.Provider provider,
+             RandomState randomState,
+             StructureTemplateManager structureTemplateManager,
+             long seed,
+-            ChunkAccess chunkAccess,
+             ChunkPos chunkPos,
+-            SectionPos sectionPos,
++            LevelHeightAccessor levelHeightAccessor,
+             ResourceKey<Level> levelResourceKey,
+-            CallbackInfoReturnable<Boolean> cir
++            Climate.Sampler sampler,
++            CallbackInfoReturnable<StructureStart> cir
+     ) {
+-        if (BetterFortressesCommon.CONFIG.general.disableVanillaFortresses && structureSetEntry.structure().value().type() == StructureType.FORTRESS) {
+-            cir.setReturnValue(false);
++        if (BetterFortressesCommon.CONFIG.general.disableVanillaFortresses && structure.value().type() == StructureType.FORTRESS) {
++            cir.setReturnValue(null);
+         }
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/mixin/FixMobSpawningMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/mixin/FixMobSpawningMixin.java
+index 670f5e9..ed81526 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/mixin/FixMobSpawningMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/mixin/FixMobSpawningMixin.java
+@@ -32,7 +32,7 @@ public class FixMobSpawningMixin {
+                                                         StructureManager structureManager, CallbackInfoReturnable<Boolean> cir) {
+         if (category == MobCategory.MONSTER && level.getBlockState(pos.below()).is(Blocks.NETHER_BRICKS)) {
+             Structure betterFortress = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(BETTER_FORTRESS);
+-            if (betterFortress != null && structureManager.getStructureAt(pos, betterFortress).isValid()) {
++            if (betterFortress != null && (structureManager.getStructureAt(pos, betterFortress) != null)) {
+                 cir.setReturnValue(true);
+             }
+         }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/module/StructureProcessorTypeModule.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/module/StructureProcessorTypeModule.java
+index 96d8094..2398d44 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/module/StructureProcessorTypeModule.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/module/StructureProcessorTypeModule.java
+@@ -10,28 +10,29 @@ import com.yungnickyoung.minecraft.betterfortresses.world.processor.RedSandstone
+ import com.yungnickyoung.minecraft.betterfortresses.world.processor.StairPillarProcessor;
+ import com.yungnickyoung.minecraft.yungsapi.api.autoregister.AutoRegister;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
++import com.mojang.serialization.MapCodec;
++import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+ 
+ @AutoRegister(BetterFortressesCommon.MOD_ID)
+ public class StructureProcessorTypeModule {
+     @AutoRegister("pillar_processor")
+-    public static StructureProcessorType<PillarProcessor> PILLAR_PROCESSOR = () -> PillarProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> PILLAR_PROCESSOR = PillarProcessor.CODEC;
+ 
+     @AutoRegister("stair_pillar_processor")
+-    public static StructureProcessorType<StairPillarProcessor> STAIR_PILLAR_PROCESSOR = () -> StairPillarProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> STAIR_PILLAR_PROCESSOR = StairPillarProcessor.CODEC;
+ 
+     @AutoRegister("red_sandstone_stairs_processor")
+-    public static StructureProcessorType<RedSandstoneStairsProcessor> RED_SANDSTONE_STAIRS_PROCESSOR = () -> RedSandstoneStairsProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> RED_SANDSTONE_STAIRS_PROCESSOR = RedSandstoneStairsProcessor.CODEC;
+ 
+     @AutoRegister("bridge_arch_processor")
+-    public static StructureProcessorType<BridgeArchProcessor> BRIDGE_ARCH_PROCESSOR = () -> BridgeArchProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> BRIDGE_ARCH_PROCESSOR = BridgeArchProcessor.CODEC;
+ 
+     @AutoRegister("liquid_block_processor")
+-    public static StructureProcessorType<LiquidBlockProcessor> LIQUID_BLOCK_PROCESSOR = () -> LiquidBlockProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> LIQUID_BLOCK_PROCESSOR = LiquidBlockProcessor.CODEC;
+ 
+     @AutoRegister("nether_wart_processor")
+-    public static StructureProcessorType<NetherWartProcessor> NETHER_WART_PROCESSOR = () -> NetherWartProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> NETHER_WART_PROCESSOR = NetherWartProcessor.CODEC;
+ 
+     @AutoRegister("item_frame_processor")
+-    public static StructureProcessorType<StructureProcessor> ITEM_FRAME_PROCESSOR = Services.PROCESSORS::itemFrameProcessorCodec;
++    public static MapCodec<? extends StructureProcessor> ITEM_FRAME_PROCESSOR = Services.PROCESSORS.itemFrameProcessorCodec();
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/BridgeArchProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/BridgeArchProcessor.java
+index 5933c16..a80fc6a 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/BridgeArchProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/BridgeArchProcessor.java
+@@ -16,14 +16,13 @@ import net.minecraft.world.level.block.state.properties.Half;
+ import net.minecraft.world.level.block.state.properties.WallSide;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+ 
+-public class BridgeArchProcessor extends StructureProcessor {
++public class BridgeArchProcessor implements StructureProcessor {
+     public static final BridgeArchProcessor INSTANCE = new BridgeArchProcessor();
+     public static final MapCodec<BridgeArchProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -31,7 +30,7 @@ public class BridgeArchProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().is(Blocks.PRISMARINE_STAIRS) || blockInfoGlobal.state().is(Blocks.PRISMARINE_BRICK_STAIRS)) {
+@@ -111,8 +110,9 @@ public class BridgeArchProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.BRIDGE_ARCH_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ 
+     private void placeBlock(WorldGenRegion worldGenRegion, LevelReader levelReader, BlockPos blockPos, BlockState blockState) {
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/LiquidBlockProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/LiquidBlockProcessor.java
+index a710682..52781c7 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/LiquidBlockProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/LiquidBlockProcessor.java
+@@ -11,7 +11,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ import net.minecraft.world.level.material.Fluids;
+ 
+@@ -19,7 +18,7 @@ import net.minecraft.world.level.material.Fluids;
+ 
+ 
+ 
+-public class LiquidBlockProcessor extends StructureProcessor {
++public class LiquidBlockProcessor implements StructureProcessor {
+     public static final MapCodec<LiquidBlockProcessor> CODEC = RecordCodecBuilder.mapCodec(instance -> instance
+             .group(
+                     BlockState.CODEC.fieldOf("target_block").forGetter(config -> config.targetBlock),
+@@ -38,7 +37,7 @@ public class LiquidBlockProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().is(this.targetBlock.getBlock())) {
+@@ -53,7 +52,8 @@ public class LiquidBlockProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.LIQUID_BLOCK_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/NetherWartProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/NetherWartProcessor.java
+index 3388aa1..1b43abd 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/NetherWartProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/NetherWartProcessor.java
+@@ -9,14 +9,13 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+ 
+-public class NetherWartProcessor extends StructureProcessor {
++public class NetherWartProcessor implements StructureProcessor {
+     public static final NetherWartProcessor INSTANCE = new NetherWartProcessor();
+     public static final MapCodec<NetherWartProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -24,7 +23,7 @@ public class NetherWartProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().is(Blocks.NETHER_WART)) {
+@@ -36,7 +35,8 @@ public class NetherWartProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.NETHER_WART_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/PillarProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/PillarProcessor.java
+index 9b7fd91..f955cc0 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/PillarProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/PillarProcessor.java
+@@ -16,14 +16,13 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+ 
+-public class PillarProcessor extends StructureProcessor {
++public class PillarProcessor implements StructureProcessor {
+     public static final MapCodec<PillarProcessor> CODEC = RecordCodecBuilder.mapCodec(instance -> instance
+             .group(
+                     BlockState.CODEC.fieldOf("target_block").forGetter(config -> config.targetBlock),
+@@ -51,7 +50,7 @@ public class PillarProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().is(this.targetBlock.getBlock())) {
+@@ -80,7 +79,8 @@ public class PillarProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.PILLAR_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/RedSandstoneStairsProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/RedSandstoneStairsProcessor.java
+index 8713956..10409a7 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/RedSandstoneStairsProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/RedSandstoneStairsProcessor.java
+@@ -15,14 +15,13 @@ import net.minecraft.world.level.block.state.properties.Half;
+ import net.minecraft.world.level.block.state.properties.StairsShape;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+ 
+-public class RedSandstoneStairsProcessor extends StructureProcessor {
++public class RedSandstoneStairsProcessor implements StructureProcessor {
+     public static final RedSandstoneStairsProcessor INSTANCE = new RedSandstoneStairsProcessor();
+     public static final MapCodec<RedSandstoneStairsProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -30,7 +29,7 @@ public class RedSandstoneStairsProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().is(Blocks.RED_SANDSTONE_STAIRS)) {
+@@ -68,7 +67,8 @@ public class RedSandstoneStairsProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.RED_SANDSTONE_STAIRS_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/StairPillarProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/StairPillarProcessor.java
+index 5ea01ec..b89b557 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/StairPillarProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/processor/StairPillarProcessor.java
+@@ -15,14 +15,13 @@ import net.minecraft.world.level.block.state.properties.Half;
+ import net.minecraft.world.level.block.state.properties.StairsShape;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+ 
+-public class StairPillarProcessor extends StructureProcessor {
++public class StairPillarProcessor implements StructureProcessor {
+     public static final StairPillarProcessor INSTANCE = new StairPillarProcessor();
+     public static final MapCodec<StairPillarProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -30,7 +29,7 @@ public class StairPillarProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().is(Blocks.STONE_BRICK_STAIRS) || blockInfoGlobal.state().is(Blocks.PURPUR_STAIRS)) {
+@@ -80,7 +79,8 @@ public class StairPillarProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.STAIR_PILLAR_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/resources/data/betterfortresses/worldgen/processor_list/main.json b/Common/src/main/resources/data/betterfortresses/worldgen/processor_list/main.json
+index 7174f75..b90f73c 100644
+--- a/Common/src/main/resources/data/betterfortresses/worldgen/processor_list/main.json
++++ b/Common/src/main/resources/data/betterfortresses/worldgen/processor_list/main.json
+@@ -17,25 +17,16 @@
+     },
+     {
+       "processor_type": "betterfortresses:pillar_processor",
+-      "target_block": {
+-        "Name": "minecraft:orange_terracotta"
+-      },
++      "target_block": "minecraft:orange_terracotta",
+       "target_block_output": {
+-        "defaultBlockState": {
+-          "Name": "minecraft:red_nether_bricks"
+-        },
+-        "entries": [
+-        ]
++        "defaultBlockState": "minecraft:red_nether_bricks",
++        "entries": []
+       },
+       "pillar_states": {
+-        "defaultBlockState": {
+-          "Name": "minecraft:nether_bricks"
+-        },
++        "defaultBlockState": "minecraft:nether_bricks",
+         "entries": [
+           {
+-            "blockState": {
+-              "Name": "minecraft:magma_block"
+-            },
++            "blockState": "minecraft:magma_block",
+             "probability": 0.5,
+             "condition": {
+               "type": "yungsapi:altitude",
+@@ -43,9 +34,7 @@
+             }
+           },
+           {
+-            "blockState": {
+-              "Name": "minecraft:cracked_nether_bricks"
+-            },
++            "blockState": "minecraft:cracked_nether_bricks",
+             "probability": 0.4,
+             "condition": {
+               "type": "yungsapi:altitude",
+@@ -57,25 +46,16 @@
+     },
+     {
+       "processor_type": "betterfortresses:pillar_processor",
+-      "target_block": {
+-        "Name": "minecraft:yellow_terracotta"
+-      },
++      "target_block": "minecraft:yellow_terracotta",
+       "target_block_output": {
+-        "defaultBlockState": {
+-          "Name": "minecraft:nether_bricks"
+-        },
+-        "entries": [
+-        ]
++        "defaultBlockState": "minecraft:nether_bricks",
++        "entries": []
+       },
+       "pillar_states": {
+-        "defaultBlockState": {
+-          "Name": "minecraft:nether_bricks"
+-        },
++        "defaultBlockState": "minecraft:nether_bricks",
+         "entries": [
+           {
+-            "blockState": {
+-              "Name": "minecraft:magma_block"
+-            },
++            "blockState": "minecraft:magma_block",
+             "probability": 0.5,
+             "condition": {
+               "type": "yungsapi:altitude",
+@@ -83,9 +63,7 @@
+             }
+           },
+           {
+-            "blockState": {
+-              "Name": "minecraft:cracked_nether_bricks"
+-            },
++            "blockState": "minecraft:cracked_nether_bricks",
+             "probability": 0.4,
+             "condition": {
+               "type": "yungsapi:altitude",
+@@ -97,31 +75,21 @@
+     },
+     {
+       "processor_type": "betterfortresses:pillar_processor",
+-      "target_block": {
+-        "Name": "minecraft:orange_wool"
+-      },
++      "target_block": "minecraft:orange_wool",
+       "target_block_output": {
+-        "defaultBlockState": {
+-          "Name": "minecraft:nether_bricks"
+-        },
++        "defaultBlockState": "minecraft:nether_bricks",
+         "entries": [
+           {
+-            "blockState": {
+-              "Name": "minecraft:magma_block"
+-            },
++            "blockState": "minecraft:magma_block",
+             "probability": 0.75
+           }
+         ]
+       },
+       "pillar_states": {
+-        "defaultBlockState": {
+-          "Name": "minecraft:nether_bricks"
+-        },
++        "defaultBlockState": "minecraft:nether_bricks",
+         "entries": [
+           {
+-            "blockState": {
+-              "Name": "minecraft:cracked_nether_bricks"
+-            },
++            "blockState": "minecraft:cracked_nether_bricks",
+             "probability": 0.4
+           }
+         ]
+@@ -129,31 +97,21 @@
+     },
+     {
+       "processor_type": "betterfortresses:pillar_processor",
+-      "target_block": {
+-        "Name": "minecraft:orange_concrete"
+-      },
++      "target_block": "minecraft:orange_concrete",
+       "target_block_output": {
+-        "defaultBlockState": {
+-          "Name": "minecraft:nether_bricks"
+-        },
++        "defaultBlockState": "minecraft:nether_bricks",
+         "entries": [
+           {
+-            "blockState": {
+-              "Name": "minecraft:magma_block"
+-            },
++            "blockState": "minecraft:magma_block",
+             "probability": 0.75
+           }
+         ]
+       },
+       "pillar_states": {
+-        "defaultBlockState": {
+-          "Name": "minecraft:nether_bricks"
+-        },
++        "defaultBlockState": "minecraft:nether_bricks",
+         "entries": [
+           {
+-            "blockState": {
+-              "Name": "minecraft:cracked_nether_bricks"
+-            },
++            "blockState": "minecraft:cracked_nether_bricks",
+             "probability": 0.4
+           }
+         ]
+@@ -161,12 +119,8 @@
+     },
+     {
+       "processor_type": "betterfortresses:liquid_block_processor",
+-      "target_block": {
+-        "Name": "minecraft:diorite"
+-      },
+-      "target_block_output": {
+-        "Name": "minecraft:lava"
+-      }
++      "target_block": "minecraft:diorite",
++      "target_block_output": "minecraft:lava"
+     },
+     {
+       "processor_type": "minecraft:rule",
+@@ -180,9 +134,7 @@
+           "location_predicate": {
+             "predicate_type": "minecraft:always_true"
+           },
+-          "output_state": {
+-            "Name": "minecraft:obsidian"
+-          }
++          "output_state": "minecraft:obsidian"
+         },
+         {
+           "input_predicate": {
+@@ -192,9 +144,7 @@
+           "location_predicate": {
+             "predicate_type": "minecraft:always_true"
+           },
+-          "output_state": {
+-            "Name": "minecraft:crying_obsidian"
+-          }
++          "output_state": "minecraft:crying_obsidian"
+         },
+         {
+           "input_predicate": {
+@@ -204,9 +154,7 @@
+           "location_predicate": {
+             "predicate_type": "minecraft:always_true"
+           },
+-          "output_state": {
+-            "Name": "minecraft:tnt"
+-          }
++          "output_state": "minecraft:tnt"
+         },
+         {
+           "input_predicate": {
+@@ -217,11 +165,9 @@
+           "location_predicate": {
+             "predicate_type": "minecraft:always_true"
+           },
+-          "output_state": {
+-            "Name": "minecraft:cracked_nether_bricks"
+-          }
++          "output_state": "minecraft:cracked_nether_bricks"
+         }
+       ]
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/Common/src/main/resources/data/betterfortresses/worldgen/structure/fortress.json b/Common/src/main/resources/data/betterfortresses/worldgen/structure/fortress.json
+index 33d4d36..a4f3e5c 100644
+--- a/Common/src/main/resources/data/betterfortresses/worldgen/structure/fortress.json
++++ b/Common/src/main/resources/data/betterfortresses/worldgen/structure/fortress.json
+@@ -30,34 +30,33 @@
+         {
+           "type": "minecraft:blaze",
+           "weight": 10,
+-          "minCount": 2,
+-          "maxCount": 3
++          "count": {
++            "type": "minecraft:uniform",
++            "min_inclusive": 2,
++            "max_inclusive": 3
++          }
+         },
+         {
+           "type": "minecraft:zombified_piglin",
+           "weight": 5,
+-          "minCount": 4,
+-          "maxCount": 4
++          "count": 4
+         },
+         {
+           "type": "minecraft:wither_skeleton",
+           "weight": 8,
+-          "minCount": 5,
+-          "maxCount": 5
++          "count": 5
+         },
+         {
+           "type": "minecraft:skeleton",
+           "weight": 2,
+-          "minCount": 5,
+-          "maxCount": 5
++          "count": 5
+         },
+         {
+           "type": "minecraft:magma_cube",
+           "weight": 3,
+-          "minCount": 4,
+-          "maxCount": 4
++          "count": 4
+         }
+       ]
+     }
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/Common/src/main/resources/data/minecraft/advancement/nether/find_fortress.json b/Common/src/main/resources/data/minecraft/advancement/nether/find_fortress.json
+index 2264ee4..2c8f627 100644
+--- a/Common/src/main/resources/data/minecraft/advancement/nether/find_fortress.json
++++ b/Common/src/main/resources/data/minecraft/advancement/nether/find_fortress.json
+@@ -17,20 +17,18 @@
+     "in_fortress": {
+       "trigger": "minecraft:location",
+       "conditions": {
+-        "player": [
+-          {
+-            "condition": "minecraft:entity_properties",
+-            "entity": "this",
+-            "predicate": {
+-              "location": {
+-                "structures": [
+-                  "minecraft:fortress",
+-                  "betterfortresses:fortress"
+-                ]
+-              }
++        "player": {
++          "type": "minecraft:entity_properties",
++          "entity": "this",
++          "predicate": {
++            "minecraft:location": {
++              "structures": [
++                "minecraft:fortress",
++                "betterfortresses:fortress"
++              ]
+             }
+           }
+-        ]
++        }
+       }
+     }
+   },
+@@ -39,4 +37,4 @@
+       "in_fortress"
+     ]
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterfortresses/module/ConfigModuleNeoForge.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterfortresses/module/ConfigModuleNeoForge.java
+index 88dc918..7724d9d 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterfortresses/module/ConfigModuleNeoForge.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterfortresses/module/ConfigModuleNeoForge.java
+@@ -25,7 +25,7 @@ public class ConfigModuleNeoForge {
+ 
+     public static void init(ModContainer container) {
+         initCustomFiles();
+-        container.registerConfig(ModConfig.Type.COMMON, BNFConfigNeoForge.SPEC, "betterfortresses-neoforge-26_1.toml");
++        container.registerConfig(ModConfig.Type.LOCAL, BNFConfigNeoForge.SPEC, "betterfortresses-neoforge-26_1.toml");
+         NeoForge.EVENT_BUS.addListener(ConfigModuleNeoForge::onWorldLoad);
+         BetterFortressesNeoForge.loadingContextEventBus.addListener(ConfigModuleNeoForge::onConfigChange);
+     }
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/ItemFrameProcessor.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/ItemFrameProcessor.java
+index ce84a43..9b0b4dc 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/ItemFrameProcessor.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterfortresses/world/ItemFrameProcessor.java
+@@ -12,7 +12,6 @@ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ import org.jspecify.annotations.Nullable;
+ 
+@@ -22,7 +21,7 @@ import org.jspecify.annotations.Nullable;
+  * The type of random item depends on the item already in the frame.
+  */
+ 
+-public class ItemFrameProcessor extends StructureProcessor {
++public class ItemFrameProcessor implements StructureProcessor {
+     public static final ItemFrameProcessor INSTANCE = new ItemFrameProcessor();
+     public static final MapCodec<StructureProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -142,13 +141,14 @@ public class ItemFrameProcessor extends StructureProcessor {
+     public StructureTemplate.@Nullable StructureBlockInfo processBlock(LevelReader levelReader,
+                                                                        BlockPos jigsawPiecePos,
+                                                                        BlockPos jigsawPieceBottomCenterPos,
+-                                                                       StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                                       BlockPos blockInfoLocal,
+                                                                        StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                                        StructurePlaceSettings structurePlacementData) {
+         return blockInfoGlobal;
+     }
+ 
+-    @Override protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.ITEM_FRAME_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+\ No newline at end of file
+diff --git a/build.gradle b/build.gradle
+index 4f020ce..eb00eb2 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,7 +2,7 @@ plugins {
+     // see https://fabricmc.net/develop/ for new versions
+     id 'net.fabricmc.fabric-loom' version '1.15.5' apply false
+     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+-    id 'net.neoforged.moddev' version '2.0.141' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
+     id 'net.darkhax.curseforgegradle' version "${cursegradle_version}" apply false // curseforge publishing
+     id "com.modrinth.minotaur" version "2.+" apply false // modrinth publishing
+ }
+@@ -21,9 +21,9 @@ subprojects {
+     }
+ }
+ 
+-task publishCurseForge(dependsOn: [':Fabric:publishCurseForgeFabric', ':NeoForge:publishCurseForgeNeoForge']) {
++task publishCurseForge(dependsOn: [':NeoForge:publishCurseForgeNeoForge']) {
+ }
+-task publishModrinth(dependsOn: [':Fabric:modrinth', ':NeoForge:modrinth']) {
++task publishModrinth(dependsOn: [':NeoForge:modrinth']) {
+ }
+ task publishCurseAndModrinth(dependsOn: ['publishCurseForge', 'publishModrinth']) {
+ }
+\ No newline at end of file
+diff --git a/gradle.properties b/gradle.properties
+index c8f12e8..08ed273 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -11,16 +11,16 @@ mod_description=A complete redesign of Minecraft's Nether Fortresses!
+ mod_credits=Thanks so much to all my patrons!
+ license=LGPLv3
+ maven_group=com.yungnickyoung.minecraft.betterfortresses
+-mc_version=26.1.2
+-mc_version_range=[26.1,)
+-mc_version_range_fabric=>=26.1
++mc_version=26.4
++mc_version_range=[26.4,)
++mc_version_range_fabric=>=26.4
+ ## This is the version of minecraft that the 'common' project uses, you can find a list of all versions here
+ ## https://projects.neoforged.net/neoforged/neoform
+-mc_version_neo_form=26.1.2-1
++mc_version_neo_form=26.4-1
+ 
+ # CurseForge/Modrinth Publishing
+ cursegradle_version=1.1.24
+-compatible_versions=26.1.1,26.1.2
++compatible_versions=26.4
+ curseforge_project_id_fabric=817666
+ curseforge_project_id_neoforge=817651
+ modrinth_project_id=Z2mXHnxP
+@@ -36,9 +36,9 @@ clothconfig_version_fabric=26.1.154
+ modmenu_version_fabric=18.0.0-beta.1
+ 
+ # NeoForge
+-neoforge_version=26.1.2.75
+-neoforge_version_range=[26.1.2.75,)
+-neoforge_loader_version_range=[4,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4.0.32-beta,)
++neoforge_loader_version_range=[13,)
+ 
+ # Credentials for publishing. Gets overwritten with global gradle.properties.
+ # Hands off, pal. This is for YUNG only.
+diff --git a/settings.gradle b/settings.gradle
+index db96010..5119cd6 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -21,4 +21,4 @@ plugins {
+ }
+ 
+ rootProject.name = 'betterfortresses'
+-include("Common", "Fabric", "NeoForge")
++include("Common", "NeoForge")

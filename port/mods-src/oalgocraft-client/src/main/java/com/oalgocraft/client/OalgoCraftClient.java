@@ -1,0 +1,21 @@
+package com.oalgocraft.client;
+
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+
+@Mod(OalgoCraftClient.MOD_ID)
+public final class OalgoCraftClient {
+    public static final String MOD_ID = "oalgocraft_client";
+    /**
+     * Not registered on purpose: the sound_event registry is synced from the server, and this mod is client-only.
+     * The sound manager resolves the event by its location through assets/oalgocraft_client/sounds.json.
+     */
+    public static final SoundEvent STARTUP_SOUND = SoundEvent.createVariableRangeEvent(
+            Identifier.fromNamespaceAndPath(MOD_ID, "pegi18"));
+
+    public OalgoCraftClient(IEventBus modBus) {
+        VoskNatives.prepare();   // before Iron's Spells: Incantation loads its speech engine
+    }
+}

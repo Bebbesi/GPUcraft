@@ -1,0 +1,493 @@
+--- a/common/src/main/java/net/xalcon/torchmaster/EntityFilterList.java
++++ b/src/main/java/net/xalcon/torchmaster/EntityFilterList.java
+@@ -1,7 +1,7 @@
+ package net.xalcon.torchmaster;
+ 
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.HashSet;
+ import java.util.List;
+@@ -10,20 +10,20 @@
+ 
+ public class EntityFilterList
+ {
+-	private final ResourceLocation filterListId;
+-	private final Set<ResourceLocation> list = new HashSet<>();
++	private final Identifier filterListId;
++	private final Set<Identifier> list = new HashSet<>();
+ 
+-    public EntityFilterList(ResourceLocation identifier)
++    public EntityFilterList(Identifier identifier)
+     {
+         this.filterListId = identifier;
+     }
+ 
+-    public boolean containsEntity(ResourceLocation entityName)
++    public boolean containsEntity(Identifier entityName)
+ 	{
+ 		return this.list.contains(entityName);
+ 	}
+ 
+-	public void registerEntity(ResourceLocation entityName)
++	public void registerEntity(Identifier entityName)
+ 	{
+ 		this.list.add(entityName);
+ 	}
+@@ -47,7 +47,7 @@
+ 			}
+ 
+ 			char prefix = override.charAt(0);
+-			var rl = ResourceLocation.parse(override.substring(1));
++			var rl = Identifier.parse(override.substring(1));
+ 
+ 			switch (prefix)
+ 			{
+@@ -76,9 +76,9 @@
+ 		}
+ 	}
+ 
+-	public ResourceLocation[] getEntities()
++	public Identifier[] getEntities()
+ 	{
+-		return this.list.toArray(new ResourceLocation[0]);
++		return this.list.toArray(new Identifier[0]);
+ 	}
+ 
+ 	public void clear()
+--- a/common/src/main/java/net/xalcon/torchmaster/ModRegistry.java
++++ b/src/main/java/net/xalcon/torchmaster/ModRegistry.java
+@@ -7,7 +7,7 @@
+ import net.minecraft.world.item.CreativeModeTab;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.material.MapColor;
+@@ -53,7 +53,7 @@
+         blockMegaTorch = BLOCKS.register("megatorch", () -> new EntityBlockingLightBlock(
+                 BlockBehaviour.Properties.of()
+                         .mapColor(MapColor.COLOR_YELLOW)
+-                        .sound(SoundType.WOOD)
++                        .sound(BlockSoundSets.WOOD)
+                         .strength(1.0f, 1.0f)
+                         .lightLevel(state -> 15)
+                         .setId(ResourceKey.create(Registries.BLOCK, Torchmaster.modLoc("megatorch"))),
+@@ -67,7 +67,7 @@
+         blockDreadLamp = BLOCKS.register("dreadlamp", () -> new EntityBlockingLightBlock(
+                 BlockBehaviour.Properties.of()
+                         .mapColor(MapColor.COLOR_BLACK)
+-                        .sound(SoundType.WOOD)
++                        .sound(BlockSoundSets.WOOD)
+                         .strength(1.0f, 1.0f)
+                         .lightLevel(state -> 15)
+                         .setId(ResourceKey.create(Registries.BLOCK, Torchmaster.modLoc("dreadlamp"))),
+@@ -81,7 +81,7 @@
+         blockFeralFlareLantern = BLOCKS.register("feral_flare_lantern", () -> new FeralFlareLanternBlock(
+                 BlockBehaviour.Properties.of()
+                         .mapColor(MapColor.COLOR_YELLOW)
+-                        .sound(SoundType.LANTERN)
++                        .sound(BlockSoundSets.LANTERN)
+                         .strength(1.0f, 1.0f)
+                         .lightLevel(state -> 15)
+                         .setId(ResourceKey.create(Registries.BLOCK, Torchmaster.modLoc("feral_flare_lantern")))
+--- a/common/src/main/java/net/xalcon/torchmaster/Torchmaster.java
++++ b/src/main/java/net/xalcon/torchmaster/Torchmaster.java
+@@ -1,7 +1,7 @@
+ package net.xalcon.torchmaster;
+ 
+ import com.mojang.datafixers.kinds.Const;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.level.Level;
+ import net.xalcon.torchmaster.compat.VanillaCompat;
+@@ -21,8 +21,8 @@
+ // however it will be compatible with all supported mod loaders.
+ public class Torchmaster
+ {
+-    public static final EntityFilterList MegaTorchFilterRegistry = new EntityFilterList(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "entity_filter/mega_torch"));
+-    public static final EntityFilterList DreadLampFilterRegistry = new EntityFilterList(ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "entity_filter/dread_lamp"));
++    public static final EntityFilterList MegaTorchFilterRegistry = new EntityFilterList(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "entity_filter/mega_torch"));
++    public static final EntityFilterList DreadLampFilterRegistry = new EntityFilterList(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "entity_filter/dread_lamp"));
+ 
+     public static final Logger LOG = LoggerFactory.getLogger(Constants.MOD_NAME);
+ 
+@@ -54,7 +54,7 @@
+     {
+         if(level instanceof ServerLevel serverLevel)
+         {
+-            var dimensionIdentifier = level.dimension().location().toDebugFileName();
++            var dimensionIdentifier = level.dimension().identifier().toDebugFileName();
+             return Optional.of(serverLevel.getDataStorage().computeIfAbsent(FilteredLightManager.typeFor("lights_" + dimensionIdentifier)));
+         }
+         return Optional.empty();
+@@ -72,8 +72,8 @@
+         MegaTorchFilterRegistry.applyListOverrides(Torchmaster.getConfig().getMegaTorchEntityBlockListOverrides());
+     }
+ 
+-    public static ResourceLocation modLoc(String path)
++    public static Identifier modLoc(String path)
+     {
+-        return ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, path);
++        return Identifier.fromNamespaceAndPath(Constants.MOD_ID, path);
+     }
+ }
+--- a/neoforge/src/main/java/net/xalcon/torchmaster/TorchmasterNeoforge.java
++++ b/src/main/java/net/xalcon/torchmaster/TorchmasterNeoforge.java
+@@ -1,8 +1,6 @@
+ package net.xalcon.torchmaster;
+ 
+ 
+-import net.minecraft.client.renderer.ItemBlockRenderTypes;
+-import net.minecraft.client.renderer.RenderType;
+ import net.neoforged.bus.api.Event;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.ModContainer;
+@@ -29,7 +27,7 @@
+         NeoForge.EVENT_BUS.addListener(TorchmasterNeoforge::loadComplete);
+         NeoForge.EVENT_BUS.addListener(TorchmasterNeoforge::onRegisterCommands);
+ 
+-        container.registerConfig(ModConfig.Type.COMMON, TorchmasterNeoforgeConfig.spec, "torchmaster.toml");
++        container.registerConfig(ModConfig.Type.LOCAL, TorchmasterNeoforgeConfig.spec, "torchmaster.toml");
+ 
+         // Use NeoForge to bootstrap the Common mod.
+         Torchmaster.init();
+--- a/common/src/main/java/net/xalcon/torchmaster/blocks/FeralFlareLanternBlock.java
++++ b/src/main/java/net/xalcon/torchmaster/blocks/FeralFlareLanternBlock.java
+@@ -22,18 +22,11 @@
+ public class FeralFlareLanternBlock extends DirectionalBlock implements EntityBlock
+ {
+     protected static final VoxelShape SHAPE = Block.box(4.0D, 0.0D, 4.0D, 12.0D, 16.0D, 12.0D);
+-    public static final MapCodec<FeralFlareLanternBlock> CODEC = simpleCodec(FeralFlareLanternBlock::new);
+ 
+     public FeralFlareLanternBlock(Properties properties)
+     {
+         super(properties);
+         this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.SOUTH));
+-    }
+-
+-    @Override
+-    protected MapCodec<? extends DirectionalBlock> codec()
+-    {
+-        return CODEC;
+     }
+ 
+     @Override
+--- a/common/src/main/java/net/xalcon/torchmaster/blocks/FeralFlareLanternBlockEntity.java
++++ b/src/main/java/net/xalcon/torchmaster/blocks/FeralFlareLanternBlockEntity.java
+@@ -55,9 +55,9 @@
+         int radius = config.getFeralFlareRadius();
+         int diameter = radius * 2;
+ 
+-        int x = (radius - this.level.random.nextInt(diameter)) + this.worldPosition.getX();
+-        int y = (radius - this.level.random.nextInt(diameter)) + this.worldPosition.getY();
+-        int z = (radius - this.level.random.nextInt(diameter)) + this.worldPosition.getZ();
++        int x = (radius - this.level.getRandom().nextInt(diameter)) + this.worldPosition.getX();
++        int y = (radius - this.level.getRandom().nextInt(diameter)) + this.worldPosition.getY();
++        int z = (radius - this.level.getRandom().nextInt(diameter)) + this.worldPosition.getZ();
+ 
+         // limit height - upper bounds
+         BlockPos targetPos = new BlockPos(x, y, z);
+--- a/common/src/main/java/net/xalcon/torchmaster/commands/CommandTorchmaster.java
++++ b/common/src/main/java/net/xalcon/torchmaster/commands/CommandTorchmaster.java
+@@ -5,9 +5,11 @@
+ import com.mojang.brigadier.context.CommandContext;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.server.permissions.PermissionCheck;
++import net.minecraft.server.permissions.Permissions;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.MinecraftServer;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.entity.ai.village.VillageSiege;
+@@ -36,7 +38,7 @@
+                     {
+                         Torchmaster.getRegistryForLevel(level).ifPresent(container ->
+                         {
+-                            Torchmaster.LOG.info("Torches in dimension {}:", level.dimension().registry());
++                            Torchmaster.LOG.info("Torches in dimension {}:", level.dimension().identifier());
+                             for(TorchInfo torch: container.getEntries())
+                                 Torchmaster.LOG.info("  {} @ {}", torch.getName(), torch.getPos());
+                         });
+@@ -63,11 +65,11 @@
+                             Torchmaster.LOG.info("  {}", loc));
+ 
+                     Torchmaster.LOG.info("Dread Lamp Registry Content:");
+-                    for(ResourceLocation loc: Torchmaster.DreadLampFilterRegistry.getEntities())
++                    for(Identifier loc: Torchmaster.DreadLampFilterRegistry.getEntities())
+                         Torchmaster.LOG.info("  {}", loc);
+ 
+                     Torchmaster.LOG.info("Mega Torch Registry Content:");
+-                    for(ResourceLocation loc: Torchmaster.MegaTorchFilterRegistry.getEntities())
++                    for(Identifier loc: Torchmaster.MegaTorchFilterRegistry.getEntities())
+                         Torchmaster.LOG.info("  {}", loc);
+                     Torchmaster.LOG.info("#################################");
+                     Torchmaster.LOG.info("# Torchmaster Entity Dump End   #");
+@@ -137,7 +139,8 @@
+         }
+ 
+         dispatcher.register(
+-            (LiteralArgumentBuilder) ((LiteralArgumentBuilder) command.requires((cmdSrc) -> cmdSrc.hasPermission(2)))
++            (LiteralArgumentBuilder) ((LiteralArgumentBuilder) command.requires(
++                Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))))
+                 .executes((ctx) -> 0));
+     }
+ }
+--- a/common/src/main/java/net/xalcon/torchmaster/compat/EntityInfoWrapper.java
++++ b/src/main/java/net/xalcon/torchmaster/compat/EntityInfoWrapper.java
+@@ -1,20 +1,20 @@
+ package net.xalcon.torchmaster.compat;
+ 
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.EntityType;
+ 
+ class EntityInfoWrapper
+ {
+-    private final ResourceLocation entityName;
++    private final Identifier entityName;
+     private final EntityType<?> entityType;
+ 
+-    EntityInfoWrapper(ResourceLocation entityName, EntityType<?> entityType)
++    EntityInfoWrapper(Identifier entityName, EntityType<?> entityType)
+     {
+         this.entityName = entityName;
+         this.entityType = entityType;
+     }
+ 
+-    ResourceLocation getEntityName()
++    Identifier getEntityName()
+     {
+         return entityName;
+     }
+--- a/common/src/main/java/net/xalcon/torchmaster/events/TorchmasterEventHandler.java
++++ b/src/main/java/net/xalcon/torchmaster/events/TorchmasterEventHandler.java
+@@ -123,14 +123,14 @@
+ 
+         Torchmaster.getRegistryForLevel(level).ifPresent(reg ->
+         {
+-            if(reg.shouldBlockEntityType(EntityType.PHANTOM, level, player.position(), EntitySpawnReason.NATURAL))
++            if(reg.shouldBlockEntityType(net.minecraft.world.entity.EntityTypes.PHANTOM, level, player.position(), EntitySpawnReason.NATURAL))
+             {
+                 container.setResult(EventResult.DENY);
+-                Torchmaster.LOG.debug("Blocking spawn of {}", EntityType.getKey(EntityType.PHANTOM));
++                Torchmaster.LOG.debug("Blocking spawn of {}", EntityType.getKey(net.minecraft.world.entity.EntityTypes.PHANTOM));
+             }
+             else
+             {
+-                Torchmaster.LOG.debug("Allowed spawn of {}", EntityType.getKey(EntityType.PHANTOM));
++                Torchmaster.LOG.debug("Allowed spawn of {}", EntityType.getKey(net.minecraft.world.entity.EntityTypes.PHANTOM));
+             }
+         });
+     }
+--- a/common/src/main/java/net/xalcon/torchmaster/logic/EntityBlocker.java
++++ b/src/main/java/net/xalcon/torchmaster/logic/EntityBlocker.java
+@@ -2,7 +2,7 @@
+ 
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.nbt.CompoundTag;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.EntitySpawnReason;
+ import net.minecraft.world.level.Level;
+@@ -10,7 +10,7 @@
+ public interface EntityBlocker
+ {
+     String getIdentifier();
+-    ResourceLocation getType();
++    Identifier getType();
+     boolean shouldBlockEntitySpawn(Entity entity, Level level, EntitySpawnReason spawnType);
+     boolean shouldBlockVillageSiege(Level level, BlockPos pos);
+     boolean shouldBlockVillageRaid(Level level, BlockPos pos);
+--- a/common/src/main/java/net/xalcon/torchmaster/logic/EntityBlockerSerializerRegistry.java
++++ b/src/main/java/net/xalcon/torchmaster/logic/EntityBlockerSerializerRegistry.java
+@@ -1,7 +1,7 @@
+ package net.xalcon.torchmaster.logic;
+ 
+ import net.minecraft.nbt.CompoundTag;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.saveddata.SavedData;
+ import net.xalcon.torchmaster.Torchmaster;
+ 
+@@ -11,9 +11,9 @@
+ 
+ public class EntityBlockerSerializerRegistry
+ {
+-    private static final Map<ResourceLocation, EntityBlockerSerializer<?>> serializers = new HashMap<>();
++    private static final Map<Identifier, EntityBlockerSerializer<?>> serializers = new HashMap<>();
+ 
+-    public static void RegisterSerializer(ResourceLocation type, EntityBlockerSerializer<?> serializer)
++    public static void RegisterSerializer(Identifier type, EntityBlockerSerializer<?> serializer)
+     {
+         if(serializers.containsKey(type))
+         {
+@@ -34,7 +34,7 @@
+             return null;
+         }
+ 
+-        var type = ResourceLocation.tryParse(typeStr.get());
++        var type = Identifier.tryParse(typeStr.get());
+         if(type == null)
+         {
+             Torchmaster.LOG.error("Unable to deserialize EntityBlocker, can't parse type '{}'", typeStr);
+--- a/common/src/main/java/net/xalcon/torchmaster/logic/entityblocking/FilteredLightManager.java
++++ b/src/main/java/net/xalcon/torchmaster/logic/entityblocking/FilteredLightManager.java
+@@ -131,9 +131,9 @@
+     public static SavedDataType<FilteredLightManager> typeFor(String id)
+     {
+         return new SavedDataType<FilteredLightManager>(
+-                Constants.MOD_ID + "_" + id,
+-                ctx -> new FilteredLightManager(),
+-                ctx -> CODEC, null
++                net.minecraft.resources.Identifier.fromNamespaceAndPath(Constants.MOD_ID, id),
++                FilteredLightManager::new,
++                CODEC
+         );
+     }
+ }
+--- a/neoforge/src/main/java/net/xalcon/torchmaster/mixin/MixinTitleScreen.java
++++ b/src/main/java/net/xalcon/torchmaster/mixin/MixinTitleScreen.java
+@@ -1,7 +1,7 @@
+ package net.xalcon.torchmaster.mixin;
+ 
+ import net.xalcon.torchmaster.Constants;
+-import net.minecraft.client.Minecraft;
++import net.minecraft.SharedConstants;
+ import net.minecraft.client.gui.screens.TitleScreen;
+ import net.xalcon.torchmaster.Torchmaster;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -16,6 +16,6 @@
+     private void init(CallbackInfo info) {
+ 
+         Torchmaster.LOG.info("This line is printed by an example mod mixin from NeoForge!");
+-        Torchmaster.LOG.info("MC Version: {}", Minecraft.getInstance().getVersionType());
++        Torchmaster.LOG.info("MC Version: {}", SharedConstants.getCurrentVersion().name());
+     }
+ }
+--- a/neoforge/src/main/java/net/xalcon/torchmaster/platform/NeoforgeRegistrationFactory.java
++++ b/src/main/java/net/xalcon/torchmaster/platform/NeoforgeRegistrationFactory.java
+@@ -3,7 +3,7 @@
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.Registry;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.fml.ModList;
+ import net.neoforged.fml.javafmlmod.FMLModContainer;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+@@ -56,11 +56,11 @@
+ 
+                 @Override
+                 public ResourceKey<I> getResourceKey() {
+-                    return (ResourceKey<I>)obj.getKey();
++                    return (ResourceKey<I>) ResourceKey.create(obj.getRegistryKey(), obj.getId());
+                 }
+ 
+                 @Override
+-                public ResourceLocation getId() {
++                public Identifier getId() {
+                     return obj.getId();
+                 }
+ 
+--- a/common/src/main/java/net/xalcon/torchmaster/platform/RegistryObject.java
++++ b/src/main/java/net/xalcon/torchmaster/platform/RegistryObject.java
+@@ -2,7 +2,7 @@
+ 
+ import net.minecraft.core.Holder;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.util.function.Supplier;
+ 
+@@ -21,7 +21,7 @@
+      *
+      * @return the id of the object
+      */
+-    ResourceLocation getId();
++    Identifier getId();
+ 
+     /**
+      * Gets the object behind this wrapper. Calling this method too early
+--- a/common/src/main/java/net/xalcon/torchmaster/utils/PatrolSpawnerWrapper.java
++++ b/src/main/java/net/xalcon/torchmaster/utils/PatrolSpawnerWrapper.java
+@@ -15,7 +15,7 @@
+     public static void spawnPatrolMemberBeforeSetPos(ServerLevel level, BlockPos pos, RandomSource random, boolean leader, CallbackInfoReturnable<Boolean> cir, LocalRef<PatrollingMonster> patrollingMonster)
+     {
+         var container = new EventResultContainer(EventResult.DEFAULT);
+-        TorchmasterEventHandler.onPatrolMemberSpawn(level, pos.getBottomCenter(), leader, patrollingMonster.get(), container);
++        TorchmasterEventHandler.onPatrolMemberSpawn(level, net.minecraft.world.phys.Vec3.atBottomCenterOf(pos), leader, patrollingMonster.get(), container);
+         if(container.getResult() == EventResult.DENY)
+         {
+             cir.setReturnValue(false);
+--- a/neoforge/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -1,36 +1,24 @@
+-modLoader = "javafml" #mandatory
+-loaderVersion = "${neoforge_loader_version_range}" #mandatory
+-license = "${license}" # Review your options at https://choosealicense.com/.
+-#issueTrackerURL="https://change.me.to.your.issue.tracker.example.invalid/" #optional
+-[[mods]] #mandatory
+-modId = "${mod_id}" #mandatory
+-version = "${version}" #mandatory
+-displayName = "${mod_name}" #mandatory
+-#updateJSONURL="https://change.me.example.invalid/updates.json" #optional (see https://docs.neoforged.net/docs/misc/updatechecker/)
+-#displayURL="https://change.me.to.your.mods.homepage.example.invalid/" #optional (displayed in the mod UI)
+-logoFile="${mod_id}.png" #optional
+-credits="${credits}" #optional
+-authors = "${mod_author}" #optional
+-description = "${description}" #mandatory (Supports multiline text)
+-[[mixins]]
+-config = "${mod_id}.mixins.json"
+-[[mixins]]
+-config = "${mod_id}.neoforge.mixins.json"
+-[[dependencies.${mod_id}]] #optional
+-modId = "neoforge" #mandatory
+-type="required" #mandatory (Can be one of "required", "optional", "incompatible" or "discouraged")
+-versionRange = "[${neoforge_version},)" #mandatory
+-ordering = "NONE" # The order that this dependency should load in relation to your mod, required to be either 'BEFORE' or 'AFTER' if the dependency is not mandatory
+-side = "BOTH" # Side this dependency is applied on - 'BOTH', 'CLIENT' or 'SERVER'
+-[[dependencies.${mod_id}]]
+-modId = "minecraft"
+-type="required" #mandatory (Can be one of "required", "optional", "incompatible" or "discouraged")
+-versionRange = "${minecraft_version_range_neoforge}"
+-ordering = "NONE"
+-side = "BOTH"
++modLoader="javafml"
++loaderVersion="[13,)"
++license="MIT"
+ 
+-# Features are specific properties of the game environment, that you may want to declare you require. This example declares
+-# that your mod requires GL version 3.2 or higher. Other features will be added. They are side aware so declaring this won't
+-# stop your mod loading on the server for example.
+-#[features.${mod_id}]
+-#openGLVersion="[3.2,)"
++[[mods]]
++modId="torchmaster"
++version="26.4.0-port"
++displayName="Torchmaster (NeoForge 26.4 Port)"
++authors="Xalcon"
++description='''Special lamp and torch which prevents mob spawning. Ported from MIT source for Minecraft 26.4 / NeoForge 26.4.'''
++
++[[dependencies.torchmaster]]
++modId="neoforge"
++type="required"
++versionRange="[26.4.0.32-beta,)"
++ordering="NONE"
++side="BOTH"
++
++[[dependencies.torchmaster]]
++modId="minecraft"
++type="required"
++versionRange="[26.4,27.0)"
++ordering="NONE"
++side="BOTH"

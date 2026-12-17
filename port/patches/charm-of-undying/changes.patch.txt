@@ -1,0 +1,422 @@
+--- a/src/main/java/com/illusivesoulworks/charmofundying/CharmOfUndyingCommonMod.java
++++ b/src/main/java/com/illusivesoulworks/charmofundying/CharmOfUndyingCommonMod.java
+@@ -23,7 +23,7 @@
+ import com.illusivesoulworks.charmofundying.platform.Services;
+ import com.mojang.datafixers.util.Pair;
+ import java.util.Optional;
+-import net.minecraft.advancements.CriteriaTriggers;
++import net.minecraft.advancements.triggers.CriteriaTriggers;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.stats.Stats;
+ import net.minecraft.world.damagesource.DamageSource;
+--- a/src/main/java/com/illusivesoulworks/charmofundying/CharmOfUndyingConfig.java
++++ b/src/main/java/com/illusivesoulworks/charmofundying/CharmOfUndyingConfig.java
+@@ -1,17 +1,15 @@
+ package com.illusivesoulworks.charmofundying;
+ 
+-import com.illusivesoulworks.spectrelib.config.SpectreConfig;
+-import com.illusivesoulworks.spectrelib.config.SpectreConfigLoader;
+-import com.illusivesoulworks.spectrelib.config.SpectreConfigSpec;
++import net.neoforged.neoforge.common.ModConfigSpec;
+ import org.apache.commons.lang3.tuple.Pair;
+ 
+ public class CharmOfUndyingConfig {
+-  public static final SpectreConfigSpec SERVER_SPEC;
++  public static final ModConfigSpec SERVER_SPEC;
+   public static final Server SERVER;
+   private static final String CONFIG_PREFIX = "gui." + CharmOfUndyingConstants.MOD_ID + ".config.";
+ 
+   static {
+-    final Pair<Server, SpectreConfigSpec> specPairServer = new SpectreConfigSpec.Builder()
++    final Pair<Server, ModConfigSpec> specPairServer = new ModConfigSpec.Builder()
+         .configure(Server::new);
+     SERVER_SPEC = specPairServer.getRight();
+     SERVER = specPairServer.getLeft();
+@@ -19,12 +17,12 @@
+ 
+   public static class Server {
+ 
+-    public final SpectreConfigSpec.DoubleValue yOffset;
+-    public final SpectreConfigSpec.DoubleValue xOffset;
+-    public final SpectreConfigSpec.DoubleValue zOffset;
+-    public final SpectreConfigSpec.BooleanValue renderTotem;
++    public final ModConfigSpec.DoubleValue yOffset;
++    public final ModConfigSpec.DoubleValue xOffset;
++    public final ModConfigSpec.DoubleValue zOffset;
++    public final ModConfigSpec.BooleanValue renderTotem;
+ 
+-    public Server(SpectreConfigSpec.Builder builder) {
++    public Server(ModConfigSpec.Builder builder) {
+       yOffset = builder.comment("The vertical offset for rendering the totem on the player.")
+           .translation(CONFIG_PREFIX + "yOffset")
+           .defineInRange("yOffset", 0.0D, -100.0D, 100.0D);
+@@ -44,6 +42,6 @@
+   }
+ 
+   public static void setup() {
+-    SpectreConfigLoader.add(SpectreConfig.Type.SERVER, SERVER_SPEC, CharmOfUndyingConstants.MOD_ID);
++    // Registered via ModContainer.registerConfig in CharmOfUndyingNeoForgeMod
+   }
+ }
+--- a/src/main/java/com/illusivesoulworks/charmofundying/CharmOfUndyingNeoForgeMod.java
++++ b/src/main/java/com/illusivesoulworks/charmofundying/CharmOfUndyingNeoForgeMod.java
+@@ -25,27 +25,29 @@
+ import java.util.HashSet;
+ import java.util.Set;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.Items;
+ import net.neoforged.bus.api.IEventBus;
++import net.neoforged.fml.ModContainer;
+ import net.neoforged.fml.ModList;
+ import net.neoforged.fml.common.Mod;
++import net.neoforged.fml.config.ModConfig;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+ import top.theillusivec4.curios.api.CuriosCapability;
+ import top.theillusivec4.curios.api.SlotContext;
+-import top.theillusivec4.curios.api.client.CuriosRendererRegistry;
++import top.theillusivec4.curios.api.client.ICurioRenderer;
+ import top.theillusivec4.curios.api.type.capability.ICurio;
+ 
+ @Mod(CharmOfUndyingConstants.MOD_ID)
+ public class CharmOfUndyingNeoForgeMod {
+ 
+-  public CharmOfUndyingNeoForgeMod(IEventBus eventBus) {
++  public CharmOfUndyingNeoForgeMod(IEventBus eventBus, ModContainer modContainer) {
+     CharmOfUndyingCommonMod.init();
+-    CharmOfUndyingConfig.setup();
++    modContainer.registerConfig(ModConfig.Type.SYNCED, CharmOfUndyingConfig.SERVER_SPEC);
+     eventBus.addListener(this::registerCapabilities);
+     eventBus.addListener(this::clientSetup);
+     eventBus.addListener(this::registerPayloadHandler);
+@@ -60,10 +62,14 @@
+     }
+ 
+     for (String name : items) {
+-      Item item = BuiltInRegistries.ITEM.get(ResourceLocation.tryParse(name));
++      Identifier id = Identifier.tryParse(name);
++      if (id == null) {
++        continue;
++      }
++      Item item = BuiltInRegistries.ITEM.getValue(id);
+ 
+       if (item != Items.AIR) {
+-        CuriosRendererRegistry.register(item, CurioTotemRenderer::new);
++        ICurioRenderer.register(item, CurioTotemRenderer::new);
+       }
+     }
+   }
+@@ -94,4 +100,4 @@
+       }
+     }
+   }
+-}
++}
+--- a/src/main/java/com/illusivesoulworks/charmofundying/client/ClientPacketHandler.java
++++ b/src/main/java/com/illusivesoulworks/charmofundying/client/ClientPacketHandler.java
+@@ -40,7 +40,7 @@
+             SoundEvents.TOTEM_USE, entity.getSoundSource(), 1.0F, 1.0F, false);
+ 
+         if (entity == mc.player) {
+-          mc.gameRenderer.displayItemActivation(msg.stack());
++          mc.player.displayItemActivation(msg.stack());
+         }
+       }
+     }
+--- a/src/main/java/com/illusivesoulworks/charmofundying/client/CurioTotemRenderer.java
++++ b/src/main/java/com/illusivesoulworks/charmofundying/client/CurioTotemRenderer.java
+@@ -1,28 +1,11 @@
+-/*
+- * Copyright (C) 2019-2022 Illusive Soulworks
+- *
+- * Charm of Undying is free software: you can redistribute it and/or modify
+- * it under the terms of the GNU Lesser General Public License as published by
+- * the Free Software Foundation, either version 3 of the License, or
+- * (at your option) any later version.
+- *
+- * Charm of Undying is distributed in the hope that it will be useful,
+- * but WITHOUT ANY WARRANTY; without even the implied warranty of
+- * MERCHANTABILITY or FITNESS FOR PARTICULAR PURPOSE.  See the
+- * GNU Lesser General Public License for more details.
+- *
+- * You should have received a copy of the GNU General Public License
+- * and the GNU Lesser General Public License along with Charm of Undying.
+- * If not, see <https://www.gnu.org/licenses/>.
+- */
+-
+ package com.illusivesoulworks.charmofundying.client;
+ 
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import net.minecraft.client.model.EntityModel;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.SubmitNodeCollector;
++import net.minecraft.client.renderer.entity.EntityRendererProvider;
+ import net.minecraft.client.renderer.entity.RenderLayerParent;
+-import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+ import net.minecraft.world.item.ItemStack;
+ import top.theillusivec4.curios.api.SlotContext;
+ import top.theillusivec4.curios.api.client.ICurioRenderer;
+@@ -30,18 +13,18 @@
+ public class CurioTotemRenderer implements ICurioRenderer {
+ 
+   @Override
+-  public <T extends LivingEntity, M extends EntityModel<T>> void render(ItemStack stack,
+-                                                                        SlotContext slotContext,
+-                                                                        PoseStack matrixStack,
+-                                                                        RenderLayerParent<T, M> renderLayerParent,
+-                                                                        MultiBufferSource renderTypeBuffer,
+-                                                                        int light, float limbSwing,
+-                                                                        float limbSwingAmount,
+-                                                                        float partialTicks,
+-                                                                        float ageInTicks,
+-                                                                        float netHeadYaw,
+-                                                                        float headPitch) {
+-    TotemRenderer.render(slotContext.entity(), renderLayerParent.getModel(), matrixStack, stack,
+-        renderTypeBuffer, light);
++  public <S extends LivingEntityRenderState, M extends EntityModel<? super S>> void render(
++      ItemStack stack,
++      SlotContext slotContext,
++      PoseStack poseStack,
++      SubmitNodeCollector submitNodeCollector,
++      int light,
++      S renderState,
++      RenderLayerParent<S, M> renderLayerParent,
++      EntityRendererProvider.Context context,
++      float yRot,
++      float xRot) {
++    TotemRenderer.render(renderState, renderLayerParent.getModel(), poseStack, stack,
++        submitNodeCollector, light);
+   }
+ }
+--- a/src/main/java/com/illusivesoulworks/charmofundying/client/TotemRenderer.java
++++ b/src/main/java/com/illusivesoulworks/charmofundying/client/TotemRenderer.java
+@@ -1,21 +1,3 @@
+-/*
+- * Copyright (C) 2019-2022 Illusive Soulworks
+- *
+- * Charm of Undying is free software: you can redistribute it and/or modify
+- * it under the terms of the GNU Lesser General Public License as published by
+- * the Free Software Foundation, either version 3 of the License, or
+- * (at your option) any later version.
+- *
+- * Charm of Undying is distributed in the hope that it will be useful,
+- * but WITHOUT ANY WARRANTY; without even the implied warranty of
+- * MERCHANTABILITY or FITNESS FOR PARTICULAR PURPOSE.  See the
+- * GNU Lesser General Public License for more details.
+- *
+- * You should have received a copy of the GNU General Public License
+- * and the GNU Lesser General Public License along with Charm of Undying.
+- * If not, see <https://www.gnu.org/licenses/>.
+- */
+-
+ package com.illusivesoulworks.charmofundying.client;
+ 
+ import com.illusivesoulworks.charmofundying.CharmOfUndyingConfig;
+@@ -23,31 +5,40 @@
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.model.EntityModel;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.SubmitNodeCollector;
++import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
++import net.minecraft.client.renderer.item.ItemStackRenderState;
+ import net.minecraft.client.renderer.texture.OverlayTexture;
+ import net.minecraft.core.Direction;
+-import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.item.ItemDisplayContext;
+ import net.minecraft.world.item.ItemStack;
+ 
+ public class TotemRenderer {
+ 
+-  public static void render(LivingEntity livingEntity, EntityModel<? extends LivingEntity> model,
+-                            PoseStack poseStack, ItemStack stack, MultiBufferSource buffer,
+-                            int light) {
++  private static final ThreadLocal<ItemStackRenderState> RENDER_STATE =
++      ThreadLocal.withInitial(ItemStackRenderState::new);
++
++  public static <S extends LivingEntityRenderState> void render(S state,
++                                                                EntityModel<? super S> model,
++                                                                PoseStack poseStack,
++                                                                ItemStack stack,
++                                                                SubmitNodeCollector collector,
++                                                                int light) {
+ 
+     if (CharmOfUndyingConfig.SERVER.renderTotem.get()) {
+       poseStack.pushPose();
+-      Services.CLIENT_PLATFORM.translateToPosition(livingEntity, model, poseStack);
++      Services.CLIENT_PLATFORM.translateToPosition(state, model, poseStack);
+       poseStack.translate(
+           0.0F + CharmOfUndyingConfig.SERVER.xOffset.get(),
+           -0.2F + CharmOfUndyingConfig.SERVER.yOffset.get(),
+           0.0F + CharmOfUndyingConfig.SERVER.zOffset.get());
+       poseStack.scale(0.35F, 0.35F, 0.35F);
+-      poseStack.mulPose(Direction.DOWN.getRotation());
+-      Minecraft.getInstance().getItemRenderer()
+-          .renderStatic(stack, ItemDisplayContext.NONE, light, OverlayTexture.NO_OVERLAY,
+-              poseStack, buffer, livingEntity.level(), 0);
++      poseStack.rotate(Direction.DOWN.getRotation());
++      ItemStackRenderState itemState = RENDER_STATE.get();
++      itemState.clear();
++      Minecraft.getInstance().getItemModelResolver()
++          .updateForTopItem(itemState, stack, ItemDisplayContext.NONE, null, null, 0);
++      itemState.submit(poseStack, collector, light, OverlayTexture.NO_OVERLAY, state.outlineColor);
+       poseStack.popPose();
+     }
+   }
+--- a/src/main/java/com/illusivesoulworks/charmofundying/common/integration/BMEnchantedTotemEffectProvider.java
++++ b/src/main/java/com/illusivesoulworks/charmofundying/common/integration/BMEnchantedTotemEffectProvider.java
+@@ -35,7 +35,7 @@
+     livingEntity.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 500, 1));
+     livingEntity.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 1200, 3));
+     livingEntity.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 2000, 0));
+-    livingEntity.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 2000, 0));
++    livingEntity.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 2000, 0));
+     return true;
+   }
+ }
+--- a/src/main/java/com/illusivesoulworks/charmofundying/common/network/SPacketUseTotem.java
++++ b/src/main/java/com/illusivesoulworks/charmofundying/common/network/SPacketUseTotem.java
+@@ -25,13 +25,13 @@
+ import net.minecraft.network.codec.ByteBufCodecs;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.ItemStack;
+ 
+ public record SPacketUseTotem(int entityId, ItemStack stack) implements CustomPacketPayload {
+ 
+   public static final Type<SPacketUseTotem> TYPE = new Type<>(
+-      ResourceLocation.fromNamespaceAndPath(CharmOfUndyingConstants.MOD_ID, "use_totem"));
++      Identifier.fromNamespaceAndPath(CharmOfUndyingConstants.MOD_ID, "use_totem"));
+   public static final StreamCodec<RegistryFriendlyByteBuf, SPacketUseTotem> STREAM_CODEC =
+       StreamCodec.composite(
+           ByteBufCodecs.INT,
+--- a/src/main/java/com/illusivesoulworks/charmofundying/platform/NeoForgeClientPlatform.java
++++ b/src/main/java/com/illusivesoulworks/charmofundying/platform/NeoForgeClientPlatform.java
+@@ -1,36 +1,19 @@
+-/*
+- * Copyright (C) 2019-2022 Illusive Soulworks
+- *
+- * Charm of Undying is free software: you can redistribute it and/or modify
+- * it under the terms of the GNU Lesser General Public License as published by
+- * the Free Software Foundation, either version 3 of the License, or
+- * (at your option) any later version.
+- *
+- * Charm of Undying is distributed in the hope that it will be useful,
+- * but WITHOUT ANY WARRANTY; without even the implied warranty of
+- * MERCHANTABILITY or FITNESS FOR PARTICULAR PURPOSE.  See the
+- * GNU Lesser General Public License for more details.
+- *
+- * You should have received a copy of the GNU General Public License
+- * and the GNU Lesser General Public License along with Charm of Undying.
+- * If not, see <https://www.gnu.org/licenses/>.
+- */
+-
+ package com.illusivesoulworks.charmofundying.platform;
+ 
+ import com.illusivesoulworks.charmofundying.platform.services.IClientPlatform;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import net.minecraft.client.model.EntityModel;
+-import net.minecraft.world.entity.LivingEntity;
+-import top.theillusivec4.curios.api.client.ICurioRenderer;
++import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+ 
+ public class NeoForgeClientPlatform implements IClientPlatform {
+ 
+   @Override
+-  public void translateToPosition(LivingEntity livingEntity,
+-                                  EntityModel<? extends LivingEntity> model, PoseStack poseStack) {
+-    ICurioRenderer.translateIfSneaking(poseStack, livingEntity);
+-    ICurioRenderer.rotateIfSneaking(poseStack, livingEntity);
++  public <S extends LivingEntityRenderState> void translateToPosition(S state,
++                                                                      EntityModel<? super S> model,
++                                                                      PoseStack poseStack) {
++    if (state.hasPose(net.minecraft.world.entity.Pose.CROUCHING)) {
++      poseStack.translate(0.0F, 0.2F, 0.0F);
++    }
+     poseStack.translate(0.0F, 0.4F, -0.15F);
+   }
+ }
+--- a/src/main/java/com/illusivesoulworks/charmofundying/platform/NeoForgePlatform.java
++++ b/src/main/java/com/illusivesoulworks/charmofundying/platform/NeoForgePlatform.java
+@@ -22,7 +22,7 @@
+ import com.illusivesoulworks.charmofundying.common.network.SPacketUseTotem;
+ import com.illusivesoulworks.charmofundying.platform.services.IPlatform;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+@@ -42,7 +42,7 @@
+ 
+   @Override
+   public String getRegistryName(Item item) {
+-    ResourceLocation rl = BuiltInRegistries.ITEM.getKey(item);
++    Identifier rl = BuiltInRegistries.ITEM.getKey(item);
+     return rl.toString();
+   }
+ 
+--- a/src/main/java/com/illusivesoulworks/charmofundying/platform/services/IClientPlatform.java
++++ b/src/main/java/com/illusivesoulworks/charmofundying/platform/services/IClientPlatform.java
+@@ -1,29 +1,12 @@
+-/*
+- * Copyright (C) 2019-2022 Illusive Soulworks
+- *
+- * Charm of Undying is free software: you can redistribute it and/or modify
+- * it under the terms of the GNU Lesser General Public License as published by
+- * the Free Software Foundation, either version 3 of the License, or
+- * (at your option) any later version.
+- *
+- * Charm of Undying is distributed in the hope that it will be useful,
+- * but WITHOUT ANY WARRANTY; without even the implied warranty of
+- * MERCHANTABILITY or FITNESS FOR PARTICULAR PURPOSE.  See the
+- * GNU Lesser General Public License for more details.
+- *
+- * You should have received a copy of the GNU General Public License
+- * and the GNU Lesser General Public License along with Charm of Undying.
+- * If not, see <https://www.gnu.org/licenses/>.
+- */
+-
+ package com.illusivesoulworks.charmofundying.platform.services;
+ 
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import net.minecraft.client.model.EntityModel;
+-import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+ 
+ public interface IClientPlatform {
+ 
+-  void translateToPosition(LivingEntity livingEntity, EntityModel<? extends LivingEntity> model,
+-                           PoseStack poseStack);
++  <S extends LivingEntityRenderState> void translateToPosition(S state,
++                                                               EntityModel<? super S> model,
++                                                               PoseStack poseStack);
+ }
+--- a/src/main/resources/charmofundying.mixins.json
++++ b/src/main/resources/charmofundying.mixins.json
+@@ -2,7 +2,7 @@
+   "required": true,
+   "minVersion": "0.8",
+   "package": "com.illusivesoulworks.charmofundying.mixin",
+-  "compatibilityLevel": "JAVA_17",
++  "compatibilityLevel": "JAVA_25",
+   "mixins": [
+     "MixinLivingEntity"
+   ],
+@@ -10,6 +10,5 @@
+   ],
+   "injectors": {
+     "defaultRequire": 1
+-  },
+-  "refmap": "charmofundying.refmap.json"
+-}
++  }
++}

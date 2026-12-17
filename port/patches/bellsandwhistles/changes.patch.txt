@@ -1,0 +1,1843 @@
+diff --git a/build.gradle b/build.gradle
+index 60ef0ed..9e833b3 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -3,7 +3,7 @@ plugins {
+     id 'eclipse'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '1.0.14'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ version = mod_version
+@@ -14,17 +14,20 @@ base {
+ }
+ 
+ // Mojang ships Java 17 to end users in 1.18+, so your mod should target Java 17.
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+ println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
+ neoForge {
+     // Specify the version of NeoForge to use.
+     version = project.neo_version
+ 
++    // disabled for 26.4
++    /*
+     parchment {
+         mappingsVersion = project.parchment_mappings_version
+         minecraftVersion = project.parchment_minecraft_version
+     }
++    */
+ 
+     // This line is optional. Access Transformers are automatically detected
+     // accessTransformers = project.files('src/main/resources/META-INF/accesstransformer.cfg')
+@@ -94,6 +97,7 @@ neoForge {
+ sourceSets.main.resources { srcDir 'src/generated/resources' }
+ 
+ repositories {
++    mavenLocal()
+     maven {
+         name = 'NeoForged'
+         url = 'https://maven.neoforged.net/releases'
+@@ -116,10 +120,12 @@ repositories {
+ 
+ 
+ dependencies {
+-    implementation("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
+-    implementation("net.createmod.ponder:Ponder-NeoForge-${minecraft_version}:${ponder_version}")
+-    compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}")
+-    runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}")
++    implementation("com.simibubi.create:create-26.4:${create_version}") { transitive = false }
++    implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}")
++    implementation("net.createmod.catnip:catnip-neoforge:1.0.99999+mc${minecraft_version}")
++    implementation("net.createmod.catnip:catnip-neoforge:1.0.99999+mc${minecraft_version}")
++    compileOnly("dev.engine-room.flywheel:flywheel-neoforge:${flywheel_version}:api")
++    runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge:${flywheel_version}")
+     implementation("com.tterrag.registrate:Registrate:${registrate_version}")
+ }
+ 
+diff --git a/gradle.properties b/gradle.properties
+index f1c9a2f..c894802 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,23 +1,23 @@
+ # Sets default memory used for gradle commands. Can be overridden by user or command line properties.
+ # This is required to provide enough memory for the Minecraft decompilation process.
+-org.gradle.jvmargs=-Xmx3G
++org.gradle.jvmargs=-Xmx1536m
+ org.gradle.daemon=false
+ 
+ 
+ ## Environment Properties
+-minecraft_version = 1.21.1
++minecraft_version = 26.4
+ 
+ # The Minecraft version must agree with the Neo version to get a valid artifact
+ # The Minecraft version range can use any release version of Minecraft as bounds.
+ # Snapshots, pre-releases, and release candidates are not guaranteed to sort properly
+ # as they do not follow standard versioning conventions.
+-minecraft_version_range=[1.21,1.21.2)
++minecraft_version_range=[26.4,26.5)
+   # The Neo version must agree with the Minecraft version to get a valid artifact
+-neo_version=21.1.125
++neo_version=26.4.0.32-beta
+ # The Neo version range can use any version of Neo as bounds or match the loader version range
+-neo_version_range=[21.0.0-beta,)
++neo_version_range=[26.4.0,)
+ # The loader version range can only use the major version of FML as bounds
+-loader_version_range=[4,)
++loader_version_range=[13,)
+ # The mapping channel to use for mappings.
+ # The default set of supported mapping channels are ["official", "snapshot", "snapshot_nodoc", "stable", "stable_nodoc"].
+ # Additional mapping channels can be registered through the "channelProviders" extension in a Gradle plugin.
+@@ -37,7 +37,7 @@ mapping_channel=parchment
+ # This must match the format required by the mapping channel.
+ parchment_minecraft_version=1.21
+ mapping_version=2024.07.28
+-parchment_mappings_version=2024.07.28
++parchment_mappings_version=none
+ 
+ 
+ 
+@@ -63,7 +63,7 @@ mod_description=Create: Bells & Whistles is an add-on for the Create mod that fo
+ # Pack version - this changes each minecraft release, in general.
+ pack_format_number=15
+ 
+-create_version = 6.0.2-32
+-ponder_version = 1.0.44
+-flywheel_version = 1.0.1-11
+-registrate_version = MC1.21-1.3.0+62
++create_version = 6.0.11
++ponder_version = 1.0.99999
++flywheel_version = 1.0.7-mc26.4
++registrate_version = MC26.4-1.6.0+nknown
+diff --git a/src/main/java/systems/alexander/bellsandwhistles/BellsAndWhistles.java b/src/main/java/systems/alexander/bellsandwhistles/BellsAndWhistles.java
+index 0d0a9db..47eb943 100644
+--- a/src/main/java/systems/alexander/bellsandwhistles/BellsAndWhistles.java
++++ b/src/main/java/systems/alexander/bellsandwhistles/BellsAndWhistles.java
+@@ -16,8 +16,6 @@ import net.neoforged.neoforge.event.server.ServerStartingEvent;
+ import systems.alexander.bellsandwhistles.block.ModBlocks;
+ import systems.alexander.bellsandwhistles.item.ModCreativeModeTabs;
+ import systems.alexander.bellsandwhistles.item.ModItems;
+-import net.minecraft.client.renderer.ItemBlockRenderTypes;
+-import net.minecraft.client.renderer.RenderType;
+ import org.slf4j.Logger;
+ 
+ 
+@@ -50,7 +48,7 @@ public class BellsAndWhistles {
+     private void commonSetup(final FMLCommonSetupEvent event) {
+ 
+     }
+-    @EventBusSubscriber(modid = MOD_ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
++    @EventBusSubscriber(modid = MOD_ID, value = Dist.CLIENT)
+     public static class ClientModEvents {
+         @SubscribeEvent
+         public static void onClientSetup(FMLClientSetupEvent event) {
+diff --git a/src/main/java/systems/alexander/bellsandwhistles/block/ModBlocks.java b/src/main/java/systems/alexander/bellsandwhistles/block/ModBlocks.java
+index e53f8c8..007d000 100644
+--- a/src/main/java/systems/alexander/bellsandwhistles/block/ModBlocks.java
++++ b/src/main/java/systems/alexander/bellsandwhistles/block/ModBlocks.java
+@@ -1,10 +1,9 @@
+ package systems.alexander.bellsandwhistles.block;
+ 
+ import com.simibubi.create.content.decoration.TrainTrapdoorBlock;
+-import net.minecraft.tags.BlockTags;
+-import net.minecraft.world.item.BlockItem;
+-import net.minecraft.world.item.Item;
++import com.simibubi.create.content.decoration.slidingDoor.SlidingDoorBlock;
+ import net.minecraft.world.level.block.*;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.block.state.properties.BlockSetType;
+ import net.neoforged.bus.api.IEventBus;
+@@ -14,6 +13,7 @@ import systems.alexander.bellsandwhistles.BellsAndWhistles;
+ import systems.alexander.bellsandwhistles.block.custom.*;
+ import systems.alexander.bellsandwhistles.item.ModItems;
+ 
++import java.util.function.Function;
+ import java.util.function.Supplier;
+ 
+ public class ModBlocks {
+@@ -21,98 +21,94 @@ public class ModBlocks {
+             DeferredRegister.createBlocks(BellsAndWhistles.MOD_ID);
+ 
+     public static final DeferredBlock<Block> ANDESITE_GRAB_RAILS = registerBlock("andesite_grab_rails",
+-            () -> new MetalGrabRailsBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(SoundType.METAL).noOcclusion()));
++            MetalGrabRailsBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(BlockSoundSets.METAL).noOcclusion());
+     public static final DeferredBlock<Block> BRASS_GRAB_RAILS = registerBlock("brass_grab_rails",
+-            () -> new MetalGrabRailsBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(SoundType.METAL).noOcclusion()));
++            MetalGrabRailsBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(BlockSoundSets.METAL).noOcclusion());
+     public static final DeferredBlock<Block> COPPER_GRAB_RAILS = registerBlock("copper_grab_rails",
+-            () -> new MetalGrabRailsBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(SoundType.METAL).noOcclusion()));
++            MetalGrabRailsBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(BlockSoundSets.METAL).noOcclusion());
+ 
+     public static final DeferredBlock<Block> ANDESITE_BOGIE_STEPS = registerBlock("andesite_bogie_steps",
+-            () -> new MetalBogieStepsBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(SoundType.METAL).noOcclusion()));
++            MetalBogieStepsBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(BlockSoundSets.METAL).noOcclusion());
+     public static final DeferredBlock<Block> BRASS_BOGIE_STEPS = registerBlock("brass_bogie_steps",
+-            () -> new MetalBogieStepsBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(SoundType.METAL).noOcclusion()));
++            MetalBogieStepsBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(BlockSoundSets.METAL).noOcclusion());
+     public static final DeferredBlock<Block> COPPER_BOGIE_STEPS = registerBlock("copper_bogie_steps",
+-            () -> new MetalBogieStepsBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(SoundType.METAL).noOcclusion()));
++            MetalBogieStepsBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(BlockSoundSets.METAL).noOcclusion());
+     public static final DeferredBlock<Block> ANDESITE_DOOR_STEP = registerBlock("andesite_door_step",
+-            () -> new MetalStepBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(SoundType.METAL).noOcclusion()));
++            MetalStepBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(BlockSoundSets.METAL).noOcclusion());
+     public static final DeferredBlock<Block> BRASS_DOOR_STEP = registerBlock("brass_door_step",
+-            () -> new MetalStepBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(SoundType.METAL).noOcclusion()));
++            MetalStepBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(BlockSoundSets.METAL).noOcclusion());
+     public static final DeferredBlock<Block> COPPER_DOOR_STEP = registerBlock("copper_door_step",
+-            () -> new MetalStepBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(SoundType.METAL).noOcclusion()));
++            MetalStepBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.LADDER).sound(BlockSoundSets.METAL).noOcclusion());
+ 
+     public static final DeferredBlock<Block> HEADLIGHT = registerBlock("headlight",
+-            () -> new HeadlightBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.LANTERN).sound(SoundType.LANTERN)));
++            HeadlightBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.LANTERN).sound(BlockSoundSets.LANTERN));
+     public static final DeferredBlock<Block> ORNATE_IRON_TRAPDOOR = registerBlock("ornate_iron_trapdoor",
+-            () -> new TrainTrapdoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.STONE).sound(SoundType.GLASS).noOcclusion()));
++            props -> new TrainTrapdoorBlock(SlidingDoorBlock.TRAIN_SET_TYPE.get(), props), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.STONE).sound(BlockSoundSets.GLASS).noOcclusion());
+ 
+     public static final DeferredBlock<Block> STATION_PLATFORM = registerBlock("station_platform",
+-            () -> new PlatformBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE).sound(SoundType.STONE).noOcclusion()));
++            PlatformBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE).sound(BlockSoundSets.STONE).noOcclusion());
+ 
+     public static final DeferredBlock<Block> METRO_CASING = registerBlock("metro_casing",
+-            () -> new Block(BlockBehaviour.Properties.ofFullCopy(Blocks.MOSSY_COBBLESTONE).sound(SoundType.METAL)));
++            Block::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.MOSSY_COBBLESTONE).sound(BlockSoundSets.METAL));
+ 
+     public static final DeferredBlock<Block> CORRUGATED_METRO_CASING = registerBlock("corrugated_metro_casing",
+-            () -> new Block(BlockBehaviour.Properties.ofFullCopy(Blocks.MOSSY_COBBLESTONE).sound(SoundType.METAL)));
++            Block::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.MOSSY_COBBLESTONE).sound(BlockSoundSets.METAL));
+ 
+     public static final DeferredBlock<Block> METRO_PANEL = registerBlock("metro_panel",
+-            () -> new PanelBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.MOSSY_COBBLESTONE).sound(SoundType.METAL).noOcclusion()));
++            PanelBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.MOSSY_COBBLESTONE).sound(BlockSoundSets.METAL).noOcclusion());
+     public static final DeferredBlock<Block> CORRUGATED_METRO_PANEL = registerBlock("corrugated_metro_panel",
+-            () -> new PanelBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.MOSSY_COBBLESTONE).sound(SoundType.METAL).noOcclusion()));
++            PanelBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.MOSSY_COBBLESTONE).sound(BlockSoundSets.METAL).noOcclusion());
+ 
+     public static final DeferredBlock<Block> METRO_WINDOW = registerBlock("metro_window",
+-            () -> new TrapDoorBlock(BlockSetType.STONE, BlockBehaviour.Properties.ofFullCopy(Blocks.MOSSY_COBBLESTONE).sound(SoundType.METAL).noOcclusion()));
++            props -> new TrapDoorBlock(BlockSetType.STONE, props), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.MOSSY_COBBLESTONE).sound(BlockSoundSets.METAL).noOcclusion());
+ 
+     public static final DeferredBlock<Block> METRO_TRAPDOOR = registerBlock("metro_trapdoor",
+-            () -> new TrainTrapdoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.MOSSY_COBBLESTONE).sound(SoundType.METAL).noOcclusion()));
++            props -> new TrainTrapdoorBlock(SlidingDoorBlock.TRAIN_SET_TYPE.get(), props), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.MOSSY_COBBLESTONE).sound(BlockSoundSets.METAL).noOcclusion());
+     public static final DeferredBlock<Block> METAL_PILOT = registerBlock("metal_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> ANDESITE_PILOT = registerBlock("andesite_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> BRASS_PILOT = registerBlock("brass_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> COPPER_PILOT = registerBlock("copper_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     // Polished Pilots
+     public static final DeferredBlock<Block> POLISHED_ANDESITE_PILOT = registerBlock("polished_andesite_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> POLISHED_GRANITE_PILOT = registerBlock("polished_granite_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> POLISHED_DIORITE_PILOT = registerBlock("polished_diorite_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> POLISHED_DEEPSLATE_PILOT = registerBlock("polished_deepslate_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> POLISHED_DRIPSTONE_PILOT = registerBlock("polished_dripstone_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> POLISHED_TUFF_PILOT = registerBlock("polished_tuff_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> POLISHED_CALCITE_PILOT = registerBlock("polished_calcite_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> POLISHED_LIMESTONE_PILOT = registerBlock("polished_limestone_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> POLISHED_SCORIA_PILOT = registerBlock("polished_scoria_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> POLISHED_SCORCHIA_PILOT = registerBlock("polished_scorchia_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> POLISHED_CRIMSITE_PILOT = registerBlock("polished_crimsite_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> POLISHED_OCHRUM_PILOT = registerBlock("polished_ochrum_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> POLISHED_VERIDIUM_PILOT = registerBlock("polished_veridium_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+     public static final DeferredBlock<Block> POLISHED_ASURINE_PILOT = registerBlock("polished_asurine_pilot",
+-            () -> new PilotBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()));
++            PilotBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion());
+ 
+-    private static <T extends Block> DeferredBlock<T> registerBlock(String name, Supplier<T> block) {
+-        DeferredBlock<T> toReturn = BLOCKS.register(name, block);
+-        registerBlockItem(name, toReturn);
++    private static <T extends Block> DeferredBlock<T> registerBlock(String name, Function<BlockBehaviour.Properties, T> block, Supplier<BlockBehaviour.Properties> properties) {
++        DeferredBlock<T> toReturn = BLOCKS.registerBlock(name, block, properties);
++        ModItems.ITEMS.registerSimpleBlockItem(toReturn);
+         return toReturn;
+     }
+ 
+-    private static <T extends Block> void registerBlockItem(String name, DeferredBlock<T> block) {
+-        ModItems.ITEMS.register(name, () -> new BlockItem(block.get(), new Item.Properties()));
+-    }
+-
+     public static void register(IEventBus eventBus) {
+         BLOCKS.register(eventBus);
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/java/systems/alexander/bellsandwhistles/block/custom/HeadlightBlock.java b/src/main/java/systems/alexander/bellsandwhistles/block/custom/HeadlightBlock.java
+index 620b2da..3b14609 100644
+--- a/src/main/java/systems/alexander/bellsandwhistles/block/custom/HeadlightBlock.java
++++ b/src/main/java/systems/alexander/bellsandwhistles/block/custom/HeadlightBlock.java
+@@ -1,6 +1,5 @@
+ package systems.alexander.bellsandwhistles.block.custom;
+ 
+-import com.mojang.serialization.MapCodec;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.level.BlockGetter;
+@@ -20,12 +19,6 @@ public class HeadlightBlock extends FaceAttachedHorizontalDirectionalBlock {
+         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(FACE, AttachFace.WALL));
+     }
+ 
+-    @Override
+-    protected MapCodec<? extends FaceAttachedHorizontalDirectionalBlock> codec() {
+-        return null;
+-    }
+-
+-
+     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> pBuilder) {
+         pBuilder.add(FACING, FACE);
+     }
+diff --git a/src/main/java/systems/alexander/bellsandwhistles/block/custom/PanelBlock.java b/src/main/java/systems/alexander/bellsandwhistles/block/custom/PanelBlock.java
+index ec0a91f..c4f7321 100644
+--- a/src/main/java/systems/alexander/bellsandwhistles/block/custom/PanelBlock.java
++++ b/src/main/java/systems/alexander/bellsandwhistles/block/custom/PanelBlock.java
+@@ -3,10 +3,9 @@ package systems.alexander.bellsandwhistles.block.custom;
+ import com.simibubi.create.AllShapes;
+ import com.simibubi.create.content.decoration.copycat.CopycatPanelBlock;
+ import com.simibubi.create.content.decoration.copycat.CopycatSpecialCases;
+-import net.createmod.catnip.placement.IPlacementHelper;
+-import net.createmod.catnip.placement.PlacementHelpers;
+-import net.createmod.catnip.placement.PlacementOffset;
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import net.createmod.catnip.api.placement.IPlacementHelper;
++import net.createmod.catnip.api.placement.PlacementHelpers;
++import net.createmod.catnip.api.placement.PlacementOffset;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.entity.player.Player;
+@@ -21,7 +20,7 @@ import net.minecraft.world.level.block.Rotation;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+-import net.minecraft.world.level.block.state.properties.DirectionProperty;
++import net.minecraft.world.level.block.state.properties.EnumProperty;
+ import net.minecraft.world.level.block.state.properties.Half;
+ import net.minecraft.world.phys.BlockHitResult;
+ import net.minecraft.world.phys.shapes.CollisionContext;
+@@ -33,12 +32,12 @@ import java.util.Objects;
+ import java.util.function.Predicate;
+ 
+ public class PanelBlock extends Block {
+-    public static final DirectionProperty FACING = BlockStateProperties.FACING;
++    public static final EnumProperty<Direction> FACING = BlockStateProperties.FACING;
+ 
+     protected static final int AABB_THICKNESS = 3;
+ 
+ 
+-    private static final int placementHelperId = PlacementHelpers.register(new PlacementHelper());
++    private static final IPlacementHelper placementHelper = PlacementHelpers.register(new PlacementHelper());
+ 
+     public PanelBlock(Properties pProperties) {
+         super(pProperties);
+@@ -119,7 +118,6 @@ public class PanelBlock extends Block {
+     }
+ 
+ 
+-    @MethodsReturnNonnullByDefault
+     private static class PlacementHelper implements IPlacementHelper {
+         private PlacementHelper() {
+         }
+diff --git a/src/main/java/systems/alexander/bellsandwhistles/block/custom/PilotBlock.java b/src/main/java/systems/alexander/bellsandwhistles/block/custom/PilotBlock.java
+index 5f564a2..2daf5c8 100644
+--- a/src/main/java/systems/alexander/bellsandwhistles/block/custom/PilotBlock.java
++++ b/src/main/java/systems/alexander/bellsandwhistles/block/custom/PilotBlock.java
+@@ -9,7 +9,7 @@ import net.minecraft.world.level.block.*;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+-import net.minecraft.world.level.block.state.properties.DirectionProperty;
++import net.minecraft.world.level.block.state.properties.EnumProperty;
+ import net.minecraft.world.phys.shapes.BooleanOp;
+ import net.minecraft.world.phys.shapes.CollisionContext;
+ import net.minecraft.world.phys.shapes.Shapes;
+@@ -18,7 +18,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
+ import java.util.stream.Stream;
+ 
+ public class PilotBlock extends Block implements IWrenchable{
+-    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
++    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+     public PilotBlock(Properties properties) {
+         super(properties);
+     }
+diff --git a/src/main/java/systems/alexander/bellsandwhistles/block/custom/PlatformBlock.java b/src/main/java/systems/alexander/bellsandwhistles/block/custom/PlatformBlock.java
+index b187ca1..bc78c59 100644
+--- a/src/main/java/systems/alexander/bellsandwhistles/block/custom/PlatformBlock.java
++++ b/src/main/java/systems/alexander/bellsandwhistles/block/custom/PlatformBlock.java
+@@ -10,14 +10,14 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+ import net.minecraft.world.level.block.state.properties.BooleanProperty;
+-import net.minecraft.world.level.block.state.properties.DirectionProperty;
++import net.minecraft.world.level.block.state.properties.EnumProperty;
+ import net.minecraft.world.phys.shapes.BooleanOp;
+ import net.minecraft.world.phys.shapes.CollisionContext;
+ import net.minecraft.world.phys.shapes.Shapes;
+ import net.minecraft.world.phys.shapes.VoxelShape;
+ 
+ public class PlatformBlock extends Block  {
+-    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
++    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+ 
+     public PlatformBlock(Properties properties) {
+         super(properties);
+diff --git a/src/main/java/systems/alexander/bellsandwhistles/data/LookupAsset.java b/src/main/java/systems/alexander/bellsandwhistles/data/LookupAsset.java
+deleted file mode 100644
+index 02fc2d4..0000000
+--- a/src/main/java/systems/alexander/bellsandwhistles/data/LookupAsset.java
++++ /dev/null
+@@ -1,28 +0,0 @@
+-package systems.alexander.bellsandwhistles.data;
+-
+-import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateBlockstateProvider;
+-import net.neoforged.neoforge.client.model.generators.ModelFile;
+-
+-public class LookupAsset {
+-    public static ModelFile partialBaseModel(DataGenContext<?, ?> ctx, RegistrateBlockstateProvider prov,
+-                                                                                            String suffix) {
+-        String string = "/block";
+-        String location;
+-
+-        if ( suffix == "folding_metro_bottom") {
+-            location = "block/metro/door/folding_metro_door_bottom";
+-        } else if ( suffix == "folding_metro_top") {
+-            location = "block/metro/door/folding_metro_door_top";
+-        } else if ( suffix == "sliding_metro_bottom") {
+-            location = "block/metro/door/sliding_metro_door_bottom";
+-        } else if ( suffix == "sliding_metro_top") {
+-            location = "block/metro/door/sliding_metro_door_top";
+-        } else {
+-            location = "block/metro/door/sliding_metro_door_top";
+-        }
+-        return prov.models()
+-                .getExistingFile(prov.modLoc(location));
+-    }
+-
+-}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/andesite_bogie_steps.json b/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/andesite_bogie_steps.json
+index 363948d..004d2a2 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/andesite_bogie_steps.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/andesite_bogie_steps.json
+@@ -7,11 +7,10 @@
+     "###"
+   ],
+   "key": {
+-    "#": {
+-      "item": "create:andesite_alloy"
+-    }
++    "#": "create:andesite_alloy"
+   },
+-  "result":{"id": "bellsandwhistles:andesite_bogie_steps",
++  "result": {
++    "id": "bellsandwhistles:andesite_bogie_steps",
+     "count": 6
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/andesite_bogie_steps_stonecutting.json b/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/andesite_bogie_steps_stonecutting.json
+index 0bfb940..89b69ac 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/andesite_bogie_steps_stonecutting.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/andesite_bogie_steps_stonecutting.json
+@@ -1,10 +1,8 @@
+ {
+   "type": "minecraft:stonecutting",
+-  "ingredient": {
+-    "item": "create:andesite_alloy"
+-  },
++  "ingredient": "create:andesite_alloy",
+   "result": {
+     "count": 4,
+     "id": "bellsandwhistles:andesite_bogie_steps"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/brass_bogie_steps.json b/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/brass_bogie_steps.json
+index ce80677..b08a162 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/brass_bogie_steps.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/brass_bogie_steps.json
+@@ -7,14 +7,11 @@
+     "III"
+   ],
+   "key": {
+-    "#": {
+-      "tag": "c:ingots/brass"
+-    },
+-    "I": {
+-      "tag": "c:nuggets/brass"
+-    }
++    "#": "#c:ingots/brass",
++    "I": "#c:nuggets/brass"
+   },
+-  "result":{"id": "bellsandwhistles:brass_bogie_steps",
++  "result": {
++    "id": "bellsandwhistles:brass_bogie_steps",
+     "count": 6
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/brass_bogie_steps_stonecutting.json b/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/brass_bogie_steps_stonecutting.json
+index 42d08a5..1ba8477 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/brass_bogie_steps_stonecutting.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/brass_bogie_steps_stonecutting.json
+@@ -1,10 +1,8 @@
+ {
+   "type": "minecraft:stonecutting",
+-  "ingredient": {
+-    "tag": "c:ingots/brass"
+-  },
++  "ingredient": "#c:ingots/brass",
+   "result": {
+     "count": 3,
+     "id": "bellsandwhistles:brass_bogie_steps"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/copper_bogie_steps.json b/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/copper_bogie_steps.json
+index 35b20cc..c863d39 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/copper_bogie_steps.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/copper_bogie_steps.json
+@@ -7,14 +7,11 @@
+     "III"
+   ],
+   "key": {
+-    "#": {
+-      "tag": "c:ingots/copper"
+-    },
+-    "I": {
+-      "tag": "c:nuggets/copper"
+-    }
++    "#": "#c:ingots/copper",
++    "I": "#c:nuggets/copper"
+   },
+-  "result":{"id": "bellsandwhistles:copper_bogie_steps",
++  "result": {
++    "id": "bellsandwhistles:copper_bogie_steps",
+     "count": 6
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/copper_bogie_steps_stonecutting.json b/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/copper_bogie_steps_stonecutting.json
+index ce6855b..f341eab 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/copper_bogie_steps_stonecutting.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/bogie_steps/copper_bogie_steps_stonecutting.json
+@@ -1,10 +1,8 @@
+ {
+   "type": "minecraft:stonecutting",
+-  "ingredient": {
+-    "tag": "c:ingots/copper"
+-  },
++  "ingredient": "#c:ingots/copper",
+   "result": {
+     "count": 3,
+     "id": "bellsandwhistles:copper_bogie_steps"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/door_steps/andesite_grab_rails.json b/src/main/resources/data/bellsandwhistles/recipe/door_steps/andesite_grab_rails.json
+index e3d2a86..b515ac8 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/door_steps/andesite_grab_rails.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/door_steps/andesite_grab_rails.json
+@@ -5,11 +5,10 @@
+     "###"
+   ],
+   "key": {
+-    "#": {
+-      "item": "create:andesite_alloy"
+-    }
++    "#": "create:andesite_alloy"
+   },
+-  "result":{"id": "bellsandwhistles:andesite_door_step",
++  "result": {
++    "id": "bellsandwhistles:andesite_door_step",
+     "count": 8
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/door_steps/andesite_grab_rails_stonecutting.json b/src/main/resources/data/bellsandwhistles/recipe/door_steps/andesite_grab_rails_stonecutting.json
+index 9ce6a2c..ce9670f 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/door_steps/andesite_grab_rails_stonecutting.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/door_steps/andesite_grab_rails_stonecutting.json
+@@ -1,10 +1,8 @@
+ {
+   "type": "minecraft:stonecutting",
+-  "ingredient": {
+-    "item": "create:andesite_alloy"
+-  },
++  "ingredient": "create:andesite_alloy",
+   "result": {
+     "count": 6,
+     "id": "bellsandwhistles:andesite_door_step"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/door_steps/brass_grab_rails.json b/src/main/resources/data/bellsandwhistles/recipe/door_steps/brass_grab_rails.json
+index 335c77f..180d362 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/door_steps/brass_grab_rails.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/door_steps/brass_grab_rails.json
+@@ -5,14 +5,11 @@
+     "#I#"
+   ],
+   "key": {
+-    "#": {
+-      "tag": "c:ingots/brass"
+-    },
+-    "I": {
+-      "tag": "c:nuggets/brass"
+-    }
++    "#": "#c:ingots/brass",
++    "I": "#c:nuggets/brass"
+   },
+-  "result":{"id": "bellsandwhistles:brass_door_step",
++  "result": {
++    "id": "bellsandwhistles:brass_door_step",
+     "count": 8
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/door_steps/brass_grab_rails_stonecutting.json b/src/main/resources/data/bellsandwhistles/recipe/door_steps/brass_grab_rails_stonecutting.json
+index 54c6fc7..e7a8677 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/door_steps/brass_grab_rails_stonecutting.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/door_steps/brass_grab_rails_stonecutting.json
+@@ -1,10 +1,8 @@
+ {
+   "type": "minecraft:stonecutting",
+-  "ingredient": {
+-    "tag": "c:ingots/brass"
+-  },
++  "ingredient": "#c:ingots/brass",
+   "result": {
+     "count": 6,
+     "id": "bellsandwhistles:brass_door_step"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/door_steps/copper_grab_rails.json b/src/main/resources/data/bellsandwhistles/recipe/door_steps/copper_grab_rails.json
+index 941c8cd..d7f30e2 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/door_steps/copper_grab_rails.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/door_steps/copper_grab_rails.json
+@@ -5,14 +5,11 @@
+     "#I#"
+   ],
+   "key": {
+-    "#": {
+-      "tag": "c:ingots/copper"
+-    },
+-    "I": {
+-      "tag": "c:nuggets/copper"
+-    }
++    "#": "#c:ingots/copper",
++    "I": "#c:nuggets/copper"
+   },
+-  "result":{"id": "bellsandwhistles:copper_door_step",
++  "result": {
++    "id": "bellsandwhistles:copper_door_step",
+     "count": 8
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/door_steps/copper_grab_rails_stonecutting.json b/src/main/resources/data/bellsandwhistles/recipe/door_steps/copper_grab_rails_stonecutting.json
+index a9e7fb5..9a7fcd6 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/door_steps/copper_grab_rails_stonecutting.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/door_steps/copper_grab_rails_stonecutting.json
+@@ -1,10 +1,8 @@
+ {
+   "type": "minecraft:stonecutting",
+-  "ingredient": {
+-    "tag": "c:ingots/copper"
+-  },
++  "ingredient": "#c:ingots/copper",
+   "result": {
+     "count": 6,
+     "id": "bellsandwhistles:copper_door_step"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/grab_rails/andesite_grab_rails.json b/src/main/resources/data/bellsandwhistles/recipe/grab_rails/andesite_grab_rails.json
+index ac9e4fb..a957ae4 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/grab_rails/andesite_grab_rails.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/grab_rails/andesite_grab_rails.json
+@@ -7,11 +7,10 @@
+     "# #"
+   ],
+   "key": {
+-    "#": {
+-      "item": "create:andesite_alloy"
+-    }
++    "#": "create:andesite_alloy"
+   },
+-  "result":{"id": "bellsandwhistles:andesite_grab_rails",
++  "result": {
++    "id": "bellsandwhistles:andesite_grab_rails",
+     "count": 8
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/grab_rails/andesite_grab_rails_stonecutting.json b/src/main/resources/data/bellsandwhistles/recipe/grab_rails/andesite_grab_rails_stonecutting.json
+index e4bb7e9..7bae35a 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/grab_rails/andesite_grab_rails_stonecutting.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/grab_rails/andesite_grab_rails_stonecutting.json
+@@ -1,10 +1,8 @@
+ {
+   "type": "minecraft:stonecutting",
+-  "ingredient": {
+-    "item": "create:andesite_alloy"
+-  },
++  "ingredient": "create:andesite_alloy",
+   "result": {
+     "count": 4,
+     "id": "bellsandwhistles:andesite_grab_rails"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/grab_rails/brass_grab_rails.json b/src/main/resources/data/bellsandwhistles/recipe/grab_rails/brass_grab_rails.json
+index 61e65dd..e837437 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/grab_rails/brass_grab_rails.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/grab_rails/brass_grab_rails.json
+@@ -7,14 +7,11 @@
+     "I I"
+   ],
+   "key": {
+-    "#": {
+-      "tag": "c:ingots/brass"
+-    },
+-    "I": {
+-      "tag": "c:nuggets/brass"
+-    }
++    "#": "#c:ingots/brass",
++    "I": "#c:nuggets/brass"
+   },
+-  "result":{"id": "bellsandwhistles:brass_grab_rails",
++  "result": {
++    "id": "bellsandwhistles:brass_grab_rails",
+     "count": 8
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/grab_rails/brass_grab_rails_stonecutting.json b/src/main/resources/data/bellsandwhistles/recipe/grab_rails/brass_grab_rails_stonecutting.json
+index 3c796c1..6e8f0c5 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/grab_rails/brass_grab_rails_stonecutting.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/grab_rails/brass_grab_rails_stonecutting.json
+@@ -1,10 +1,8 @@
+ {
+   "type": "minecraft:stonecutting",
+-  "ingredient": {
+-    "tag": "c:ingots/brass"
+-  },
++  "ingredient": "#c:ingots/brass",
+   "result": {
+     "count": 4,
+     "id": "bellsandwhistles:brass_grab_rails"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/grab_rails/copper_grab_rails.json b/src/main/resources/data/bellsandwhistles/recipe/grab_rails/copper_grab_rails.json
+index 293f3db..a61f695 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/grab_rails/copper_grab_rails.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/grab_rails/copper_grab_rails.json
+@@ -7,14 +7,11 @@
+     "I I"
+   ],
+   "key": {
+-    "#": {
+-      "tag": "c:ingots/copper"
+-    },
+-    "I": {
+-      "tag": "c:nuggets/copper"
+-    }
++    "#": "#c:ingots/copper",
++    "I": "#c:nuggets/copper"
+   },
+-  "result":{"id": "bellsandwhistles:copper_grab_rails",
++  "result": {
++    "id": "bellsandwhistles:copper_grab_rails",
+     "count": 8
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/grab_rails/copper_grab_rails_stonecutting.json b/src/main/resources/data/bellsandwhistles/recipe/grab_rails/copper_grab_rails_stonecutting.json
+index bff1519..c313f3e 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/grab_rails/copper_grab_rails_stonecutting.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/grab_rails/copper_grab_rails_stonecutting.json
+@@ -1,10 +1,8 @@
+ {
+   "type": "minecraft:stonecutting",
+-  "ingredient": {
+-    "tag": "c:ingots/copper"
+-  },
++  "ingredient": "#c:ingots/copper",
+   "result": {
+     "count": 4,
+     "id": "bellsandwhistles:copper_grab_rails"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/headlight.json b/src/main/resources/data/bellsandwhistles/recipe/headlight.json
+index b0bd4ef..05fb2bf 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/headlight.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/headlight.json
+@@ -1,17 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
++  "type": "minecraft:crafting_shaped",
+   "pattern": [
+     "# ",
+     "#I",
+     "# "
+   ],
+-  "key":{
+-    "#":{
+-      "item":"minecraft:iron_nugget"
+-    },
+-    "I":{
+-      "item":"minecraft:torch"
+-    }
++  "key": {
++    "#": "minecraft:iron_nugget",
++    "I": "minecraft:torch"
+   },
+-  "result":{"id":"bellsandwhistles:headlight", "count":  2}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:headlight",
++    "count": 2
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/headlight_2.json b/src/main/resources/data/bellsandwhistles/recipe/headlight_2.json
+index f79ff19..64df8a0 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/headlight_2.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/headlight_2.json
+@@ -1,17 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
++  "type": "minecraft:crafting_shaped",
+   "pattern": [
+     " #",
+     "I#",
+     " #"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"minecraft:iron_nugget"
+-    },
+-    "I":{
+-      "item":"minecraft:torch"
+-    }
++  "key": {
++    "#": "minecraft:iron_nugget",
++    "I": "minecraft:torch"
+   },
+-  "result":{"id":"bellsandwhistles:headlight", "count":  2}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:headlight",
++    "count": 2
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/metro/corrugated_metro_panel.json b/src/main/resources/data/bellsandwhistles/recipe/metro/corrugated_metro_panel.json
+index b3d7355..d8091ea 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/metro/corrugated_metro_panel.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/metro/corrugated_metro_panel.json
+@@ -1,12 +1,13 @@
+ {
+-  "type":"minecraft:crafting_shaped",
++  "type": "minecraft:crafting_shaped",
+   "pattern": [
+     "###"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"bellsandwhistles:corrugated_metro_casing"
+-    }
++  "key": {
++    "#": "bellsandwhistles:corrugated_metro_casing"
+   },
+-  "result":{"id":"bellsandwhistles:corrugated_metro_panel", "count":  16}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:corrugated_metro_panel",
++    "count": 16
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/metro/corrugated_metro_panel_from_panel.json b/src/main/resources/data/bellsandwhistles/recipe/metro/corrugated_metro_panel_from_panel.json
+index b43070c..16990ca 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/metro/corrugated_metro_panel_from_panel.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/metro/corrugated_metro_panel_from_panel.json
+@@ -1,11 +1,10 @@
+ {
+   "type": "minecraft:crafting_shapeless",
+   "ingredients": [
+-    {
+-      "item": "bellsandwhistles:metro_panel"
+-    }
++    "bellsandwhistles:metro_panel"
+   ],
+-  "result":{"id": "bellsandwhistles:corrugated_metro_panel",
++  "result": {
++    "id": "bellsandwhistles:corrugated_metro_panel",
+     "count": 1
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/metro/corrugated_metro_sheet.json b/src/main/resources/data/bellsandwhistles/recipe/metro/corrugated_metro_sheet.json
+index 07be2a6..2aa8ca1 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/metro/corrugated_metro_sheet.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/metro/corrugated_metro_sheet.json
+@@ -1,11 +1,10 @@
+ {
+   "type": "minecraft:crafting_shapeless",
+   "ingredients": [
+-    {
+-      "item": "bellsandwhistles:metro_casing"
+-    }
++    "bellsandwhistles:metro_casing"
+   ],
+-  "result":{"id": "bellsandwhistles:corrugated_metro_casing",
++  "result": {
++    "id": "bellsandwhistles:corrugated_metro_casing",
+     "count": 1
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/metro/metro_panel.json b/src/main/resources/data/bellsandwhistles/recipe/metro/metro_panel.json
+index 7215a16..a70aee2 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/metro/metro_panel.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/metro/metro_panel.json
+@@ -1,12 +1,13 @@
+ {
+-  "type":"minecraft:crafting_shaped",
++  "type": "minecraft:crafting_shaped",
+   "pattern": [
+     "###"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"bellsandwhistles:metro_casing"
+-    }
++  "key": {
++    "#": "bellsandwhistles:metro_casing"
+   },
+-  "result":{"id":"bellsandwhistles:metro_panel", "count":  16}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:metro_panel",
++    "count": 16
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/metro/metro_panel_from_corrugated.json b/src/main/resources/data/bellsandwhistles/recipe/metro/metro_panel_from_corrugated.json
+index eedb8cd..bc25a90 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/metro/metro_panel_from_corrugated.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/metro/metro_panel_from_corrugated.json
+@@ -1,11 +1,10 @@
+ {
+   "type": "minecraft:crafting_shapeless",
+   "ingredients": [
+-    {
+-      "item": "bellsandwhistles:corrugated_metro_panel"
+-    }
++    "bellsandwhistles:corrugated_metro_panel"
+   ],
+-  "result":{"id": "bellsandwhistles:metro_panel",
++  "result": {
++    "id": "bellsandwhistles:metro_panel",
+     "count": 1
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/metro/metro_sheet.json b/src/main/resources/data/bellsandwhistles/recipe/metro/metro_sheet.json
+index 3e9f273..37dc3d6 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/metro/metro_sheet.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/metro/metro_sheet.json
+@@ -1,14 +1,11 @@
+ {
+   "type": "minecraft:crafting_shapeless",
+   "ingredients": [
+-    {
+-      "item": "create:iron_sheet"
+-    },
+-    {
+-      "item": "minecraft:green_dye"
+-    }
++    "create:iron_sheet",
++    "minecraft:green_dye"
+   ],
+-  "result":{"id": "bellsandwhistles:metro_casing",
++  "result": {
++    "id": "bellsandwhistles:metro_casing",
+     "count": 4
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/metro/metro_trapdoor.json b/src/main/resources/data/bellsandwhistles/recipe/metro/metro_trapdoor.json
+index 48809de..55863ec 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/metro/metro_trapdoor.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/metro/metro_trapdoor.json
+@@ -1,12 +1,13 @@
+ {
+-  "type":"minecraft:crafting_shaped",
++  "type": "minecraft:crafting_shaped",
+   "pattern": [
+     "##"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"bellsandwhistles:metro_casing"
+-    }
++  "key": {
++    "#": "bellsandwhistles:metro_casing"
+   },
+-  "result":{"id":"bellsandwhistles:metro_trapdoor", "count":  6}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:metro_trapdoor",
++    "count": 6
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/metro/metro_window.json b/src/main/resources/data/bellsandwhistles/recipe/metro/metro_window.json
+index 9a6a6d5..9b582e3 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/metro/metro_window.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/metro/metro_window.json
+@@ -1,14 +1,11 @@
+ {
+   "type": "minecraft:crafting_shapeless",
+   "ingredients": [
+-    {
+-      "item": "bellsandwhistles:metro_casing"
+-    },
+-    {
+-      "tag": "c:glass"
+-    }
++    "bellsandwhistles:metro_casing",
++    "#c:glass"
+   ],
+-  "result":{"id": "bellsandwhistles:metro_window",
++  "result": {
++    "id": "bellsandwhistles:metro_window",
+     "count": 6
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/ornate_iron_window.json b/src/main/resources/data/bellsandwhistles/recipe/ornate_iron_window.json
+index f6558f6..2e45c4e 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/ornate_iron_window.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/ornate_iron_window.json
+@@ -1,14 +1,11 @@
+ {
+   "type": "minecraft:crafting_shapeless",
+   "ingredients": [
+-    {
+-      "item": "create:ornate_iron_window"
+-    },
+-    {
+-      "item": "create:ornate_iron_window"
+-    }
++    "create:ornate_iron_window",
++    "create:ornate_iron_window"
+   ],
+-  "result":{"id": "bellsandwhistles:ornate_iron_trapdoor",
++  "result": {
++    "id": "bellsandwhistles:ornate_iron_trapdoor",
+     "count": 6
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/andesite_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/andesite_pilot.json
+index 08b4b5b..0e11c0b 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/andesite_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/andesite_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "III"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:andesite_alloy"
+-    },
+-    "I":{
+-      "item":"andesite"
+-    }
++  "key": {
++    "#": "create:andesite_alloy",
++    "I": "andesite"
+   },
+-  "result":{"id":"bellsandwhistles:andesite_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:andesite_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/brass_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/brass_pilot.json
+index e42c725..a1319a5 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/brass_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/brass_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "III"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:brass_sheet"
+-    },
+-    "I":{
+-      "item":"create:brass_nugget"
+-    }
++  "key": {
++    "#": "create:brass_sheet",
++    "I": "create:brass_nugget"
+   },
+-  "result":{"id":"bellsandwhistles:brass_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:brass_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/copper_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/copper_pilot.json
+index 566f5b5..d83bd72 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/copper_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/copper_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "III"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:copper_sheet"
+-    },
+-    "I":{
+-      "item":"create:copper_nugget"
+-    }
++  "key": {
++    "#": "create:copper_sheet",
++    "I": "create:copper_nugget"
+   },
+-  "result":{"id":"bellsandwhistles:copper_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:copper_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/metal_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/metal_pilot.json
+index 364134d..6a51254 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/metal_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/metal_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "III"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:iron_sheet"
+-    },
+-    "I":{
+-      "item":"iron_nugget"
+-    }
++  "key": {
++    "#": "create:iron_sheet",
++    "I": "iron_nugget"
+   },
+-  "result":{"id":"bellsandwhistles:metal_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:metal_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_andesite_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_andesite_pilot.json
+index a3b11af..4dea94d 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_andesite_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_andesite_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"polished_andesite"
+-    },
+-    "I":{
+-      "item":"polished_andesite_stairs"
+-    }
++  "key": {
++    "#": "polished_andesite",
++    "I": "polished_andesite_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_andesite_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_andesite_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_andesite_pilot_from_cut.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_andesite_pilot_from_cut.json
+index d828571..b7b0a37 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_andesite_pilot_from_cut.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_andesite_pilot_from_cut.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_andesite"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_andesite_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_andesite",
++    "I": "create:polished_cut_andesite_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_andesite_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_andesite_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_asurine_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_asurine_pilot.json
+index e157358..22a4c85 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_asurine_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_asurine_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_asurine"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_asurine_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_asurine",
++    "I": "create:polished_cut_asurine_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_asurine_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_asurine_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_calcite_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_calcite_pilot.json
+index a2716ad..f5ef7de 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_calcite_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_calcite_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_calcite"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_calcite_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_calcite",
++    "I": "create:polished_cut_calcite_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_calcite_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_calcite_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_crimsite_pilot.json.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_crimsite_pilot.json.json
+index bfdbd72..49bd577 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_crimsite_pilot.json.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_crimsite_pilot.json.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_crimsite"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_crimsite_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_crimsite",
++    "I": "create:polished_cut_crimsite_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_crimsite_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_crimsite_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_deepslate_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_deepslate_pilot.json
+index 8ea744d..db96d79 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_deepslate_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_deepslate_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"polished_deepslate"
+-    },
+-    "I":{
+-      "item":"polished_deepslate_stairs"
+-    }
++  "key": {
++    "#": "polished_deepslate",
++    "I": "polished_deepslate_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_deepslate_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_deepslate_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_deepslate_pilot_from_cut.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_deepslate_pilot_from_cut.json
+index 6dbca68..defab1a 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_deepslate_pilot_from_cut.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_deepslate_pilot_from_cut.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_deepslate"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_deepslate_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_deepslate",
++    "I": "create:polished_cut_deepslate_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_deepslate_pilot"}
++  "result": {
++    "id": "bellsandwhistles:polished_deepslate_pilot"
++  }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_diorite_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_diorite_pilot.json
+index b0ac566..9e755f7 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_diorite_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_diorite_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"polished_diorite"
+-    },
+-    "I":{
+-      "item":"polished_diorite_stairs"
+-    }
++  "key": {
++    "#": "polished_diorite",
++    "I": "polished_diorite_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_diorite_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_diorite_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_diorite_pilot_from_cut.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_diorite_pilot_from_cut.json
+index 75bcb20..0884cf6 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_diorite_pilot_from_cut.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_diorite_pilot_from_cut.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_diorite"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_diorite_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_diorite",
++    "I": "create:polished_cut_diorite_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_diorite_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_diorite_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_dripstone_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_dripstone_pilot.json
+index 5ec0987..74545c3 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_dripstone_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_dripstone_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_dripstone"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_dripstone_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_dripstone",
++    "I": "create:polished_cut_dripstone_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_dripstone_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_dripstone_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_granite_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_granite_pilot.json
+index 5806ff6..c18b8eb 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_granite_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_granite_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"polished_granite"
+-    },
+-    "I":{
+-      "item":"polished_granite_stairs"
+-    }
++  "key": {
++    "#": "polished_granite",
++    "I": "polished_granite_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_granite_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_granite_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_granite_pilot_from_cut.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_granite_pilot_from_cut.json
+index 8073bf8..ca4f558 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_granite_pilot_from_cut.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_granite_pilot_from_cut.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_granite"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_granite_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_granite",
++    "I": "create:polished_cut_granite_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_granite_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_granite_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_limestone_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_limestone_pilot.json
+index 7e0ae35..71322c7 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_limestone_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_limestone_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_limestone"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_limestone_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_limestone",
++    "I": "create:polished_cut_limestone_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_limestone_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_limestone_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_ochrum_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_ochrum_pilot.json
+index b99fcb4..7bb452a 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_ochrum_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_ochrum_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_ochrum"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_ochrum_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_ochrum",
++    "I": "create:polished_cut_ochrum_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_ochrum_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_ochrum_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_scorchia_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_scorchia_pilot.json
+index f4d0dd5..53c4fd0 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_scorchia_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_scorchia_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_scorchia"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_scorchia_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_scorchia",
++    "I": "create:polished_cut_scorchia_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_scorchia_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_scorchia_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_scoria_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_scoria_pilot.json
+index 1e46085..c9e2db8 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_scoria_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_scoria_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_scoria"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_scoria_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_scoria",
++    "I": "create:polished_cut_scoria_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_scoria_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_scoria_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_tuff_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_tuff_pilot.json
+index 26eb2ee..ee074f6 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_tuff_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_tuff_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_tuff"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_tuff_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_tuff",
++    "I": "create:polished_cut_tuff_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_tuff_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_tuff_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_veridium_pilot.json b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_veridium_pilot.json
+index 0cf39c0..f95f9b2 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_veridium_pilot.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/pilots/polished_veridium_pilot.json
+@@ -1,19 +1,16 @@
+ {
+-  "type":"minecraft:crafting_shaped",
+-  
++  "type": "minecraft:crafting_shaped",
+   "group": "stone_pilots",
+   "pattern": [
+     " I ",
+     "# #",
+     "#I#"
+   ],
+-  "key":{
+-    "#":{
+-      "item":"create:polished_cut_veridium"
+-    },
+-    "I":{
+-      "item":"create:polished_cut_veridium_stairs"
+-    }
++  "key": {
++    "#": "create:polished_cut_veridium",
++    "I": "create:polished_cut_veridium_stairs"
+   },
+-  "result":{"id":"bellsandwhistles:polished_veridium_pilot"}
+-}
+\ No newline at end of file
++  "result": {
++    "id": "bellsandwhistles:polished_veridium_pilot"
++  }
++}
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/station_platform.json b/src/main/resources/data/bellsandwhistles/recipe/station_platform.json
+index c42b1fd..74c8773 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/station_platform.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/station_platform.json
+@@ -1,14 +1,11 @@
+ {
+   "type": "minecraft:crafting_shapeless",
+   "ingredients": [
+-    {
+-      "item": "minecraft:smooth_stone_slab"
+-    },
+-    {
+-      "item": "minecraft:smooth_stone"
+-    }
++    "minecraft:smooth_stone_slab",
++    "minecraft:smooth_stone"
+   ],
+-  "result":{"id": "bellsandwhistles:station_platform",
++  "result": {
++    "id": "bellsandwhistles:station_platform",
+     "count": 2
+   }
+ }
+diff --git a/src/main/resources/data/bellsandwhistles/recipe/station_platform_stonecutter.json b/src/main/resources/data/bellsandwhistles/recipe/station_platform_stonecutter.json
+index cc27c60..3651558 100644
+--- a/src/main/resources/data/bellsandwhistles/recipe/station_platform_stonecutter.json
++++ b/src/main/resources/data/bellsandwhistles/recipe/station_platform_stonecutter.json
+@@ -1,10 +1,8 @@
+ {
+   "type": "minecraft:stonecutting",
+-  "ingredient": {
+-    "item": "minecraft:smooth_stone"
+-  },
++  "ingredient": "minecraft:smooth_stone",
+   "result": {
+     "count": 2,
+     "id": "bellsandwhistles:station_platform"
+   }
+-}
+\ No newline at end of file
++}

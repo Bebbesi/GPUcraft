@@ -1,0 +1,185 @@
+diff --git a/build.gradle b/build.gradle
+index 21ba6d9f..f64f8a3b 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,16 +1,16 @@
+ plugins {
+     id 'java-library'
+     id 'maven-publish'
+-    id 'net.neoforged.gradle.userdev' version '7.1.39'
+-}
+-
+-tasks.named('wrapper', Wrapper).configure {
+-    distributionType = Wrapper.DistributionType.BIN
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ version = mod_version
+ group = mod_group_id
+ 
++sourceSets.main.java {
++    exclude 'com/axperty/cratedelight/datagen/**'
++}
++
+ sourceSets.main.resources {
+     srcDir('src/generated/resources')
+     exclude("**/*.bbmodel")
+@@ -18,6 +18,7 @@ sourceSets.main.resources {
+ }
+ 
+ repositories {
++    mavenLocal()
+ }
+ 
+ base {
+@@ -26,41 +27,15 @@ base {
+ 
+ java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+-runs {
+-    configureEach {
+-        systemProperty 'forge.logging.markers', 'REGISTRIES'
+-        systemProperty 'forge.logging.console.level', 'debug'
+-        workingDirectory project.layout.projectDirectory.dir('run').dir(name)
+-        modSource project.sourceSets.main
+-    }
+-
+-    client {
+-        // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
+-        systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+-    }
+-
+-    server {
+-        systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+-        argument '--nogui'
+-    }
+-
+-    gameTestServer {
+-        systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+-    }
+-
+-    clientData {
+-        arguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
++neoForge {
++    version = project.neo_version
++    mods {
++        "${mod_id}" {
++            sourceSet(sourceSets.main)
++        }
+     }
+ }
+ 
+-configurations {
+-    runtimeClasspath.extendsFrom localRuntime
+-}
+-
+-dependencies {
+-    implementation "net.neoforged:neoforge:${neo_version}"
+-}
+-
+ tasks.withType(ProcessResources).configureEach {
+     var replaceProperties = [
+             minecraft_version      : minecraft_version,
+@@ -80,26 +55,7 @@ tasks.withType(ProcessResources).configureEach {
+     }
+ }
+ 
+-publishing {
+-    publications {
+-        register('mavenJava', MavenPublication) {
+-            from components.java
+-        }
+-    }
+-    repositories {
+-        maven {
+-            url "file://${project.projectDir}/repo"
+-        }
+-    }
+-}
+-
+ tasks.withType(JavaCompile).configureEach {
+     options.encoding = 'UTF-8'
++    options.getRelease().set(25)
+ }
+-
+-idea {
+-    module {
+-        downloadSources = true
+-        downloadJavadoc = true
+-    }
+-}
+\ No newline at end of file
+diff --git a/gradle.properties b/gradle.properties
+index 698af5de..75147c07 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,16 +1,14 @@
+-org.gradle.jvmargs=-Xmx4G
+-org.gradle.daemon=true
++org.gradle.jvmargs=-Xmx1536m
++org.gradle.daemon=false
+ 
+-# Minecraft Properties
+-minecraft_version=26.3
+-minecraft_version_range=[26.3]
+-neo_version=26.3.0.1-beta
++minecraft_version=26.4
++minecraft_version_range=[26.4,27.0)
++neo_version=26.4.0.32-beta
+ 
+-# Mod Properties
+ mod_id=cratedelight
+ mod_name=Crate Delight
+ mod_license=MIT
+-mod_version=26.09.15-26.3-neoforge
++mod_version=26.09.15-26.4-neoforge
+ mod_authors=Axperty
+ mod_description=A mod that adds crates and bags to the game.
+ mod_group_id=com.axperty.cratedelight
+diff --git a/src/main/java/com/axperty/cratedelight/registry/BlockRegistry.java b/src/main/java/com/axperty/cratedelight/registry/BlockRegistry.java
+index 85200886..f0ddd463 100644
+--- a/src/main/java/com/axperty/cratedelight/registry/BlockRegistry.java
++++ b/src/main/java/com/axperty/cratedelight/registry/BlockRegistry.java
+@@ -127,4 +127,12 @@ public class BlockRegistry {
+     // Beetroot Seeds Bag
+     public static final DeferredBlock<Block> BEETROOT_SEEDS_BAG = BLOCKS.registerBlock("beetroot_seeds_bag", Block::new,
+             () -> BlockBehaviour.Properties.ofFullCopy(Blocks.WOOL.white()).mapColor(MapColor.WOOL));
++
++    // Peanut Crate (Expanded Delight compat)
++    public static final DeferredBlock<Block> PEANUT_CRATE = BLOCKS.registerBlock("peanut_crate", Block::new,
++            () -> BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS).mapColor(MapColor.WOOD));
++
++    // Ground Cinnamon Bag (Expanded Delight compat)
++    public static final DeferredBlock<Block> GROUND_CINNAMON_BAG = BLOCKS.registerBlock("ground_cinnamon_bag", Block::new,
++            () -> BlockBehaviour.Properties.ofFullCopy(Blocks.WOOL.white()).mapColor(MapColor.WOOL));
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/axperty/cratedelight/registry/CreativeTabRegistry.java b/src/main/java/com/axperty/cratedelight/registry/CreativeTabRegistry.java
+index 19e33db5..92cc8d74 100644
+--- a/src/main/java/com/axperty/cratedelight/registry/CreativeTabRegistry.java
++++ b/src/main/java/com/axperty/cratedelight/registry/CreativeTabRegistry.java
+@@ -57,5 +57,9 @@ public class CreativeTabRegistry {
+                 output.accept(BlockRegistry.PUMPKIN_SEEDS_BAG.get());
+                 output.accept(BlockRegistry.MELON_SEEDS_BAG.get());
+                 output.accept(BlockRegistry.BEETROOT_SEEDS_BAG.get());
++                if (ModList.get().isLoaded("expandeddelight")) {
++                    output.accept(BlockRegistry.PEANUT_CRATE.get());
++                    output.accept(BlockRegistry.GROUND_CINNAMON_BAG.get());
++                }
+             }).build());
+ }
+diff --git a/src/main/java/com/axperty/cratedelight/registry/ItemRegistry.java b/src/main/java/com/axperty/cratedelight/registry/ItemRegistry.java
+index e795283d..5fcda791 100644
+--- a/src/main/java/com/axperty/cratedelight/registry/ItemRegistry.java
++++ b/src/main/java/com/axperty/cratedelight/registry/ItemRegistry.java
+@@ -95,4 +95,10 @@ public class ItemRegistry {
+ 
+     // Beetroot Seeds Bag Item
+     public static final DeferredItem<BlockItem> BEETROOT_SEEDS_BAG_ITEM = ITEMS.registerSimpleBlockItem("beetroot_seeds_bag", BlockRegistry.BEETROOT_SEEDS_BAG);
++
++    // Peanut Crate Item
++    public static final DeferredItem<BlockItem> PEANUT_CRATE_ITEM = ITEMS.registerSimpleBlockItem("peanut_crate", BlockRegistry.PEANUT_CRATE);
++
++    // Ground Cinnamon Bag Item
++    public static final DeferredItem<BlockItem> GROUND_CINNAMON_BAG_ITEM = ITEMS.registerSimpleBlockItem("ground_cinnamon_bag", BlockRegistry.GROUND_CINNAMON_BAG);
+ }

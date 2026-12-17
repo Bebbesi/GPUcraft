@@ -158,11 +158,36 @@ def check_ini(path):
     p.read_string(text(path))
 
 
+def _continued(line):
+    return (len(line) - len(line.rstrip("\\"))) % 2 == 1
+
+
 def check_properties(path):
-    for n, line in enumerate(text(path).splitlines(), 1):
-        line = line.strip()
-        if line and not line.startswith(("#", "!")) and not re.search(r"[=:]", line):
+    cont = False
+    for n, raw in enumerate(text(path).splitlines(), 1):
+        line = raw.strip()
+        if cont:
+            cont = _continued(line)
+            continue
+        if not line or line.startswith(("#", "!")):
+            continue
+        if not re.search(r"[=:]", line):
             raise Bad(f"line {n}: not key=value")
+        cont = _continued(line)
+
+
+def check_lang(path):
+    cont = False
+    for n, raw in enumerate(text(path).splitlines(), 1):
+        line = raw.strip()
+        if cont:
+            cont = _continued(line)
+            continue
+        if not line or line.startswith(("#", "!", "//")):
+            continue
+        if "=" not in line:
+            raise Bad(f"line {n}: not key=value")
+        cont = _continued(line)
 
 
 def check_forge_cfg(path):
@@ -199,6 +224,35 @@ def check_yaml(path):
 def check_css(path):
     s = re.sub(r"/\*.*?\*/", "", text(path), flags=re.S)
     if s.count("{") != s.count("}"):
+        raise Bad("unbalanced braces")
+
+
+def check_glsl(path):
+    src = text(path)
+    stripped = re.sub(r"//[^\n]*|/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), src, flags=re.S)
+    if "/*" in stripped:
+        raise Bad("unclosed block comment")
+    shaders_dir = os.path.join(ROOT, "shaders")
+    in_shaders = os.path.abspath(path).replace(os.sep, "/").startswith(shaders_dir.replace(os.sep, "/") + "/")
+    shader_root = shaders_dir if in_shaders else os.path.dirname(path)
+    depth = 0
+    for n, raw in enumerate(stripped.splitlines(), 1):
+        s = raw.strip()
+        if re.match(r"^#\s*(?:if|ifdef|ifndef)\b", s):
+            depth += 1
+        elif re.match(r"^#\s*endif\b", s):
+            depth -= 1
+            if depth < 0:
+                raise Bad(f"line {n}: stray #endif")
+        elif m := re.match(r'^#\s*include\s+"([^"]+)"', s):
+            inc = m.group(1)
+            base = shader_root if inc.startswith("/") else os.path.dirname(path)
+            target = os.path.normpath(os.path.join(base, inc.lstrip("/")))
+            if not os.path.exists(target):
+                raise Bad(f"line {n}: missing #include {inc}")
+    if depth:
+        raise Bad(f"{depth} unclosed #if block(s)")
+    if stripped.count("{") != stripped.count("}"):
         raise Bad("unbalanced braces")
 
 
@@ -410,6 +464,7 @@ RULES = [
     ("*.ini", check_ini),
     ("*.service", check_ini),  # systemd units are INI files
     ("*.properties", check_properties),
+    ("*.lang", check_lang),
     ("*.cfg", check_forge_cfg),
     ("*.conf", check_text),
     ("*.yml", check_yaml),
@@ -417,6 +472,11 @@ RULES = [
     ("*.md", check_markdown),
     ("*.html", check_html),
     ("*.css", check_css),
+    ("*.vsh", check_glsl),
+    ("*.fsh", check_glsl),
+    ("*.gsh", check_glsl),
+    ("*.csh", check_glsl),
+    ("*.glsl", check_glsl),
     ("*.png", check_png),
     ("*.ico", check_ico),
     ("*.ogg", check_ogg),

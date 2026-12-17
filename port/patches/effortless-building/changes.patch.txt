@@ -1,0 +1,505 @@
+diff --git a/build.gradle b/build.gradle
+index 29f4103..3e887e0 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,16 +2,16 @@ plugins {
+     // see https://maven.fabricmc.net/fabric-loom/fabric-loom.gradle.plugin/maven-metadata.xml for new versions
+     id 'net.fabricmc.fabric-loom' version '1.18.1' apply false
+     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+-    id 'net.neoforged.moddev' version '2.0.147' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
+     // Forgix merges Fabric + NeoForge JARs into one universal JAR
+-    id 'io.github.pacifistmc.forgix' version '2.0.0'
++    // id 'io.github.pacifistmc.forgix' version '2.0.0'
+ }
+ 
+-forgix {
+-    destinationDirectory = layout.projectDirectory.dir("build/libs/merged")
+-    archiveClassifier = ""
+-    archiveVersion = "${version}+${project.property('minecraft_version')}"
+-
+-    fabric()
+-    neoforge()
+-}
+\ No newline at end of file
++// forgix {
++//     destinationDirectory = layout.projectDirectory.dir("build/libs/merged")
++//     archiveClassifier = ""
++//     archiveVersion = "${version}+${project.property('minecraft_version')}"
++//
++//     fabric()
++//     neoforge()
++// }
+\ No newline at end of file
+diff --git a/common/src/main/java/nl/requios/effortlessbuilding/AllIcons.java b/common/src/main/java/nl/requios/effortlessbuilding/AllIcons.java
+index a8dd653..e9a67b8 100644
+--- a/common/src/main/java/nl/requios/effortlessbuilding/AllIcons.java
++++ b/common/src/main/java/nl/requios/effortlessbuilding/AllIcons.java
+@@ -1,7 +1,7 @@
+ package nl.requios.effortlessbuilding;
+ 
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ 
+ public class AllIcons {
+@@ -95,7 +95,7 @@ public class AllIcons {
+     }
+ 
+     public void render(GuiGraphicsExtractor graphics, int x, int y) {
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, ICON_ATLAS, x, y, (float) iconX, (float) iconY, 16, 16, 256, 256);
++        graphics.blit(GuiPipeline.TEXTURED, ICON_ATLAS, x, y, (float) iconX, (float) iconY, 16, 16, 256, 256);
+     }
+ 
+ }
+diff --git a/common/src/main/java/nl/requios/effortlessbuilding/buildpipeline/BuildPipeline.java b/common/src/main/java/nl/requios/effortlessbuilding/buildpipeline/BuildPipeline.java
+index 9ae43a0..ed27d91 100644
+--- a/common/src/main/java/nl/requios/effortlessbuilding/buildpipeline/BuildPipeline.java
++++ b/common/src/main/java/nl/requios/effortlessbuilding/buildpipeline/BuildPipeline.java
+@@ -80,7 +80,7 @@ public class BuildPipeline {
+             return true;
+         }
+         if (stack.getItem() instanceof BucketItem) {
+-            return !((BucketItemAccessor) stack.getItem()).effortlessbuilding$getFluid().isSame(Fluids.EMPTY);
++            return ((BucketItemAccessor) stack.getItem()).effortlessbuilding$getFluid() != Fluids.EMPTY;
+         }
+         // Tools that modify blocks on right-click (axe strips logs, shovel makes paths, hoe tills)
+         if (isToolInteractionItem(stack)) return true;
+diff --git a/common/src/main/java/nl/requios/effortlessbuilding/buildpipeline/BuildPipelineClient.java b/common/src/main/java/nl/requios/effortlessbuilding/buildpipeline/BuildPipelineClient.java
+index 463cd90..c62c6dd 100644
+--- a/common/src/main/java/nl/requios/effortlessbuilding/buildpipeline/BuildPipelineClient.java
++++ b/common/src/main/java/nl/requios/effortlessbuilding/buildpipeline/BuildPipelineClient.java
+@@ -11,7 +11,7 @@ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.level.ClipContext;
+ import net.minecraft.world.level.Level;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ import net.minecraft.world.phys.BlockHitResult;
+ import net.minecraft.world.phys.HitResult;
+ import net.minecraft.world.phys.Vec3;
+@@ -166,23 +166,22 @@ public class BuildPipelineClient {
+             CLIENT.processBlocks(blocks, player, action);
+ 
+             if (blocks.firstPos != null && blocks.lastPos != null) {
+-                SoundType soundType;
+                 if (action == BuildPipeline.BuildState.PLACING) {
+                     var held = player.getMainHandItem();
+                     BlockEntry firstEntry = blocks.get(blocks.firstPos);
+-                    if (firstEntry != null && firstEntry.blockState != null) {
+-                        soundType = firstEntry.blockState.getSoundType();
+-                    } else {
+-                        soundType = held.getItem() instanceof BlockItem blockItem
+-                                ? blockItem.getBlock().defaultBlockState().getSoundType()
+-                                : SoundType.STONE;
++                    var soundSet = (firstEntry != null && firstEntry.blockState != null)
++                            ? firstEntry.blockState.getSounds(mc.level)
++                            : (held.getItem() instanceof BlockItem blockItem
++                                    ? blockItem.getBlock().defaultBlockState().getSounds(mc.level)
++                                    : null);
++                    if (soundSet != null) {
++                        soundSet.placeSound().ifPresent(s -> mc.level.playLocalSound(blocks.firstPos, s, SoundSource.BLOCKS,
++                                soundSet.volume(), soundSet.pitch(), false));
+                     }
+-                    mc.level.playLocalSound(blocks.firstPos, soundType.getPlaceSound(), SoundSource.BLOCKS,
+-                            soundType.getVolume(), soundType.getPitch(), false);
+                 } else {
+-                    soundType = mc.level.getBlockState(blocks.firstPos).getSoundType();
+-                    mc.level.playLocalSound(blocks.firstPos, soundType.getBreakSound(), SoundSource.BLOCKS,
+-                            soundType.getVolume(), soundType.getPitch(), false);
++                    var soundSet = mc.level.getBlockState(blocks.firstPos).getSounds(mc.level);
++                    soundSet.breakSound().ifPresent(s -> mc.level.playLocalSound(blocks.firstPos, s, SoundSource.BLOCKS,
++                            soundSet.volume(), soundSet.pitch(), false));
+                 }
+ 
+                 BlockPos intermediate = mode.instance.getIntermediatePos();
+@@ -317,7 +316,7 @@ public class BuildPipelineClient {
+                 heldItem = held.getItem();
+             } else if (held.getItem() instanceof BucketItem bucketItem) {
+                 var fluid = ((BucketItemAccessor) bucketItem).effortlessbuilding$getFluid();
+-                if (!fluid.isSame(Fluids.EMPTY)) {
++                if (fluid != Fluids.EMPTY) {
+                     heldItem = held.getItem();
+                 }
+             }
+@@ -340,7 +339,7 @@ public class BuildPipelineClient {
+     public static void cancelCurrentSequence() {
+         if (buildState != null) {
+             Minecraft.getInstance().getSoundManager().play(
+-                    SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_OUT, 1f));
++                    SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_OUT, 1f, 1f));
+         }
+         BuildModes.CLIENT.getBuildMode().instance.initialize();
+         buildState = null;
+diff --git a/common/src/main/java/nl/requios/effortlessbuilding/menu/RandomizerMenu.java b/common/src/main/java/nl/requios/effortlessbuilding/menu/RandomizerMenu.java
+index 1bfac94..7dd15d0 100644
+--- a/common/src/main/java/nl/requios/effortlessbuilding/menu/RandomizerMenu.java
++++ b/common/src/main/java/nl/requios/effortlessbuilding/menu/RandomizerMenu.java
+@@ -59,11 +59,11 @@ public class RandomizerMenu extends AbstractContainerMenu {
+         for (int row = 0; row < 3; row++) {
+             for (int column = 0; column < 9; column++) {
+                 addSlot(new Slot(playerInventory, column + row * 9 + 9,
+-                        8 + column * 18, 68 + row * 18));
++                        8 + column * 18, 68 + row * 18, Slot.Section.INVENTORY));
+             }
+         }
+         for (int column = 0; column < 9; column++) {
+-            addSlot(new Slot(playerInventory, column, 8 + column * 18, 126));
++            addSlot(new Slot(playerInventory, column, 8 + column * 18, 126, Slot.Section.HOTBAR));
+         }
+     }
+ 
+@@ -177,7 +177,7 @@ public class RandomizerMenu extends AbstractContainerMenu {
+ 
+     private static final class GhostSlot extends Slot {
+         private GhostSlot(Container container, int slot, int x, int y) {
+-            super(container, slot, x, y);
++            super(container, slot, x, y, Slot.Section.CONTAINER);
+         }
+ 
+         @Override
+diff --git a/common/src/main/java/nl/requios/effortlessbuilding/network/PacketHandler.java b/common/src/main/java/nl/requios/effortlessbuilding/network/PacketHandler.java
+index d7d3075..99167db 100644
+--- a/common/src/main/java/nl/requios/effortlessbuilding/network/PacketHandler.java
++++ b/common/src/main/java/nl/requios/effortlessbuilding/network/PacketHandler.java
+@@ -284,7 +284,7 @@ public class PacketHandler {
+             }
+         } else if (held.getItem() instanceof BucketItem bucketItem) {
+             var fluid = ((BucketItemAccessor) bucketItem).effortlessbuilding$getFluid();
+-            if (!fluid.isSame(Fluids.EMPTY)) {
++            if (fluid != Fluids.EMPTY) {
+                 BlockState fluidState = fluid.defaultFluidState().createLegacyBlock();
+                 int maxPlace = creative ? Integer.MAX_VALUE : 1;
+                 for (var mapEntry : blockSet.validEntries()) {
+diff --git a/common/src/main/java/nl/requios/effortlessbuilding/render/BlockPreviewRenderer.java b/common/src/main/java/nl/requios/effortlessbuilding/render/BlockPreviewRenderer.java
+index 9b1c676..93d2b0a 100644
+--- a/common/src/main/java/nl/requios/effortlessbuilding/render/BlockPreviewRenderer.java
++++ b/common/src/main/java/nl/requios/effortlessbuilding/render/BlockPreviewRenderer.java
+@@ -122,7 +122,7 @@ public class BlockPreviewRenderer {
+                 baseState = getPlacementState(blockItem, mc);
+             } else if (held.getItem() instanceof BucketItem bucketItem) {
+                 var fluid = ((BucketItemAccessor) bucketItem).effortlessbuilding$getFluid();
+-                if (!fluid.isSame(Fluids.EMPTY)) {
++                if (fluid != Fluids.EMPTY) {
+                     baseState = fluid.defaultFluidState().createLegacyBlock();
+                 }
+             }
+diff --git a/common/src/main/java/nl/requios/effortlessbuilding/render/RenderHandler.java b/common/src/main/java/nl/requios/effortlessbuilding/render/RenderHandler.java
+index 34588c8..c8ae194 100644
+--- a/common/src/main/java/nl/requios/effortlessbuilding/render/RenderHandler.java
++++ b/common/src/main/java/nl/requios/effortlessbuilding/render/RenderHandler.java
+@@ -12,7 +12,7 @@ import net.minecraft.sounds.SoundSource;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ import nl.requios.effortlessbuilding.buildpipeline.BuildPipeline;
+ import nl.requios.effortlessbuilding.buildpipeline.BuildPipelineClient;
+ import nl.requios.effortlessbuilding.utilities.ItemUsageTracker;
+@@ -88,14 +88,16 @@ public class RenderHandler {
+ 
+         // Sound tick on preview size change.
+         if (sequenceActive && positions.size() != lastPreviewSize) {
+-            SoundType soundType = isBreaking
+-                    ? mc.level.getBlockState(positions.getFirst()).getSoundType()
++            var soundSet = isBreaking
++                    ? mc.level.getBlockState(positions.getFirst()).getSounds(mc.level)
+                     : (mc.player.getMainHandItem().getItem() instanceof BlockItem blockItem
+-                            ? blockItem.getBlock().defaultBlockState().getSoundType()
+-                            : SoundType.STONE);
+-            var sound = isBreaking ? soundType.getBreakSound() : soundType.getPlaceSound();
+-            mc.level.playLocalSound(positions.getFirst(), sound, SoundSource.BLOCKS,
+-                    soundType.getVolume() * 0.25f, soundType.getPitch(), false);
++                            ? blockItem.getBlock().defaultBlockState().getSounds(mc.level)
++                            : null);
++            if (soundSet != null) {
++                var sfxOpt = isBreaking ? soundSet.breakSound() : soundSet.placeSound();
++                sfxOpt.ifPresent(s -> mc.level.playLocalSound(positions.getFirst(), s, SoundSource.BLOCKS,
++                        soundSet.volume() * 0.25f, soundSet.pitch(), false));
++            }
+         }
+         lastPreviewSize = positions.size();
+ 
+diff --git a/common/src/main/java/nl/requios/effortlessbuilding/screen/ClientConfigScreen.java b/common/src/main/java/nl/requios/effortlessbuilding/screen/ClientConfigScreen.java
+index 8776e6f..5c311d8 100644
+--- a/common/src/main/java/nl/requios/effortlessbuilding/screen/ClientConfigScreen.java
++++ b/common/src/main/java/nl/requios/effortlessbuilding/screen/ClientConfigScreen.java
+@@ -137,13 +137,15 @@ public class ClientConfigScreen extends Screen {
+     // =========================================================================
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
++    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+         guiGraphics.fill(0, 0, this.width, this.height, 150 << 24);
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
++        int mouseX = graphics.mouseX();
++        int mouseY = graphics.mouseY();
++        super.extractRenderState(graphics);
+ 
+         int left = (width - PANEL_W) / 2;
+         int totalH = LABEL_KEYS.length * ROW_H + 40;
+diff --git a/common/src/main/java/nl/requios/effortlessbuilding/screen/ModifiersScreen.java b/common/src/main/java/nl/requios/effortlessbuilding/screen/ModifiersScreen.java
+index 76a9e62..e93a015 100644
+--- a/common/src/main/java/nl/requios/effortlessbuilding/screen/ModifiersScreen.java
++++ b/common/src/main/java/nl/requios/effortlessbuilding/screen/ModifiersScreen.java
+@@ -206,13 +206,15 @@ public class ModifiersScreen extends Screen {
+     // =========================================================================
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
++    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+         guiGraphics.fill(0, 0, this.width, this.height, 150 << 24);
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
++        int mouseX = graphics.mouseX();
++        int mouseY = graphics.mouseY();
++        super.extractRenderState(graphics);
+ 
+         int px = panelX(), py = panelY();
+         int divX = px + DIV_OX;
+diff --git a/common/src/main/java/nl/requios/effortlessbuilding/screen/RadialMenu.java b/common/src/main/java/nl/requios/effortlessbuilding/screen/RadialMenu.java
+index 99a17af..bc38022 100644
+--- a/common/src/main/java/nl/requios/effortlessbuilding/screen/RadialMenu.java
++++ b/common/src/main/java/nl/requios/effortlessbuilding/screen/RadialMenu.java
+@@ -88,7 +88,10 @@ public class RadialMenu extends Screen {
+ 	}
+ 
+ 	@Override
+-	public void extractRenderState(GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float partialTicks) {
++	public void extractRenderState(GuiGraphicsExtractor graphics) {
++		final int mouseX = graphics.mouseX();
++		final int mouseY = graphics.mouseY();
++		final float partialTicks = graphics.partialTicks();
+ 		BuildModeEnum currentBuildMode = BuildModes.CLIENT.getBuildMode();
+ 
+ 		graphics.pose().pushMatrix();
+@@ -111,8 +114,8 @@ public class RadialMenu extends Screen {
+ 
+ 		//Fix for high def (retina) displays: use custom mouse coordinates
+ 		//Borrowed from GameRenderer::updateCameraAndRender
+-		int mouseXX = (int) (minecraft.mouseHandler.xpos() * (double) minecraft.getWindow().getGuiScaledWidth() / (double) minecraft.getWindow().getScreenWidth());
+-		int mouseYY = (int) (minecraft.mouseHandler.ypos() * (double) minecraft.getWindow().getGuiScaledHeight() / (double) minecraft.getWindow().getScreenHeight());
++		int mouseXX = (int) minecraft.mouseHandler.getScaledXPos(minecraft.getWindow());
++		int mouseYY = (int) minecraft.mouseHandler.getScaledYPos(minecraft.getWindow());
+ 
+ 		final double mouseXCenter = mouseXX - middleX;
+ 		final double mouseYCenter = mouseYY - middleY;
+@@ -379,7 +382,7 @@ public class RadialMenu extends Screen {
+ 							tooltip.add(Component.empty());
+ 						} else {
+ 							for (var line : font.getSplitter().splitLines(paragraph, 200, net.minecraft.network.chat.Style.EMPTY)) {
+-								tooltip.add(Component.literal(line.getString()).withStyle(ChatFormatting.GRAY));
++								tooltip.add(Component.literal(line.getString(Integer.MAX_VALUE)).withStyle(ChatFormatting.GRAY));
+ 							}
+ 						}
+ 					}
+@@ -484,7 +487,7 @@ public class RadialMenu extends Screen {
+ 	public static void playRadialMenuSound() {
+ 		final float volume = 0.1f;
+ 		if (volume >= 0.0001f) {
+-			Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, volume));
++			Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0f, volume));
+ 		}
+ 	}
+ 
+diff --git a/common/src/main/java/nl/requios/effortlessbuilding/screen/RadialMenuGuiElement.java b/common/src/main/java/nl/requios/effortlessbuilding/screen/RadialMenuGuiElement.java
+index 2dd11d5..40ca7b3 100644
+--- a/common/src/main/java/nl/requios/effortlessbuilding/screen/RadialMenuGuiElement.java
++++ b/common/src/main/java/nl/requios/effortlessbuilding/screen/RadialMenuGuiElement.java
+@@ -1,10 +1,9 @@
+ package nl.requios.effortlessbuilding.screen;
+ 
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ import net.minecraft.client.gui.navigation.ScreenRectangle;
+ import net.minecraft.client.gui.render.TextureSetup;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+ import org.joml.Matrix3x2f;
+ import org.joml.Matrix3x2fc;
+@@ -77,8 +76,8 @@ public class RadialMenuGuiElement implements GuiElementRenderState {
+     }
+ 
+     @Override
+-    public RenderPipeline pipeline() {
+-        return RenderPipelines.GUI;
++    public GuiPipeline pipeline() {
++        return GuiPipeline.DEFAULT;
+     }
+ 
+     @Override
+diff --git a/common/src/main/java/nl/requios/effortlessbuilding/screen/RandomizerScreen.java b/common/src/main/java/nl/requios/effortlessbuilding/screen/RandomizerScreen.java
+index fa3bbf5..34cf491 100644
+--- a/common/src/main/java/nl/requios/effortlessbuilding/screen/RandomizerScreen.java
++++ b/common/src/main/java/nl/requios/effortlessbuilding/screen/RandomizerScreen.java
+@@ -3,7 +3,7 @@ package nl.requios.effortlessbuilding.screen;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+@@ -30,8 +30,10 @@ public class RandomizerScreen extends AbstractContainerScreen<RandomizerMenu> {
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
++        int mouseX = graphics.mouseX();
++        int mouseY = graphics.mouseY();
++        super.extractRenderState(graphics);
+         extractRatios(graphics, mouseX, mouseY);
+         int hoveredRatio = getHoveredRatio(mouseX, mouseY);
+         if (hoveredRatio >= 0) {
+@@ -59,9 +61,9 @@ public class RandomizerScreen extends AbstractContainerScreen<RandomizerMenu> {
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+-        super.extractBackground(graphics, mouseX, mouseY, partialTick);
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
++    public void extractBackground(GuiGraphicsExtractor graphics) {
++        super.extractBackground(graphics);
++        graphics.blit(GuiPipeline.TEXTURED, BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
+     }
+ 
+     private void extractRatios(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+diff --git a/common/src/main/java/nl/requios/effortlessbuilding/screen/ServerConfigScreen.java b/common/src/main/java/nl/requios/effortlessbuilding/screen/ServerConfigScreen.java
+index 3e77d21..fa9cd82 100644
+--- a/common/src/main/java/nl/requios/effortlessbuilding/screen/ServerConfigScreen.java
++++ b/common/src/main/java/nl/requios/effortlessbuilding/screen/ServerConfigScreen.java
+@@ -282,14 +282,16 @@ public class ServerConfigScreen extends Screen {
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
++    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+         guiGraphics.fill(0, 0, this.width, this.height, 150 << 24);
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
++        int mouseX = graphics.mouseX();
++        int mouseY = graphics.mouseY();
+         // Render widgets (fields, toggles) via super
+-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
++        super.extractRenderState(graphics);
+ 
+         int left = (width - PANEL_W) / 2;
+         int top = 20 - scrollOffset;
+@@ -338,8 +340,8 @@ public class ServerConfigScreen extends Screen {
+ 
+         // Bottom bar — drawn AFTER scissor is disabled so it's never clipped
+         graphics.fill(0, height - BOTTOM_BAR_H, width, height, 0xFF000000);
+-        saveBtn.extractRenderState(graphics, mouseX, mouseY, partialTick);
+-        cancelBtn.extractRenderState(graphics, mouseX, mouseY, partialTick);
++        saveBtn.extractRenderState(graphics);
++        cancelBtn.extractRenderState(graphics);
+ 
+         // Tooltips — render last so they appear on top of everything
+         renderRowTooltips(graphics, mouseX, mouseY);
+diff --git a/gradle.properties b/gradle.properties
+index fb2a231..442fa2e 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -7,17 +7,17 @@ group=nl.requios.effortlessbuilding
+ java_version=25
+ 
+ # Common
+-minecraft_version=26.3
++minecraft_version=26.4
+ mod_name=Effortless Building
+ mod_author=Requios
+ mod_id=effortlessbuilding
+ license=LGPLv3
+ credits=
+ description=Makes building easier by providing tools like mirrors, arrays, build modes and a block randomizer. For survival and creative mode.
+-minecraft_version_range=[26.3, 26.4)
++minecraft_version_range=[26.4, 26.5)
+ ## This is the version of minecraft that the 'common' project uses, you can find a list of all versions here
+ ## https://projects.neoforged.net/neoforged/neoform
+-neo_form_version=26.3-1
++neo_form_version=26.4-1
+ ## Adjust the version to match the AE2 release for your target Minecraft version.
+ ## Available on Maven Central: https://central.sonatype.com/artifact/org.appliedenergistics/appliedenergistics2
+ ae2_version=26.3.1-alpha
+@@ -27,7 +27,7 @@ fabric_version=0.160.6+26.3
+ fabric_loader_version=0.19.5
+ 
+ # NeoForge
+-neoforge_version=26.3.0.1-beta
++neoforge_version=26.4.0.32-beta
+ neoforge_loader_version_range=[4,)
+ 
+ # Gradle
+diff --git a/neoforge/src/main/java/nl/requios/effortlessbuilding/NeoForgeClientSetup.java b/neoforge/src/main/java/nl/requios/effortlessbuilding/NeoForgeClientSetup.java
+index 81c8d0e..3ff04a9 100644
+--- a/neoforge/src/main/java/nl/requios/effortlessbuilding/NeoForgeClientSetup.java
++++ b/neoforge/src/main/java/nl/requios/effortlessbuilding/NeoForgeClientSetup.java
+@@ -8,8 +8,11 @@ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.neoforge.client.event.ClientTickEvent;
+ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+ import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+-import net.neoforged.neoforge.client.event.RenderGuiEvent;
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.minecraft.client.gui.screens.MenuScreens;
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.neoforged.neoforge.registries.RegisterEvent;
++import net.neoforged.neoforge.client.event.RenderHudEvent;
+ import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
+ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+ import nl.requios.effortlessbuilding.config.ClientConfig;
+@@ -44,8 +47,13 @@ public class NeoForgeClientSetup {
+         }
+ 
+         @SubscribeEvent
+-        public static void onRegisterMenuScreens(RegisterMenuScreensEvent event) {
+-            event.register(ModMenus.RANDOMIZER, RandomizerScreen::new);
++        public static void onRegisterMenuScreens(RegisterEvent event) {
++            event.register(ClientRegistries.MENU_SCREEN, helper -> {
++                var id = BuiltInRegistries.MENU.getKey(ModMenus.RANDOMIZER);
++                if (id != null) {
++                    helper.register(id, (MenuScreens.ScreenConstructor<nl.requios.effortlessbuilding.menu.RandomizerMenu, RandomizerScreen>) RandomizerScreen::new);
++                }
++            });
+         }
+ 
+         @SubscribeEvent
+@@ -121,7 +129,7 @@ public class NeoForgeClientSetup {
+         }
+ 
+         @SubscribeEvent
+-        public static void onRenderGui(RenderGuiEvent.Post event) {
++        public static void onRenderGui(RenderHudEvent.Post event) {
+             RenderHandler.onRenderGui(event.getGuiGraphics());
+         }
+ 
+diff --git a/settings.gradle b/settings.gradle
+index a2438ae..5eb66f9 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -24,5 +24,5 @@ plugins {
+ rootProject.name = 'effortless-building-multi'
+ includeBuild('build-logic')
+ include('common')
+-include('fabric')
++// include('fabric')
+ include('neoforge')
+\ No newline at end of file

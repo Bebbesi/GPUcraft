@@ -1,0 +1,279 @@
+diff --git a/ae2wtlib_api/build.gradle.kts b/ae2wtlib_api/build.gradle.kts
+index 56fea80..f8172b4 100644
+--- a/ae2wtlib_api/build.gradle.kts
++++ b/ae2wtlib_api/build.gradle.kts
+@@ -31,7 +31,7 @@ val artifactVersion = version
+ java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+ dependencies {
+-    implementation("org.appliedenergistics:appliedenergistics2:${ae2Version}")
++    implementation(files("libs/AE2-Suite-26.4.jar"))
+     compileOnly("com.google.code.findbugs:jsr305:3.0.2")
+ }
+ 
+diff --git a/ae2wtlib_api/src/main/java/de/mari_023/ae2wtlib/api/gui/AE2wtlibSlotSemantics.java b/ae2wtlib_api/src/main/java/de/mari_023/ae2wtlib/api/gui/AE2wtlibSlotSemantics.java
+index 39825b2..cbf365e 100644
+--- a/ae2wtlib_api/src/main/java/de/mari_023/ae2wtlib/api/gui/AE2wtlibSlotSemantics.java
++++ b/ae2wtlib_api/src/main/java/de/mari_023/ae2wtlib/api/gui/AE2wtlibSlotSemantics.java
+@@ -22,6 +22,6 @@ public class AE2wtlibSlotSemantics {
+     public static final SlotSemantic INSERT_CONFIG = register("INSERT_CONFIG", Slot.Section.CONTAINER);
+ 
+     private static SlotSemantic register(String id, Slot.Section section) {
+-        return SlotSemantics.register("AE2WTLIB_" + id, false, section);
++        return SlotSemantics.register("AE2WTLIB_" + id, false);
+     }
+ }
+diff --git a/build.gradle.kts b/build.gradle.kts
+index e07f31e..ffa02d7 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -39,12 +39,12 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+ dependencies {
+     //implementation("top.theillusivec4.curios:curios-neoforge:${curiosVersion}")
+-    implementation("org.appliedenergistics:appliedenergistics2:${ae2Version}")
++    implementation(files("libs/AE2-Suite-26.4.jar"))
+     jarJar(project(path = ":ae2wtlib_api"))
+     api(project(path = ":ae2wtlib_api"))
+ 
+     compileOnly("me.shedaniel:RoughlyEnoughItems-neoforge:${reiVersion}")
+-    compileOnly("mezz.jei:jei-${jeiMinecraftVersion}-neoforge:${jeiVersion}")
++    compileOnly(files("libs/jei-26.4-neoforge-32.4.0.8.jar"))
+     compileOnly("dev.emi:emi-neoforge:${emiVersion}+${emiMinecraftVersion}:api")
+ 
+     when (runtimeItemlistMod) {
+@@ -64,7 +64,7 @@ dependencies {
+             runtimeOnly("mezz.jei:jei-${jeiMinecraftVersion}-neoforge:${jeiVersion}")
+         }
+     }
+-    compileOnly("top.theillusivec4.curios:curios-neoforge:${curiosVersion}:api")
++    compileOnly(files("libs/curios-neoforge-18.0.0-beta.2+26.4.jar"))
+     if (runtimeCurio.toBoolean()) {
+         runtimeOnly("top.theillusivec4.curios:curios-neoforge:${curiosVersion}")
+     }
+diff --git a/gradle.properties b/gradle.properties
+index 6630ae2..eec6eef 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,4 +1,4 @@
+-neoforgeVersion=26.4.0.34-beta
++neoforgeVersion=26.4.0.32-beta
+ neoForge.parchment.minecraftVersion=1.21.9
+ neoForge.parchment.mappingsVersion=2025.10.05
+ 
+@@ -7,13 +7,13 @@ mavenGroup=de.mari_023
+ modID=ae2wtlib
+ ae2wtlibCurrentMajor=26
+ 
+-ae2Version=26.3.4-SNAPSHOT
+-curiosVersion=17.0.1+26.3
++ae2Version=26.4.0-homebaked
++curiosVersion=18.0.0-beta.2+26.4
+ 
+ reiVersion=26.1.819
+ architecturyVersion=20.0.10
+ jeiMinecraftVersion=26.4
+-jeiVersion=32.5.0.10
++jeiVersion=32.4.0.8
+ emiVersion=1.1.22
+ emiMinecraftVersion=1.21.1
+ 
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index 7d3d895..66e34a5 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -1,8 +1,8 @@
+ rootProject.name = "ae2wtlib"
+ pluginManagement {
+     plugins {
+-        id("net.neoforged.moddev") version "2.0.148"
+-        id("net.neoforged.moddev.repositories") version "2.0.148"
++        id("net.neoforged.moddev") version "2.0.150"
++        id("net.neoforged.moddev.repositories") version "2.0.150"
+         id("com.diffplug.spotless") version "7.0.0.BETA2"
+     }
+ }
+diff --git a/src/main/java/de/mari_023/ae2wtlib/AE2wtlib.java b/src/main/java/de/mari_023/ae2wtlib/AE2wtlib.java
+index 88ed65d..120b5c4 100644
+--- a/src/main/java/de/mari_023/ae2wtlib/AE2wtlib.java
++++ b/src/main/java/de/mari_023/ae2wtlib/AE2wtlib.java
+@@ -1,17 +1,14 @@
+ package de.mari_023.ae2wtlib;
+ 
+-import net.minecraft.client.core.registries.ClientRegistries;
+ import net.minecraft.core.Registry;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.neoforged.neoforge.attachment.AttachmentType;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+ import net.neoforged.neoforge.registries.NeoForgeRegistries;
+-import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import appeng.api.features.GridLinkables;
+ import appeng.api.features.HotkeyAction;
+ import appeng.api.upgrades.Upgrades;
+-import appeng.client.InitScreens;
+ import appeng.core.definitions.AEItems;
+ import appeng.hotkeys.HotkeyActions;
+ import appeng.items.tools.powered.WirelessTerminalItem;
+@@ -26,13 +23,10 @@ import de.mari_023.ae2wtlib.hotkeys.RestockHotkeyAction;
+ import de.mari_023.ae2wtlib.hotkeys.StowHotkeyAction;
+ import de.mari_023.ae2wtlib.wat.WATMenu;
+ import de.mari_023.ae2wtlib.wat.WATMenuHost;
+-import de.mari_023.ae2wtlib.wat.WATScreen;
+ import de.mari_023.ae2wtlib.wct.*;
+ import de.mari_023.ae2wtlib.wct.magnet_card.MagnetMenu;
+-import de.mari_023.ae2wtlib.wct.magnet_card.MagnetScreen;
+ import de.mari_023.ae2wtlib.wet.WETMenu;
+ import de.mari_023.ae2wtlib.wet.WETMenuHost;
+-import de.mari_023.ae2wtlib.wet.WETScreen;
+ import de.mari_023.ae2wtlib.wut.recipe.Combine;
+ import de.mari_023.ae2wtlib.wut.recipe.Upgrade;
+ 
+@@ -97,20 +91,4 @@ public class AE2wtlib {
+         Registry.register(BuiltInRegistries.MENU, MagnetMenu.ID, MagnetMenu.TYPE);
+         Registry.register(BuiltInRegistries.MENU, TrashMenu.ID, TrashMenu.TYPE);
+     }
+-
+-    public static void registerScreens(RegisterEvent event) {
+-        event.register(ClientRegistries.MENU_SCREEN, helper -> {
+-            InitScreens.ScreenRegistrar registrar = (type, constructor) -> helper
+-                    .register(BuiltInRegistries.MENU.getKey(type), constructor);
+-
+-            InitScreens.register(registrar, WCTMenu.TYPE, WCTScreen::new,
+-                    "/screens/wtlib/wireless_crafting_terminal.json");
+-            InitScreens.register(registrar, WETMenu.TYPE, WETScreen::new,
+-                    "/screens/wtlib/wireless_pattern_encoding_terminal.json");
+-            InitScreens.register(registrar, WATMenu.TYPE, WATScreen::new,
+-                    "/screens/wtlib/wireless_pattern_access_terminal.json");
+-            InitScreens.register(registrar, MagnetMenu.TYPE, MagnetScreen::new, "/screens/wtlib/magnet.json");
+-            InitScreens.register(registrar, TrashMenu.TYPE, TrashScreen::new, "/screens/wtlib/trash.json");
+-        });
+-    }
+ }
+diff --git a/src/main/java/de/mari_023/ae2wtlib/AE2wtlibClient.java b/src/main/java/de/mari_023/ae2wtlib/AE2wtlibClient.java
+index 0bf4268..eb42056 100644
+--- a/src/main/java/de/mari_023/ae2wtlib/AE2wtlibClient.java
++++ b/src/main/java/de/mari_023/ae2wtlib/AE2wtlibClient.java
+@@ -1,27 +1,73 @@
+ package de.mari_023.ae2wtlib;
+ 
+ import net.minecraft.client.Minecraft;
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
++import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.ModContainer;
++import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.fml.common.Mod;
+ import net.neoforged.fml.config.ModConfig;
++import net.neoforged.neoforge.client.event.ClientTickEvent;
+ import net.neoforged.neoforge.client.event.InputEvent;
+ import net.neoforged.neoforge.client.gui.ConfigurationScreen;
+ import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
++import net.neoforged.neoforge.registries.RegisterEvent;
++
++import appeng.client.InitScreens;
+ 
+ import de.mari_023.ae2wtlib.api.AE2wtlibAPI;
+ import de.mari_023.ae2wtlib.api.terminal.ItemWUT;
+ import de.mari_023.ae2wtlib.networking.CycleTerminalPacket;
++import de.mari_023.ae2wtlib.wat.WATMenu;
++import de.mari_023.ae2wtlib.wat.WATScreen;
+ import de.mari_023.ae2wtlib.wct.CraftingTerminalHandler;
++import de.mari_023.ae2wtlib.wct.TrashMenu;
++import de.mari_023.ae2wtlib.wct.TrashScreen;
++import de.mari_023.ae2wtlib.wct.WCTMenu;
++import de.mari_023.ae2wtlib.wct.WCTScreen;
++import de.mari_023.ae2wtlib.wct.magnet_card.MagnetMenu;
++import de.mari_023.ae2wtlib.wct.magnet_card.MagnetScreen;
++import de.mari_023.ae2wtlib.wet.WETMenu;
++import de.mari_023.ae2wtlib.wet.WETScreen;
+ 
+ @Mod(value = AE2wtlibAPI.MOD_NAME, dist = Dist.CLIENT)
++@EventBusSubscriber(modid = AE2wtlibAPI.MOD_NAME, value = Dist.CLIENT)
+ public class AE2wtlibClient {
+     public AE2wtlibClient(IEventBus modEventBus, ModContainer modContainer) {
+         modContainer.registerConfig(ModConfig.Type.CLIENT, AE2wtlibClientConfig.SPEC,
+                 AE2wtlibAPI.MOD_NAME + "-client.toml");
+         modContainer.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
++        modEventBus.addListener(AE2wtlibClient::registerScreens);
++    }
++
++    public static void registerScreens(RegisterEvent event) {
++        event.register(ClientRegistries.MENU_SCREEN, helper -> {
++            InitScreens.ScreenRegistrar registrar = (type, constructor) -> helper
++                    .register(BuiltInRegistries.MENU.getKey(type), constructor);
++
++            InitScreens.register(registrar, WCTMenu.TYPE, WCTScreen::new,
++                    "/screens/wtlib/wireless_crafting_terminal.json");
++            InitScreens.register(registrar, WETMenu.TYPE, WETScreen::new,
++                    "/screens/wtlib/wireless_pattern_encoding_terminal.json");
++            InitScreens.register(registrar, WATMenu.TYPE, WATScreen::new,
++                    "/screens/wtlib/wireless_pattern_access_terminal.json");
++            InitScreens.register(registrar, MagnetMenu.TYPE, MagnetScreen::new, "/screens/wtlib/magnet.json");
++            InitScreens.register(registrar, TrashMenu.TYPE, TrashScreen::new, "/screens/wtlib/trash.json");
++        });
++    }
++
++    @SubscribeEvent
++    public static void handle(ClientTickEvent.Post event) {
++        clientTick();
++    }
++
++    @SubscribeEvent
++    public static void handle(InputEvent.MouseScrollingEvent event) {
++        mouseScroll(event);
+     }
+ 
+     public static void clientTick() {
+diff --git a/src/main/java/de/mari_023/ae2wtlib/AE2wtlibForge.java b/src/main/java/de/mari_023/ae2wtlib/AE2wtlibForge.java
+index 1386734..0a7c681 100644
+--- a/src/main/java/de/mari_023/ae2wtlib/AE2wtlibForge.java
++++ b/src/main/java/de/mari_023/ae2wtlib/AE2wtlibForge.java
+@@ -16,8 +16,6 @@ import net.neoforged.fml.config.ModConfig;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+-import net.neoforged.neoforge.client.event.ClientTickEvent;
+-import net.neoforged.neoforge.client.event.InputEvent;
+ import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+ import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
+ import net.neoforged.neoforge.event.entity.player.ArrowLooseEvent;
+@@ -67,7 +65,6 @@ public class AE2wtlibForge {
+             registerS2C(registrar, UpdateRestockPacket.ID, UpdateRestockPacket.STREAM_CODEC);
+             registerS2C(registrar, RestockAmountPacket.ID, RestockAmountPacket.STREAM_CODEC);
+         });
+-        modEventBus.addListener(AE2wtlib::registerScreens);
+         modEventBus.addListener((RegisterCapabilitiesEvent event) -> {
+             registerPowerStorageItem(event, AE2wtlibItems.UNIVERSAL_TERMINAL.asItem());
+             registerPowerStorageItem(event, AE2wtlibItems.PATTERN_ACCESS_TERMINAL.asItem());
+@@ -162,14 +159,4 @@ public class AE2wtlibForge {
+         AE2wtlibEvents.restock(player, projectile, projectile, (_) -> {
+         });
+     }
+-
+-    @SubscribeEvent
+-    public static void handle(ClientTickEvent.Post event) {
+-        AE2wtlibClient.clientTick();
+-    }
+-
+-    @SubscribeEvent
+-    public static void handle(InputEvent.MouseScrollingEvent event) {
+-        AE2wtlibClient.mouseScroll(event);
+-    }
+ }
+diff --git a/src/main/resources/ae2wtlib.mixins.json b/src/main/resources/ae2wtlib.mixins.json
+index 1e4d7d6..269ec86 100644
+--- a/src/main/resources/ae2wtlib.mixins.json
++++ b/src/main/resources/ae2wtlib.mixins.json
+@@ -2,7 +2,7 @@
+   "required": true,
+   "minVersion": "0.8",
+   "package": "de.mari_023.ae2wtlib.mixin",
+-  "compatibilityLevel": "JAVA_21",
++  "compatibilityLevel": "JAVA_25",
+   "mixins": [
+     "AEItemsMixin",
+     "ServerGamePacketListenerImplMixin",

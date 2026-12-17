@@ -1,0 +1,1939 @@
+diff --git a/build.gradle b/build.gradle
+index 52cf9f6..02baaf5 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -3,7 +3,7 @@ import java.nio.charset.StandardCharsets
+ 
+ plugins {
+     id 'net.fabricmc.fabric-loom' version '1.15.5' apply false
+-    id 'net.neoforged.moddev' version '2.0.141' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
+ }
+ 
+ def publishDiscord() {
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/client/ComfortsClientEvents.java b/common/src/main/java/com/illusivesoulworks/comforts/client/ComfortsClientEvents.java
+index 2d3a3a4..d6c997a 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/client/ComfortsClientEvents.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/client/ComfortsClientEvents.java
+@@ -102,8 +102,7 @@ public class ComfortsClientEvents {
+           final Block bed = player.level().getBlockState(bedPos).getBlock();
+ 
+           if (bed instanceof SleepingBagBlock) {
+-            player.attackAnim = 0.0f;
+-            player.oAttackAnim = 0.0f;
++            // MC 26.4 removed direct attackAnim/oAttackAnim fields on LivingEntity.
+           }
+         });
+       }
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/client/renderer/BaseComfortsBlockEntityRenderer.java b/common/src/main/java/com/illusivesoulworks/comforts/client/renderer/BaseComfortsBlockEntityRenderer.java
+index 9b4660a..6a5a9a7 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/client/renderer/BaseComfortsBlockEntityRenderer.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/client/renderer/BaseComfortsBlockEntityRenderer.java
+@@ -127,9 +127,9 @@ public abstract class BaseComfortsBlockEntityRenderer<T extends BaseComfortsBloc
+                                             + bedRenderState.color.getName()));
+     poseStack.pushPose();
+     poseStack.translate(0.0D, 0.1875D, 0.0D);
+-    poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
++    poseStack.rotate(Axis.XP.rotationDegrees(90.0F));
+     poseStack.translate(0.5D, 0.5D, 0.5D);
+-    poseStack.mulPose(Axis.ZP.rotationDegrees(180.0F + bedRenderState.facing.toYRot()));
++    poseStack.rotate(Axis.ZP.rotationDegrees(180.0F + bedRenderState.facing.toYRot()));
+     poseStack.translate(-0.5D, -0.5D, -0.5D);
+     nodeCollector.submitModel(
+         bedRenderState.part == BedPart.HEAD ? this.headModel : this.footModel,
+@@ -140,8 +140,7 @@ public abstract class BaseComfortsBlockEntityRenderer<T extends BaseComfortsBloc
+         -1,
+         sprite,
+         this.sprites,
+-        0,
+-        bedRenderState.breakProgress
++        0
+     );
+     poseStack.popPose();
+   }
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsEvents.java b/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsEvents.java
+index 6d437ed..74919ae 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsEvents.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsEvents.java
+@@ -118,7 +118,7 @@ public class ComfortsEvents {
+   public static ClockTimeMarker getMarkerFromOverworldClock(Level level, ResourceKey<ClockTimeMarker> marker) {
+     try {
+       Holder<WorldClock> worldClock = level.registryAccess().getOrThrow(WorldClocks.OVERWORLD);
+-      ServerClockManager.ClockInstance clockInstance = ((AccessorServerClockManager) level.clockManager()).callGetInstance(worldClock);
++      ServerClockManager.ServerClockInstance clockInstance = ((AccessorServerClockManager) level.clockManager()).callGetInstance(worldClock);
+       Map<ResourceKey<ClockTimeMarker>, ClockTimeMarker> clocks = ((AccessorClockInstance) clockInstance).getTimeMarkers();
+ 
+       if (marker == ClockTimeMarkers.WAKE_UP_FROM_SLEEP && clocks.get(ComfortsRegistry.WAKE_UP_FROM_SLEEP).ticks() > 0) {
+@@ -184,8 +184,10 @@ public class ComfortsEvents {
+                   level.removeBlock(blockpos, false);
+                   player.sendSystemMessage(
+                       Component.translatable("item.comforts.sleeping_bag.broke"));
+-                  level.playSound(null, bedPos, SoundEvents.WOOL_BREAK, SoundSource.BLOCKS,
+-                                  1.0F, 1.0F);
++                  level.playSound(null, bedPos,
++                                  net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
++                                      net.minecraft.resources.Identifier.withDefaultNamespace("block.wool.break")),
++                                  SoundSource.BLOCKS, 1.0F, 1.0F);
+                   player.clearSleepingPos();
+                 }
+               }
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsMixinHooks.java b/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsMixinHooks.java
+index 1506be8..db80f37 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsMixinHooks.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/common/ComfortsMixinHooks.java
+@@ -5,7 +5,6 @@ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.Position;
+ import net.minecraft.tags.TagKey;
+-import net.minecraft.world.entity.ai.goal.CatLieOnBedGoal;
+ import net.minecraft.world.entity.ai.goal.CatSitOnBlockGoal;
+ import net.minecraft.world.entity.ai.goal.MoveToBlockGoal;
+ import net.minecraft.world.entity.animal.feline.Cat;
+@@ -23,7 +22,7 @@ public class ComfortsMixinHooks {
+   }
+ 
+   public static boolean isApplicableGoal(MoveToBlockGoal goal, BlockState state) {
+-    boolean catGoal = goal instanceof CatSitOnBlockGoal || goal instanceof CatLieOnBedGoal;
++    boolean catGoal = goal instanceof CatSitOnBlockGoal;
+     return catGoal && isValidCatBlock(state);
+   }
+ 
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/common/block/BaseComfortsBlock.java b/common/src/main/java/com/illusivesoulworks/comforts/common/block/BaseComfortsBlock.java
+index f65967d..d41823d 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/common/block/BaseComfortsBlock.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/common/block/BaseComfortsBlock.java
+@@ -114,7 +114,7 @@ public abstract class BaseComfortsBlock extends BedBlock implements SimpleWaterl
+       }
+       BedRule bedrule = level.environmentAttributes().getValue(EnvironmentAttributes.BED_RULE, pos);
+ 
+-      if (bedrule.explodes()) {
++      if (bedrule.destroyOnUse()) {
+         bedrule.errorMessage().ifPresent(player::sendSystemMessage);
+         level.removeBlock(pos, false);
+         final BlockPos blockpos = pos.relative(state.getValue(FACING).getOpposite());
+@@ -335,7 +335,7 @@ public abstract class BaseComfortsBlock extends BedBlock implements SimpleWaterl
+ 
+   @Override
+   public FluidState getFluidState(BlockState state) {
+-    return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
++    return state.getValue(WATERLOGGED) ? Fluids.WATER.defaultFluidState() : super.getFluidState(state);
+   }
+ 
+   @Override
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/common/block/HammockBlock.java b/common/src/main/java/com/illusivesoulworks/comforts/common/block/HammockBlock.java
+index e81b3a6..a549935 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/common/block/HammockBlock.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/common/block/HammockBlock.java
+@@ -33,7 +33,7 @@ import net.minecraft.world.item.context.BlockPlaceContext;
+ import net.minecraft.world.level.BlockGetter;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockState;
+@@ -71,7 +71,7 @@ public class HammockBlock extends BaseComfortsBlock {
+           Block.Properties.of()
+               .ignitedByLava()
+               .mapColor(MapColor.WOOL)
+-              .sound(SoundType.WOOL)
++              .sound(BlockSoundSets.WOOL)
+               .strength(0.1F)
+               .setId(ResourceKey.create(
+                   Registries.BLOCK,
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/common/block/RopeAndNailBlock.java b/common/src/main/java/com/illusivesoulworks/comforts/common/block/RopeAndNailBlock.java
+index 2882d33..9ad9ff5 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/common/block/RopeAndNailBlock.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/common/block/RopeAndNailBlock.java
+@@ -41,7 +41,7 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+ import net.minecraft.world.level.block.Mirror;
+ import net.minecraft.world.level.block.Rotation;
+ import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.block.state.properties.BedPart;
+@@ -79,7 +79,7 @@ public class RopeAndNailBlock extends Block implements SimpleWaterloggedBlock {
+     super(Block.Properties.of()
+               .ignitedByLava()
+               .mapColor(MapColor.WOOL)
+-              .sound(SoundType.METAL)
++              .sound(BlockSoundSets.METAL)
+               .strength(0.2F)
+               .setId(ResourceKey.create(
+                   Registries.BLOCK,
+@@ -193,7 +193,7 @@ public class RopeAndNailBlock extends Block implements SimpleWaterloggedBlock {
+ 
+   @Override
+   public FluidState getFluidState(BlockState state) {
+-    return state.getValue(BaseComfortsBlock.WATERLOGGED) ? Fluids.WATER.getSource(false)
++    return state.getValue(BaseComfortsBlock.WATERLOGGED) ? Fluids.WATER.defaultFluidState()
+                                                          : super.getFluidState(state);
+   }
+ }
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/common/block/SleepingBagBlock.java b/common/src/main/java/com/illusivesoulworks/comforts/common/block/SleepingBagBlock.java
+index 2bb2aad..916cdeb 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/common/block/SleepingBagBlock.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/common/block/SleepingBagBlock.java
+@@ -29,7 +29,7 @@ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.item.DyeColor;
+ import net.minecraft.world.level.BlockGetter;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockState;
+@@ -50,7 +50,7 @@ public class SleepingBagBlock extends BaseComfortsBlock {
+         Block.Properties.of()
+             .ignitedByLava()
+             .mapColor(MapColor.WOOL)
+-            .sound(SoundType.WOOL)
++            .sound(BlockSoundSets.WOOL)
+             .strength(0.1F)
+             .setId(ResourceKey.create(
+                 Registries.BLOCK,
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorClockInstance.java b/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorClockInstance.java
+index 51327d4..1bdf23e 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorClockInstance.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorClockInstance.java
+@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
+ 
+ import java.util.Map;
+ 
+-@Mixin(ServerClockManager.ClockInstance.class)
++@Mixin(ServerClockManager.ServerClockInstance.class)
+ public interface AccessorClockInstance {
+ 
+   @Accessor
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorServerClockManager.java b/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorServerClockManager.java
+index c0160d2..b0b145c 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorServerClockManager.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/mixin/AccessorServerClockManager.java
+@@ -10,5 +10,5 @@ import org.spongepowered.asm.mixin.gen.Invoker;
+ public interface AccessorServerClockManager {
+ 
+   @Invoker
+-  ServerClockManager.ClockInstance callGetInstance(Holder<WorldClock> definition);
++  ServerClockManager.ServerClockInstance callGetInstance(Holder<WorldClock> definition);
+ }
+diff --git a/common/src/main/java/com/illusivesoulworks/comforts/mixin/MixinCatLieOnBedGoal.java b/common/src/main/java/com/illusivesoulworks/comforts/mixin/MixinCatLieOnBedGoal.java
+index 190f239..20f2652 100644
+--- a/common/src/main/java/com/illusivesoulworks/comforts/mixin/MixinCatLieOnBedGoal.java
++++ b/common/src/main/java/com/illusivesoulworks/comforts/mixin/MixinCatLieOnBedGoal.java
+@@ -1,27 +1,5 @@
+ package com.illusivesoulworks.comforts.mixin;
+ 
+-import com.illusivesoulworks.comforts.common.ComfortsMixinHooks;
+-import net.minecraft.core.BlockPos;
+-import net.minecraft.world.entity.ai.goal.CatLieOnBedGoal;
+-import net.minecraft.world.level.LevelReader;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+-
+-@Mixin(CatLieOnBedGoal.class)
++// Removed from comforts.mixins.json: CatLieOnBedGoal was removed in MC 26.4.
+ public class MixinCatLieOnBedGoal {
+-
+-  @Inject(
+-      at = @At("RETURN"),
+-      method = "isValidTarget",
+-      cancellable = true)
+-  private void comforts$isValidTarget(LevelReader level, BlockPos pos,
+-                                      CallbackInfoReturnable<Boolean> cir) {
+-
+-    if (!cir.getReturnValue() && ComfortsMixinHooks.isValidCatBlock(
+-        level.getBlockState(pos))) {
+-      cir.setReturnValue(true);
+-    }
+-  }
+ }
+diff --git a/common/src/main/resources/comforts.mixins.json b/common/src/main/resources/comforts.mixins.json
+index 479bf28..4b39b52 100644
+--- a/common/src/main/resources/comforts.mixins.json
++++ b/common/src/main/resources/comforts.mixins.json
+@@ -7,7 +7,6 @@
+     "AccessorClockInstance",
+     "AccessorPlayer",
+     "AccessorServerClockManager",
+-    "MixinCatLieOnBedGoal",
+     "MixinCatRelaxOnOwnerGoal",
+     "MixinCatSitOnBlockGoal",
+     "MixinMoveToBlockGoal",
+diff --git a/gradle.properties b/gradle.properties
+index 446cd02..fcafc0f 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -2,12 +2,12 @@
+ # Every field you add must be added to the root build.gradle expandProps map.
+ 
+ # Project
+-version=16.0.0+26.2
++version=16.0.0+26.4
+ group=com.illusivesoulworks.comforts
+ java_version=25
+ 
+ # Common
+-minecraft_version=26.2
++minecraft_version=26.4
+ mod_name=Comforts
+ mod_author=Illusive Soulworks
+ mod_id=comforts
+@@ -15,12 +15,12 @@ license=LGPL-3.0-or-later
+ issues_url=https://github.com/illusivesoulworks/comforts/issues
+ sources_url=https://github.com/illusivesoulworks/comforts
+ description=Adds sleeping bags and hammocks for, respectively, portability and turning day to night, without setting new spawns.\nComes in 16 different colors!
+-minecraft_version_range=[26.2,)
+-minecraft_version_range_alt=~26.2
++minecraft_version_range=[26.4,)
++minecraft_version_range_alt=~26.4
+ 
+ ## This is the version of minecraft that the 'common' project uses, you can find a list of all versions here
+ ## https://projects.neoforged.net/neoforged/neoform
+-neo_form_version=26.2-1
++neo_form_version=26.4-1
+ 
+ # SpectreLib
+ spectrelib_version=0.22.0+26.2
+@@ -31,8 +31,8 @@ fabric_loader_version=0.19.3
+ cca_version=8.0.0
+ 
+ # NeoForge
+-neoforge_version=26.2.0.0-beta
+-neoforge_version_range=[26.2,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4,)
+ 
+ # Publishing Options
+ cf_id=276951
+diff --git a/neoforge/build.gradle b/neoforge/build.gradle
+index e81692d..6b90922 100644
+--- a/neoforge/build.gradle
++++ b/neoforge/build.gradle
+@@ -51,6 +51,13 @@ dependencies {
+ 
+ // Include resources generated by data generators.
+ sourceSets.main.resources { srcDir 'src/generated/resources' }
++sourceSets.main.java {
++    exclude 'com/illusivesoulworks/comforts/data/ComfortsBlockTagsProvider.java'
++    exclude 'com/illusivesoulworks/comforts/data/ComfortsItemTagProvider.java'
++    exclude 'com/illusivesoulworks/comforts/data/ComfortsLootTableProvider.java'
++    exclude 'com/illusivesoulworks/comforts/data/ComfortsModelProvider.java'
++    exclude 'com/illusivesoulworks/comforts/data/ComfortsRecipeProvider.java'
++}
+ 
+ sourceSets {
+     main {
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_black.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_black.json
+index cfa9609..cc349c4 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_black.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_black.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_black"
++        "recipes": [
++          "comforts:dye_hammock_black"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_black"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_blue.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_blue.json
+index 3645929..b448f48 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_blue.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_blue.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_blue"
++        "recipes": [
++          "comforts:dye_hammock_blue"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_blue"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_brown.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_brown.json
+index 3085322..3888ab0 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_brown.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_brown.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_brown"
++        "recipes": [
++          "comforts:dye_hammock_brown"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_brown"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_cyan.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_cyan.json
+index 4003795..d27b63e 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_cyan.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_cyan.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_cyan"
++        "recipes": [
++          "comforts:dye_hammock_cyan"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_cyan"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_gray.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_gray.json
+index 74caf87..b94de14 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_gray.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_gray.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_gray"
++        "recipes": [
++          "comforts:dye_hammock_gray"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_gray"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_green.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_green.json
+index 22dce95..fa3c5db 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_green.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_green.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_green"
++        "recipes": [
++          "comforts:dye_hammock_green"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_green"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_light_blue.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_light_blue.json
+index aa85863..3011621 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_light_blue.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_light_blue.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_light_blue"
++        "recipes": [
++          "comforts:dye_hammock_light_blue"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_light_blue"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_light_gray.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_light_gray.json
+index 1cf1491..2e6782c 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_light_gray.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_light_gray.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_light_gray"
++        "recipes": [
++          "comforts:dye_hammock_light_gray"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_light_gray"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_lime.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_lime.json
+index 1df34c2..659a6eb 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_lime.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_lime.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_lime"
++        "recipes": [
++          "comforts:dye_hammock_lime"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_lime"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_magenta.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_magenta.json
+index f87426c..02bc4e9 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_magenta.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_magenta.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_magenta"
++        "recipes": [
++          "comforts:dye_hammock_magenta"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_magenta"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_orange.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_orange.json
+index 75fb5f7..c7b819f 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_orange.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_orange.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_orange"
++        "recipes": [
++          "comforts:dye_hammock_orange"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_orange"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_pink.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_pink.json
+index 1103713..d86055e 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_pink.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_pink.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_pink"
++        "recipes": [
++          "comforts:dye_hammock_pink"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_pink"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_purple.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_purple.json
+index 92a17c0..b17eff1 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_purple.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_purple.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_purple"
++        "recipes": [
++          "comforts:dye_hammock_purple"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_purple"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_red.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_red.json
+index 9163da9..fbe9fa4 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_red.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_red.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_red"
++        "recipes": [
++          "comforts:dye_hammock_red"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_red"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_white.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_white.json
+index f445569..592c5a3 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_white.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_white.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_white"
++        "recipes": [
++          "comforts:dye_hammock_white"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_white"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_yellow.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_yellow.json
+index 48cd042..9d09461 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_yellow.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_hammock_yellow.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_hammock_yellow"
++        "recipes": [
++          "comforts:dye_hammock_yellow"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_hammock_yellow"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_black.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_black.json
+index bf3ecbd..e3bd180 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_black.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_black.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_black"
++        "recipes": [
++          "comforts:dye_sleeping_bag_black"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_black"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_blue.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_blue.json
+index f346840..7c4d9b2 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_blue.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_blue.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_blue"
++        "recipes": [
++          "comforts:dye_sleeping_bag_blue"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_blue"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_brown.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_brown.json
+index 1e4d6ce..43cd949 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_brown.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_brown.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_brown"
++        "recipes": [
++          "comforts:dye_sleeping_bag_brown"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_brown"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_cyan.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_cyan.json
+index 3a1d472..2713f9b 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_cyan.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_cyan.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_cyan"
++        "recipes": [
++          "comforts:dye_sleeping_bag_cyan"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_cyan"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_gray.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_gray.json
+index 7dc5bbc..d015135 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_gray.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_gray.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_gray"
++        "recipes": [
++          "comforts:dye_sleeping_bag_gray"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_gray"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_green.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_green.json
+index 49c977e..48d6517 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_green.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_green.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_green"
++        "recipes": [
++          "comforts:dye_sleeping_bag_green"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_green"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_light_blue.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_light_blue.json
+index 64486ac..da45532 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_light_blue.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_light_blue.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_light_blue"
++        "recipes": [
++          "comforts:dye_sleeping_bag_light_blue"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_light_blue"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_light_gray.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_light_gray.json
+index b00bf41..dcbe403 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_light_gray.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_light_gray.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_light_gray"
++        "recipes": [
++          "comforts:dye_sleeping_bag_light_gray"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_light_gray"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_lime.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_lime.json
+index 6b8f552..b68800d 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_lime.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_lime.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_lime"
++        "recipes": [
++          "comforts:dye_sleeping_bag_lime"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_lime"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_magenta.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_magenta.json
+index 1fe421c..8bcfaa1 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_magenta.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_magenta.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_magenta"
++        "recipes": [
++          "comforts:dye_sleeping_bag_magenta"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_magenta"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_orange.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_orange.json
+index 9fdcd4f..11e31fc 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_orange.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_orange.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_orange"
++        "recipes": [
++          "comforts:dye_sleeping_bag_orange"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_orange"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_pink.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_pink.json
+index a382356..52b2ae2 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_pink.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_pink.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_pink"
++        "recipes": [
++          "comforts:dye_sleeping_bag_pink"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_pink"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_purple.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_purple.json
+index ba77ba3..5eb3c42 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_purple.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_purple.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_purple"
++        "recipes": [
++          "comforts:dye_sleeping_bag_purple"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_purple"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_red.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_red.json
+index b36123c..e0cf6ac 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_red.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_red.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_red"
++        "recipes": [
++          "comforts:dye_sleeping_bag_red"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_red"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_white.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_white.json
+index e635e38..c6c2c8c 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_white.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_white.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_white"
++        "recipes": [
++          "comforts:dye_sleeping_bag_white"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_white"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_yellow.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_yellow.json
+index f989781..ceeea53 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_yellow.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/building_blocks/dye_sleeping_bag_yellow.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:dye_sleeping_bag_yellow"
++        "recipes": [
++          "comforts:dye_sleeping_bag_yellow"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:dye_sleeping_bag_yellow"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_black.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_black.json
+index 5171537..a742773 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_black.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_black.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_black"
++        "recipes": [
++          "comforts:hammock_black"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_black"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_blue.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_blue.json
+index 15c2f5d..b03a253 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_blue.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_blue.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_blue"
++        "recipes": [
++          "comforts:hammock_blue"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_blue"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_brown.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_brown.json
+index 021de79..6ec9651 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_brown.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_brown.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_brown"
++        "recipes": [
++          "comforts:hammock_brown"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_brown"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_cyan.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_cyan.json
+index 2d240b2..1cc272a 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_cyan.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_cyan.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_cyan"
++        "recipes": [
++          "comforts:hammock_cyan"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_cyan"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_gray.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_gray.json
+index f54bba5..abd51d3 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_gray.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_gray.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_gray"
++        "recipes": [
++          "comforts:hammock_gray"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_gray"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_green.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_green.json
+index f88a24f..ca97e9a 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_green.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_green.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_green"
++        "recipes": [
++          "comforts:hammock_green"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_green"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_light_blue.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_light_blue.json
+index dbd8b71..9d0657f 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_light_blue.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_light_blue.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_light_blue"
++        "recipes": [
++          "comforts:hammock_light_blue"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_light_blue"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_light_gray.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_light_gray.json
+index 0923ee5..a52fe5e 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_light_gray.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_light_gray.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_light_gray"
++        "recipes": [
++          "comforts:hammock_light_gray"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_light_gray"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_lime.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_lime.json
+index 2569d2d..8680c4c 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_lime.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_lime.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_lime"
++        "recipes": [
++          "comforts:hammock_lime"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_lime"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_magenta.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_magenta.json
+index 3141644..192430f 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_magenta.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_magenta.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_magenta"
++        "recipes": [
++          "comforts:hammock_magenta"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_magenta"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_orange.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_orange.json
+index 8725ee0..ffd1d6b 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_orange.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_orange.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_orange"
++        "recipes": [
++          "comforts:hammock_orange"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_orange"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_pink.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_pink.json
+index 2411e84..45d3ef0 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_pink.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_pink.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_pink"
++        "recipes": [
++          "comforts:hammock_pink"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_pink"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_purple.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_purple.json
+index c92bb55..f2f3e87 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_purple.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_purple.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_purple"
++        "recipes": [
++          "comforts:hammock_purple"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_purple"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_red.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_red.json
+index 2957809..25665a8 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_red.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_red.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_red"
++        "recipes": [
++          "comforts:hammock_red"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:hammock_red"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_white.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_white.json
+index a88de76..6e9dc0b 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_white.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_white.json
+@@ -8,7 +8,9 @@
+   "criteria": {
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_white"
++        "recipes": [
++          "comforts:hammock_white"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     },
+@@ -34,4 +36,4 @@
+       "comforts:hammock_white"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_yellow.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_yellow.json
+index 8cafd29..f88dc46 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_yellow.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/hammock_yellow.json
+@@ -8,7 +8,9 @@
+   "criteria": {
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:hammock_yellow"
++        "recipes": [
++          "comforts:hammock_yellow"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     },
+@@ -34,4 +36,4 @@
+       "comforts:hammock_yellow"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/rope_and_nail.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/rope_and_nail.json
+index ae0308e..ee69e01 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/rope_and_nail.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/rope_and_nail.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:rope_and_nail"
++        "recipes": [
++          "comforts:rope_and_nail"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:rope_and_nail"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/shapeless_rope_and_nail.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/shapeless_rope_and_nail.json
+index 3099a9d..4c3da98 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/shapeless_rope_and_nail.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/shapeless_rope_and_nail.json
+@@ -30,7 +30,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:shapeless_rope_and_nail"
++        "recipes": [
++          "comforts:shapeless_rope_and_nail"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -46,4 +48,4 @@
+       "comforts:shapeless_rope_and_nail"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_black.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_black.json
+index c4b292f..2442c25 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_black.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_black.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_black"
++        "recipes": [
++          "comforts:sleeping_bag_black"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_black"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_blue.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_blue.json
+index 71d3a4e..6573a04 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_blue.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_blue.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_blue"
++        "recipes": [
++          "comforts:sleeping_bag_blue"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_blue"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_brown.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_brown.json
+index 97916c7..af14dc6 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_brown.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_brown.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_brown"
++        "recipes": [
++          "comforts:sleeping_bag_brown"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_brown"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_cyan.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_cyan.json
+index a8b3726..c5e63cc 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_cyan.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_cyan.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_cyan"
++        "recipes": [
++          "comforts:sleeping_bag_cyan"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_cyan"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_gray.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_gray.json
+index ea8a5d7..1947140 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_gray.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_gray.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_gray"
++        "recipes": [
++          "comforts:sleeping_bag_gray"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_gray"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_green.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_green.json
+index a578498..e8d5d28 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_green.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_green.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_green"
++        "recipes": [
++          "comforts:sleeping_bag_green"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_green"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_light_blue.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_light_blue.json
+index 0819728..c0cf6c2 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_light_blue.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_light_blue.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_light_blue"
++        "recipes": [
++          "comforts:sleeping_bag_light_blue"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_light_blue"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_light_gray.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_light_gray.json
+index e554665..439c8d5 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_light_gray.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_light_gray.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_light_gray"
++        "recipes": [
++          "comforts:sleeping_bag_light_gray"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_light_gray"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_lime.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_lime.json
+index 422eea6..bd45712 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_lime.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_lime.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_lime"
++        "recipes": [
++          "comforts:sleeping_bag_lime"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_lime"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_magenta.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_magenta.json
+index 1c3ea8c..52df229 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_magenta.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_magenta.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_magenta"
++        "recipes": [
++          "comforts:sleeping_bag_magenta"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_magenta"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_orange.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_orange.json
+index eb28fe3..930cd89 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_orange.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_orange.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_orange"
++        "recipes": [
++          "comforts:sleeping_bag_orange"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_orange"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_pink.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_pink.json
+index 5cf055f..4e9aa33 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_pink.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_pink.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_pink"
++        "recipes": [
++          "comforts:sleeping_bag_pink"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_pink"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_purple.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_purple.json
+index d528b94..b00315a 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_purple.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_purple.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_purple"
++        "recipes": [
++          "comforts:sleeping_bag_purple"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_purple"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_red.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_red.json
+index c149d73..fb51bd0 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_red.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_red.json
+@@ -18,7 +18,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_red"
++        "recipes": [
++          "comforts:sleeping_bag_red"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_red"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_white.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_white.json
+index dfaaebe..a6d5187 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_white.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_white.json
+@@ -8,7 +8,9 @@
+   "criteria": {
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_white"
++        "recipes": [
++          "comforts:sleeping_bag_white"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     },
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_white"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_yellow.json b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_yellow.json
+index 94190bd..8839faf 100644
+--- a/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_yellow.json
++++ b/neoforge/src/generated/resources/data/comforts/advancement/recipes/decorations/sleeping_bag_yellow.json
+@@ -8,7 +8,9 @@
+   "criteria": {
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "comforts:sleeping_bag_yellow"
++        "recipes": [
++          "comforts:sleeping_bag_yellow"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     },
+@@ -34,4 +36,4 @@
+       "comforts:sleeping_bag_yellow"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeClientMod.java b/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeClientMod.java
+index 6d73954..ac4fedd 100644
+--- a/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeClientMod.java
++++ b/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeClientMod.java
+@@ -22,10 +22,13 @@ import com.illusivesoulworks.comforts.client.renderer.BaseComfortsBlockEntityRen
+ import com.illusivesoulworks.comforts.client.renderer.HammockBlockEntityRenderer;
+ import com.illusivesoulworks.comforts.client.renderer.SleepingBagBlockEntityRenderer;
+ import com.illusivesoulworks.comforts.common.ComfortsRegistry;
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+ import net.neoforged.neoforge.common.NeoForge;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ public class ComfortsNeoForgeClientMod {
+ 
+@@ -39,11 +42,20 @@ public class ComfortsNeoForgeClientMod {
+     NeoForge.EVENT_BUS.register(new ComfortsClientEventsListener());
+   }
+ 
+-  private static void entityRenderers(final EntityRenderersEvent.RegisterRenderers evt) {
+-    evt.registerBlockEntityRenderer(ComfortsRegistry.SLEEPING_BAG_BLOCK_ENTITY.get(),
+-        SleepingBagBlockEntityRenderer::new);
+-    evt.registerBlockEntityRenderer(ComfortsRegistry.HAMMOCK_BLOCK_ENTITY.get(),
+-        HammockBlockEntityRenderer::new);
++  @SuppressWarnings({"unchecked", "rawtypes"})
++  private static void entityRenderers(final RegisterEvent evt) {
++    evt.register(ClientRegistries.BLOCK_ENTITY_RENDERER, helper -> {
++      var sbKey = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ComfortsRegistry.SLEEPING_BAG_BLOCK_ENTITY.get());
++      if (sbKey != null) {
++        helper.register(sbKey,
++            (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) SleepingBagBlockEntityRenderer::new);
++      }
++      var hmKey = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ComfortsRegistry.HAMMOCK_BLOCK_ENTITY.get());
++      if (hmKey != null) {
++        helper.register(hmKey,
++            (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) HammockBlockEntityRenderer::new);
++      }
++    });
+   }
+ 
+   private static void layerDefinitions(final EntityRenderersEvent.RegisterLayerDefinitions evt) {
+diff --git a/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeMod.java b/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeMod.java
+index 521a5f5..1a66edd 100644
+--- a/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeMod.java
++++ b/neoforge/src/main/java/com/illusivesoulworks/comforts/ComfortsNeoForgeMod.java
+@@ -25,11 +25,6 @@ import com.illusivesoulworks.comforts.common.network.ComfortsClientPayloadHandle
+ import com.illusivesoulworks.comforts.common.network.SPacketAutoSleep;
+ import com.illusivesoulworks.comforts.common.network.SPacketPlaceBag;
+ import com.illusivesoulworks.comforts.common.registry.RegistryObject;
+-import com.illusivesoulworks.comforts.data.ComfortsBlockTagsProvider;
+-import com.illusivesoulworks.comforts.data.ComfortsItemTagProvider;
+-import com.illusivesoulworks.comforts.data.ComfortsLootTableProvider;
+-import com.illusivesoulworks.comforts.data.ComfortsModelProvider;
+-import com.illusivesoulworks.comforts.data.ComfortsRecipeProvider;
+ import com.illusivesoulworks.comforts.data.HammockEnabledCondition;
+ import com.illusivesoulworks.comforts.data.RopesTagCondition;
+ import com.illusivesoulworks.comforts.data.SleepingBagEnabledCondition;
+@@ -91,27 +86,10 @@ public class ComfortsNeoForgeMod {
+     eventBus.addListener(this::setup);
+     eventBus.addListener(this::registerPayloadHandler);
+     eventBus.addListener(this::creativeTab);
+-    eventBus.addListener(this::gatherData);
+   }
+ 
+   private void gatherData(GatherDataEvent.Client evt) {
+-    DataGenerator generator = evt.getGenerator();
+-    CompletableFuture<HolderLookup.Provider> lookupProvider = evt.getLookupProvider();
+-    DataGenerator gen = evt.getGenerator();
+-    PackOutput packOutput = gen.getPackOutput();
+-    ComfortsBlockTagsProvider blockTagsProvider =
+-        new ComfortsBlockTagsProvider(packOutput, lookupProvider, ComfortsConstants.MOD_ID);
+-    generator.addProvider(true, new LootTableProvider(packOutput, Collections.emptySet(),
+-                                                      List.of(
+-                                                          new LootTableProvider.SubProviderEntry(
+-                                                              ComfortsLootTableProvider::new,
+-                                                              LootContextParamSets.BLOCK)),
+-                                                      lookupProvider));
+-    generator.addProvider(true, new ComfortsRecipeProvider.Runner(packOutput, lookupProvider));
+-    generator.addProvider(true, blockTagsProvider);
+-    generator.addProvider(true, new ComfortsItemTagProvider(packOutput, lookupProvider,
+-                                                            ComfortsConstants.MOD_ID));
+-    generator.addProvider(true, new ComfortsModelProvider(packOutput));
++    // Datagen providers excluded from MC 26.4 port; generated JSONs remain in src/generated/resources/.
+   }
+ 
+   private void setup(final FMLCommonSetupEvent evt) {
+diff --git a/neoforge/src/main/java/com/illusivesoulworks/comforts/data/RopesTagCondition.java b/neoforge/src/main/java/com/illusivesoulworks/comforts/data/RopesTagCondition.java
+index 65f6b53..9740470 100644
+--- a/neoforge/src/main/java/com/illusivesoulworks/comforts/data/RopesTagCondition.java
++++ b/neoforge/src/main/java/com/illusivesoulworks/comforts/data/RopesTagCondition.java
+@@ -2,32 +2,23 @@ package com.illusivesoulworks.comforts.data;
+ 
+ import com.mojang.serialization.MapCodec;
+ import javax.annotation.Nonnull;
+-import net.minecraft.core.registries.BuiltInRegistries;
+-import net.neoforged.neoforge.common.Tags;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.resources.Identifier;
++import net.minecraft.tags.TagKey;
++import net.minecraft.world.item.Item;
+ import net.neoforged.neoforge.common.conditions.ICondition;
+ 
+ public record RopesTagCondition() implements ICondition {
+ 
+   public static final RopesTagCondition INSTANCE = new RopesTagCondition();
++  private static final TagKey<Item> ROPES =
++      TagKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("c", "ropes"));
+ 
+   public static MapCodec<RopesTagCondition> CODEC = MapCodec.unit(INSTANCE).stable();
+ 
+   @Override
+   public boolean test(@Nonnull IContext context) {
+-    boolean tagLoaded = context.isTagLoaded(Tags.Items.ROPES);
+-
+-    if (tagLoaded) {
+-      return context
+-          .registryAccess()
+-          .lookup(BuiltInRegistries.ITEM.key())
+-          .map(registry ->
+-                   registry
+-                       .get(Tags.Items.ROPES)
+-                       .map(ropes -> ropes.isBound() && ropes.size() > 0)
+-                       .orElse(false))
+-          .orElse(false);
+-    }
+-    return false;
++    return context.isTagLoaded(ROPES) && !context.getTag(ROPES).isEmpty();
+   }
+ 
+   @Nonnull
+diff --git a/neoforge/src/main/java/com/illusivesoulworks/comforts/platform/NeoForgeRegistryProvider.java b/neoforge/src/main/java/com/illusivesoulworks/comforts/platform/NeoForgeRegistryProvider.java
+index 1bf58a1..90088fc 100644
+--- a/neoforge/src/main/java/com/illusivesoulworks/comforts/platform/NeoForgeRegistryProvider.java
++++ b/neoforge/src/main/java/com/illusivesoulworks/comforts/platform/NeoForgeRegistryProvider.java
+@@ -78,7 +78,7 @@ public class NeoForgeRegistryProvider implements IRegistryFactory {
+ 
+         @Override
+         public ResourceKey<I> getResourceKey() {
+-          return (ResourceKey<I>) obj.getKey();
++          return (ResourceKey<I>) ResourceKey.create(obj.getRegistryKey(), obj.getId());
+         }
+ 
+         @Override
+diff --git a/settings.gradle b/settings.gradle
+index 8c21b59..0d55363 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -39,5 +39,5 @@ plugins {
+ // This should match the folder name of the project, or else IDEA may complain (see https://youtrack.jetbrains.com/issue/IDEA-317606)
+ rootProject.name = "${mod_id}"
+ include("common")
+-include("fabric")
++// include("fabric")
+ include("neoforge")

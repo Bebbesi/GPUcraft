@@ -1,0 +1,721 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index d620689..1620be3 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -1,7 +1,7 @@
+ plugins {
+     id("idea")
+     id("java-library")
+-    id("net.neoforged.moddev") version "2.0.78"
++    id("net.neoforged.moddev") version "2.0.150"
+ }
+ 
+ tasks.named<Wrapper>("wrapper").configure {
+@@ -27,15 +27,10 @@ base {
+     archivesName = "mekanismcurios"
+ }
+ 
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+ neoForge {
+     version = neoVersion
+-
+-    parchment {
+-        mappingsVersion = parchmentMappingsVersion
+-        minecraftVersion = parchmentMinecraftVersion
+-    }
+     
+     accessTransformers.files.setFrom("src/main/resources/META-INF/accesstransformer.cfg")
+ 
+@@ -81,11 +76,10 @@ repositories {
+ }
+ 
+ dependencies {
+-    compileOnly("mekanism:Mekanism:$minecraftVersion-$mekanismVersion:api")
+-    compileOnly("mekanism:Mekanism:$minecraftVersion-$mekanismVersion")
+-    compileOnly("top.theillusivec4.curios:curios-neoforge:$curiosVersion+$minecraftVersion:api")
+-    localRuntime("mekanism:Mekanism:$minecraftVersion-$mekanismVersion")
+-    runtimeOnly("top.theillusivec4.curios:curios-neoforge:$curiosVersion+$minecraftVersion")
++    compileOnly(files(
++        "C:/Users/SHC/Desktop/bebbe/_build/port-26-jars/Mekanism-26.4-10.8.0.homebaked.jar",
++        "C:/Users/SHC/Desktop/bebbe/_build/port-26-bump-jars/curios-neoforge-18.0.0-beta.2+26.4.jar"
++    ))
+ }
+ 
+ tasks.processResources {
+diff --git a/gradle.properties b/gradle.properties
+index 490a7e1..0756c03 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,23 +1,23 @@
+ # Gradle Properties
+ org.gradle.jvmargs=-Xmx5G
+-org.gradle.daemon=true
++org.gradle.daemon=false
+ org.gradle.parallel=true
+ org.gradle.caching=true
+ org.gradle.configuration-cache=true
+ 
+ # Minecraft Properties
+-minecraftVersion=1.21.1
+-parchmentMinecraftVersion=1.21.1
++minecraftVersion=26.4
++parchmentMinecraftVersion=26.4
+ parchmentMappingsVersion=2024.11.17
+ 
+ # NeoForge Properties
+-neoVersion=21.1.159
+-neoVersionRange=[21.1.0,)
+-loaderVersionRange=[4,)
++neoVersion=26.4.0.32-beta
++neoVersionRange=[26.4.0,)
++loaderVersionRange=[13,)
+ 
+ ## Mod Properties
+ modVersion=1.2.2
+-mekanismVersion=10.7.13.78
++mekanismVersion=10.8.0
+ mekanismVersionRange=[10,)
+-curiosVersion=9.4.2
+-curiosVersionRange=[9,)
++curiosVersion=18.0.0
++curiosVersionRange=[18.0.0-beta,)
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/MekanismCurios.java b/src/main/java/dev/tonimatas/mekanismcurios/MekanismCurios.java
+index 8867361..e9ff973 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/MekanismCurios.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/MekanismCurios.java
+@@ -6,6 +6,7 @@ import dev.tonimatas.mekanismcurios.networking.OpenSlotActionPacket;
+ import dev.tonimatas.mekanismcurios.networking.QuickTeleportActionPacket;
+ import dev.tonimatas.mekanismcurios.util.CuriosSlots;
+ import mekanism.common.registries.MekanismItems;
++import mekanism.common.util.ItemAccessUtils;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Player;
+@@ -18,6 +19,8 @@ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+ import net.neoforged.neoforge.network.handling.MainThreadPayloadHandler;
+ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
++import net.neoforged.neoforge.transfer.item.ItemResource;
+ import org.slf4j.Logger;
+ import top.theillusivec4.curios.api.CuriosApi;
+ import top.theillusivec4.curios.api.CuriosCapability;
+@@ -73,6 +76,15 @@ public class MekanismCurios {
+         }
+     }
+ 
++    public static ItemAccess getHandOrCuriosItemAccess(Player player, InteractionHand hand) {
++        if (hand == null) {
++            ItemStack curiosStack = MekanismCurios.getSlot(player);
++            return ItemAccessUtils.sideEffectFreeAccess(ItemResource.of(curiosStack));
++        } else {
++            return ItemAccessUtils.playerHandAccess(player, hand);
++        }
++    }
++
+     public static SlotResult getCuriosSlot(Player player, SlotContext slotContext) {
+         Optional<ICuriosItemHandler> curiosInventory = CuriosApi.getCuriosInventory(player);
+         return curiosInventory.flatMap(iCuriosItemHandler -> iCuriosItemHandler.findCurio(slotContext.identifier(), slotContext.index())).orElse(null);
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/MekanismCuriosClient.java b/src/main/java/dev/tonimatas/mekanismcurios/MekanismCuriosClient.java
+index b93077e..1974acf 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/MekanismCuriosClient.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/MekanismCuriosClient.java
+@@ -9,7 +9,7 @@ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.neoforge.client.event.ClientTickEvent;
+ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+-import net.neoforged.neoforge.network.PacketDistributor;
++import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+ 
+ public class MekanismCuriosClient {
+     @EventBusSubscriber(modid = MekanismCurios.MODID, value = Dist.CLIENT)
+@@ -17,20 +17,20 @@ public class MekanismCuriosClient {
+         @SubscribeEvent
+         public static void onClientTick(ClientTickEvent.Post event) {
+             while (KeyBinding.PORTABLE_QIO_MAPPING.get().consumeClick()) {
+-                PacketDistributor.sendToServer(new OpenSlotActionPacket(CuriosSlots.QIO));
++                ClientPacketDistributor.sendToServer(new OpenSlotActionPacket(CuriosSlots.QIO));
+             }
+ 
+             while (KeyBinding.PORTABLE_TELEPORTER_MAPPING.get().consumeClick()) {
+-                PacketDistributor.sendToServer(new OpenSlotActionPacket(CuriosSlots.TELEPORTER));
++                ClientPacketDistributor.sendToServer(new OpenSlotActionPacket(CuriosSlots.TELEPORTER));
+             }
+ 
+             while (KeyBinding.QUICK_TELEPORT_MAPPING.get().consumeClick()) {
+-            PacketDistributor.sendToServer(new QuickTeleportActionPacket());
++                ClientPacketDistributor.sendToServer(new QuickTeleportActionPacket());
+             }
+         }
+     }
+     
+-    @EventBusSubscriber(modid = MekanismCurios.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
++    @EventBusSubscriber(modid = MekanismCurios.MODID, value = Dist.CLIENT)
+     public static class ClientModBusEvents {
+         @SubscribeEvent
+         public static void onKeyRegister(RegisterKeyMappingsEvent event) {
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/ContainerTypeRegistryObjectMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/ContainerTypeRegistryObjectMixin.java
+index 2802458..6e36126 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/ContainerTypeRegistryObjectMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/ContainerTypeRegistryObjectMixin.java
+@@ -1,17 +1,26 @@
+ package dev.tonimatas.mekanismcurios.mixins;
+ 
+-import mekanism.common.registration.impl.ContainerTypeRegistryObject;
++import mekanism.common.inventory.container.ItemContainerProvider;
+ import net.minecraft.network.FriendlyByteBuf;
+ import net.minecraft.network.RegistryFriendlyByteBuf;
++import net.minecraft.network.codec.StreamCodec;
++import net.minecraft.world.InteractionHand;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+-@Mixin(ContainerTypeRegistryObject.class)
++// Mekanism 10.8 (MC 26.4) moved InteractionHand encoding from ContainerTypeRegistryObject.lambda$tryOpenGui$0
++// to ItemContainerProvider.writeClientSideData via ItemContainerProvider.ITEM_DATA (InteractionHand.STREAM_CODEC).
++@Mixin(ItemContainerProvider.class)
+ public class ContainerTypeRegistryObjectMixin {
+-    @Redirect(method = "lambda$tryOpenGui$0", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/RegistryFriendlyByteBuf;writeEnum(Ljava/lang/Enum;)Lnet/minecraft/network/FriendlyByteBuf;"))
+-    private static FriendlyByteBuf mci$tryOpenGui(RegistryFriendlyByteBuf instance, Enum<?> anEnum) {
+-        instance.writeNullable(anEnum, FriendlyByteBuf::writeEnum);
+-        return instance;
++    @Redirect(
++            method = "writeClientSideData",
++            at = @At(
++                    value = "INVOKE",
++                    target = "Lnet/minecraft/network/codec/StreamCodec;encode(Ljava/lang/Object;Ljava/lang/Object;)V"
++            )
++    )
++    private void mci$writeClientSideData(StreamCodec<Object, Object> codec, Object buf, Object hand) {
++        ((RegistryFriendlyByteBuf) buf).writeNullable((InteractionHand) hand, FriendlyByteBuf::writeEnum);
+     }
+ }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/ItemSecurityUtilsMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/ItemSecurityUtilsMixin.java
+index 292f6bb..84cab87 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/ItemSecurityUtilsMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/ItemSecurityUtilsMixin.java
+@@ -4,15 +4,15 @@ import dev.tonimatas.mekanismcurios.MekanismCurios;
+ import mekanism.common.lib.security.ItemSecurityUtils;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Player;
+-import net.minecraft.world.item.ItemStack;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+ @Mixin(ItemSecurityUtils.class)
+ public class ItemSecurityUtilsMixin {
+-    @Redirect(method = "claimOrOpenGui", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;"))
+-    private ItemStack mci$claimOrOpenGui$getItemInHand(Player instance, InteractionHand interactionHand) {
+-        return MekanismCurios.getHandOrCuriosItem(instance, interactionHand);
++    @Redirect(method = "claimOrOpenGui", at = @At(value = "INVOKE", target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"))
++    private ItemAccess mci$claimOrOpenGui$playerHandAccess(Player instance, InteractionHand interactionHand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(instance, interactionHand);
+     }
+ }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerMixin.java
+index 37bcd95..667600d 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerMixin.java
+@@ -7,6 +7,7 @@ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Shadow;
+@@ -21,13 +22,15 @@ public class MekanismItemContainerMixin {
+     @Final
+     protected InteractionHand hand;
+ 
+-    @Shadow protected ItemStack stack;
++    @Shadow
++    @Final
++    protected ItemAccess itemAccess;
+ 
+     @Inject(method = "stillValid", at = @At("HEAD"), cancellable = true)
+     private void mci$stillValid(Player player, CallbackInfoReturnable<Boolean> cir) {
+         if (this.hand == null) {
+             ItemStack curiosStack = MekanismCurios.getSlot(player);
+-            boolean validCurios = !curiosStack.isEmpty() && (curiosStack.is(this.stack.getItem()));
++            boolean validCurios = !curiosStack.isEmpty() && curiosStack.is(this.itemAccess.getResource().getItem());
+             cir.setReturnValue(validCurios);
+         }
+     }
+@@ -36,7 +39,7 @@ public class MekanismItemContainerMixin {
+     private void mci$addInventorySlots(Inventory inventory, CallbackInfo ci) {
+         if (this.hand == null) {
+             for (int i = 0; i < Inventory.getSelectionSize(); i++) {
+-                if (i != inventory.selected) {
++                if (i != inventory.getSelectedSlot()) {
+                     int index = i;
+                     ((MekanismItemContainer) (Object) this).track(SyncableItemStack.create(() -> inventory.getItem(index), item -> inventory.setItem(index, item)));
+                 }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerTypeMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerTypeMixin.java
+index d001aad..b78d7a8 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerTypeMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/MekanismItemContainerTypeMixin.java
+@@ -1,27 +1,83 @@
+ package dev.tonimatas.mekanismcurios.mixins;
+ 
++import dev.tonimatas.mekanismcurios.MekanismCurios;
+ import mekanism.common.inventory.container.type.MekanismItemContainerType;
+-import net.minecraft.network.FriendlyByteBuf;
+ import net.minecraft.network.RegistryFriendlyByteBuf;
++import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.player.Player;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Redirect;
+ 
++// Mekanism 10.8 (MC 26.4) decodes InteractionHand via ItemContainerProvider.ITEM_DATA.decode(buf),
++// renamed lambda$qioDashboard$3 to lambda$qioDashboard$1, and uses ItemAccessUtils.playerHandAccess.
+ @Mixin(MekanismItemContainerType.class)
+ public class MekanismItemContainerTypeMixin {
+-    @Redirect(method = "lambda$item$0", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/RegistryFriendlyByteBuf;readEnum(Ljava/lang/Class;)Ljava/lang/Enum;"))
+-    private static Enum<?> mci$item$0(RegistryFriendlyByteBuf instance, Class<FriendlyByteBuf> aClass) {
+-        return instance.readNullable(b -> b.readEnum(InteractionHand.class));
++    @Redirect(
++            method = "lambda$item$0",
++            at = @At(
++                    value = "INVOKE",
++                    target = "Lnet/minecraft/network/codec/StreamCodec;decode(Ljava/lang/Object;)Ljava/lang/Object;"
++            )
++    )
++    private static Object mci$item$0(StreamCodec<?, ?> codec, Object buf) {
++        return ((RegistryFriendlyByteBuf) buf).readNullable(b -> b.readEnum(InteractionHand.class));
+     }
+ 
+-    @Redirect(method = "lambda$item$1", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/RegistryFriendlyByteBuf;readEnum(Ljava/lang/Class;)Ljava/lang/Enum;"))
+-    private static Enum<?> mci$item$1(RegistryFriendlyByteBuf instance, Class<FriendlyByteBuf> aClass) {
+-        return instance.readNullable(b -> b.readEnum(InteractionHand.class));
++    @Redirect(
++            method = "lambda$item$0",
++            at = @At(
++                    value = "INVOKE",
++                    target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"
++            )
++    )
++    private static ItemAccess mci$item$0$access(Player player, InteractionHand hand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(player, hand);
+     }
+-    
+-    @Redirect(method = "lambda$qioDashboard$3", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/RegistryFriendlyByteBuf;readEnum(Ljava/lang/Class;)Ljava/lang/Enum;"))
+-    private static Enum<?> mci$qioDashboard(RegistryFriendlyByteBuf instance, Class<FriendlyByteBuf> aClass) {
+-        return instance.readNullable(b -> b.readEnum(InteractionHand.class));
++
++    @Redirect(
++            method = "lambda$item$1",
++            at = @At(
++                    value = "INVOKE",
++                    target = "Lnet/minecraft/network/codec/StreamCodec;decode(Ljava/lang/Object;)Ljava/lang/Object;"
++            )
++    )
++    private static Object mci$item$1(StreamCodec<?, ?> codec, Object buf) {
++        return ((RegistryFriendlyByteBuf) buf).readNullable(b -> b.readEnum(InteractionHand.class));
++    }
++
++    @Redirect(
++            method = "lambda$item$1",
++            at = @At(
++                    value = "INVOKE",
++                    target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"
++            )
++    )
++    private static ItemAccess mci$item$1$access(Player player, InteractionHand hand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(player, hand);
++    }
++
++    @Redirect(
++            method = "lambda$qioDashboard$1",
++            at = @At(
++                    value = "INVOKE",
++                    target = "Lnet/minecraft/network/codec/StreamCodec;decode(Ljava/lang/Object;)Ljava/lang/Object;"
++            )
++    )
++    private static Object mci$qioDashboard(StreamCodec<?, ?> codec, Object buf) {
++        return ((RegistryFriendlyByteBuf) buf).readNullable(b -> b.readEnum(InteractionHand.class));
++    }
++
++    @Redirect(
++            method = "lambda$qioDashboard$1",
++            at = @At(
++                    value = "INVOKE",
++                    target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"
++            )
++    )
++    private static ItemAccess mci$qioDashboard$access(Player player, InteractionHand hand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(player, hand);
+     }
+ }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemButtonPressMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemButtonPressMixin.java
+index 3a036d3..2dfeebd 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemButtonPressMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemButtonPressMixin.java
+@@ -2,25 +2,17 @@ package dev.tonimatas.mekanismcurios.mixins;
+ 
+ import dev.tonimatas.mekanismcurios.MekanismCurios;
+ import mekanism.common.network.to_server.button.PacketItemButtonPress;
+-import net.minecraft.network.FriendlyByteBuf;
+-import net.minecraft.network.RegistryFriendlyByteBuf;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Player;
+-import net.minecraft.world.item.ItemStack;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+ @Mixin(PacketItemButtonPress.class)
+ public class PacketItemButtonPressMixin {
+-    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;"))
+-    private ItemStack mci$handle$getItemInHand(Player instance, InteractionHand interactionHand) {
+-        return MekanismCurios.getHandOrCuriosItem(instance, interactionHand);
+-    }
+-
+-    @Redirect(method = "lambda$handle$0", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/RegistryFriendlyByteBuf;writeEnum(Ljava/lang/Enum;)Lnet/minecraft/network/FriendlyByteBuf;"))
+-    private FriendlyByteBuf mci$tryOpenGui(RegistryFriendlyByteBuf instance, Enum<?> anEnum) {
+-        instance.writeNullable(anEnum, FriendlyByteBuf::writeEnum);
+-        return instance;
++    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"))
++    private ItemAccess mci$handle$playerHandAccess(Player instance, InteractionHand interactionHand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(instance, interactionHand);
+     }
+ }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemGuiInteractMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemGuiInteractMixin.java
+index cc71bf7..550c5a8 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemGuiInteractMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketItemGuiInteractMixin.java
+@@ -4,15 +4,15 @@ import dev.tonimatas.mekanismcurios.MekanismCurios;
+ import mekanism.common.network.to_server.PacketItemGuiInteract;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Player;
+-import net.minecraft.world.item.ItemStack;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+ @Mixin(PacketItemGuiInteract.class)
+ public class PacketItemGuiInteractMixin {
+-    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;"))
+-    private ItemStack mci$handle$getItemInHand(Player instance, InteractionHand interactionHand) {
+-        return MekanismCurios.getHandOrCuriosItem(instance, interactionHand);
++    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"))
++    private ItemAccess mci$handle$playerHandAccess(Player instance, InteractionHand interactionHand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(instance, interactionHand);
+     }
+ }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketPortableTeleporterTeleportMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketPortableTeleporterTeleportMixin.java
+index e0e3208..9a8f222 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketPortableTeleporterTeleportMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketPortableTeleporterTeleportMixin.java
+@@ -2,17 +2,17 @@ package dev.tonimatas.mekanismcurios.mixins;
+ 
+ import dev.tonimatas.mekanismcurios.MekanismCurios;
+ import mekanism.common.network.to_server.PacketPortableTeleporterTeleport;
+-import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.InteractionHand;
+-import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.entity.player.Player;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+ @Mixin(PacketPortableTeleporterTeleport.class)
+ public class PacketPortableTeleporterTeleportMixin {
+-    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;"))
+-    private ItemStack mci$handle$getItemInHand(ServerPlayer instance, InteractionHand interactionHand) {
+-        return MekanismCurios.getHandOrCuriosItem(instance, interactionHand);
++    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"))
++    private ItemAccess mci$handle$playerHandAccess(Player instance, InteractionHand interactionHand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(instance, interactionHand);
+     }
+ }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketSetItemFrequencyMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketSetItemFrequencyMixin.java
+index cd2f9ee..8cab34c 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketSetItemFrequencyMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PacketSetItemFrequencyMixin.java
+@@ -4,15 +4,15 @@ import dev.tonimatas.mekanismcurios.MekanismCurios;
+ import mekanism.common.network.to_server.frequency.PacketSetItemFrequency;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Player;
+-import net.minecraft.world.item.ItemStack;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Redirect;
+ 
+ @Mixin(PacketSetItemFrequency.class)
+ public class PacketSetItemFrequencyMixin {
+-    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;"))
+-    private ItemStack getItemInHand(Player instance, InteractionHand interactionHand) {
+-        return MekanismCurios.getHandOrCuriosItem(instance, interactionHand);
++    @Redirect(method = "handle", at = @At(value = "INVOKE", target = "Lmekanism/common/util/ItemAccessUtils;playerHandAccess(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/neoforged/neoforge/transfer/access/ItemAccess;"))
++    private ItemAccess mci$handle$playerHandAccess(Player instance, InteractionHand interactionHand) {
++        return MekanismCurios.getHandOrCuriosItemAccess(instance, interactionHand);
+     }
+ }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PortableQIODashboardContainerMixin.java b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PortableQIODashboardContainerMixin.java
+index 0172ca9..bf6d12f 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/mixins/PortableQIODashboardContainerMixin.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/mixins/PortableQIODashboardContainerMixin.java
+@@ -7,6 +7,7 @@ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Shadow;
+@@ -19,13 +20,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ public abstract class PortableQIODashboardContainerMixin {
+     @Shadow @Final protected InteractionHand hand;
+ 
+-    @Shadow protected ItemStack stack;
++    @Shadow @Final protected ItemAccess itemAccess;
+ 
+     @Inject(method = "stillValid", at = @At("HEAD"), cancellable = true)
+     private void mci$stillValid(Player player, CallbackInfoReturnable<Boolean> cir) {
+         if (this.hand == null) {
+             ItemStack curiosStack = MekanismCurios.getSlot(player);
+-            boolean validCurios = !curiosStack.isEmpty() && (curiosStack.is(this.stack.getItem()));
++            boolean validCurios = !curiosStack.isEmpty() && curiosStack.is(this.itemAccess.getResource().getItem());
+             cir.setReturnValue(validCurios);
+         }
+     }
+@@ -35,9 +36,6 @@ public abstract class PortableQIODashboardContainerMixin {
+         if (this.hand == null) {
+             ((PortableQIODashboardContainer) (Object) this).track(SyncableItemStack.create(() -> MekanismCurios.getSlot(inv.player), item -> {
+                 MekanismCurios.setSlot(inv.player, item);
+-                if (stack.is(item.getItem())) {
+-                    stack = item;
+-                }
+             }));
+         }
+     }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/networking/OpenSlotActionPacket.java b/src/main/java/dev/tonimatas/mekanismcurios/networking/OpenSlotActionPacket.java
+index ebc8e78..09eeec5 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/networking/OpenSlotActionPacket.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/networking/OpenSlotActionPacket.java
+@@ -8,7 +8,7 @@ import mekanism.common.lib.security.ItemSecurityUtils;
+ import net.minecraft.network.FriendlyByteBuf;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.Level;
+@@ -17,7 +17,7 @@ import org.jetbrains.annotations.NotNull;
+ 
+ public record OpenSlotActionPacket(CuriosSlots slot) implements CustomPacketPayload {
+     public static final Type<OpenSlotActionPacket> TYPE = 
+-            new Type<>(ResourceLocation.fromNamespaceAndPath(MekanismCurios.MODID, "portable_qio_packet"));
++            new Type<>(Identifier.fromNamespaceAndPath(MekanismCurios.MODID, "portable_qio_packet"));
+ 
+     public static final StreamCodec<FriendlyByteBuf, OpenSlotActionPacket> STREAM_CODEC = StreamCodec.composite(
+             CuriosSlots.CURIOS_SLOT_STREAM_CODEC, OpenSlotActionPacket::slot,
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/networking/QuickTeleportActionPacket.java b/src/main/java/dev/tonimatas/mekanismcurios/networking/QuickTeleportActionPacket.java
+index a78a7b1..9de4b3a 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/networking/QuickTeleportActionPacket.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/networking/QuickTeleportActionPacket.java
+@@ -2,20 +2,18 @@ package dev.tonimatas.mekanismcurios.networking;
+ 
+ import dev.tonimatas.mekanismcurios.MekanismCurios;
+ import dev.tonimatas.mekanismcurios.util.CuriosSlots;
+-import mekanism.api.Action;
+-import mekanism.api.AutomationType;
+-import mekanism.api.energy.IEnergyContainer;
+ import mekanism.api.event.MekanismTeleportEvent;
+-import mekanism.common.attachments.FrequencyAware;
++import mekanism.common.capabilities.Capabilities;
++import mekanism.common.capabilities.proxy.AutomatedEnergyHandler;
++import mekanism.common.component.FrequencyAware;
+ import mekanism.common.content.teleporter.TeleporterFrequency;
+ import mekanism.common.item.ItemPortableTeleporter;
+ import mekanism.common.lib.frequency.Frequency;
+-import mekanism.common.lib.frequency.FrequencyType;
++import mekanism.common.lib.frequency.FrequencyTypes;
+ import mekanism.common.network.PacketUtils;
+ import mekanism.common.network.to_client.PacketPortalFX;
+ import mekanism.common.registries.MekanismDataComponents;
+ import mekanism.common.tile.TileEntityTeleporter;
+-import mekanism.common.util.StorageUtils;
+ import mekanism.common.util.WorldUtils;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.core.BlockPos;
+@@ -25,21 +23,25 @@ import net.minecraft.network.FriendlyByteBuf;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.MinecraftServer;
++import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.sounds.SoundSource;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.Level;
+-import net.minecraft.world.level.portal.DimensionTransition;
++import net.minecraft.world.level.portal.TeleportTransition;
+ import net.neoforged.neoforge.common.NeoForge;
+ import net.neoforged.neoforge.network.handling.IPayloadContext;
++import net.neoforged.neoforge.transfer.access.ItemAccess;
++import net.neoforged.neoforge.transfer.energy.EnergyHandler;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
+ import org.jetbrains.annotations.NotNull;
+ 
+ public record QuickTeleportActionPacket() implements CustomPacketPayload {
+     public static final Type<QuickTeleportActionPacket> TYPE =
+-            new Type<>(ResourceLocation.fromNamespaceAndPath(MekanismCurios.MODID, "quick_teleport_action_packet"));
++            new Type<>(Identifier.fromNamespaceAndPath(MekanismCurios.MODID, "quick_teleport_action_packet"));
+ 
+     public static final StreamCodec<FriendlyByteBuf, QuickTeleportActionPacket> STREAM_CODEC = StreamCodec.unit(new QuickTeleportActionPacket());
+     
+@@ -63,42 +65,37 @@ public record QuickTeleportActionPacket() implements CustomPacketPayload {
+                     return;
+                 }
+                 
+-                TeleporterFrequency found = FrequencyType.TELEPORTER.getFrequency(identity, player.getUUID());
++                TeleporterFrequency found = FrequencyTypes.TELEPORTER.getFrequency(identity, player.getUUID());
+                 if (found == null) {
+                     return;
+                 }
+                 GlobalPos coords = found.getClosestCoords(GlobalPos.of(player.level().dimension(), player.blockPosition()));
+                 if (coords != null) {
+                     MinecraftServer server = player.level().getServer();
+-                    Level teleWorld = server == null ? null : server.getLevel(coords.dimension());
++                    ServerLevel teleWorld = server == null ? null : server.getLevel(coords.dimension());
+                     TileEntityTeleporter teleporter = WorldUtils.getTileEntity(TileEntityTeleporter.class, teleWorld, coords.pos());
+-                    if (teleporter != null) {
+-                        long energyCost;
+-                        Runnable energyExtraction = null;
+-                        if (!player.isCreative()) {
+-                            energyCost = TileEntityTeleporter.calculateEnergyCost(player, teleWorld, coords);
+-                            IEnergyContainer energyContainer = StorageUtils.getEnergyContainer(stack, 0);
+-                            if (energyContainer == null || energyContainer.extract(energyCost, Action.SIMULATE, AutomationType.MANUAL) < energyCost) {
+-                                player.sendSystemMessage(Component.translatable("key.mekanismcurios.quickteleport.noenergy").withStyle(ChatFormatting.RED));
+-                                return;
++                    if (teleporter != null && teleWorld != null) {
++                        ItemAccess itemAccess = ItemAccess.forStack(stack);
++                        try (Transaction tx = Transaction.openRoot()) {
++                            int energyCost;
++                            if (!player.isCreative()) {
++                                energyCost = TileEntityTeleporter.calculateEnergyCost(player, teleWorld, coords, false);
++                                EnergyHandler energyHandler = AutomatedEnergyHandler.manual(Capabilities.ENERGY.getCapability(itemAccess));
++                                if (energyHandler == null || energyHandler.extract(energyCost, tx) < energyCost) {
++                                    player.sendSystemMessage(Component.translatable("key.mekanismcurios.quickteleport.noenergy").withStyle(ChatFormatting.RED));
++                                    return;
++                                }
++                            } else {
++                                energyCost = 0;
+                             }
+-                            energyExtraction = () -> energyContainer.extract(energyCost, Action.EXECUTE, AutomationType.MANUAL);
+-                        } else {
+-                            energyCost = 0L;
+-                        }
+-                        //TODO: Figure out what this try catch is meant to be catching as I don't see much of a reason for it to exist
+-                        try {
+                             teleporter.didTeleport.add(player.getUUID());
+                             teleporter.teleDelay = 5;
+                             BlockPos teleporterTargetPos = teleporter.getTeleporterTargetPos();
+-                            MekanismTeleportEvent.PortableTeleporter event = new MekanismTeleportEvent.PortableTeleporter(player, teleporterTargetPos, coords.dimension(), stack, energyCost);
++                            MekanismTeleportEvent.PortableTeleporter event = new MekanismTeleportEvent.PortableTeleporter(player, teleporterTargetPos, teleWorld, itemAccess, energyCost);
+                             if (NeoForge.EVENT_BUS.post(event).isCanceled()) {
+-                                //Fail if the event was cancelled
+                                 return;
+                             }
+-                            if (energyExtraction != null) {
+-                                energyExtraction.run();
+-                            }
++                            tx.commit();
+                             player.connection.aboveGroundTickCount = 0;
+                             player.closeContainer();
+                             PacketUtils.sendToAllTracking(new PacketPortalFX(player.blockPosition()), player.level(), coords.pos());
+@@ -109,9 +106,8 @@ public record QuickTeleportActionPacket() implements CustomPacketPayload {
+                             double oldY = player.getY();
+                             double oldZ = player.getZ();
+                             Level oldWorld = player.level();
+-                            TileEntityTeleporter.teleportEntityTo(player, teleWorld, teleporter, event, false, DimensionTransition.DO_NOTHING);
++                            TileEntityTeleporter.teleportEntityTo(player, teleWorld, teleporter, event, false, TeleportTransition.DO_NOTHING);
+                             if (player.level() != oldWorld || player.distanceToSqr(oldX, oldY, oldZ) >= 25) {
+-                                //If the player teleported over 5 blocks, play the sound at both the destination and the source
+                                 oldWorld.playSound(null, oldX, oldY, oldZ, SoundEvents.PLAYER_TELEPORT, SoundSource.PLAYERS);
+                             }
+                             player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PLAYER_TELEPORT, SoundSource.PLAYERS);
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/util/CuriosSlots.java b/src/main/java/dev/tonimatas/mekanismcurios/util/CuriosSlots.java
+index f9d2945..1ddeba0 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/util/CuriosSlots.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/util/CuriosSlots.java
+@@ -1,8 +1,8 @@
+ package dev.tonimatas.mekanismcurios.util;
+ 
+ import dev.tonimatas.mekanismcurios.MekanismCurios;
+-import io.netty.buffer.ByteBuf;
+-import mekanism.common.network.PacketUtils;
++import net.minecraft.network.FriendlyByteBuf;
++import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
+ import mekanism.common.registries.MekanismItems;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.world.entity.player.Player;
+@@ -27,5 +27,5 @@ public enum CuriosSlots {
+         return MekanismCurios.getCuriosSlot(player, slotContext).stack();
+     }
+ 
+-    public static final StreamCodec<ByteBuf, CuriosSlots> CURIOS_SLOT_STREAM_CODEC = PacketUtils.enumCodec(CuriosSlots.class);
++    public static final StreamCodec<FriendlyByteBuf, CuriosSlots> CURIOS_SLOT_STREAM_CODEC = NeoForgeStreamCodecs.enumCodec(CuriosSlots.class);
+ }
+diff --git a/src/main/java/dev/tonimatas/mekanismcurios/util/KeyBinding.java b/src/main/java/dev/tonimatas/mekanismcurios/util/KeyBinding.java
+index fc4c936..329d75a 100644
+--- a/src/main/java/dev/tonimatas/mekanismcurios/util/KeyBinding.java
++++ b/src/main/java/dev/tonimatas/mekanismcurios/util/KeyBinding.java
+@@ -1,21 +1,22 @@
+ package dev.tonimatas.mekanismcurios.util;
+ 
+ import com.mojang.blaze3d.platform.InputConstants;
++import dev.tonimatas.mekanismcurios.MekanismCurios;
+ import net.minecraft.client.KeyMapping;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.neoforge.client.settings.KeyConflictContext;
+ import net.neoforged.neoforge.common.util.Lazy;
+-import org.lwjgl.glfw.GLFW;
+ 
+ public class KeyBinding {
+-    public static final String KEY_CATEGORY = "key.categories.mekanismcurios";
++    public static final KeyMapping.Category KEY_CATEGORY = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MekanismCurios.MODID, "main"));
+     public static final String KEY_PORTABLE_QIO = "key.mekanismcurios.protableqio";
+     public static final String KEY_PORTABLE_TELEPORTER = "key.mekanismcurios.portableteleporter";
+     public static final String KEY_QUICK_TELEPORT = "key.mekanismcurios.quickteleport";
+     
+     public static final Lazy<KeyMapping> PORTABLE_QIO_MAPPING = Lazy.of(() -> new KeyMapping(KEY_PORTABLE_QIO, 
+-            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y, KEY_CATEGORY));
++            KeyConflictContext.IN_GAME, InputConstants.Type.KEYBOARD, InputConstants.KEY_Y, KEY_CATEGORY));
+     public static final Lazy<KeyMapping> PORTABLE_TELEPORTER_MAPPING = Lazy.of(() -> new KeyMapping(KEY_PORTABLE_TELEPORTER,
+-            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_U, KEY_CATEGORY));
++            KeyConflictContext.IN_GAME, InputConstants.Type.KEYBOARD, InputConstants.KEY_U, KEY_CATEGORY));
+     public static final Lazy<KeyMapping> QUICK_TELEPORT_MAPPING = Lazy.of(() -> new KeyMapping(KEY_QUICK_TELEPORT,
+-            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I, KEY_CATEGORY));
++            KeyConflictContext.IN_GAME, InputConstants.Type.KEYBOARD, InputConstants.KEY_I, KEY_CATEGORY));
+ }
+diff --git a/src/main/resources/mekanismcurios.mixins.json b/src/main/resources/mekanismcurios.mixins.json
+index 8609d41..44f98e6 100644
+--- a/src/main/resources/mekanismcurios.mixins.json
++++ b/src/main/resources/mekanismcurios.mixins.json
+@@ -15,7 +15,6 @@
+     "PacketItemGuiInteractMixin",
+     "PacketPortableTeleporterTeleportMixin",
+     "PacketSetItemFrequencyMixin",
+-    "PacketUtilsMixin",
+     "PlayerMixin",
+     "PortableQIODashboardContainerMixin"
+   ]

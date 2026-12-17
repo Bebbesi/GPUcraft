@@ -1,0 +1,1432 @@
+diff --git a/build.gradle b/build.gradle
+index 019a45c..6c7d867 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,91 +1,62 @@
+ plugins {
+-    id "architectury-plugin" version "3.4-SNAPSHOT"
+-    id "dev.architectury.loom" version "1.10-SNAPSHOT" apply false
+-
+-    //Publishing
+-    id 'com.matthewprenger.cursegradle' version '1.4.0' apply false
+-    id "com.modrinth.minotaur" version "2.7.4" apply false
+-    id 'com.github.johnrengelman.shadow' version '8.1.1' apply false
++    id 'java-library'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+-architectury {
+-    minecraft = rootProject.minecraft_version
+-}
++group = maven_group
++version = "${mod_version}+mc${minecraft_version}-neoforge"
+ 
+-project.mod_version = mod_version + "+" + minecraft_version
++base {
++    archivesName = "${archives_base_name}-neoforge-${minecraft_version}"
++}
+ 
+-allprojects {
+-    apply plugin: "java"
+-    apply plugin: "architectury-plugin"
+-    apply plugin: "maven-publish"
++java {
++    toolchain.languageVersion = JavaLanguageVersion.of(25)
++}
+ 
+-    group = rootProject.maven_group
+-    archivesBaseName = rootProject.archives_base_name
+-    version = rootProject.mod_version
++sourceSets.main {
++    java.srcDirs = [
++            'coreLib/src/main/java',
++            'minecraft/common/src/main/java',
++            'minecraft/forge/src/main/java'
++    ]
++    resources.srcDirs = [
++            'coreLib/src/main/resources',
++            'minecraft/common/src/main/resources',
++            'minecraft/forge/src/main/resources'
++    ]
++    resources.exclude('architectury.common.json', 'playerAnimator.accesswidener', 'playerAnimator-common.refmap.json')
++}
+ 
+-    repositories {
+-        maven { url "https://maven.neoforged.net/releases" }
+-        mavenCentral()
+-        maven {
+-            name 'KosmX\'s maven'
+-            url 'https://maven.kosmx.dev/'
++neoForge {
++    version = neoforge_version
++    mods {
++        playeranimator {
++            sourceSet sourceSets.main
+         }
+-        exclusiveContent {
+-            forRepository {
+-                maven {
+-                    name = "Modrinth"
+-                    url = "https://api.modrinth.com/maven"
+-                }
+-            }
+-            filter {
+-                includeGroup "maven.modrinth"
+-            }
+-        }
+-    }
+-
+-    dependencies {
+-        compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
+-    }
+-
+-    tasks.withType(JavaCompile) {
+-        options.encoding = "UTF-8"
+-        options.release = 21
+-    }
+-
+-    java {
+-        withSourcesJar()
+     }
+ }
+ 
+-ext.ENV = System.getenv()
+-
+-ext.cfType = ENV.RELEASE_TYPE ? ENV.RELEASE_TYPE : "alpha"
+-ext.changes = ENV.CHANGELOG ? ENV.CHANGELOG.replaceAll("\\\\n", "\n") : ""
+-ext.ENV = System.getenv()
+-boolean upload = ENV.UPLOAD_TO_PORTAL ? ENV.UPLOAD_TO_PORTAL == "true" : false
++repositories {
++    mavenCentral()
++    maven { url = uri('https://maven.kosmx.dev/') }
++    maven { url = uri('https://repo.spongepowered.org/repository/maven-public') }
++}
+ 
+-ext.keysExists = ENV.KOSMX_MAVEN_USER != null || project.getGradle().getStartParameter().isDryRun()
++dependencies {
++    compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
++    compileOnly 'org.jetbrains:annotations:26.0.2'
++    compileOnly 'org.projectlombok:lombok:1.18.42'
++    annotationProcessor 'org.projectlombok:lombok:1.18.42'
++}
+ 
+-if(keysExists) {
+-    project.ext.keys = new Properties()
+-    if (project.getGradle().getStartParameter().isDryRun()) {
+-        println("Dry run, loading publish scripts")
+-        //All of these are fake, don't waste your time with it. (Copied from API docs and random generated)
+-        project.ext.keys.modrinth_token = "gho_pJ9dGXVKpfzZp4PUHSxYEq9hjk0h288Gwj4S"
+-        project.ext.keys.curseforge_key = "00000000-0000-0000-0000-000000000000"
+-        project.ext.keys.kosmx_maven = "V2h5IGRpZCB5b3UgZGVjb2RlIGl0PyAg"
+-        project.ext.keys.kosmx_maven_user = "username"
+-    } else {
+-        println("Keys loaded, loading publish scripts")
+-        project.ext.keys.modrinth_token = ENV.MODRINTH_TOKEN
+-        project.ext.keys.curseforge_key = ENV.CURSEFORGE_TOKEN
+-        project.ext.keys.kosmx_maven = ENV.KOSMX_MAVEN_TOKEN
+-        project.ext.keys.kosmx_maven_user = ENV.KOSMX_MAVEN_USER
++processResources {
++    inputs.property 'version', project.version
++    filesMatching('META-INF/neoforge.mods.toml') {
++        expand version: project.version
+     }
++}
+ 
+-    publish {
+-        if (upload) {
+-            finalizedBy(':minecraft:publishMod')
+-        }
+-    }
+-}
+\ No newline at end of file
++tasks.withType(JavaCompile).configureEach {
++    options.encoding = 'UTF-8'
++}
+diff --git a/coreLib/src/main/java/dev/kosmx/playerAnim/api/IPlayer.java b/coreLib/src/main/java/dev/kosmx/playerAnim/api/IPlayer.java
+index 37d831a..4734a41 100644
+--- a/coreLib/src/main/java/dev/kosmx/playerAnim/api/IPlayer.java
++++ b/coreLib/src/main/java/dev/kosmx/playerAnim/api/IPlayer.java
+@@ -4,7 +4,7 @@ import dev.kosmx.playerAnim.api.layered.AnimationStack;
+ import org.jetbrains.annotations.NotNull;
+ 
+ /**
+- * Mixed in into PlayerEntity and PlayerRenderState
++ * Mixed in into PlayerEntity and AvatarRenderState
+  */
+ public interface IPlayer {
+     /**
+diff --git a/gradle.properties b/gradle.properties
+index 12acb8e..43070ae 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,14 +1,8 @@
+-org.gradle.jvmargs=-Xmx4G
+-
+-minecraft_version=1.21.7
++org.gradle.jvmargs=-Xmx1536m
++org.gradle.daemon=false
+ 
++minecraft_version=26.4
++neoforge_version=26.4.0.32-beta
+ archives_base_name=player-animation-lib
+-#Major: API break, Minor: non-breaking but significant, Patch: minor bugfix/change + MC implementation fix
+ mod_version=2.0.2
+ maven_group=dev.kosmx.player-anim
+-
+-
+-fabric_loader_version=0.16.14
+-fabric_api_version=0.129.0+1.21.7
+-
+-forge_version=21.7.23-beta
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index e2847c8..c61a118 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.4.1-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/impl/IAnimatedPlayer.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/impl/IAnimatedPlayer.java
+index e28e4c5..a6af97f 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/impl/IAnimatedPlayer.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/impl/IAnimatedPlayer.java
+@@ -3,7 +3,7 @@ package dev.kosmx.playerAnim.impl;
+ import dev.kosmx.playerAnim.api.IPlayer;
+ import dev.kosmx.playerAnim.api.layered.IAnimation;
+ import dev.kosmx.playerAnim.impl.animation.AnimationApplier;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.ApiStatus;
+ import org.jetbrains.annotations.NotNull;
+ import org.jetbrains.annotations.Nullable;
+@@ -25,7 +25,7 @@ public interface IAnimatedPlayer extends IPlayer {
+      * @apiNote     This function does <strong>not</strong> register the animation, just store it.
+      */
+     @Nullable
+-    IAnimation playerAnimator_getAnimation(@NotNull ResourceLocation id);
++    IAnimation playerAnimator_getAnimation(@NotNull Identifier id);
+ 
+     /**
+      * Set an animation associated with the player
+@@ -35,5 +35,5 @@ public interface IAnimatedPlayer extends IPlayer {
+      * @return          The previously stored animation.
+      */
+     @Nullable
+-    IAnimation playerAnimator_setAnimation(@NotNull ResourceLocation id, @Nullable IAnimation animation);
++    IAnimation playerAnimator_setAnimation(@NotNull Identifier id, @Nullable IAnimation animation);
+ }
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/impl/IPlayerAnimationState.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/impl/IPlayerAnimationState.java
+index 3d6a116..695f652 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/impl/IPlayerAnimationState.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/impl/IPlayerAnimationState.java
+@@ -4,7 +4,7 @@ import dev.kosmx.playerAnim.impl.animation.AnimationApplier;
+ import org.jetbrains.annotations.NotNull;
+ 
+ /**
+- * Extension of PlayerRenderState
++ * Extension of AvatarRenderState
+  */
+ public interface IPlayerAnimationState {
+ 
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/PlayerAnimationAccess.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/PlayerAnimationAccess.java
+index d96cf31..2f92299 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/PlayerAnimationAccess.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/PlayerAnimationAccess.java
+@@ -5,14 +5,14 @@ import dev.kosmx.playerAnim.api.layered.AnimationStack;
+ import dev.kosmx.playerAnim.api.layered.IAnimation;
+ import dev.kosmx.playerAnim.core.impl.event.Event;
+ import dev.kosmx.playerAnim.impl.IAnimatedPlayer;
+-import net.fabricmc.api.EnvType;
+-import net.fabricmc.api.Environment;
++import net.neoforged.api.distmarker.Dist;
++import net.neoforged.api.distmarker.OnlyIn;
+ import net.minecraft.client.player.AbstractClientPlayer;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.NotNull;
+ import org.jetbrains.annotations.Nullable;
+ 
+-@Environment(EnvType.CLIENT)
++@OnlyIn(Dist.CLIENT)
+ public final class PlayerAnimationAccess {
+ 
+     /**
+@@ -80,7 +80,7 @@ public final class PlayerAnimationAccess {
+          * @return      animation or <code>null</code> if not exists
+          * @apiNote     This function does <strong>not</strong> register the animation, just store it.
+          */
+-        @Nullable public IAnimation get(@NotNull ResourceLocation id) {
++        @Nullable public IAnimation get(@NotNull Identifier id) {
+             return player.playerAnimator_getAnimation(id);
+         }
+ 
+@@ -91,7 +91,7 @@ public final class PlayerAnimationAccess {
+          * @param animation animation to store in the player, <code>null</code> to clear stored animation
+          * @return          The previously stored animation.
+          */
+-        @Nullable public IAnimation set(@NotNull ResourceLocation id, @Nullable IAnimation animation) {
++        @Nullable public IAnimation set(@NotNull Identifier id, @Nullable IAnimation animation) {
+             return player.playerAnimator_setAnimation(id, animation);
+         }
+     }
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/PlayerAnimationFactory.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/PlayerAnimationFactory.java
+index c874487..4c00079 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/PlayerAnimationFactory.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/PlayerAnimationFactory.java
+@@ -3,7 +3,7 @@ package dev.kosmx.playerAnim.minecraftApi;
+ import dev.kosmx.playerAnim.api.layered.AnimationStack;
+ import dev.kosmx.playerAnim.api.layered.IAnimation;
+ import net.minecraft.client.player.AbstractClientPlayer;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.ApiStatus;
+ import org.jetbrains.annotations.NotNull;
+ import org.jetbrains.annotations.Nullable;
+@@ -37,15 +37,15 @@ public interface PlayerAnimationFactory {
+          * @param priority animation priority
+          * @param factory  animation factory
+          */
+-        public void registerFactory(@Nullable ResourceLocation id, int priority, @NotNull PlayerAnimationFactory factory) {
++        public void registerFactory(@Nullable Identifier id, int priority, @NotNull PlayerAnimationFactory factory) {
+             factories.add(player -> Optional.ofNullable(factory.invoke(player)).map(animation -> new DataHolder(id, priority, animation)).orElse(null));
+         }
+ 
+         @ApiStatus.Internal
+-        private record DataHolder(@Nullable ResourceLocation id, int priority, @NotNull IAnimation animation) {}
++        private record DataHolder(@Nullable Identifier id, int priority, @NotNull IAnimation animation) {}
+ 
+         @ApiStatus.Internal
+-        public void prepareAnimations(AbstractClientPlayer player, AnimationStack playerStack, Map<ResourceLocation, IAnimation> animationMap) {
++        public void prepareAnimations(AbstractClientPlayer player, AnimationStack playerStack, Map<Identifier, IAnimation> animationMap) {
+             for (Function<AbstractClientPlayer, DataHolder> factory: factories) {
+                 DataHolder dataHolder = factory.apply(player);
+                 if (dataHolder != null) {
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/PlayerAnimationRegistry.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/PlayerAnimationRegistry.java
+index 59856b2..4b3e4c9 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/PlayerAnimationRegistry.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/PlayerAnimationRegistry.java
+@@ -5,11 +5,11 @@ import com.google.gson.JsonParseException;
+ import com.mojang.serialization.JsonOps;
+ import dev.kosmx.playerAnim.api.IPlayable;
+ import dev.kosmx.playerAnim.minecraftApi.codec.AnimationCodecs;
+-import net.fabricmc.api.EnvType;
+-import net.fabricmc.api.Environment;
++import net.neoforged.api.distmarker.Dist;
++import net.neoforged.api.distmarker.OnlyIn;
+ import net.minecraft.core.RegistryAccess;
+ import net.minecraft.network.chat.ComponentSerialization;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.packs.resources.ResourceManager;
+ import net.minecraft.util.StrictJsonParser;
+ import org.jetbrains.annotations.ApiStatus;
+@@ -36,7 +36,7 @@ import java.util.Optional;
+  *   </tr>
+  * </table>
+  * <br>
+- * Use {@link PlayerAnimationRegistry#getAnimation(ResourceLocation)} to fetch an animation
++ * Use {@link PlayerAnimationRegistry#getAnimation(Identifier)} to fetch an animation
+  * <br><br>
+  * Extra animations can be added by ResourcePack(s) or other mods
+  * <br><br>
+@@ -49,10 +49,10 @@ import java.util.Optional;
+  * <code>PlayerAnimationRegistry.getAnimation(id).playAnimation()</code> <br>
+  * This change will allow more animation formats to be supported. (Don't forget, you can still wrap the unknown animation in custom wrappers :D)
+  */
+-@Environment(EnvType.CLIENT)
++@OnlyIn(Dist.CLIENT)
+ public final class PlayerAnimationRegistry {
+ 
+-    private static final HashMap<ResourceLocation, IPlayable> animations = new HashMap<>();
++    private static final HashMap<Identifier, IPlayable> animations = new HashMap<>();
+     private static final Logger logger = LoggerFactory.getLogger(PlayerAnimationRegistry.class);
+ 
+     /**
+@@ -61,7 +61,7 @@ public final class PlayerAnimationRegistry {
+      * @return animation, <code>null</code> if no animation
+      */
+     @Nullable
+-    public static IPlayable getAnimation(@NotNull ResourceLocation identifier) {
++    public static IPlayable getAnimation(@NotNull Identifier identifier) {
+         return animations.get(identifier);
+     }
+ 
+@@ -71,14 +71,14 @@ public final class PlayerAnimationRegistry {
+      * @return Optional animation
+      */
+     @NotNull
+-    public static Optional<IPlayable> getAnimationOptional(@NotNull ResourceLocation identifier) {
++    public static Optional<IPlayable> getAnimationOptional(@NotNull Identifier identifier) {
+         return Optional.ofNullable(getAnimation(identifier));
+     }
+ 
+     /**
+      * @return an unmodifiable map of all the animations
+      */
+-    public static Map<ResourceLocation, IPlayable> getAnimations() {
++    public static Map<Identifier, IPlayable> getAnimations() {
+         return Map.copyOf(animations);
+     }
+ 
+@@ -90,7 +90,7 @@ public final class PlayerAnimationRegistry {
+     @NotNull
+     public static Map<String, IPlayable> getModAnimations(@NotNull String modid) {
+         HashMap<String, IPlayable> map = new HashMap<>();
+-        for (Map.Entry<ResourceLocation, IPlayable> entry: animations.entrySet()) {
++        for (Map.Entry<Identifier, IPlayable> entry: animations.entrySet()) {
+             if (entry.getKey().getNamespace().equals(modid)) {
+                 map.put(entry.getKey().getPath(), entry.getValue());
+             }
+@@ -117,7 +117,7 @@ public final class PlayerAnimationRegistry {
+                 }
+             });
+             for(var animation: a) {
+-                animations.put(ResourceLocation.fromNamespaceAndPath(resource.getKey().getNamespace(), serializeTextToString(animation.getName())), animation);
++                animations.put(Identifier.fromNamespaceAndPath(resource.getKey().getNamespace(), serializeTextToString(animation.getName())), animation);
+             }
+         }
+         for (var resource: manager.listResources("player_animation", ignore -> true).entrySet()) {
+@@ -132,7 +132,7 @@ public final class PlayerAnimationRegistry {
+                 }
+             });
+             for(var animation: a) {
+-                animations.put(ResourceLocation.fromNamespaceAndPath(resource.getKey().getNamespace(), serializeTextToString(animation.getName())), animation);
++                animations.put(Identifier.fromNamespaceAndPath(resource.getKey().getNamespace(), serializeTextToString(animation.getName())), animation);
+             }
+         }
+     }
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/codec/AnimationCodec.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/codec/AnimationCodec.java
+index 6625e98..3b3a38f 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/codec/AnimationCodec.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/codec/AnimationCodec.java
+@@ -1,7 +1,7 @@
+ package dev.kosmx.playerAnim.minecraftApi.codec;
+ 
+ import dev.kosmx.playerAnim.api.IPlayable;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.NotNull;
+ 
+ import java.io.IOException;
+@@ -17,7 +17,7 @@ public interface AnimationCodec<T extends IPlayable> extends AnimationEncoder<T>
+      * @throws IOException if something goes wrong.
+      */
+     @Override
+-    default void encode(@NotNull OutputStream output, @NotNull ResourceLocation location, @NotNull T animation) throws IOException {
++    default void encode(@NotNull OutputStream output, @NotNull Identifier location, @NotNull T animation) throws IOException {
+         throw new UnsupportedOperationException();
+     }
+ 
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/codec/AnimationEncoder.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/codec/AnimationEncoder.java
+index 137af3d..177b8e9 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/codec/AnimationEncoder.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/codec/AnimationEncoder.java
+@@ -1,7 +1,7 @@
+ package dev.kosmx.playerAnim.minecraftApi.codec;
+ 
+ import dev.kosmx.playerAnim.api.IPlayable;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.NotNull;
+ 
+ import java.io.IOException;
+@@ -9,5 +9,5 @@ import java.io.OutputStream;
+ 
+ @FunctionalInterface
+ public interface AnimationEncoder<T extends IPlayable> {
+-    void encode(@NotNull OutputStream output, @NotNull ResourceLocation location, @NotNull T animation) throws IOException;
++    void encode(@NotNull OutputStream output, @NotNull Identifier location, @NotNull T animation) throws IOException;
+ }
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/codec/EmotecraftGsonCodec.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/codec/EmotecraftGsonCodec.java
+index 37b7a61..edd23b2 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/codec/EmotecraftGsonCodec.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/minecraftApi/codec/EmotecraftGsonCodec.java
+@@ -4,7 +4,7 @@ import com.google.gson.Gson;
+ import com.google.gson.JsonSyntaxException;
+ import dev.kosmx.playerAnim.core.data.KeyframeAnimation;
+ import dev.kosmx.playerAnim.core.data.gson.AnimationJson;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.NotNull;
+ 
+ import java.io.IOException;
+@@ -32,7 +32,7 @@ public class EmotecraftGsonCodec extends AbstractGsonCodec<KeyframeAnimation> {
+     }
+ 
+     @Override
+-    public void encode(@NotNull OutputStream output, @NotNull ResourceLocation location, @NotNull KeyframeAnimation animation) throws IOException {
++    public void encode(@NotNull OutputStream output, @NotNull Identifier location, @NotNull KeyframeAnimation animation) throws IOException {
+         try (var writer = new OutputStreamWriter(output)) {
+             writer.write(getGson().toJson(animation));
+         } catch (JsonSyntaxException e) {
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/ArmorFeatureRendererMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/ArmorFeatureRendererMixin.java
+index 927a883..d2a96df 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/ArmorFeatureRendererMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/ArmorFeatureRendererMixin.java
+@@ -1,19 +1,21 @@
+ package dev.kosmx.playerAnim.mixin;
+ 
++import com.mojang.blaze3d.vertex.PoseStack;
+ import dev.kosmx.playerAnim.api.firstPerson.FirstPersonMode;
+ import dev.kosmx.playerAnim.impl.IAnimatedPlayer;
+ import dev.kosmx.playerAnim.impl.IUpperPartHelper;
+ import dev.kosmx.playerAnim.impl.animation.AnimationApplier;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.model.HumanoidModel;
++import net.minecraft.client.renderer.SubmitNodeCollector;
++import net.minecraft.client.renderer.entity.ArmorModelSet;
+ import net.minecraft.client.renderer.entity.RenderLayerParent;
+ import net.minecraft.client.renderer.entity.layers.EquipmentLayerRenderer;
+ import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+ import net.minecraft.client.renderer.entity.layers.RenderLayer;
+ import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+-import net.minecraft.client.resources.model.ModelManager;
+ import net.minecraft.world.entity.EquipmentSlot;
+-import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.item.ItemStack;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+@@ -28,26 +30,25 @@ public abstract class ArmorFeatureRendererMixin<S extends HumanoidRenderState, M
+         super(renderLayerParent);
+     }
+ 
+-    @Inject(method = "<init>(Lnet/minecraft/client/renderer/entity/RenderLayerParent;Lnet/minecraft/client/model/HumanoidModel;Lnet/minecraft/client/model/HumanoidModel;Lnet/minecraft/client/renderer/entity/layers/EquipmentLayerRenderer;)V", at = @At("RETURN"))
+-    private void initInject(RenderLayerParent renderLayerParent, HumanoidModel humanoidModel, HumanoidModel humanoidModel2, EquipmentLayerRenderer equipmentLayerRenderer, CallbackInfo ci) {
++    @Inject(method = "<init>(Lnet/minecraft/client/renderer/entity/RenderLayerParent;Lnet/minecraft/client/renderer/entity/ArmorModelSet;Lnet/minecraft/client/renderer/entity/ArmorModelSet;Lnet/minecraft/client/renderer/entity/layers/EquipmentLayerRenderer;)V", at = @At("RETURN"))
++    private void initInject(RenderLayerParent<S, M> renderLayerParent, ArmorModelSet<A> modelSet, ArmorModelSet<A> babyModelSet, EquipmentLayerRenderer equipmentLayerRenderer, CallbackInfo ci) {
+         ((IUpperPartHelper) this).playerAnimator$setUpperPart(false);
+     }
+ 
+     @Inject(
+-            method = "setPartVisibility",
++            method = "renderArmorPiece",
+             at = @At("HEAD"),
+             cancellable = true
+     )
+-    private void modifyArmorVisibility(A humanoidModel, EquipmentSlot equipmentSlot, CallbackInfo ci) {
+-        AnimationApplier emote = ((IAnimatedPlayer) Minecraft.getInstance().player).playerAnimator_getAnimation();
+-        if (emote.isActive() && emote.getFirstPersonMode() == FirstPersonMode.THIRD_PERSON_MODEL && emote.getFirstPersonConfiguration().isShowArmor() && FirstPersonMode.isFirstPersonPass()) {
+-            humanoidModel.setAllVisible(false);
+-            if (equipmentSlot == CHEST) {
+-                humanoidModel.rightArm.visible = emote.getFirstPersonConfiguration().isShowRightArm();
+-                humanoidModel.leftArm.visible = emote.getFirstPersonConfiguration().isShowLeftArm();
+-                humanoidModel.body.visible = false;
++    private void modifyArmorVisibility(PoseStack poseStack, SubmitNodeCollector submitNodeCollector, ItemStack itemStack, EquipmentSlot equipmentSlot, int lightCoords, S state, CallbackInfo ci) {
++        if (Minecraft.getInstance().player instanceof IAnimatedPlayer player) {
++            AnimationApplier emote = player.playerAnimator_getAnimation();
++            if (emote.isActive() && emote.getFirstPersonMode() == FirstPersonMode.THIRD_PERSON_MODEL && FirstPersonMode.isFirstPersonPass()) {
++                var config = emote.getFirstPersonConfiguration();
++                if (!config.isShowArmor() || equipmentSlot != CHEST || (!config.isShowRightArm() && !config.isShowLeftArm())) {
++                    ci.cancel();
++                }
+             }
+-            ci.cancel();
+         }
+     }
+ }
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/BipedEntityModelMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/BipedEntityModelMixin.java
+index 78a7ead..bdca57a 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/BipedEntityModelMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/BipedEntityModelMixin.java
+@@ -1,15 +1,18 @@
+ package dev.kosmx.playerAnim.mixin;
+ 
++import dev.kosmx.playerAnim.api.PartKey;
+ import dev.kosmx.playerAnim.core.impl.AnimationProcessor;
+ import dev.kosmx.playerAnim.impl.IMutableModel;
++import dev.kosmx.playerAnim.impl.IPlayerAnimationState;
+ import dev.kosmx.playerAnim.impl.IUpperPartHelper;
+ import dev.kosmx.playerAnim.impl.animation.AnimationApplier;
+ import net.minecraft.client.model.EntityModel;
+ import net.minecraft.client.model.HumanoidModel;
+ import net.minecraft.client.model.geom.ModelPart;
+-import net.minecraft.client.renderer.RenderType;
++import net.minecraft.client.model.player.PlayerModel;
+ import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.client.renderer.rendertype.RenderType;
++import net.minecraft.resources.Identifier;
+ import org.jetbrains.annotations.NotNull;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -29,6 +32,21 @@ public abstract class BipedEntityModelMixin<T extends HumanoidRenderState> exten
+     @Final
+     @Shadow
+     public ModelPart leftArm;
++    @Final
++    @Shadow
++    public ModelPart rightLeg;
++    @Final
++    @Shadow
++    public ModelPart leftLeg;
++    @Final
++    @Shadow
++    public ModelPart body;
++    @Shadow
++    @Final
++    public ModelPart head;
++    @Shadow
++    @Final
++    public ModelPart hat;
+ 
+     @Unique
+     @NotNull
+@@ -39,11 +57,11 @@ public abstract class BipedEntityModelMixin<T extends HumanoidRenderState> exten
+     }
+ 
+     @Inject(method = "<init>(Lnet/minecraft/client/model/geom/ModelPart;Ljava/util/function/Function;)V", at = @At("RETURN"))
+-    private void initBend(ModelPart modelPart, Function<ResourceLocation, RenderType> function, CallbackInfo ci){
+-        ((IUpperPartHelper)rightArm).playerAnimator$setUpperPart(true);
+-        ((IUpperPartHelper)leftArm).playerAnimator$setUpperPart(true);
+-        ((IUpperPartHelper)head).playerAnimator$setUpperPart(true);
+-        ((IUpperPartHelper)hat).playerAnimator$setUpperPart(true);
++    private void initBend(ModelPart modelPart, Function<Identifier, RenderType> function, CallbackInfo ci){
++        ((IUpperPartHelper) (Object) rightArm).playerAnimator$setUpperPart(true);
++        ((IUpperPartHelper) (Object) leftArm).playerAnimator$setUpperPart(true);
++        ((IUpperPartHelper) (Object) head).playerAnimator$setUpperPart(true);
++        ((IUpperPartHelper) (Object) hat).playerAnimator$setUpperPart(true);
+     }
+ 
+     @Override
+@@ -51,16 +69,22 @@ public abstract class BipedEntityModelMixin<T extends HumanoidRenderState> exten
+         this.playerAnimator$animation = emoteSupplier;
+     }
+ 
+-    @Inject(method = "copyPropertiesTo", at = @At("RETURN"))
+-    private void copyMutatedAttributes(HumanoidModel<T> bipedEntityModel, CallbackInfo ci){
+-        ((IMutableModel) bipedEntityModel).playerAnimator$setAnimation(playerAnimator$animation);
++    @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V", at = @At("RETURN"))
++    private void applyArmorAnimation(HumanoidRenderState renderState, CallbackInfo ci) {
++        if (!((Object) this instanceof PlayerModel) && renderState instanceof IPlayerAnimationState state) {
++            AnimationApplier emote = state.playerAnimator$getAnimationApplier();
++            if (emote != null && emote.isActive()) {
++                this.playerAnimator$setAnimation(emote);
++                emote.updatePart(PartKey.HEAD, this.head);
++                this.hat.loadPose(this.head.storePose());
++                emote.updatePart(PartKey.RIGHT_ARM, this.rightArm);
++                emote.updatePart(PartKey.LEFT_ARM, this.leftArm);
++                emote.updatePart(PartKey.RIGHT_LEG, this.rightLeg);
++                emote.updatePart(PartKey.LEFT_LEG, this.leftLeg);
++                emote.updatePart(PartKey.TORSO, this.body);
++            } else {
++                this.playerAnimator$setAnimation(AnimationApplier.EMPTY);
++            }
++        }
+     }
+-
+-    @Final
+-    @Shadow public ModelPart body;
+-
+-    @Shadow @Final public ModelPart head;
+-
+-    @Shadow @Final public ModelPart hat;
+-
+ }
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/CapeLayerAccessor.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/CapeLayerAccessor.java
+index 35a1a92..9694013 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/CapeLayerAccessor.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/CapeLayerAccessor.java
+@@ -1,6 +1,6 @@
+ package dev.kosmx.playerAnim.mixin;
+ 
+-import net.minecraft.client.model.PlayerCapeModel;
++import net.minecraft.client.model.player.PlayerCapeModel;
+ import net.minecraft.client.model.geom.ModelPart;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.gen.Accessor;
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/CapeLayerMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/CapeLayerMixin.java
+index d7a18c7..248debb 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/CapeLayerMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/CapeLayerMixin.java
+@@ -10,13 +10,13 @@ import dev.kosmx.playerAnim.core.util.Vec3f;
+ import dev.kosmx.playerAnim.impl.IPlayerAnimationState;
+ import dev.kosmx.playerAnim.impl.animation.AnimationApplier;
+ import net.minecraft.client.model.HumanoidModel;
+-import net.minecraft.client.model.PlayerModel;
++import net.minecraft.client.model.player.PlayerModel;
+ import net.minecraft.client.model.geom.ModelPart;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.SubmitNodeCollector;
+ import net.minecraft.client.renderer.entity.RenderLayerParent;
+ import net.minecraft.client.renderer.entity.layers.CapeLayer;
+ import net.minecraft.client.renderer.entity.layers.RenderLayer;
+-import net.minecraft.client.renderer.entity.state.PlayerRenderState;
++import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+ import org.joml.Quaternionf;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -27,26 +27,26 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ 
+ 
+ @Mixin(CapeLayer.class)
+-public abstract class CapeLayerMixin extends RenderLayer<PlayerRenderState, PlayerModel> {
++public abstract class CapeLayerMixin extends RenderLayer<AvatarRenderState, PlayerModel> {
+ 
+-    @Shadow @Final private HumanoidModel<PlayerRenderState> model;
++    @Shadow @Final private HumanoidModel<AvatarRenderState> model;
+ 
+-    private CapeLayerMixin(RenderLayerParent<PlayerRenderState, PlayerModel> renderLayerParent, Void v) {
++    private CapeLayerMixin(RenderLayerParent<AvatarRenderState, PlayerModel> renderLayerParent, Void v) {
+         super(renderLayerParent);
+     }
+ 
+-    @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/renderer/entity/state/PlayerRenderState;FF)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/HumanoidModel;renderToBuffer(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;II)V"))
+-    private void render(PoseStack poseStack, MultiBufferSource multiBufferSource, int i, PlayerRenderState playerRenderState, float f, float g, CallbackInfo ci) {
+-        AnimationApplier emote = ((IPlayerAnimationState) playerRenderState).playerAnimator$getAnimationApplier();
++    @Inject(method = "submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/renderer/entity/state/AvatarRenderState;FF)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;III)V"))
++    private void render(PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int i, AvatarRenderState AvatarRenderState, float f, float g, CallbackInfo ci) {
++        AnimationApplier emote = ((IPlayerAnimationState) AvatarRenderState).playerAnimator$getAnimationApplier();
+         if (model instanceof CapeLayerAccessor capeLayer) {
+             if (emote.isActive()) {
+                 ModelPart torso = this.getParentModel().body;
+ 
+                 poseStack.translate(torso.x / 16, torso.y / 16, torso.z / 16);
+-                poseStack.mulPose((new Quaternionf()).rotateXYZ(torso.xRot, torso.yRot, torso.zRot));
++                poseStack.rotate((new Quaternionf()).rotateXYZ(torso.xRot, torso.yRot, torso.zRot));
+ 
+                 poseStack.translate(0.0F, 0.0F, 0.125F);
+-                poseStack.mulPose(Axis.YP.rotationDegrees(180));
++                poseStack.rotate(Axis.YP.rotationDegrees(180));
+ 
+                 ModelPart cape = capeLayer.getCape();
+                 Vec3f transform = emote.get3DTransform(PartKey.CAPE, TransformType.POSITION, Vec3f.ZERO);
+@@ -68,9 +68,9 @@ public abstract class CapeLayerMixin extends RenderLayer<PlayerRenderState, Play
+     }
+ 
+ 
+-    @WrapWithCondition(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/renderer/entity/state/PlayerRenderState;FF)V", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(FFF)V"))
+-    private boolean translate(PoseStack instance, float f, float g, float h, @Local(argsOnly = true) PlayerRenderState playerRenderState) {
+-        AnimationApplier emote = ((IPlayerAnimationState) playerRenderState).playerAnimator$getAnimationApplier();
++    @WrapWithCondition(method = "submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/renderer/entity/state/AvatarRenderState;FF)V", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(FFF)V"))
++    private boolean translate(PoseStack instance, float f, float g, float h, @Local(argsOnly = true) AvatarRenderState AvatarRenderState) {
++        AnimationApplier emote = ((IPlayerAnimationState) AvatarRenderState).playerAnimator$getAnimationApplier();
+         return !emote.isActive();
+     }
+ }
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/ElytraLayerMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/ElytraLayerMixin.java
+index 5e7bada..9da5362 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/ElytraLayerMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/ElytraLayerMixin.java
+@@ -7,7 +7,7 @@ import dev.kosmx.playerAnim.core.util.Vec3f;
+ import dev.kosmx.playerAnim.impl.IPlayerAnimationState;
+ import dev.kosmx.playerAnim.impl.animation.AnimationApplier;
+ import net.minecraft.client.model.EntityModel;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.SubmitNodeCollector;
+ import net.minecraft.client.renderer.entity.RenderLayerParent;
+ import net.minecraft.client.renderer.entity.layers.RenderLayer;
+ import net.minecraft.client.renderer.entity.layers.WingsLayer;
+@@ -24,8 +24,8 @@ public abstract class ElytraLayerMixin<S extends HumanoidRenderState, M extends
+         super(renderLayerParent);
+     }
+ 
+-    @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/renderer/entity/state/HumanoidRenderState;FF)V", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(FFF)V"))
+-    private void inject(PoseStack poseStack, MultiBufferSource multiBufferSource, int i, S humanoidRenderState, float f, float g, CallbackInfo ci) {
++    @Inject(method = "submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/renderer/entity/state/HumanoidRenderState;FF)V", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(FFF)V"))
++    private void inject(PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int i, S humanoidRenderState, float f, float g, CallbackInfo ci) {
+         if (humanoidRenderState instanceof IPlayerAnimationState animationState) {
+             AnimationApplier emote = animationState.playerAnimator$getAnimationApplier();
+             if (emote.isActive()) {
+@@ -36,7 +36,7 @@ public abstract class ElytraLayerMixin<S extends HumanoidRenderState, M extends
+                 translation = emote.get3DTransform(PartKey.ELYTRA, TransformType.POSITION, translation);
+                 rotation = emote.get3DTransform(PartKey.ELYTRA, TransformType.ROTATION, rotation);
+                 poseStack.translate(translation.getX() / 16, translation.getY() / 16, translation.getZ() / 16);
+-                poseStack.mulPose((new Quaternionf()).rotateXYZ(rotation.getX(), rotation.getY(), rotation.getZ()));
++                poseStack.rotate((new Quaternionf()).rotateXYZ(rotation.getX(), rotation.getY(), rotation.getZ()));
+                 Vec3f scale = emote.get3DTransform(PartKey.ELYTRA, TransformType.SCALE, Vec3f.ONE);
+                 poseStack.scale(scale.getX(), scale.getY(), scale.getZ());
+             }
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/HeldItemMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/HeldItemMixin.java
+index ae80de6..881deb0 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/HeldItemMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/HeldItemMixin.java
+@@ -8,7 +8,7 @@ import dev.kosmx.playerAnim.core.impl.AnimationProcessor;
+ import dev.kosmx.playerAnim.core.util.Vec3f;
+ import dev.kosmx.playerAnim.impl.IPlayerAnimationState;
+ import net.minecraft.client.model.geom.ModelPart;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.SubmitNodeCollector;
+ import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
+ import net.minecraft.client.renderer.entity.state.ArmedEntityRenderState;
+ import net.minecraft.client.renderer.item.ItemStackRenderState;
+@@ -21,8 +21,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ @Mixin(ItemInHandLayer.class)
+ public class HeldItemMixin {
+ 
+-    @Inject(method = "renderArmWithItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/item/ItemStackRenderState;render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;II)V"))
+-    private void changeItemLocation(ArmedEntityRenderState renderState, ItemStackRenderState itemStackRenderState, HumanoidArm arm, PoseStack matrices, MultiBufferSource multiBufferSource, int i, CallbackInfo ci) {
++    @Inject(method = "submitArmWithItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/item/ItemStackRenderState;submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;III)V"))
++    private void changeItemLocation(ArmedEntityRenderState renderState, ItemStackRenderState itemStackRenderState, net.minecraft.world.item.ItemStack itemStack, HumanoidArm arm, PoseStack matrices, SubmitNodeCollector submitNodeCollector, int i, CallbackInfo ci) {
+         if(renderState instanceof IPlayerAnimationState state) {
+             if (state.playerAnimator$getAnimationApplier().isActive()) {
+                 AnimationProcessor anim = state.playerAnimator$getAnimationApplier();
+@@ -36,9 +36,9 @@ public class HeldItemMixin {
+                 matrices.scale(scale.getX(), scale.getY(), scale.getZ());
+                 matrices.translate(pos.getX(), pos.getY(), pos.getZ());
+ 
+-                matrices.mulPose(Axis.ZP.rotation(rot.getZ()));    //roll
+-                matrices.mulPose(Axis.YP.rotation(rot.getY()));    //pitch
+-                matrices.mulPose(Axis.XP.rotation(rot.getX()));    //yaw
++                matrices.rotate(Axis.ZP.rotation(rot.getZ()));    //roll
++                matrices.rotate(Axis.YP.rotation(rot.getY()));    //pitch
++                matrices.rotate(Axis.XP.rotation(rot.getX()));    //yaw
+             }
+         }
+     }
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/LivingEntityRendererMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/LivingEntityRendererMixin.java
+index ff9e8ab..4401e56 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/LivingEntityRendererMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/LivingEntityRendererMixin.java
+@@ -4,8 +4,9 @@ import com.mojang.blaze3d.vertex.PoseStack;
+ import dev.kosmx.playerAnim.api.firstPerson.FirstPersonMode;
+ import dev.kosmx.playerAnim.impl.IPlayerAnimationState;
+ import net.minecraft.client.model.EntityModel;
+-import net.minecraft.client.model.PlayerModel;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.model.player.PlayerModel;
++import net.minecraft.client.renderer.SubmitNodeCollector;
++import net.minecraft.client.renderer.state.level.CameraRenderState;
+ import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+ import net.minecraft.client.renderer.entity.state.EntityRenderState;
+ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+@@ -20,8 +21,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ public class LivingEntityRendererMixin<S extends LivingEntityRenderState, M extends EntityModel<? super S>> {
+     @Shadow protected M model;
+ 
+-    @Inject(method = "render(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V", at = @At("TAIL"))
+-    private void render(EntityRenderState entityRenderState, PoseStack poseStack, MultiBufferSource multiBufferSource, int i, CallbackInfo ci) {
++    @Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V", at = @At("TAIL"))
++    private void render(LivingEntityRenderState entityRenderState, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, CameraRenderState camera, CallbackInfo ci) {
+         if (FirstPersonMode.isFirstPersonPass() && entityRenderState instanceof IPlayerAnimationState state
+                 && state.playerAnimator$isCameraEntity()) {
+             playerAnimator$setAllPartsVisible(true);
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerEntityMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerEntityMixin.java
+index a55e35a..b7a9323 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerEntityMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerEntityMixin.java
+@@ -7,7 +7,7 @@ import dev.kosmx.playerAnim.impl.animation.AnimationApplier;
+ import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationAccess;
+ import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationFactory;
+ import net.minecraft.client.player.AbstractClientPlayer;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Player;
+ import org.jetbrains.annotations.NotNull;
+ import org.jetbrains.annotations.Nullable;
+@@ -25,7 +25,7 @@ public abstract class PlayerEntityMixin implements IAnimatedPlayer {
+ 
+     //Unique params might be renamed
+     @Unique
+-    private final Map<ResourceLocation, IAnimation> playerAnimator$modAnimationData = new HashMap<>();
++    private final Map<Identifier, IAnimation> playerAnimator$modAnimationData = new HashMap<>();
+     @Unique
+     private final AnimationStack playerAnimator$animationStack = playerAnimator$createAnimationStack();
+     @Unique
+@@ -55,12 +55,12 @@ public abstract class PlayerEntityMixin implements IAnimatedPlayer {
+     }
+ 
+     @Override
+-    public @Nullable IAnimation playerAnimator_getAnimation(@NotNull ResourceLocation id) {
++    public @Nullable IAnimation playerAnimator_getAnimation(@NotNull Identifier id) {
+         return playerAnimator$modAnimationData.get(id);
+     }
+ 
+     @Override
+-    public @Nullable IAnimation playerAnimator_setAnimation(@NotNull ResourceLocation id, @Nullable IAnimation animation) {
++    public @Nullable IAnimation playerAnimator_setAnimation(@NotNull Identifier id, @Nullable IAnimation animation) {
+         if (animation == null) {
+             return playerAnimator$modAnimationData.remove(id);
+         } else {
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerModelMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerModelMixin.java
+index 1b84ec4..6201eaf 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerModelMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerModelMixin.java
+@@ -7,11 +7,11 @@ import dev.kosmx.playerAnim.impl.IPlayerAnimationState;
+ import dev.kosmx.playerAnim.impl.IPlayerModel;
+ import dev.kosmx.playerAnim.impl.animation.AnimationApplier;
+ import net.minecraft.client.model.HumanoidModel;
+-import net.minecraft.client.model.PlayerModel;
++import net.minecraft.client.model.player.PlayerModel;
+ import net.minecraft.client.model.geom.ModelPart;
+-import net.minecraft.client.renderer.RenderType;
+-import net.minecraft.client.renderer.entity.state.PlayerRenderState;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.client.renderer.rendertype.RenderType;
++import net.minecraft.client.renderer.entity.state.AvatarRenderState;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.LivingEntity;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -24,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ import java.util.function.Function;
+ 
+ @Mixin(value = PlayerModel.class, priority = 2000)//Apply after NotEnoughAnimation's inject
+-public class PlayerModelMixin<T extends LivingEntity> extends HumanoidModel<PlayerRenderState> implements IPlayerModel {
++public class PlayerModelMixin<T extends LivingEntity> extends HumanoidModel<AvatarRenderState> implements IPlayerModel {
+     @Shadow
+     @Final
+     public ModelPart jacket;
+@@ -39,7 +39,7 @@ public class PlayerModelMixin<T extends LivingEntity> extends HumanoidModel<Play
+     @Unique
+     private boolean firstPersonNext = false;
+ 
+-    public PlayerModelMixin(ModelPart modelPart, Function<ResourceLocation, RenderType> function) {
++    public PlayerModelMixin(ModelPart modelPart, Function<Identifier, RenderType> function) {
+         super(modelPart, function);
+     }
+ 
+@@ -85,19 +85,19 @@ public class PlayerModelMixin<T extends LivingEntity> extends HumanoidModel<Play
+         this.leftLeg.zScale = ModelPart.DEFAULT_SCALE;
+     }
+ 
+-    @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/PlayerRenderState;)V", at = @At(value = "HEAD"))
+-    private void setDefaultBeforeRender(PlayerRenderState playerRenderState, CallbackInfo ci){
++    @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V", at = @At(value = "HEAD"))
++    private void setDefaultBeforeRender(AvatarRenderState AvatarRenderState, CallbackInfo ci){
+         playerAnimator$setDefaultPivot(); //to not make everything wrong
+     }
+ 
+-    @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/PlayerRenderState;)V", at = @At(value = "RETURN"))
+-    private void setupPlayerAnimation(PlayerRenderState playerRenderState, CallbackInfo ci) {
+-        if(!firstPersonNext && playerRenderState instanceof IPlayerAnimationState state && state.playerAnimator$getAnimationApplier().isActive()){
++    @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V", at = @At(value = "RETURN"))
++    private void setupPlayerAnimation(AvatarRenderState AvatarRenderState, CallbackInfo ci) {
++        if(!firstPersonNext && AvatarRenderState instanceof IPlayerAnimationState state && state.playerAnimator$getAnimationApplier().isActive()){
+             AnimationApplier emote = state.playerAnimator$getAnimationApplier();
+             ((IMutableModel)this).playerAnimator$setAnimation(emote);
+ 
+             emote.updatePart(PartKey.HEAD, this.head);
+-            this.hat.copyFrom(this.head);
++            this.hat.loadPose(this.head.storePose());
+ 
+             emote.updatePart(PartKey.RIGHT_ARM, this.rightArm);
+             emote.updatePart(PartKey.LEFT_ARM, this.leftArm);
+@@ -110,7 +110,7 @@ public class PlayerModelMixin<T extends LivingEntity> extends HumanoidModel<Play
+             ((IMutableModel)this).playerAnimator$setAnimation(AnimationApplier.EMPTY);
+         }
+ 
+-        if (FirstPersonMode.isFirstPersonPass() && playerRenderState instanceof IPlayerAnimationState state
++        if (FirstPersonMode.isFirstPersonPass() && AvatarRenderState instanceof IPlayerAnimationState state
+                 && state.playerAnimator$isCameraEntity()) {
+             var config = state.playerAnimator$getAnimationApplier().getFirstPersonConfiguration();
+             // Hiding all parts, because they should not be visible in first person
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerRenderStateMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerRenderStateMixin.java
+index 614af66..335d0a8 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerRenderStateMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerRenderStateMixin.java
+@@ -2,12 +2,12 @@ package dev.kosmx.playerAnim.mixin;
+ 
+ import dev.kosmx.playerAnim.impl.IPlayerAnimationState;
+ import dev.kosmx.playerAnim.impl.animation.AnimationApplier;
+-import net.minecraft.client.renderer.entity.state.PlayerRenderState;
++import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+ import org.jetbrains.annotations.NotNull;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Unique;
+ 
+-@Mixin(PlayerRenderState.class)
++@Mixin(AvatarRenderState.class)
+ public class PlayerRenderStateMixin implements IPlayerAnimationState {
+     @Unique
+     boolean playerAnimator$isLocalPlayer = false;
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerRendererMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerRendererMixin.java
+index 37b1834..6fa74bb 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerRendererMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/PlayerRendererMixin.java
+@@ -9,38 +9,42 @@ import dev.kosmx.playerAnim.impl.IAnimatedPlayer;
+ import dev.kosmx.playerAnim.impl.IPlayerAnimationState;
+ import dev.kosmx.playerAnim.impl.animation.AnimationApplier;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.model.PlayerModel;
++import net.minecraft.client.entity.ClientAvatarEntity;
+ import net.minecraft.client.model.geom.ModelPart;
++import net.minecraft.client.model.player.PlayerModel;
+ import net.minecraft.client.player.AbstractClientPlayer;
+ import net.minecraft.client.renderer.entity.EntityRendererProvider;
+ import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+-import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+-import net.minecraft.client.renderer.entity.state.PlayerRenderState;
++import net.minecraft.client.renderer.entity.player.AvatarRenderer;
++import net.minecraft.client.renderer.entity.state.AvatarRenderState;
++import net.minecraft.world.entity.Avatar;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ 
+-@Mixin(PlayerRenderer.class)
+-public abstract class PlayerRendererMixin extends LivingEntityRenderer<AbstractClientPlayer, PlayerRenderState, PlayerModel> {
++@Mixin(AvatarRenderer.class)
++public abstract class PlayerRendererMixin<AvatarlikeEntity extends Avatar & ClientAvatarEntity> extends LivingEntityRenderer<AvatarlikeEntity, AvatarRenderState, PlayerModel> {
+ 
+-    public PlayerRendererMixin(EntityRendererProvider.Context context, PlayerModel entityModel, float f, Void v) {
++    public PlayerRendererMixin(EntityRendererProvider.Context context, PlayerModel entityModel, float f) {
+         super(context, entityModel, f);
+     }
+ 
+-    @Inject(method = "extractRenderState(Lnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/client/renderer/entity/state/PlayerRenderState;F)V", at = @At("HEAD"))
+-    private void modifyRenderState(AbstractClientPlayer abstractClientPlayer, PlayerRenderState playerRenderState, float f, CallbackInfo ci) {
+-        AnimationApplier animation = ((IAnimatedPlayer) abstractClientPlayer).playerAnimator_getAnimation();
+-        animation.setTickDelta(f);
++    @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V", at = @At("HEAD"))
++    private void modifyRenderState(AvatarlikeEntity avatar, AvatarRenderState avatarRenderState, float f, CallbackInfo ci) {
++        if (avatar instanceof IAnimatedPlayer animatedPlayer) {
++            AnimationApplier animation = animatedPlayer.playerAnimator_getAnimation();
++            animation.setTickDelta(f);
+ 
+-        ((IPlayerAnimationState)playerRenderState).playerAnimator$setAnimationApplier(animation);
+-        ((IPlayerAnimationState)playerRenderState).playerAnimator$setLocalPlayer(abstractClientPlayer.isLocalPlayer());
+-        ((IPlayerAnimationState)playerRenderState).playerAnimator$setLocalPlayer(abstractClientPlayer == Minecraft.getInstance().cameraEntity);
++            ((IPlayerAnimationState) avatarRenderState).playerAnimator$setAnimationApplier(animation);
++            ((IPlayerAnimationState) avatarRenderState).playerAnimator$setLocalPlayer(avatar instanceof AbstractClientPlayer acp && acp.isLocalPlayer());
++            ((IPlayerAnimationState) avatarRenderState).playerAnimator$setLocalPlayer(avatar == Minecraft.getInstance().getCameraEntity());
++        }
+     }
+ 
+-    @Inject(method = "setupRotations(Lnet/minecraft/client/renderer/entity/state/PlayerRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;FF)V", at = @At("RETURN"))
+-    private void applyBodyTransforms(PlayerRenderState playerRenderState, PoseStack matrixStack, float f, float g, CallbackInfo ci){
+-        var animationPlayer = ((IPlayerAnimationState) playerRenderState).playerAnimator$getAnimationApplier();
++    @Inject(method = "setupRotations(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;FF)V", at = @At("RETURN"))
++    private void applyBodyTransforms(AvatarRenderState avatarRenderState, PoseStack matrixStack, float f, float g, CallbackInfo ci){
++        var animationPlayer = ((IPlayerAnimationState) avatarRenderState).playerAnimator$getAnimationApplier();
+         if(animationPlayer.isActive()){
+ 
+             //These are additive properties
+@@ -51,15 +55,15 @@ public abstract class PlayerRendererMixin extends LivingEntityRenderer<AbstractC
+             Vec3f vec3d = animationPlayer.get3DTransform(PartKey.BODY, TransformType.POSITION, Vec3f.ZERO);
+             matrixStack.translate(vec3d.getX(), vec3d.getY() + 0.7, vec3d.getZ());
+             Vec3f vec3f = animationPlayer.get3DTransform(PartKey.BODY, TransformType.ROTATION, Vec3f.ZERO);
+-            matrixStack.mulPose(Axis.ZP.rotation(vec3f.getZ()));    //roll
+-            matrixStack.mulPose(Axis.YP.rotation(vec3f.getY()));    //pitch
+-            matrixStack.mulPose(Axis.XP.rotation(vec3f.getX()));    //yaw
++            matrixStack.rotate(Axis.ZP.rotation(vec3f.getZ()));    //roll
++            matrixStack.rotate(Axis.YP.rotation(vec3f.getY()));    //pitch
++            matrixStack.rotate(Axis.XP.rotation(vec3f.getX()));    //yaw
+             matrixStack.translate(0, - 0.7d, 0);
+         }
+     }
+ 
+-    @Inject(method = "extractRenderState(Lnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/client/renderer/entity/state/PlayerRenderState;F)V", at = @At("TAIL"))
+-    private void extractRenderState(AbstractClientPlayer abstractClientPlayer, PlayerRenderState playerRenderState, float f, CallbackInfo ci) {
+-        ((IPlayerAnimationState)playerRenderState).playerAnimator$setCameraEntity(abstractClientPlayer == Minecraft.getInstance().cameraEntity);
++    @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V", at = @At("TAIL"))
++    private void extractRenderState(AvatarlikeEntity avatar, AvatarRenderState avatarRenderState, float f, CallbackInfo ci) {
++        ((IPlayerAnimationState) avatarRenderState).playerAnimator$setCameraEntity(avatar == Minecraft.getInstance().getCameraEntity());
+     }
+ }
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/EntityRenderDispatcherMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/EntityRenderDispatcherMixin.java
+index 875d0c1..4b30d21 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/EntityRenderDispatcherMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/EntityRenderDispatcherMixin.java
+@@ -1,25 +1,30 @@
+ package dev.kosmx.playerAnim.mixin.firstPerson;
+ 
++import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import dev.kosmx.playerAnim.api.firstPerson.FirstPersonMode;
+ import dev.kosmx.playerAnim.impl.IPlayerAnimationState;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.SubmitNodeCollector;
+ import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+ import net.minecraft.client.renderer.entity.state.EntityRenderState;
+-import net.minecraft.world.level.LevelReader;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++
++import java.util.List;
+ 
+ @Mixin(EntityRenderDispatcher.class)
+ public class EntityRenderDispatcherMixin {
+-    @Inject(method = "renderShadow", at = @At("HEAD"), cancellable = true)
+-    private static void renderShadow_HEAD_PlayerAnimator(PoseStack poseStack, MultiBufferSource multiBufferSource, EntityRenderState entityRenderState, float f, LevelReader levelReader, float h, CallbackInfo ci) {
++    @WrapWithCondition(
++            method = "submit",
++            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitShadow(Lcom/mojang/blaze3d/vertex/PoseStack;FLjava/util/List;)V")
++    )
++    private boolean renderShadow_HEAD_PlayerAnimator(SubmitNodeCollector collector, PoseStack poseStack, float radius, List<EntityRenderState.ShadowPiece> pieces,
++                                                     EntityRenderState entityRenderState) {
+         if (entityRenderState instanceof IPlayerAnimationState state && state.playerAnimator$isLocalPlayer() && FirstPersonMode.isFirstPersonPass()) {
+             // Shadow doesn't render in first person,
+             // so we don't want to make it appear during first person animation
+-            ci.cancel();
++            return false;
+         }
++        return true;
+     }
+ }
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/ItemInHandRendererMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/ItemInHandRendererMixin.java
+index 3245739..bc77c14 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/ItemInHandRendererMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/ItemInHandRendererMixin.java
+@@ -5,86 +5,78 @@ import com.mojang.math.Axis;
+ import dev.kosmx.playerAnim.api.PartKey;
+ import dev.kosmx.playerAnim.api.TransformType;
+ import dev.kosmx.playerAnim.api.firstPerson.FirstPersonMode;
+-import dev.kosmx.playerAnim.core.impl.AnimationProcessor;
+ import dev.kosmx.playerAnim.core.util.Vec3f;
+-import dev.kosmx.playerAnim.impl.IAnimatedPlayer;
+-import net.minecraft.client.Minecraft;
++import dev.kosmx.playerAnim.impl.IPlayerAnimationState;
++import dev.kosmx.playerAnim.impl.animation.AnimationApplier;
+ import net.minecraft.client.model.geom.ModelPart;
+-import net.minecraft.client.player.LocalPlayer;
+-import net.minecraft.client.renderer.ItemInHandRenderer;
+-import net.minecraft.client.renderer.MultiBufferSource;
+-import net.minecraft.world.entity.LivingEntity;
+-import net.minecraft.world.item.ItemDisplayContext;
++import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
++import net.minecraft.client.renderer.SubmitNodeCollector;
++import net.minecraft.client.renderer.entity.state.AvatarRenderState;
++import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
++import net.minecraft.client.renderer.state.level.PlayerRenderState;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.HumanoidArm;
+ import net.minecraft.world.item.ItemStack;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ 
+-@Mixin(ItemInHandRenderer.class)
++@Mixin(FirstPersonHandsAndItemsRenderer.class)
+ public class ItemInHandRendererMixin {
+-    @Inject(method = "renderHandsWithItems", at = @At("HEAD"), cancellable = true)
+-    private void disableDefaultItemIfNeeded(float f, PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, LocalPlayer localPlayer, int i, CallbackInfo ci) {
+-        if (localPlayer instanceof IAnimatedPlayer player && (player.playerAnimator_getAnimation().getFirstPersonMode() == FirstPersonMode.THIRD_PERSON_MODEL)) {
+-                ci.cancel();
+-            }
+-
+-    }
+-
+-    /* AW needed, I may do it later
+-    @Redirect(method = "renderHandsWithItems", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;evaluateWhichHandsToRender(Lnet/minecraft/client/player/LocalPlayer;)Lnet/minecraft/client/renderer/ItemInHandRenderer$HandRenderSelection;"))
+-    private ItemInHandRenderer.HandRenderSelection selectHandsToRender(LocalPlayer localPlayer) {
+-
+-        return null;
+-    }*/
+-
+-    @Inject(method = "renderItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/ItemRenderer;renderStatic(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemDisplayContext;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/world/level/Level;III)V"), cancellable = true)
+-    private void cancelItemRender(LivingEntity entity, ItemStack itemStack, ItemDisplayContext transformType, PoseStack poseStack, MultiBufferSource multiBufferSource, int i, CallbackInfo ci) {
+-        if (entity != Minecraft.getInstance().getCameraEntity()) {
+-            return;
+-        }
+-        if (FirstPersonMode.isFirstPersonPass() && entity instanceof IAnimatedPlayer player) {
+-            var config = player.playerAnimator_getAnimation().getFirstPersonConfiguration();
+-            if (transformType == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND || transformType == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND) {
+-                if (!config.isShowRightItem()) {
+-                    ci.cancel();
+-                }
+-            } else {
+-                if (!config.isShowLeftItem()) {
+-                    ci.cancel();
+-                }
+-            }
++    @Inject(method = "submitHandsWithItems", at = @At("HEAD"), cancellable = true)
++    private void disableDefaultItemIfNeeded(float partialTicks, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, PlayerRenderState playerState, FirstPersonHandsAndItemsRenderState state, CallbackInfo ci) {
++        AvatarRenderState avatar = playerState.avatarRenderState;
++        if (avatar instanceof IPlayerAnimationState animState && animState.playerAnimator$getAnimationApplier().getFirstPersonMode() == FirstPersonMode.THIRD_PERSON_MODEL) {
++            ci.cancel();
+         }
+     }
+ 
+-    @Inject(method = "renderItem", at = @At("HEAD"))
+-    void changeItemLocation(
+-            LivingEntity livingEntity,
++    @Inject(method = "submitArmWithItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/item/ItemStackRenderState;submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;III)V"), cancellable = true)
++    private void cancelAndTransformItemRender(
++            PlayerRenderState playerState,
++            FirstPersonHandsAndItemsRenderState state,
++            float partialTicks,
++            float xRot,
++            InteractionHand hand,
++            float attack,
+             ItemStack itemStack,
+-            ItemDisplayContext itemDisplayContext,
++            float inverseArmHeight,
+             PoseStack poseStack,
+-            MultiBufferSource multiBufferSource,
+-            int i,
++            SubmitNodeCollector submitNodeCollector,
++            int lightCoords,
+             CallbackInfo ci
+     ) {
+-        if(livingEntity instanceof IAnimatedPlayer player) {
+-            if (player.playerAnimator_getAnimation().isActive()) {
+-                AnimationProcessor anim = player.playerAnimator_getAnimation();
++        AvatarRenderState avatar = playerState.avatarRenderState;
++        if (!(avatar instanceof IPlayerAnimationState animState)) {
++            return;
++        }
++        AnimationApplier anim = animState.playerAnimator$getAnimationApplier();
++        HumanoidArm arm = hand == InteractionHand.MAIN_HAND ? avatar.mainArm : avatar.mainArm.getOpposite();
++        boolean isRight = arm == HumanoidArm.RIGHT;
++
++        if (FirstPersonMode.isFirstPersonPass() && animState.playerAnimator$isCameraEntity()) {
++            var config = anim.getFirstPersonConfiguration();
++            if (isRight ? !config.isShowRightItem() : !config.isShowLeftItem()) {
++                ci.cancel();
++                return;
++            }
++        }
+ 
+-                final var key = itemDisplayContext.leftHand() ? PartKey.LEFT_ITEM : PartKey.RIGHT_ITEM;
+-                Vec3f scale = anim.get3DTransform(key, TransformType.SCALE,
+-                        new Vec3f(ModelPart.DEFAULT_SCALE, ModelPart.DEFAULT_SCALE, ModelPart.DEFAULT_SCALE)
+-                );
+-                Vec3f rot = anim.get3DTransform(key, TransformType.ROTATION, Vec3f.ZERO);
+-                Vec3f pos = anim.get3DTransform(key, TransformType.POSITION, Vec3f.ZERO).scale(1/16f);
++        if (anim.isActive()) {
++            final var key = isRight ? PartKey.RIGHT_ITEM : PartKey.LEFT_ITEM;
++            Vec3f scale = anim.get3DTransform(key, TransformType.SCALE,
++                    new Vec3f(ModelPart.DEFAULT_SCALE, ModelPart.DEFAULT_SCALE, ModelPart.DEFAULT_SCALE)
++            );
++            Vec3f rot = anim.get3DTransform(key, TransformType.ROTATION, Vec3f.ZERO);
++            Vec3f pos = anim.get3DTransform(key, TransformType.POSITION, Vec3f.ZERO).scale(1 / 16f);
+ 
+-                poseStack.scale(scale.getX(), scale.getY(), scale.getZ());
+-                poseStack.translate(pos.getX(), pos.getY(), pos.getZ());
++            poseStack.scale(scale.getX(), scale.getY(), scale.getZ());
++            poseStack.translate(pos.getX(), pos.getY(), pos.getZ());
+ 
+-                poseStack.mulPose(Axis.ZP.rotation(rot.getZ()));    //roll
+-                poseStack.mulPose(Axis.YP.rotation(rot.getY()));    //pitch
+-                poseStack.mulPose(Axis.XP.rotation(rot.getX()));    //yaw
+-            }
++            poseStack.rotate(Axis.ZP.rotation(rot.getZ()));    //roll
++            poseStack.rotate(Axis.YP.rotation(rot.getY()));    //pitch
++            poseStack.rotate(Axis.XP.rotation(rot.getX()));    //yaw
+         }
+     }
+ }
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/LevelExtractorMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/LevelExtractorMixin.java
+new file mode 100644
+index 0000000..4b86152
+--- /dev/null
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/LevelExtractorMixin.java
+@@ -0,0 +1,25 @@
++package dev.kosmx.playerAnim.mixin.firstPerson;
++
++import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
++import dev.kosmx.playerAnim.api.firstPerson.FirstPersonMode;
++import dev.kosmx.playerAnim.impl.IAnimatedPlayer;
++import net.minecraft.client.Camera;
++import net.minecraft.client.DeltaTracker;
++import net.minecraft.client.renderer.culling.Frustum;
++import net.minecraft.client.renderer.extract.LevelExtractor;
++import net.minecraft.client.renderer.state.level.LevelRenderState;
++import net.minecraft.world.entity.LivingEntity;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++
++@Mixin(LevelExtractor.class)
++public class LevelExtractorMixin {
++    @ModifyExpressionValue(method = "extractVisibleEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;isDetached()Z"))
++    private boolean fakeThirdPersonMode(boolean original, Camera camera, Frustum frustum, DeltaTracker deltaTracker, LevelRenderState output) {
++        if (camera.entity() instanceof IAnimatedPlayer player && player.playerAnimator_getAnimation().getFirstPersonMode() == FirstPersonMode.THIRD_PERSON_MODEL) {
++            FirstPersonMode.setFirstPersonPass(!original && (!(camera.entity() instanceof LivingEntity living) || !living.isSleeping()));
++            return true;
++        }
++        return original;
++    }
++}
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/LevelRendererMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/LevelRendererMixin.java
+index 4baa6e1..c37a6d4 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/LevelRendererMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/LevelRendererMixin.java
+@@ -1,45 +1,20 @@
+ package dev.kosmx.playerAnim.mixin.firstPerson;
+ 
+-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import dev.kosmx.playerAnim.api.firstPerson.FirstPersonMode;
+-import dev.kosmx.playerAnim.impl.IAnimatedPlayer;
+-import net.minecraft.client.Camera;
+-import net.minecraft.client.Minecraft;
+ import net.minecraft.client.renderer.LevelRenderer;
+-import net.minecraft.client.renderer.MultiBufferSource;
+-import net.minecraft.client.renderer.culling.Frustum;
+-import net.minecraft.world.entity.Entity;
+-import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.client.renderer.SubmitNodeCollector;
++import net.minecraft.client.renderer.state.level.LevelRenderState;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ 
+-import java.util.List;
+-
+ @Mixin(LevelRenderer.class)
+ public class LevelRendererMixin {
+ 
+-
+-    // @Redirect(at = @At(target = "Lnet/minecraft/client/Camera;isDetached()Z")) is forbidden
+-
+-    @ModifyExpressionValue(method = "collectVisibleEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;isDetached()Z"))
+-    private boolean fakeThirdPersonMode(boolean original, Camera camera, Frustum frustum, List<Entity> list) {
+-
+-        if (camera.getEntity() instanceof IAnimatedPlayer player && player.playerAnimator_getAnimation().getFirstPersonMode() == FirstPersonMode.THIRD_PERSON_MODEL) {
+-            FirstPersonMode.setFirstPersonPass(!camera.isDetached() && (!(camera.getEntity() instanceof LivingEntity) || !((LivingEntity)camera.getEntity()).isSleeping())); // this will cause a lot of pain
+-            return true;
+-        }
+-        return original;
+-    }
+-
+-    @Inject(method = "renderEntity", at = @At("TAIL"))
+-    private void dontRenderEntity_End(Entity entity, double cameraX, double cameraY, double cameraZ,
+-                                      float tickDelta, PoseStack matrices, MultiBufferSource vertexConsumers, CallbackInfo ci) {
+-        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+-        if (entity == camera.getEntity()) {
+-            FirstPersonMode.setFirstPersonPass(false); // Unmark this render cycle
+-        }
++    @Inject(method = "submitEntities", at = @At("TAIL"))
++    private void dontRenderEntity_End(PoseStack poseStack, LevelRenderState levelRenderState, SubmitNodeCollector output, CallbackInfo ci) {
++        FirstPersonMode.setFirstPersonPass(false); // Unmark this render cycle
+     }
+ }
+diff --git a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/LivingEntityRendererMixin.java b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/LivingEntityRendererMixin.java
+index 6d36a72..b4a35df 100644
+--- a/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/LivingEntityRendererMixin.java
++++ b/minecraft/common/src/main/java/dev/kosmx/playerAnim/mixin/firstPerson/LivingEntityRendererMixin.java
+@@ -3,11 +3,11 @@ package dev.kosmx.playerAnim.mixin.firstPerson;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import dev.kosmx.playerAnim.api.firstPerson.FirstPersonMode;
+ import dev.kosmx.playerAnim.impl.IPlayerAnimationState;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.SubmitNodeCollector;
+ import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+-import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+ import net.minecraft.client.renderer.entity.layers.PlayerItemInHandLayer;
+ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
++import net.minecraft.client.renderer.state.level.CameraRenderState;
+ import org.objectweb.asm.Opcodes;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -24,9 +24,9 @@ public class LivingEntityRendererMixin {
+     protected List<Object> layers;
+ 
+     @Redirect(
+-            method = "render(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
++            method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
+             at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;layers:Ljava/util/List;", opcode = Opcodes.GETFIELD))
+-    private List<Object> filterLayers(LivingEntityRenderer instance, LivingEntityRenderState entityRenderState, PoseStack poseStack, MultiBufferSource multiBufferSource, int i) {
++    private List<Object> filterLayers(LivingEntityRenderer instance, LivingEntityRenderState entityRenderState, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, CameraRenderState camera) {
+         if (entityRenderState instanceof IPlayerAnimationState state && state.playerAnimator$isLocalPlayer() && FirstPersonMode.isFirstPersonPass()) {
+             return layers.stream().filter(layer -> layer instanceof PlayerItemInHandLayer).toList();
+         } else return layers;
+diff --git a/minecraft/common/src/main/resources/playerAnimator-common.mixins.json b/minecraft/common/src/main/resources/playerAnimator-common.mixins.json
+index 63d79ef..277ef6d 100644
+--- a/minecraft/common/src/main/resources/playerAnimator-common.mixins.json
++++ b/minecraft/common/src/main/resources/playerAnimator-common.mixins.json
+@@ -2,7 +2,7 @@
+   "required": true,
+   "minVersion": "0.8",
+   "package": "dev.kosmx.playerAnim.mixin",
+-  "compatibilityLevel": "JAVA_21",
++  "compatibilityLevel": "JAVA_25",
+   "plugin": "dev.kosmx.playerAnim.impl.mixin.MixinConfig",
+   "client": [
+     "ArmorFeatureRendererMixin",
+@@ -20,6 +20,7 @@
+     "PlayerRenderStateMixin",
+     "firstPerson.EntityRenderDispatcherMixin",
+     "firstPerson.ItemInHandRendererMixin",
++    "firstPerson.LevelExtractorMixin",
+     "firstPerson.LevelRendererMixin",
+     "firstPerson.LivingEntityRendererMixin"
+   ],
+diff --git a/minecraft/forge/src/main/java/dev/kosmx/playerAnim/forge/ForgeClientEvent.java b/minecraft/forge/src/main/java/dev/kosmx/playerAnim/forge/ForgeClientEvent.java
+index 59484f4..7e4e66d 100644
+--- a/minecraft/forge/src/main/java/dev/kosmx/playerAnim/forge/ForgeClientEvent.java
++++ b/minecraft/forge/src/main/java/dev/kosmx/playerAnim/forge/ForgeClientEvent.java
+@@ -1,7 +1,7 @@
+ package dev.kosmx.playerAnim.forge;
+ 
+ import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationRegistry;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
+@@ -26,6 +26,6 @@ public class ForgeClientEvent {
+     }
+ 
+     public void resourceLoadingListener(@NotNull AddClientReloadListenersEvent event) {
+-        event.addListener(ResourceLocation.fromNamespaceAndPath("playeranimator", "animation_registry"), (ResourceManagerReloadListener) PlayerAnimationRegistry::resourceLoaderCallback);
++        event.addListener(Identifier.fromNamespaceAndPath("playeranimator", "animation_registry"), (ResourceManagerReloadListener) PlayerAnimationRegistry::resourceLoaderCallback);
+     }
+ }
+diff --git a/minecraft/forge/src/main/resources/META-INF/neoforge.mods.toml b/minecraft/forge/src/main/resources/META-INF/neoforge.mods.toml
+index 28d49e9..17c33b5 100644
+--- a/minecraft/forge/src/main/resources/META-INF/neoforge.mods.toml
++++ b/minecraft/forge/src/main/resources/META-INF/neoforge.mods.toml
+@@ -1,6 +1,5 @@
+ modLoader = "javafml"
+-loaderVersion = "*"
+-#issueTrackerURL = ""
++loaderVersion = "[13,)"
+ license = "MIT"
+ 
+ [[mods]]
+@@ -10,15 +9,20 @@ displayURL = "https://github.com/KosmX/minecraftPlayerAnimator"
+ displayName = "Player Animator"
+ authors = "KosmX"
+ description = "A lightweight library to easily animate the player"
+-#logoFile = ""
+ 
+ [[mixins]]
+ config = "playerAnimator-common.mixins.json"
+ 
++[[dependencies.playeranimator]]
++modId = "neoforge"
++type = "required"
++versionRange = "[26.4.0,)"
++ordering = "NONE"
++side = "BOTH"
++
+ [[dependencies.playeranimator]]
+ modId = "minecraft"
+ type = "required"
+-mandatory = true
+-versionRange = "[1.21.5, 1.22)"
++versionRange = "[26.4,26.5)"
+ ordering = "NONE"
+ side = "BOTH"
+diff --git a/settings.gradle b/settings.gradle
+index c7ebaca..b916848 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -1,21 +1,13 @@
+ pluginManagement {
+     repositories {
+-        maven { url "https://maven.fabricmc.net/" }
+-        maven { url "https://maven.architectury.dev/" }
+-        maven { url "https://maven.neoforged.net/releases" }
+         gradlePluginPortal()
++        maven { url = uri('https://maven.neoforged.net/releases') }
++        mavenCentral()
+     }
+ }
++
+ plugins {
+-    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
++    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+ }
+ 
+-rootProject.name = "playerAnimator"
+-
+-include 'coreLib'
+-
+-include 'minecraft'
+-
+-include "minecraft:common"
+-include "minecraft:fabric"
+-include "minecraft:forge"
++rootProject.name = 'playerAnimator'

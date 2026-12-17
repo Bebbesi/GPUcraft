@@ -1,0 +1,425 @@
+diff --git a/Common/src/main/java/fuzs/overflowingbars/common/client/OverflowingBarsClient.java b/Common/src/main/java/fuzs/overflowingbars/common/client/OverflowingBarsClient.java
+index 7cece0a..20a17ee 100644
+--- a/Common/src/main/java/fuzs/overflowingbars/common/client/OverflowingBarsClient.java
++++ b/Common/src/main/java/fuzs/overflowingbars/common/client/OverflowingBarsClient.java
+@@ -7,9 +7,8 @@ import fuzs.overflowingbars.common.client.helper.ChatOffsetHelper;
+ import fuzs.overflowingbars.common.client.init.ModEnumConstants;
+ import fuzs.overflowingbars.common.config.ClientConfig;
+ import fuzs.puzzleslib.common.api.client.core.v1.ClientModConstructor;
+-import fuzs.puzzleslib.common.api.client.core.v1.context.GuiLayersContext;
++import fuzs.puzzleslib.common.api.client.core.v2.context.HudLayersContext;
+ import fuzs.puzzleslib.common.api.client.event.v1.ClientTickEvents;
+-import net.minecraft.client.DeltaTracker;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.Hud;
+@@ -28,21 +27,21 @@ public class OverflowingBarsClient implements ClientModConstructor {
+     }
+ 
+     @Override
+-    public void onRegisterGuiLayers(GuiLayersContext context) {
++    public void onRegisterHudLayers(HudLayersContext context) {
+         if (OverflowingBars.CONFIG.get(ClientConfig.class).health.allowHealthLayers) {
+-            context.replaceGuiLayer(GuiLayersContext.PLAYER_HEALTH, (GuiLayersContext.Layer layer) -> {
++            context.replaceHudLayer(HudLayersContext.PLAYER_HEALTH, (HudLayersContext.Layer layer) -> {
+                 return GuiLayerHandler::onRenderPlayerHealth;
+             });
+-            context.addLeftStatusBarHeightProvider(GuiLayersContext.PLAYER_HEALTH, (Player player) -> {
++            context.addLeftHeightProvider(HudLayersContext.PLAYER_HEALTH, (Player player) -> {
+                 return (ChatOffsetHelper.twoHealthRows(player) ? 20 : 10)
+                         + OverflowingBars.CONFIG.get(ClientConfig.class).health.manualRowShift();
+             });
+         }
+         if (OverflowingBars.CONFIG.get(ClientConfig.class).armor.allowArmorLayers) {
+-            context.replaceGuiLayer(GuiLayersContext.ARMOR_LEVEL, (GuiLayersContext.Layer layer) -> {
++            context.replaceHudLayer(HudLayersContext.ARMOR_LEVEL, (HudLayersContext.Layer layer) -> {
+                 return GuiLayerHandler::onRenderArmorLevel;
+             });
+-            context.addLeftStatusBarHeightProvider(GuiLayersContext.ARMOR_LEVEL, (Player player) -> {
++            context.addLeftHeightProvider(HudLayersContext.ARMOR_LEVEL, (Player player) -> {
+                 if (ChatOffsetHelper.armorRow(player)) {
+                     return 10 + OverflowingBars.CONFIG.get(ClientConfig.class).armor.manualRowShift();
+                 } else {
+@@ -50,39 +49,36 @@ public class OverflowingBarsClient implements ClientModConstructor {
+                 }
+             });
+         }
+-        context.registerGuiLayer(GuiLayersContext.ARMOR_LEVEL,
++        context.registerHudLayer(HudLayersContext.ARMOR_LEVEL,
+                 GuiLayerHandler.TOUGHNESS_LEVEL_LEFT_ID,
+-                (GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) -> {
++                (GuiGraphicsExtractor guiGraphics) -> {
+                     GuiLayerHandler.onRenderToughnessLevel(guiGraphics,
+-                            deltaTracker,
+                             GuiLayerHandler.TOUGHNESS_LEVEL_LEFT_ID,
+                             true);
+                 });
+-        context.registerGuiLayer(GuiLayersContext.FOOD_LEVEL,
++        context.registerHudLayer(HudLayersContext.FOOD_LEVEL,
+                 GuiLayerHandler.TOUGHNESS_LEVEL_RIGHT_ID,
+-                (GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) -> {
++                (GuiGraphicsExtractor guiGraphics) -> {
+                     Hud hud = Minecraft.getInstance().gui.hud;
+                     int vehicleMaxHearts = hud.getVehicleMaxHearts(hud.getPlayerVehicleWithHealth());
+                     if (vehicleMaxHearts == 0) {
+                         GuiLayerHandler.onRenderToughnessLevel(guiGraphics,
+-                                deltaTracker,
+                                 GuiLayerHandler.TOUGHNESS_LEVEL_RIGHT_ID,
+                                 false);
+                     }
+                 });
+-        context.registerGuiLayer(GuiLayersContext.VEHICLE_HEALTH,
++        context.registerHudLayer(HudLayersContext.VEHICLE_HEALTH,
+                 GuiLayerHandler.TOUGHNESS_LEVEL_RIGHT_MOUNTED_ID,
+-                (GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) -> {
++                (GuiGraphicsExtractor guiGraphics) -> {
+                     Hud hud = Minecraft.getInstance().gui.hud;
+                     int vehicleMaxHearts = hud.getVehicleMaxHearts(hud.getPlayerVehicleWithHealth());
+                     if (vehicleMaxHearts != 0) {
+                         GuiLayerHandler.onRenderToughnessLevel(guiGraphics,
+-                                deltaTracker,
+                                 GuiLayerHandler.TOUGHNESS_LEVEL_RIGHT_MOUNTED_ID,
+                                 false);
+                     }
+                 });
+-        context.addLeftStatusBarHeightProvider(GuiLayerHandler.TOUGHNESS_LEVEL_LEFT_ID, (Player player) -> {
++        context.addLeftHeightProvider(GuiLayerHandler.TOUGHNESS_LEVEL_LEFT_ID, (Player player) -> {
+             if (ChatOffsetHelper.toughnessRow(player)
+                     && OverflowingBars.CONFIG.get(ClientConfig.class).toughness.leftSide) {
+                 return 10 + OverflowingBars.CONFIG.get(ClientConfig.class).toughness.manualRowShift();
+@@ -90,7 +86,7 @@ public class OverflowingBarsClient implements ClientModConstructor {
+                 return 0;
+             }
+         });
+-        context.addRightStatusBarHeightProvider(GuiLayerHandler.TOUGHNESS_LEVEL_RIGHT_ID, (Player player) -> {
++        context.addRightHeightProvider(GuiLayerHandler.TOUGHNESS_LEVEL_RIGHT_ID, (Player player) -> {
+             Hud hud = Minecraft.getInstance().gui.hud;
+             int vehicleMaxHearts = hud.getVehicleMaxHearts(hud.getPlayerVehicleWithHealth());
+             if (vehicleMaxHearts == 0 && ChatOffsetHelper.toughnessRow(player) && !OverflowingBars.CONFIG.get(
+@@ -100,7 +96,7 @@ public class OverflowingBarsClient implements ClientModConstructor {
+                 return 0;
+             }
+         });
+-        context.addRightStatusBarHeightProvider(GuiLayerHandler.TOUGHNESS_LEVEL_RIGHT_MOUNTED_ID, (Player player) -> {
++        context.addRightHeightProvider(GuiLayerHandler.TOUGHNESS_LEVEL_RIGHT_MOUNTED_ID, (Player player) -> {
+             Hud hud = Minecraft.getInstance().gui.hud;
+             int vehicleMaxHearts = hud.getVehicleMaxHearts(hud.getPlayerVehicleWithHealth());
+             if (vehicleMaxHearts != 0 && ChatOffsetHelper.toughnessRow(player) && !OverflowingBars.CONFIG.get(
+diff --git a/Common/src/main/java/fuzs/overflowingbars/common/client/gui/ArmorBarRenderer.java b/Common/src/main/java/fuzs/overflowingbars/common/client/gui/ArmorBarRenderer.java
+index c0e0a47..9aee311 100644
+--- a/Common/src/main/java/fuzs/overflowingbars/common/client/gui/ArmorBarRenderer.java
++++ b/Common/src/main/java/fuzs/overflowingbars/common/client/gui/ArmorBarRenderer.java
+@@ -3,7 +3,7 @@ package fuzs.overflowingbars.common.client.gui;
+ import fuzs.overflowingbars.common.OverflowingBars;
+ import fuzs.overflowingbars.common.config.ClientConfig;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.Mth;
+ import net.minecraft.util.profiling.Profiler;
+@@ -94,19 +94,19 @@ public class ArmorBarRenderer {
+         for (int currentArmorPoint = 0; currentArmorPoint < 10; ++currentArmorPoint) {
+             int startX = posX + (leftSide ? currentArmorPoint * 8 : -currentArmorPoint * 8 - 9);
+             if (currentArmorPoint * 2 + 1 < lastRowArmorPoints) {
+-                guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, armorType.layerFull(), startX, posY, 9, 9);
++                guiGraphics.blitSprite(GuiPipeline.TEXTURED, armorType.layerFull(), startX, posY, 9, 9);
+             } else if (currentArmorPoint * 2 + 1 == lastRowArmorPoints) {
+                 if (value > 20) {
+-                    guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, armorType.mixed(), startX, posY, 9, 9);
++                    guiGraphics.blitSprite(GuiPipeline.TEXTURED, armorType.mixed(), startX, posY, 9, 9);
+                 } else {
+-                    guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, armorType.layerHalf(), startX, posY, 9, 9);
++                    guiGraphics.blitSprite(GuiPipeline.TEXTURED, armorType.layerHalf(), startX, posY, 9, 9);
+                 }
+             } else if (currentArmorPoint * 2 + 1 < value) {
+-                guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, armorType.full(), startX, posY, 9, 9);
++                guiGraphics.blitSprite(GuiPipeline.TEXTURED, armorType.full(), startX, posY, 9, 9);
+             } else if (currentArmorPoint * 2 + 1 == value) {
+-                guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, armorType.half(), startX, posY, 9, 9);
++                guiGraphics.blitSprite(GuiPipeline.TEXTURED, armorType.half(), startX, posY, 9, 9);
+             } else if (!skipEmpty && currentArmorPoint * 2 + 1 > value) {
+-                guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, armorType.empty(), startX, posY, 9, 9);
++                guiGraphics.blitSprite(GuiPipeline.TEXTURED, armorType.empty(), startX, posY, 9, 9);
+             }
+         }
+     }
+diff --git a/Common/src/main/java/fuzs/overflowingbars/common/client/gui/HealthBarRenderer.java b/Common/src/main/java/fuzs/overflowingbars/common/client/gui/HealthBarRenderer.java
+index 51c1610..90ece64 100644
+--- a/Common/src/main/java/fuzs/overflowingbars/common/client/gui/HealthBarRenderer.java
++++ b/Common/src/main/java/fuzs/overflowingbars/common/client/gui/HealthBarRenderer.java
+@@ -6,7 +6,7 @@ import fuzs.overflowingbars.common.config.ClientConfig;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.Hud;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.Mth;
+ import net.minecraft.util.RandomSource;
+@@ -146,7 +146,7 @@ public class HealthBarRenderer {
+ 
+     private void blitHeart(Hud.HeartType heartType, GuiGraphicsExtractor guiGraphics, int posX, int posY, boolean blinking, boolean halfHeart, boolean hardcore) {
+         Identifier identifier = heartType.getSprite(hardcore, halfHeart, blinking);
+-        guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, identifier, posX, posY, 9, 9);
++        guiGraphics.blitSprite(GuiPipeline.TEXTURED, identifier, posX, posY, 9, 9);
+     }
+ 
+     /**
+diff --git a/Common/src/main/java/fuzs/overflowingbars/common/client/gui/RowCountRenderer.java b/Common/src/main/java/fuzs/overflowingbars/common/client/gui/RowCountRenderer.java
+index 79eb8fd..9499ac5 100644
+--- a/Common/src/main/java/fuzs/overflowingbars/common/client/gui/RowCountRenderer.java
++++ b/Common/src/main/java/fuzs/overflowingbars/common/client/gui/RowCountRenderer.java
+@@ -6,7 +6,7 @@ import fuzs.puzzleslib.common.api.client.gui.v2.GuiGraphicsHelper;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.ARGB;
+@@ -36,7 +36,24 @@ public class RowCountRenderer {
+             numberValue = Mth.ceil(rowCount);
+         }
+ 
+-        int textColor = ARGB.opaque(config.rowCount.rowCountColor.getTextureDiffuseColor());
++        int textColor = ARGB.opaque(switch (config.rowCount.rowCountColor) {
++            case WHITE -> 0xF9FFFE;
++            case ORANGE -> 0xF9801D;
++            case MAGENTA -> 0xC74EBD;
++            case LIGHT_BLUE -> 0x3AB3DA;
++            case YELLOW -> 0xFED83D;
++            case LIME -> 0x80C71F;
++            case PINK -> 0xF38BAA;
++            case GRAY -> 0x474F52;
++            case LIGHT_GRAY -> 0x9D9D97;
++            case CYAN -> 0x169C9C;
++            case PURPLE -> 0x8932B8;
++            case BLUE -> 0x3C44AA;
++            case BROWN -> 0x835432;
++            case GREEN -> 0x5E7C16;
++            case RED -> 0xB02E26;
++            case BLACK -> 0x1D1D21;
++        });
+         if (config.rowCount.forceFontRenderer) {
+             Font font = Minecraft.getInstance().font;
+             String text = String.valueOf(numberValue);
+@@ -77,7 +94,7 @@ public class RowCountRenderer {
+     private static void drawBorderedSprite(GuiGraphicsExtractor guiGraphics, int width, int height, int posX, int posY, int textureX, int textureY, int textColor) {
+         // drop shadow on all sides
+         int backgroundColor = ARGB.opaque(0);
+-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED,
++        guiGraphics.blit(GuiPipeline.TEXTURED,
+                 TINY_NUMBERS_LOCATION,
+                 posX - 1,
+                 posY,
+@@ -88,7 +105,7 @@ public class RowCountRenderer {
+                 256,
+                 256,
+                 backgroundColor);
+-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED,
++        guiGraphics.blit(GuiPipeline.TEXTURED,
+                 TINY_NUMBERS_LOCATION,
+                 posX + 1,
+                 posY,
+@@ -99,7 +116,7 @@ public class RowCountRenderer {
+                 256,
+                 256,
+                 backgroundColor);
+-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED,
++        guiGraphics.blit(GuiPipeline.TEXTURED,
+                 TINY_NUMBERS_LOCATION,
+                 posX,
+                 posY - 1,
+@@ -110,7 +127,7 @@ public class RowCountRenderer {
+                 256,
+                 256,
+                 backgroundColor);
+-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED,
++        guiGraphics.blit(GuiPipeline.TEXTURED,
+                 TINY_NUMBERS_LOCATION,
+                 posX,
+                 posY + 1,
+@@ -122,7 +139,7 @@ public class RowCountRenderer {
+                 256,
+                 backgroundColor);
+         // actual number
+-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED,
++        guiGraphics.blit(GuiPipeline.TEXTURED,
+                 TINY_NUMBERS_LOCATION,
+                 posX,
+                 posY,
+diff --git a/Common/src/main/java/fuzs/overflowingbars/common/client/handler/GuiLayerHandler.java b/Common/src/main/java/fuzs/overflowingbars/common/client/handler/GuiLayerHandler.java
+index 4f902f5..0899892 100644
+--- a/Common/src/main/java/fuzs/overflowingbars/common/client/handler/GuiLayerHandler.java
++++ b/Common/src/main/java/fuzs/overflowingbars/common/client/handler/GuiLayerHandler.java
+@@ -3,9 +3,8 @@ package fuzs.overflowingbars.common.client.handler;
+ import fuzs.overflowingbars.common.OverflowingBars;
+ import fuzs.overflowingbars.common.client.gui.BarOverlayRenderer;
+ import fuzs.overflowingbars.common.config.ClientConfig;
+-import fuzs.puzzleslib.common.api.client.core.v1.context.GuiLayersContext;
++import fuzs.puzzleslib.common.api.client.core.v2.context.HudLayersContext;
+ import fuzs.puzzleslib.common.api.client.gui.v2.ScreenHelper;
+-import net.minecraft.client.DeltaTracker;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.resources.Identifier;
+@@ -17,27 +16,27 @@ public class GuiLayerHandler {
+     public static final Identifier TOUGHNESS_LEVEL_RIGHT_ID = OverflowingBars.id("toughness_level/right");
+     public static final Identifier TOUGHNESS_LEVEL_RIGHT_MOUNTED_ID = OverflowingBars.id("toughness_level/right/mounted");
+ 
+-    public static void onRenderPlayerHealth(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) {
++    public static void onRenderPlayerHealth(GuiGraphicsExtractor guiGraphics) {
+         Player player = getCameraPlayer();
+         if (player != null) {
+             ClientConfig.IconRowConfig config = OverflowingBars.CONFIG.get(ClientConfig.class).health;
+-            int guiHeight = ScreenHelper.getLeftStatusBarHeight(GuiLayersContext.PLAYER_HEALTH);
++            int guiHeight = ScreenHelper.getLeftStatusBarHeight(HudLayersContext.PLAYER_HEALTH);
+             guiHeight += config.manualRowShift();
+             BarOverlayRenderer.renderHealthLevelBars(guiGraphics, player, guiHeight, config.allowCount);
+         }
+     }
+ 
+-    public static void onRenderArmorLevel(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) {
++    public static void onRenderArmorLevel(GuiGraphicsExtractor guiGraphics) {
+         Player player = getCameraPlayer();
+         if (player != null) {
+             ClientConfig.AbstractArmorRowConfig config = OverflowingBars.CONFIG.get(ClientConfig.class).armor;
+-            int guiHeight = ScreenHelper.getLeftStatusBarHeight(GuiLayersContext.ARMOR_LEVEL);
++            int guiHeight = ScreenHelper.getLeftStatusBarHeight(HudLayersContext.ARMOR_LEVEL);
+             guiHeight += config.manualRowShift();
+             BarOverlayRenderer.renderArmorLevelBar(guiGraphics, player, guiHeight, config.allowCount);
+         }
+     }
+ 
+-    public static void onRenderToughnessLevel(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker, Identifier heightProviderLocation, boolean leftSide) {
++    public static void onRenderToughnessLevel(GuiGraphicsExtractor guiGraphics, Identifier heightProviderLocation, boolean leftSide) {
+         ClientConfig.ToughnessRowConfig config = OverflowingBars.CONFIG.get(ClientConfig.class).toughness;
+         Player player = getCameraPlayer();
+         if (config.leftSide == leftSide && config.armorToughnessBar && player != null) {
+diff --git a/NeoForge/build.gradle.kts b/NeoForge/build.gradle.kts
+index b6d6a76..12a23ae 100644
+--- a/NeoForge/build.gradle.kts
++++ b/NeoForge/build.gradle.kts
+@@ -4,7 +4,7 @@ plugins {
+ 
+ dependencies {
+     modApi(sharedLibs.puzzleslib.neoforge)
+-    modLocalRuntime(sharedLibs.appleskin.neoforge)
++    // modLocalRuntime(sharedLibs.appleskin.neoforge) // removed: not in 26.4-SNAPSHOT sharedLibs
+ }
+ 
+ multiloader {
+diff --git a/NeoForge/src/main/java/fuzs/overflowingbars/neoforge/client/OverflowingBarsNeoForgeClient.java b/NeoForge/src/main/java/fuzs/overflowingbars/neoforge/client/OverflowingBarsNeoForgeClient.java
+index 05e9530..6502dbe 100644
+--- a/NeoForge/src/main/java/fuzs/overflowingbars/neoforge/client/OverflowingBarsNeoForgeClient.java
++++ b/NeoForge/src/main/java/fuzs/overflowingbars/neoforge/client/OverflowingBarsNeoForgeClient.java
+@@ -8,7 +8,7 @@ import net.minecraft.resources.Identifier;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.fml.ModContainer;
+ import net.neoforged.fml.common.Mod;
+-import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
++import net.neoforged.neoforge.client.event.RenderHudLayerEvent;
+ import net.neoforged.neoforge.common.NeoForge;
+ 
+ @Mod(value = OverflowingBars.MOD_ID, dist = Dist.CLIENT)
+@@ -23,7 +23,7 @@ public class OverflowingBarsNeoForgeClient {
+         if (ModLoaderEnvironment.INSTANCE.isModLoaded("appleskin")) {
+             // just disable this, it's not too useful anyway and would be annoying to get to work properly with the stacked rendering
+             Identifier identifier = Identifier.parse("appleskin:health_restored");
+-            NeoForge.EVENT_BUS.addListener((final RenderGuiLayerEvent.Pre evt) -> {
++            NeoForge.EVENT_BUS.addListener((final RenderHudLayerEvent.Pre evt) -> {
+                 if (evt.getName().equals(identifier)) {
+                     evt.setCanceled(true);
+                 }
+diff --git a/gradle.properties b/gradle.properties
+index 113fc2e..71c12be 100755
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -5,9 +5,9 @@ org.gradle.jvmargs=-Xmx4G
+ org.gradle.parallel=true
+ loom.ignoreDependencyLoomVersionValidation=true
+ 
+-project.libs=26.3-SNAPSHOT
+-project.platforms=Common, Fabric, NeoForge
+-project.plugins=1.1-SNAPSHOT
++project.libs=26.4-SNAPSHOT
++project.platforms=Common, NeoForge
++project.plugins=1.2-SNAPSHOT
+ 
+ mod.authors=Fuzs
+ mod.description=Expand health, armor and armor toughness bars beyond vanilla. Nice and compact without confusing colors.
+@@ -15,7 +15,7 @@ mod.group=fuzs.overflowingbars
+ mod.id=overflowingbars
+ mod.license=MPL-2.0
+ mod.name=Overflowing Bars
+-mod.version=26.3.0
++mod.version=26.4.0
+ 
+ dependencies.fabric.fabricapi=required
+ dependencies.fabric.forgeconfigapiport=required
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index ad7845b..71bf16a 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.7.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.3-bin.zip
+ networkTimeout=10000
+ retries=0
+ retryBackOffMs=500
+diff --git a/metadata.json b/metadata.json
+index a4fa239..79bb7e3 100644
+--- a/metadata.json
++++ b/metadata.json
+@@ -1,10 +1,10 @@
+ {
+-    "minecraft": "26.3",
++    "minecraft": "26.4",
+     "mod": {
+         "id": "overflowingbars",
+         "group": "fuzs.overflowingbars",
+         "name": "Overflowing Bars",
+-        "version": "26.3.0",
++        "version": "26.4.0",
+         "authors": [
+             "Fuzs"
+         ],
+@@ -12,25 +12,10 @@
+         "license": "MPL-2.0"
+     },
+     "dependencies": [
+-        {
+-            "name": "fabricapi",
+-            "type": "required",
+-            "platforms": [
+-                "fabric"
+-            ]
+-        },
+-        {
+-            "name": "forgeconfigapiport",
+-            "type": "required",
+-            "platforms": [
+-                "fabric"
+-            ]
+-        },
+         {
+             "name": "puzzleslib",
+             "type": "required",
+             "platforms": [
+-                "fabric",
+                 "neoforge"
+             ]
+         }
+@@ -56,7 +41,6 @@
+         "server": "unsupported"
+     },
+     "platforms": [
+-        "fabric",
+         "neoforge"
+     ]
+ }
+\ No newline at end of file

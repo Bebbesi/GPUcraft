@@ -1,0 +1,453 @@
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/mixin/DisableVanillaWitchHutsMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/mixin/DisableVanillaWitchHutsMixin.java
+index 28c935a..8d50e5a 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/mixin/DisableVanillaWitchHutsMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/mixin/DisableVanillaWitchHutsMixin.java
+@@ -1,16 +1,18 @@
+ package com.yungnickyoung.minecraft.betterwitchhuts.mixin;
+ 
+ import com.yungnickyoung.minecraft.betterwitchhuts.BetterWitchHutsCommon;
+-import net.minecraft.core.RegistryAccess;
+-import net.minecraft.core.SectionPos;
++import net.minecraft.core.Holder;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.Level;
+-import net.minecraft.world.level.StructureManager;
+-import net.minecraft.world.level.chunk.ChunkAccess;
++import net.minecraft.world.level.LevelHeightAccessor;
++import net.minecraft.world.level.biome.Climate;
+ import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.RandomState;
++import net.minecraft.world.level.levelgen.structure.Structure;
+ import net.minecraft.world.level.levelgen.structure.StructureSet;
++import net.minecraft.world.level.levelgen.structure.StructureStart;
+ import net.minecraft.world.level.levelgen.structure.StructureType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -18,24 +20,24 @@ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ 
+-@Mixin(ChunkGenerator.class)
++@Mixin(StructureSet.class)
+ public class DisableVanillaWitchHutsMixin {
+     @Inject(method = "tryGenerateStructure", at = @At(value = "HEAD"), cancellable = true)
+-    void betterwitchhuts_disableVanillaWitchHuts(
+-            StructureSet.StructureSelectionEntry structureSetEntry,
+-            StructureManager structureManager,
+-            RegistryAccess registryAccess,
++    private static void betterwitchhuts_disableVanillaWitchHuts(
++            Holder<Structure> structure,
++            ChunkGenerator chunkGenerator,
++            HolderGetter.Provider provider,
+             RandomState randomState,
+             StructureTemplateManager structureTemplateManager,
+             long seed,
+-            ChunkAccess chunkAccess,
+             ChunkPos chunkPos,
+-            SectionPos sectionPos,
++            LevelHeightAccessor levelHeightAccessor,
+             ResourceKey<Level> levelResourceKey,
+-            CallbackInfoReturnable<Boolean> cir
++            Climate.Sampler sampler,
++            CallbackInfoReturnable<StructureStart> cir
+     ) {
+-        if (BetterWitchHutsCommon.CONFIG.general.disableVanillaWitchHuts && structureSetEntry.structure().value().type() == StructureType.SWAMP_HUT) {
+-            cir.setReturnValue(false);
++        if (BetterWitchHutsCommon.CONFIG.general.disableVanillaWitchHuts && structure.value().type() == StructureType.SWAMP_HUT) {
++            cir.setReturnValue(null);
+         }
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/module/StructureProcessorTypeModule.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/module/StructureProcessorTypeModule.java
+index f05c7c9..3d3e06a 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/module/StructureProcessorTypeModule.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/module/StructureProcessorTypeModule.java
+@@ -3,22 +3,23 @@ package com.yungnickyoung.minecraft.betterwitchhuts.module;
+ import com.yungnickyoung.minecraft.betterwitchhuts.BetterWitchHutsCommon;
+ import com.yungnickyoung.minecraft.betterwitchhuts.world.processor.*;
+ import com.yungnickyoung.minecraft.yungsapi.api.autoregister.AutoRegister;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
++import com.mojang.serialization.MapCodec;
++import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+ 
+ @AutoRegister(BetterWitchHutsCommon.MOD_ID)
+ public class StructureProcessorTypeModule {
+     @AutoRegister("leg_processor")
+-    public static StructureProcessorType<LegProcessor> LEG_PROCESSOR = () -> LegProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> LEG_PROCESSOR = LegProcessor.CODEC;
+ 
+     @AutoRegister("fence_leg_processor")
+-    public static StructureProcessorType<FenceLegProcessor> FENCE_LEG_PROCESSOR = () -> FenceLegProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> FENCE_LEG_PROCESSOR = FenceLegProcessor.CODEC;
+ 
+     @AutoRegister("witch_circle_processor")
+-    public static StructureProcessorType<WitchCircleProcessor> WITCH_CIRCLE_PROCESSOR = () -> WitchCircleProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> WITCH_CIRCLE_PROCESSOR = WitchCircleProcessor.CODEC;
+ 
+     @AutoRegister("brewing_stand_processor")
+-    public static StructureProcessorType<BrewingStandProcessor> BREWING_STAND_PROCESSOR = () -> BrewingStandProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> BREWING_STAND_PROCESSOR = BrewingStandProcessor.CODEC;
+ 
+     @AutoRegister("potted_mushroom_processor")
+-    public static StructureProcessorType<PottedMushroomProcessor> POTTED_MUSHROOM_PROCESSOR = () -> PottedMushroomProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> POTTED_MUSHROOM_PROCESSOR = PottedMushroomProcessor.CODEC;
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/BrewingStandProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/BrewingStandProcessor.java
+index cc73e28..d6a430a 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/BrewingStandProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/BrewingStandProcessor.java
+@@ -11,13 +11,12 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+-public class BrewingStandProcessor extends StructureProcessor {
++public class BrewingStandProcessor implements StructureProcessor {
+     public static final BrewingStandProcessor INSTANCE = new BrewingStandProcessor();
+     public static final MapCodec<BrewingStandProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -25,7 +24,7 @@ public class BrewingStandProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.BREWING_STAND) {
+@@ -38,8 +37,9 @@ public class BrewingStandProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.BREWING_STAND_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ 
+     private void populateItemsList(ListTag itemsListTag, RandomSource randomSource) {
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/FenceLegProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/FenceLegProcessor.java
+index efd45b1..df2a241 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/FenceLegProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/FenceLegProcessor.java
+@@ -11,13 +11,12 @@ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+-public class FenceLegProcessor extends StructureProcessor {
++public class FenceLegProcessor implements StructureProcessor {
+     public static final FenceLegProcessor INSTANCE = new FenceLegProcessor();
+     public static final MapCodec<FenceLegProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -25,7 +24,7 @@ public class FenceLegProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.CRIMSON_FENCE) {
+@@ -48,7 +47,8 @@ public class FenceLegProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.FENCE_LEG_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+\ No newline at end of file
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/LegProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/LegProcessor.java
+index 558abfb..00ed023 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/LegProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/LegProcessor.java
+@@ -12,13 +12,12 @@ import net.minecraft.world.level.block.RotatedPillarBlock;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+-public class LegProcessor extends StructureProcessor {
++public class LegProcessor implements StructureProcessor {
+     public static final LegProcessor INSTANCE = new LegProcessor();
+     public static final MapCodec<LegProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -26,10 +25,10 @@ public class LegProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+-        if (blockInfoGlobal.state().getBlock() == Blocks.BROWN_STAINED_GLASS) {
++        if (blockInfoGlobal.state().getBlock() == Blocks.STAINED_GLASS.pick(net.minecraft.world.item.DyeColor.BROWN)) {
+             if (levelReader instanceof WorldGenRegion worldGenRegion && !worldGenRegion.getCenter().equals(ChunkPos.containing(blockInfoGlobal.pos()))) {
+                 return blockInfoGlobal;
+             }
+@@ -49,7 +48,8 @@ public class LegProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.LEG_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+\ No newline at end of file
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/PottedMushroomProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/PottedMushroomProcessor.java
+index 38ba825..cd32f60 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/PottedMushroomProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/PottedMushroomProcessor.java
+@@ -9,13 +9,12 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+-public class PottedMushroomProcessor extends StructureProcessor {
++public class PottedMushroomProcessor implements StructureProcessor {
+     public static final PottedMushroomProcessor INSTANCE = new PottedMushroomProcessor();
+     public static final MapCodec<PottedMushroomProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -31,7 +30,7 @@ public class PottedMushroomProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().getBlock() == Blocks.POTTED_RED_MUSHROOM) {
+@@ -41,7 +40,8 @@ public class PottedMushroomProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.POTTED_MUSHROOM_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+\ No newline at end of file
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/WitchCircleProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/WitchCircleProcessor.java
+index d3d40d1..cd0b3de 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/WitchCircleProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/world/processor/WitchCircleProcessor.java
+@@ -13,13 +13,12 @@ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ 
+ 
+ 
+ 
+-public class WitchCircleProcessor extends StructureProcessor {
++public class WitchCircleProcessor implements StructureProcessor {
+     public static final WitchCircleProcessor INSTANCE = new WitchCircleProcessor();
+     public static final MapCodec<WitchCircleProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -38,7 +37,7 @@ public class WitchCircleProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         RandomSource randomSource = structurePlacementData.getRandom(blockInfoGlobal.pos());
+@@ -49,7 +48,7 @@ public class WitchCircleProcessor extends StructureProcessor {
+             blockInfoGlobal = new StructureTemplate.StructureBlockInfo(blockInfoGlobal.pos(), STONE_RANDOMIZER.get(randomSource), blockInfoGlobal.nbt());
+         } else if (blockInfoGlobal.state().getBlock() == Blocks.STONE_BRICK_STAIRS) {
+             blockInfoGlobal = new StructureTemplate.StructureBlockInfo(blockInfoGlobal.pos(), STAIRS_RANDOMIZER.get(randomSource), blockInfoGlobal.nbt());
+-        } else if (blockInfoGlobal.state().getBlock() == Blocks.GRAY_STAINED_GLASS) {
++        } else if (blockInfoGlobal.state().getBlock() == Blocks.STAINED_GLASS.pick(net.minecraft.world.item.DyeColor.GRAY)) {
+             if (levelReader instanceof WorldGenRegion worldGenRegion && !worldGenRegion.getCenter().equals(ChunkPos.containing(blockInfoGlobal.pos()))) {
+                 return blockInfoGlobal;
+             }
+@@ -70,7 +69,8 @@ public class WitchCircleProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.WITCH_CIRCLE_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+\ No newline at end of file
+diff --git a/Common/src/main/resources/data/betterwitchhuts/worldgen/structure/witch_circle.json b/Common/src/main/resources/data/betterwitchhuts/worldgen/structure/witch_circle.json
+index 54ff5f1..de785bf 100644
+--- a/Common/src/main/resources/data/betterwitchhuts/worldgen/structure/witch_circle.json
++++ b/Common/src/main/resources/data/betterwitchhuts/worldgen/structure/witch_circle.json
+@@ -17,8 +17,7 @@
+         {
+           "type": "minecraft:witch",
+           "weight": 1,
+-          "minCount": 1,
+-          "maxCount": 1
++          "count": 1
+         }
+       ]
+     },
+@@ -28,10 +27,9 @@
+         {
+           "type": "minecraft:cat",
+           "weight": 1,
+-          "minCount": 1,
+-          "maxCount": 1
++          "count": 1
+         }
+       ]
+     }
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/Common/src/main/resources/data/betterwitchhuts/worldgen/structure/witch_hut.json b/Common/src/main/resources/data/betterwitchhuts/worldgen/structure/witch_hut.json
+index 9c6fab0..6f98734 100644
+--- a/Common/src/main/resources/data/betterwitchhuts/worldgen/structure/witch_hut.json
++++ b/Common/src/main/resources/data/betterwitchhuts/worldgen/structure/witch_hut.json
+@@ -17,8 +17,7 @@
+         {
+           "type": "minecraft:witch",
+           "weight": 1,
+-          "minCount": 1,
+-          "maxCount": 1
++          "count": 1
+         }
+       ]
+     },
+@@ -28,10 +27,9 @@
+         {
+           "type": "minecraft:cat",
+           "weight": 1,
+-          "minCount": 1,
+-          "maxCount": 1
++          "count": 1
+         }
+       ]
+     }
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/module/ConfigModuleNeoForge.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/module/ConfigModuleNeoForge.java
+index d46e362..8890acd 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/module/ConfigModuleNeoForge.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterwitchhuts/module/ConfigModuleNeoForge.java
+@@ -11,7 +11,7 @@ import net.neoforged.neoforge.event.level.LevelEvent;
+ 
+ public class ConfigModuleNeoForge {
+     public static void init(ModContainer container) {
+-        container.registerConfig(ModConfig.Type.COMMON, BWHConfigNeoForge.SPEC, "betterwitchhuts-neoforge-26_1.toml");
++        container.registerConfig(ModConfig.Type.LOCAL, BWHConfigNeoForge.SPEC, "betterwitchhuts-neoforge-26_1.toml");
+         NeoForge.EVENT_BUS.addListener(ConfigModuleNeoForge::onWorldLoad);
+         BetterWitchHutsNeoForge.loadingContextEventBus.addListener(ConfigModuleNeoForge::onConfigChange);
+     }
+diff --git a/build.gradle b/build.gradle
+index 4f020ce..eb00eb2 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,7 +2,7 @@ plugins {
+     // see https://fabricmc.net/develop/ for new versions
+     id 'net.fabricmc.fabric-loom' version '1.15.5' apply false
+     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+-    id 'net.neoforged.moddev' version '2.0.141' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
+     id 'net.darkhax.curseforgegradle' version "${cursegradle_version}" apply false // curseforge publishing
+     id "com.modrinth.minotaur" version "2.+" apply false // modrinth publishing
+ }
+@@ -21,9 +21,9 @@ subprojects {
+     }
+ }
+ 
+-task publishCurseForge(dependsOn: [':Fabric:publishCurseForgeFabric', ':NeoForge:publishCurseForgeNeoForge']) {
++task publishCurseForge(dependsOn: [':NeoForge:publishCurseForgeNeoForge']) {
+ }
+-task publishModrinth(dependsOn: [':Fabric:modrinth', ':NeoForge:modrinth']) {
++task publishModrinth(dependsOn: [':NeoForge:modrinth']) {
+ }
+ task publishCurseAndModrinth(dependsOn: ['publishCurseForge', 'publishModrinth']) {
+ }
+\ No newline at end of file
+diff --git a/gradle.properties b/gradle.properties
+index b81f4b9..dd30e15 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -11,16 +11,16 @@ mod_description=Adds new and improved witch huts to swamps!
+ mod_credits=Thanks so much to all my patrons!
+ license=LGPLv3
+ maven_group=com.yungnickyoung.minecraft.betterwitchhuts
+-mc_version=26.1.2
+-mc_version_range=[26.1,)
+-mc_version_range_fabric=>=26.1
++mc_version=26.4
++mc_version_range=[26.4,)
++mc_version_range_fabric=>=26.4
+ ## This is the version of minecraft that the 'common' project uses, you can find a list of all versions here
+ ## https://projects.neoforged.net/neoforged/neoform
+-mc_version_neo_form=26.1.2-1
++mc_version_neo_form=26.4-1
+ 
+ # CurseForge/Modrinth Publishing
+ cursegradle_version=1.1.24
+-compatible_versions=26.1.1,26.1.2
++compatible_versions=26.4
+ curseforge_project_id_fabric=631403
+ curseforge_project_id_neoforge=631401
+ modrinth_project_id=t5FRdP87
+@@ -36,9 +36,9 @@ clothconfig_version_fabric=26.1.154
+ modmenu_version_fabric=18.0.0-beta.1
+ 
+ # NeoForge
+-neoforge_version=26.1.2.75
+-neoforge_version_range=[26.1.2.75,)
+-neoforge_loader_version_range=[4,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4.0.32-beta,)
++neoforge_loader_version_range=[13,)
+ 
+ # Credentials for publishing. Gets overwritten with global gradle.properties.
+ # Hands off, pal. This is for YUNG only.
+diff --git a/settings.gradle b/settings.gradle
+index a4f421a..c6e9a59 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -21,4 +21,4 @@ plugins {
+ }
+ 
+ rootProject.name = 'betterwitchhuts'
+-include("Common", "Fabric", "NeoForge")
++include("Common", "NeoForge")

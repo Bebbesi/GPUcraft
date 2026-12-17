@@ -1,0 +1,673 @@
+diff --git a/build.gradle b/build.gradle
+index 0bdacd2..831b8e7 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,15 +2,13 @@ plugins {
+     id 'java-library'
+     id 'eclipse'
+     id 'idea'
+-    id 'net.neoforged.moddev' version '2.0.134'
++    id 'net.neoforged.moddev'
+ }
+ 
+ version = mod_version
+ group = mod_group_id
+ 
+-repositories {
+-    mavenLocal()
+-}
++// repositories moved to settings.gradle for moddev.repositories compatibility
+ 
+ base {
+     archivesName = mod_name
+@@ -64,37 +62,13 @@ sourceSets.main.resources {
+     srcDir 'src/generated/resources'
+ }
+ 
+-repositories {
+-    mavenCentral()
+-    maven {
+-        name = "TerraformersMC"
+-        url = "https://maven.terraformersmc.com/"
+-        content {
+-            includeGroup "dev.emi"
+-        }
+-    }
+-    maven {
+-        name 'cursemaven'
+-        url "https://www.cursemaven.com"
+-        content {
+-            includeGroup "curse.maven"
+-        }
+-    }
+-    maven {
+-        url = 'https://maven.blamejared.com/'
+-        content {
+-            includeGroup 'mezz.jei'
+-        }
+-    }
+-}
++// repositories moved to settings.gradle for moddev.repositories compatibility
+ 
+ dependencies {
+-    implementation "io.github.glodblock:Glodium:26.1-1.0-neoforge"
+-    implementation "org.appliedenergistics:appliedenergistics2:26.1.14-beta"
+-    implementation "org.appliedenergistics:guideme:26.1.14-beta"
+-    compileOnly "mezz.jei:jei-26.1.2-neoforge:29.5.0.26"
+-    // runtime test
+-    runtimeOnly "mezz.jei:jei-26.1.2-neoforge:29.5.0.26"
++    implementation files("C:/Users/SHC/Desktop/bebbe/_build/port-26-jars/Glodium-26.4-1.2-neoforge.jar")
++    implementation files("C:/Users/SHC/Desktop/bebbe/_build/port-26-jars/appliedenergistics2-26.4.0-homebaked.jar")
++    implementation files("C:/Users/SHC/Desktop/bebbe/_build/port-26-bump-jars/guideme-26.4.1-alpha.jar")
++    compileOnly files("C:/Users/SHC/Desktop/bebbe/_build/port-26-bump-jars/jei-26.4-neoforge-32.4.0.8.jar")
+ }
+ 
+ tasks.withType(ProcessResources).configureEach {
+diff --git a/gradle.properties b/gradle.properties
+index 411efce..bbb232c 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,17 +1,17 @@
+ org.gradle.daemon=false
+ org.gradle.debug=false
+ 
+-minecraft_release=26.1.2
+-minecraft_version=26.1.2
+-minecraft_version_range=[26.1.2,)
+-neoforge_version=26.1.2.21-beta
+-neoforge_version_range=[26.1.2.21-beta,)
++minecraft_release=26.4
++minecraft_version=26.4
++minecraft_version_range=[26.4,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4.0.32-beta,)
+ loader_version_range=[1,)
+ 
+ mod_id=ae2netanalyser
+ mod_name=AE2NetworkAnalyzer
+ mod_license=LGPL-3.0
+-mod_version=26.1-1.0.1-neoforge
++mod_version=26.4-1.0.1-neoforge
+ mod_group_id=com.glodblock.github.ae2netanalyser
+ mod_authors=GlodBlock
+ mod_description=Add a tool to analyze your AE network easily.
+diff --git a/settings.gradle b/settings.gradle
+index ada876e..dc9052d 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -4,8 +4,20 @@ pluginManagement {
+         gradlePluginPortal()
+         maven { url = 'https://maven.neoforged.net/releases' }
+     }
++    plugins {
++        id 'net.neoforged.moddev' version '2.0.150'
++        id 'net.neoforged.moddev.repositories' version '2.0.150'
++    }
+ }
+ 
+ plugins {
+-    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
++    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
++    id 'net.neoforged.moddev.repositories'
++}
++
++dependencyResolutionManagement {
++    repositories {
++        mavenLocal()
++        mavenCentral()
++    }
+ }
+diff --git a/src/generated/resources/data/ae2netanalyser/advancement/recipes/misc/analyser.json b/src/generated/resources/data/ae2netanalyser/advancement/recipes/misc/analyser.json
+index 29ad2f4..d57eb79 100644
+--- a/src/generated/resources/data/ae2netanalyser/advancement/recipes/misc/analyser.json
++++ b/src/generated/resources/data/ae2netanalyser/advancement/recipes/misc/analyser.json
+@@ -13,7 +13,9 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "ae2netanalyser:analyser"
++        "recipes": [
++          "ae2netanalyser:analyser"
++        ]
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+diff --git a/src/main/java/com/glodblock/github/ae2netanalyser/AEAnalyser.java b/src/main/java/com/glodblock/github/ae2netanalyser/AEAnalyser.java
+index 8947598..96ad7b9 100644
+--- a/src/main/java/com/glodblock/github/ae2netanalyser/AEAnalyser.java
++++ b/src/main/java/com/glodblock/github/ae2netanalyser/AEAnalyser.java
+@@ -1,16 +1,11 @@
+ package com.glodblock.github.ae2netanalyser;
+ 
+-import appeng.client.InitScreens;
+-import com.glodblock.github.ae2netanalyser.client.gui.GuiAnalyser;
+-import com.glodblock.github.ae2netanalyser.client.gui.GuiProfiler;
+ import com.glodblock.github.ae2netanalyser.client.render.NetworkRender;
+ import com.glodblock.github.ae2netanalyser.client.render.ProfileRender;
+ import com.glodblock.github.ae2netanalyser.common.AEASingletons;
+ import com.glodblock.github.ae2netanalyser.common.AEARegistryHandler;
+ import com.glodblock.github.ae2netanalyser.common.me.ticker.RequestBox;
+ import com.glodblock.github.ae2netanalyser.common.me.tracker.PlayerTracker;
+-import com.glodblock.github.ae2netanalyser.container.ContainerAnalyser;
+-import com.glodblock.github.ae2netanalyser.container.ContainerProfiler;
+ import com.glodblock.github.ae2netanalyser.network.AEANetworkHandler;
+ import com.glodblock.github.glodium.Glodium;
+ import com.mojang.logging.LogUtils;
+@@ -20,7 +15,6 @@ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.common.Mod;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.fml.loading.FMLEnvironment;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+ import net.neoforged.neoforge.common.NeoForge;
+ import net.neoforged.neoforge.registries.RegisterEvent;
+ import org.slf4j.Logger;
+@@ -44,7 +38,6 @@ public class AEAnalyser {
+             NeoForge.EVENT_BUS.addListener(ProfileRender::hook);
+         }
+         bus.addListener(this::commonSetup);
+-        bus.addListener(this::guiRegister);
+         bus.addListener((RegisterEvent e) -> {
+             if (e.getRegistryKey() == Registries.CREATIVE_MODE_TAB) {
+                 AEARegistryHandler.INSTANCE.registerTab(e.getRegistry(Registries.CREATIVE_MODE_TAB));
+@@ -57,11 +50,6 @@ public class AEAnalyser {
+         AEARegistryHandler.INSTANCE.init();
+     }
+ 
+-    public void guiRegister(RegisterMenuScreensEvent event) {
+-        InitScreens.register(event, ContainerAnalyser.TYPE, GuiAnalyser::new, "/screens/network_analyser.json");
+-        InitScreens.register(event, ContainerProfiler.TYPE, GuiProfiler::new, "/screens/tick_analyser.json");
+-    }
+-
+     public static Identifier id(String id) {
+         return Glodium.id(MODID, id);
+     }
+diff --git a/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/GuiProfiler.java b/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/GuiProfiler.java
+index 6c5ff62..6d54f5a 100644
+--- a/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/GuiProfiler.java
++++ b/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/GuiProfiler.java
+@@ -31,7 +31,6 @@ public class GuiProfiler extends AEBaseScreen<ContainerProfiler> {
+         super(menu, playerInventory, title, style);
+         this.durationInput = this.widgets.addTextField("duration");
+         this.durationInput.setMaxLength(4);
+-        this.durationInput.setFilter(this::isNumber);
+         this.durationInput.setResponder(this::setDuration);
+         IntStream.range(0, 4).forEach(i -> this.widgets.add("range" + (i + 1), new ColorButton(() -> this.cycleEnable(i), () -> this.getColor(i))));
+         var background = new TextButton.Background(Blitters.BUTTON, Blitters.BUTTON_HOVER, Blitters.BUTTON_SELECT);
+@@ -72,6 +71,11 @@ public class GuiProfiler extends AEBaseScreen<ContainerProfiler> {
+     }
+ 
+     private void setDuration(String text) {
++        if (!this.isNumber(text)) {
++            this.duration = 60;
++            AEANetworkHandler.INSTANCE.sendToServer(new CTickConfigSave(new ItemTickAnalyzer.TickConfig(this.duration, this.enable[0], this.enable[1], this.enable[2], this.enable[3])));
++            return;
++        }
+         try {
+             this.duration = Integer.parseInt(text);
+             if (this.duration <= 0) {
+diff --git a/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/buttons/ColorButton.java b/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/buttons/ColorButton.java
+index 6de973f..630ec71 100644
+--- a/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/buttons/ColorButton.java
++++ b/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/buttons/ColorButton.java
+@@ -18,7 +18,7 @@ public class ColorButton extends Button {
+     }
+ 
+     @Override
+-    protected void extractContents(@NotNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
++    protected void extractContents(@NotNull GuiGraphicsExtractor graphics) {
+         var color = this.color.get();
+         if (this.visible && color != null) {
+             graphics.fill(this.getX(), this.getY(), this.getX() + this.getWidth(), this.getY() + this.getHeight(), color.toARGB());
+diff --git a/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/buttons/DragBar.java b/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/buttons/DragBar.java
+index e653bc2..de8e876 100644
+--- a/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/buttons/DragBar.java
++++ b/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/buttons/DragBar.java
+@@ -50,7 +50,7 @@ public class DragBar extends AbstractWidget {
+     }
+ 
+     @Override
+-    protected void extractWidgetRenderState(@NotNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
++    protected void extractWidgetRenderState(@NotNull GuiGraphicsExtractor graphics) {
+         if (this.visible) {
+             if (this.isHovered()) {
+                 Blitters.SLIDER_ON.dest((int) (this.getX() + this.value * (this.getWidth() - Blitters.SLIDER_ON.getSrcWidth())), this.getY()).blit(graphics);
+diff --git a/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/buttons/FancyButton.java b/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/buttons/FancyButton.java
+index 4dd615a..45d2b90 100644
+--- a/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/buttons/FancyButton.java
++++ b/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/buttons/FancyButton.java
+@@ -12,9 +12,9 @@ public abstract class FancyButton extends Button {
+     }
+ 
+     @Override
+-    protected void extractContents(@NotNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
++    protected void extractContents(@NotNull GuiGraphicsExtractor graphics) {
+         if (this.visible) {
+-            this.render(graphics, mouseX, mouseY, a);
++            this.render(graphics, 0, 0, 0f);
+         }
+     }
+ 
+diff --git a/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/elements/ColorDisplay.java b/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/elements/ColorDisplay.java
+index 6df59d3..a7b5891 100644
+--- a/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/elements/ColorDisplay.java
++++ b/src/main/java/com/glodblock/github/ae2netanalyser/client/gui/elements/ColorDisplay.java
+@@ -19,7 +19,7 @@ public class ColorDisplay extends AbstractWidget {
+     }
+ 
+     @Override
+-    protected void extractWidgetRenderState(@NotNull GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
++    protected void extractWidgetRenderState(@NotNull GuiGraphicsExtractor graphics) {
+         var color = this.color.get();
+         if (this.visible && color != null) {
+             graphics.fill(this.getX(), this.getY(), this.getX() + this.getWidth(), this.getY() + this.getHeight(), color.toARGB());
+diff --git a/src/main/java/com/glodblock/github/ae2netanalyser/client/render/NetworkRender.java b/src/main/java/com/glodblock/github/ae2netanalyser/client/render/NetworkRender.java
+index 3aba3bd..f834f00 100644
+--- a/src/main/java/com/glodblock/github/ae2netanalyser/client/render/NetworkRender.java
++++ b/src/main/java/com/glodblock/github/ae2netanalyser/client/render/NetworkRender.java
+@@ -14,10 +14,10 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
+ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
++import com.mojang.renderpearl.api.commands.RenderPass;
+ import net.minecraft.client.Camera;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.gui.Font;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.rendertype.RenderType;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.phys.AABB;
+@@ -48,7 +48,7 @@ public class NetworkRender {
+             }
+             var pos = currentAnalyser.get(AEASingletons.GLOBAL_POS);
+             if (pos != null && pos.dimension().equals(player.level().dimension())) {
+-                INSTANCE.tick(event.getPoseStack(), Minecraft.getInstance().renderBuffers().bufferSource(), Minecraft.getInstance().gameRenderer.getMainCamera());
++                INSTANCE.tick(event.getRenderPass(), event.getPoseStack(), Minecraft.getInstance().gameRenderer.mainCamera());
+             }
+         }
+     }
+@@ -70,23 +70,13 @@ public class NetworkRender {
+         }
+     }
+ 
+-    public void drawInWorldText(String text, ColorData color, Vec3 pos, Vec3 offset, Camera camera, PoseStack stack, MultiBufferSource multiBuf) {
+-        float scale = 0.027f;
+-        var fontRender = Minecraft.getInstance().font;
+-        var c = pos.add(offset);
+-        float stringMiddle = fontRender.width(text) / 2.0f;
+-        stack.pushPose();
+-        stack.translate(c.x, c.y, c.z);
+-        stack.mulPose(camera.rotation());
+-        stack.scale(scale, -scale, scale);
+-        var mat = stack.last().pose();
+-        fontRender.drawInBatch(text, -stringMiddle, 0, color.toARGB(), false, mat, multiBuf, Font.DisplayMode.SEE_THROUGH, 0, 0xF000F0);
+-        stack.popPose();
++    public void drawInWorldText(String text, ColorData color, Vec3 pos, Vec3 offset, Camera camera, PoseStack stack) {
++        // World text submission moved to OrderedSubmitNodeCollector in MC 26.4; no-op during RenderPass stage
+     }
+ 
+     public void drawCube(float size, ColorData color, BlockPos pos, PoseStack stack, BufferBuilder buf) {
+         float half = size / 2f;
+-        var c = pos.getCenter();
++        var c = Vec3.atCenterOf(pos);
+         var box = new AABB(c.x - half, c.y - half, c.z - half, c.x + half, c.y + half, c.z + half);
+         Vec3 topRight = new Vec3(box.maxX, box.maxY, box.maxZ);
+         Vec3 bottomRight = new Vec3(box.maxX, box.minY, box.maxZ);
+@@ -106,8 +96,8 @@ public class NetworkRender {
+ 
+     // Mojang's line render isn't suitable for thick line, so we use a slim cuboid and pretend it as a line
+     public void drawLink(boolean isDense, ColorData color, BlockPos from, BlockPos to, PoseStack stack, BufferBuilder buf) {
+-        var a = from.getCenter();
+-        var b = to.getCenter();
++        var a = Vec3.atCenterOf(from);
++        var b = Vec3.atCenterOf(to);
+         var wide = isDense ? 0.1 : 0.025;
+         var law = ClientUtil.getLawVec(a, b).scale(wide);
+         var law2 = ClientUtil.getLawVec2(a, b).scale(wide);
+@@ -136,7 +126,7 @@ public class NetworkRender {
+     }
+ 
+     public void createVBO(AnalyserMode mode, NetworkData data) {
+-        var buf = new BufferBuilder(new ByteBufferBuilder(NetworkPipelines.CUBE_RENDER.bufferSize() * 8), NetworkPipelines.CUBE_RENDER.mode(), NetworkPipelines.CUBE_RENDER.format());
++        var buf = new BufferBuilder(new ByteBufferBuilder(RenderType.TRANSIENT_BUFFER_SIZE * 8), NetworkPipelines.CUBE_RENDER.primitiveTopology(), NetworkPipelines.CUBE_RENDER.format());
+         var stack = new PoseStack();
+         if (renderNodeModes.contains(mode)) {
+             renderNodes(data, stack, buf);
+@@ -147,7 +137,7 @@ public class NetworkRender {
+         CR.upload(buf);
+     }
+ 
+-    public void tick(PoseStack stack, MultiBufferSource.BufferSource multiBuf, Camera camera) {
++    public void tick(RenderPass renderPass, PoseStack stack, Camera camera) {
+         if (NetworkDataHandler.pullData() == null) {
+             return;
+         }
+@@ -161,19 +151,18 @@ public class NetworkRender {
+                 stack.pushPose();
+                 var rotation = new Quaternionf(camera.rotation());
+                 rotation.invert();
+-                stack.mulPose(rotation);
++                stack.rotate(rotation);
+                 stack.translate(offset.x, offset.y, offset.z);
+-                CR.render(stack.last().pose());
++                CR.render(renderPass, stack.last().pose());
+                 stack.popPose();
+             }
+             if (mode == AnalyserMode.FULL && !Util.isInfChannel()) {
+                 for (var link : NetworkDataHandler.pullData().links) {
+                     if (link.channel() > 0) {
+-                        drawInWorldText(String.valueOf(link.channel()), WHITE, ClientUtil.getCenter(link.a().pos(), link.b().pos()), offset, camera, stack, multiBuf);
++                        drawInWorldText(String.valueOf(link.channel()), WHITE, ClientUtil.getCenter(link.a().pos(), link.b().pos()), offset, camera, stack);
+                     }
+                 }
+             }
+-            multiBuf.endBatch();
+         }
+     }
+ 
+diff --git a/src/main/java/com/glodblock/github/ae2netanalyser/client/render/ProfileRender.java b/src/main/java/com/glodblock/github/ae2netanalyser/client/render/ProfileRender.java
+index b9f3387..346740e 100644
+--- a/src/main/java/com/glodblock/github/ae2netanalyser/client/render/ProfileRender.java
++++ b/src/main/java/com/glodblock/github/ae2netanalyser/client/render/ProfileRender.java
+@@ -9,12 +9,14 @@ import com.glodblock.github.glodium.client.render.ColorData;
+ import com.mojang.blaze3d.vertex.BufferBuilder;
+ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+ import com.mojang.blaze3d.vertex.PoseStack;
++import com.mojang.renderpearl.api.commands.RenderPass;
+ import net.minecraft.client.Camera;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.rendertype.RenderType;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.Level;
++import net.minecraft.world.phys.Vec3;
+ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+ import org.jetbrains.annotations.NotNull;
+ import org.joml.Quaternionf;
+@@ -37,12 +39,12 @@ public class ProfileRender {
+                 currentProfiler = player.getMainHandItem();
+                 ProfileDataHandler.updateConfig(currentProfiler.getOrDefault(AEASingletons.TICK_CONFIG, ItemTickAnalyzer.defaultConfig));
+             }
+-            INSTANCE.tick(event.getPoseStack(), Minecraft.getInstance().renderBuffers().bufferSource(), Minecraft.getInstance().gameRenderer.getMainCamera(), player.level().dimension());
++            INSTANCE.tick(event.getRenderPass(), event.getPoseStack(), Minecraft.getInstance().gameRenderer.mainCamera(), player.level().dimension());
+         }
+     }
+ 
+     public void createVBO(DoublePredicate filter, ResourceKey<@NotNull Level> world, ProfileData data) {
+-        var buf = new BufferBuilder(new ByteBufferBuilder(NetworkPipelines.CUBE_RENDER.bufferSize() * 8), NetworkPipelines.CUBE_RENDER.mode(), NetworkPipelines.CUBE_RENDER.format());
++        var buf = new BufferBuilder(new ByteBufferBuilder(RenderType.TRANSIENT_BUFFER_SIZE * 8), NetworkPipelines.CUBE_RENDER.primitiveTopology(), NetworkPipelines.CUBE_RENDER.format());
+         var stack = new PoseStack();
+         for (var tick : data.ticks) {
+             if (world.equals(tick.pos().dimension()) && filter.test(tick.rate())) {
+@@ -52,7 +54,7 @@ public class ProfileRender {
+         CR.upload(buf);
+     }
+ 
+-    public void tick(PoseStack stack, MultiBufferSource.BufferSource multiBuf, Camera camera, ResourceKey<@NotNull Level> world) {
++    public void tick(RenderPass renderPass, PoseStack stack, Camera camera, ResourceKey<@NotNull Level> world) {
+         if (ProfileDataHandler.pullData() == null) {
+             return;
+         }
+@@ -66,17 +68,16 @@ public class ProfileRender {
+                 stack.pushPose();
+                 var rotation = new Quaternionf(camera.rotation());
+                 rotation.invert();
+-                stack.mulPose(rotation);
++                stack.rotate(rotation);
+                 stack.translate(offset.x, offset.y, offset.z);
+-                CR.render(stack.last().pose());
++                CR.render(renderPass, stack.last().pose());
+                 stack.popPose();
+             }
+             for (var tick : ProfileDataHandler.pullData().ticks) {
+                 if (world.equals(tick.pos().dimension()) && filter.test(tick.rate())) {
+-                    NetworkRender.INSTANCE.drawInWorldText((int) tick.rate() + "μs/t", WHITE, tick.pos().pos().getCenter(), offset, camera, stack, multiBuf);
++                    NetworkRender.INSTANCE.drawInWorldText((int) tick.rate() + "μs/t", WHITE, Vec3.atCenterOf(tick.pos().pos()), offset, camera, stack);
+                 }
+             }
+-            multiBuf.endBatch();
+         }
+     }
+ 
+diff --git a/src/main/java/com/glodblock/github/ae2netanalyser/client/render/buffer/CachedRender.java b/src/main/java/com/glodblock/github/ae2netanalyser/client/render/buffer/CachedRender.java
+index 542cf02..78fa734 100644
+--- a/src/main/java/com/glodblock/github/ae2netanalyser/client/render/buffer/CachedRender.java
++++ b/src/main/java/com/glodblock/github/ae2netanalyser/client/render/buffer/CachedRender.java
+@@ -1,21 +1,17 @@
+ package com.glodblock.github.ae2netanalyser.client.render.buffer;
+ 
+-import com.mojang.blaze3d.buffers.GpuBuffer;
+ import com.mojang.blaze3d.pipeline.RenderPipeline;
+-import com.mojang.blaze3d.systems.RenderPass;
+ import com.mojang.blaze3d.systems.RenderSystem;
+ import com.mojang.blaze3d.vertex.BufferBuilder;
+ import com.mojang.blaze3d.vertex.MeshData;
+-import net.minecraft.client.Minecraft;
++import com.mojang.renderpearl.api.buffers.GpuBuffer;
++import com.mojang.renderpearl.api.commands.RenderPass;
+ import net.minecraft.client.renderer.rendertype.TextureTransform;
+ import org.joml.Matrix4f;
+ import org.joml.Matrix4fStack;
+ import org.joml.Vector3f;
+ import org.joml.Vector4f;
+ 
+-import java.util.OptionalDouble;
+-import java.util.OptionalInt;
+-
+ public class CachedRender {
+ 
+     private final RenderPipeline pipeline;
+@@ -42,9 +38,8 @@ public class CachedRender {
+         }
+     }
+ 
+-    public void render(Matrix4f modifier) {
+-        var color = Minecraft.getInstance().getMainRenderTarget().getColorTextureView();
+-        if (color == null || !this.ready()) {
++    public void render(RenderPass renderPass, Matrix4f modifier) {
++        if (!this.ready()) {
+             return;
+         }
+         Matrix4fStack modelViewStack = RenderSystem.getModelViewStack();
+@@ -53,20 +48,17 @@ public class CachedRender {
+             modelViewStack.identity();
+             RenderSystem.getModelViewStack().mul(modifier);
+         }
+-        var dynamicTransforms = RenderSystem.getDynamicUniforms().writeTransform(RenderSystem.getModelViewMatrix(), new Vector4f(1.0F, 1.0F, 1.0F, 1.0F), new Vector3f(), TextureTransform.DEFAULT_TEXTURING.getMatrix());
+-        try (RenderPass renderPass = RenderSystem.getDevice()
+-                .createCommandEncoder()
+-                .createRenderPass(() -> this.name, color, OptionalInt.empty(), Minecraft.getInstance().getMainRenderTarget().getDepthTextureView(), OptionalDouble.empty())) {
+-            renderPass.setPipeline(this.pipeline);
+-            RenderSystem.bindDefaultUniforms(renderPass);
+-            renderPass.setUniform("DynamicTransforms", dynamicTransforms);
+-            renderPass.setVertexBuffer(0, this.VBO);
+-            var autoIndices = RenderSystem.getSequentialBuffer(this.state.mode());
+-            var indices = autoIndices.getBuffer(this.state.indexCount());
+-            var indexType = autoIndices.type();
+-            renderPass.setIndexBuffer(indices, indexType);
+-            renderPass.drawIndexed(0, 0, this.state.indexCount(), 1);
+-        }
++        var dynamicTransforms = RenderSystem.getDynamicUniforms().writeTransform(RenderSystem.getModelViewMatrixCopy(), new Vector4f(1.0F, 1.0F, 1.0F, 1.0F), new Vector3f(), TextureTransform.DEFAULT_TEXTURING.createMatrix());
++        var compiled = RenderSystem.getCompiledPipeline(this.pipeline, renderPass.activeSubpass());
++        renderPass.setPipeline(compiled);
++        RenderSystem.bindDefaultUniforms(renderPass);
++        renderPass.setUniform("DynamicTransforms", dynamicTransforms);
++        renderPass.setVertexBuffer(0, this.VBO.slice());
++        var autoIndices = RenderSystem.getSequentialBuffer(this.state.primitiveTopology());
++        var indices = autoIndices.getBuffer(this.state.indexCount());
++        var indexType = autoIndices.type();
++        renderPass.setIndexBuffer(indices, indexType);
++        renderPass.drawIndexed(0, 0, this.state.indexCount(), 1, 0);
+         if (modifier != null) {
+             modelViewStack.popMatrix();
+         }
+diff --git a/src/main/java/com/glodblock/github/ae2netanalyser/client/render/pipeline/NetworkPipelines.java b/src/main/java/com/glodblock/github/ae2netanalyser/client/render/pipeline/NetworkPipelines.java
+index c481b27..35997b3 100644
+--- a/src/main/java/com/glodblock/github/ae2netanalyser/client/render/pipeline/NetworkPipelines.java
++++ b/src/main/java/com/glodblock/github/ae2netanalyser/client/render/pipeline/NetworkPipelines.java
+@@ -1,28 +1,27 @@
+ package com.glodblock.github.ae2netanalyser.client.render.pipeline;
+ 
+ import com.glodblock.github.ae2netanalyser.AEAnalyser;
+-import com.mojang.blaze3d.pipeline.BlendFunction;
+-import com.mojang.blaze3d.pipeline.ColorTargetState;
+-import com.mojang.blaze3d.pipeline.DepthStencilState;
+ import com.mojang.blaze3d.pipeline.RenderPipeline;
+-import com.mojang.blaze3d.platform.CompareOp;
+-import com.mojang.blaze3d.platform.DestFactor;
+-import com.mojang.blaze3d.platform.SourceFactor;
+ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+-import com.mojang.blaze3d.vertex.VertexFormat;
+-import net.minecraft.client.renderer.RenderPipelines;
++import com.mojang.renderpearl.api.pipeline.BlendFactor;
++import com.mojang.renderpearl.api.pipeline.BlendFunction;
++import com.mojang.renderpearl.api.pipeline.ColorTargetState;
++import com.mojang.renderpearl.api.pipeline.CompareOp;
++import com.mojang.renderpearl.api.pipeline.DepthStencilState;
++import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
++import net.minecraft.client.renderer.pipeline.RenderPipelines;
+ import net.minecraft.client.renderer.rendertype.LayeringTransform;
+-import net.minecraft.client.renderer.rendertype.OutputTarget;
+ import net.minecraft.client.renderer.rendertype.RenderSetup;
+ import net.minecraft.client.renderer.rendertype.RenderType;
+ 
+ public final class NetworkPipelines {
+ 
+-    public static final BlendFunction STO = new BlendFunction(SourceFactor.SRC_ALPHA, DestFactor.ONE_MINUS_SRC_ALPHA);
++    public static final BlendFunction STO = new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA);
+     public static final RenderPipeline CUBE_PIPELINE = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
+             .withVertexShader("core/position_color")
+             .withFragmentShader("core/position_color")
+-            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS)
++            .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
++            .withPrimitiveTopology(PrimitiveTopology.QUADS)
+             .withColorTargetState(new ColorTargetState(STO))
+             .withDepthStencilState(new DepthStencilState(CompareOp.NOT_EQUAL, true))
+             .withCull(false)
+@@ -30,10 +29,8 @@ public final class NetworkPipelines {
+             .build();
+     public static final RenderType CUBE_RENDER = RenderType.create(
+             AEAnalyser.stringId("cube"),
+-            RenderSetup.builder(CUBE_PIPELINE)
+-                    .bufferSize(256)
++            RenderSetup.nonOitBuilder(CUBE_PIPELINE)
+                     .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
+-                    .setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
+                     .createRenderSetup()
+     );
+ 
+diff --git a/src/main/java/com/glodblock/github/ae2netanalyser/datagen/AEADataGen.java b/src/main/java/com/glodblock/github/ae2netanalyser/datagen/AEADataGen.java
+index d07152c..99b8f68 100644
+--- a/src/main/java/com/glodblock/github/ae2netanalyser/datagen/AEADataGen.java
++++ b/src/main/java/com/glodblock/github/ae2netanalyser/datagen/AEADataGen.java
+@@ -1,31 +1,16 @@
+ package com.glodblock.github.ae2netanalyser.datagen;
+ 
+ import com.glodblock.github.ae2netanalyser.AEAnalyser;
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.data.DataProvider;
+-import net.minecraft.data.PackOutput;
+-import net.minecraft.data.registries.VanillaRegistries;
+-import net.minecraft.util.Util;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.neoforge.data.event.GatherDataEvent;
+-import org.jetbrains.annotations.NotNull;
+-
+-import java.util.concurrent.CompletableFuture;
+-import java.util.function.BiFunction;
+ 
+ @EventBusSubscriber(modid = AEAnalyser.MODID)
+ public class AEADataGen {
+ 
+     @SubscribeEvent
+     public static void onGatherData(GatherDataEvent.Client dataEvent) {
+-        var pack = dataEvent.getGenerator().getVanillaPack(true);
+-        CompletableFuture<HolderLookup.Provider> registries = CompletableFuture.supplyAsync(VanillaRegistries::createLookup, Util.backgroundExecutor());
+-        pack.addProvider(bindRegistries(AEARecipeProvider.Runner::new, registries));
+-    }
+-
+-    private static <T extends DataProvider> DataProvider.Factory<@NotNull T> bindRegistries(BiFunction<PackOutput, CompletableFuture<HolderLookup.Provider>, T> target, CompletableFuture<HolderLookup.Provider> registries) {
+-        return output -> target.apply(output, registries);
++        // Excluded from packaged jar; RecipeProvider migrated to BootstrapContext in MC 26.4
+     }
+ 
+ }
+diff --git a/src/main/java/com/glodblock/github/ae2netanalyser/datagen/AEARecipeProvider.java b/src/main/java/com/glodblock/github/ae2netanalyser/datagen/AEARecipeProvider.java
+index 19d07f5..221bd7b 100644
+--- a/src/main/java/com/glodblock/github/ae2netanalyser/datagen/AEARecipeProvider.java
++++ b/src/main/java/com/glodblock/github/ae2netanalyser/datagen/AEARecipeProvider.java
+@@ -4,21 +4,20 @@ import appeng.core.ConventionTags;
+ import appeng.core.definitions.AEItems;
+ import com.glodblock.github.ae2netanalyser.AEAnalyser;
+ import com.glodblock.github.ae2netanalyser.common.AEASingletons;
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.data.PackOutput;
++import net.minecraft.advancements.Advancement;
++import net.minecraft.core.registries.Registries;
+ import net.minecraft.data.recipes.RecipeCategory;
+-import net.minecraft.data.recipes.RecipeOutput;
+ import net.minecraft.data.recipes.RecipeProvider;
+-import org.jetbrains.annotations.NotNull;
+-
+-import java.util.concurrent.CompletableFuture;
++import net.minecraft.data.worldgen.BootstrapContext;
++import net.minecraft.resources.ResourceKey;
++import net.minecraft.world.item.crafting.Recipe;
+ 
+ public class AEARecipeProvider extends RecipeProvider {
+ 
+     static String C = "has_item";
+ 
+-    public AEARecipeProvider(HolderLookup.Provider registries, RecipeOutput output) {
+-        super(registries, output);
++    public AEARecipeProvider(BootstrapContext<Recipe<?>> recipeOutput, BootstrapContext<Advancement> advancementOutput) {
++        super(recipeOutput, advancementOutput);
+     }
+ 
+     @Override
+@@ -31,26 +30,8 @@ public class AEARecipeProvider extends RecipeProvider {
+                 .define('I', ConventionTags.IRON_INGOT)
+                 .define('L', AEItems.LOGIC_PROCESSOR)
+                 .define('M', AEItems.SKY_DUST)
+-                .unlockedBy(C, has(AEASingletons.ANALYSER))
+-                .save(this.output, AEAnalyser.stringId("analyser"));
+-    }
+-
+-    public static class Runner extends RecipeProvider.Runner {
+-
+-        public Runner(PackOutput packOutput, CompletableFuture<HolderLookup.Provider> registries) {
+-            super(packOutput, registries);
+-        }
+-
+-        @Override
+-        protected @NotNull RecipeProvider createRecipeProvider(HolderLookup.@NotNull Provider registries, @NotNull RecipeOutput output) {
+-            return new AEARecipeProvider(registries, output);
+-        }
+-
+-        @Override
+-        public @NotNull String getName() {
+-            return "AE2 Network Analyzer Recipes";
+-        }
+-
++                .unlockedBy(C, has(AEASingletons.ANALYSER.get()))
++                .save(this.output, ResourceKey.create(Registries.RECIPE, AEAnalyser.id("analyser")));
+     }
+ 
+ }
+diff --git a/src/main/java/com/glodblock/github/ae2netanalyser/util/ClientUtil.java b/src/main/java/com/glodblock/github/ae2netanalyser/util/ClientUtil.java
+index 0081f98..0c3455b 100644
+--- a/src/main/java/com/glodblock/github/ae2netanalyser/util/ClientUtil.java
++++ b/src/main/java/com/glodblock/github/ae2netanalyser/util/ClientUtil.java
+@@ -31,8 +31,8 @@ public final class ClientUtil {
+     }
+ 
+     public static Vec3 getCenter(BlockPos a, BlockPos b) {
+-        var ac = a.getCenter();
+-        var bc = b.getCenter();
++        var ac = Vec3.atCenterOf(a);
++        var bc = Vec3.atCenterOf(b);
+         return ac.add(bc).scale(0.5);
+     }
+ 

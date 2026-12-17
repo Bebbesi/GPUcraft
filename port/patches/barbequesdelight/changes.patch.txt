@@ -1,0 +1,4112 @@
+diff --git a/build.gradle b/build.gradle
+index eb8f68f..c4630d8 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,61 +1,56 @@
+-import net.darkhax.curseforgegradle.TaskPublishCurseForge
+-
+ plugins {
+     id 'java-library'
+-    id 'eclipse'
+-    id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.gradle.userdev' version '7.0.165'
+-    id 'net.darkhax.curseforgegradle' version '[1.1.24,1.2)'
+-    id "at.stnwtr.gradle-secrets-plugin" version "1.0.1"
+-    id "com.modrinth.minotaur" version "2.+"
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ version = mod_version
+-group = 'dev.kxmc'
+-
+-repositories {
+-    mavenLocal()
+-}
++group = 'dev.xkmc'
+ 
+ base {
+     archivesName = mod_id
+ }
+ 
+ java {
++    toolchain.languageVersion = JavaLanguageVersion.of(25)
+     withSourcesJar()
+ }
+ 
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+-
+-minecraft.accessTransformers.file rootProject.file('src/main/resources/META-INF/accesstransformer.cfg')
++sourceSets.main.resources { srcDir 'src/generated/resources' }
+ 
+-runs {
+-    configureEach {
+-        systemProperty 'forge.logging.markers', 'REGISTRIES'
+-        systemProperty 'forge.logging.console.level', 'debug'
+-        modSource project.sourceSets.main
+-    }
+-    client {
+-        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+-    }
+-    server {
+-        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+-        programArgument '--nogui'
+-    }
+-    gameTestServer {
+-        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+-    }
+-    data {
+-        programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+-    }
++sourceSets.main.java {
++    exclude 'com/mao/barbequesdelight/init/data/BBQRecipeGen.java'
++    exclude 'com/mao/barbequesdelight/content/recipe/CombineItemRecipeBuilder.java'
++    exclude 'com/mao/barbequesdelight/content/recipe/GrillingRecipeBuilder.java'
++    exclude 'com/mao/barbequesdelight/content/recipe/SkeweringRecipeBuilder.java'
+ }
+ 
+-sourceSets.main.resources { srcDir 'src/generated/resources' }
++repositories {
++    mavenLocal()
++    maven { url = 'https://maven.blamejared.com/' }
++    maven { url = 'https://dvs1.progwml6.com/files/maven/' }
++}
+ 
++neoForge {
++    version = neo_version
++    accessTransformers.from 'src/main/resources/META-INF/accesstransformer.cfg'
++    mods {
++        "${mod_id}" {
++            sourceSet(sourceSets.main)
++        }
++    }
++}
+ 
+ dependencies {
+-    implementation "net.neoforged:neoforge:${neo_version}"
++    implementation jarJar("com.tterrag.registrate:Registrate:${registrate_version}")
++    implementation jarJar("dev.xkmc:l2serial:${l2serial_ver}")
++    implementation jarJar("dev.xkmc:l2modularblocks:${l2modularblocks_ver}")
++    implementation jarJar("dev.xkmc:l2core:${l2core_ver}")
++
++    implementation "vectorwing.farmersdelight:farmers-delight:26.4-1.3.0"
++    compileOnly "mezz.jei:jei-26.4-common-api:${jei_version}"
++    compileOnly "mezz.jei:jei-26.4-neoforge-api:${jei_version}"
++    compileOnly "snownee.jade:Jade-NeoForge:26.4.1"
+ }
+ 
+ tasks.withType(ProcessResources).configureEach {
+@@ -65,6 +60,7 @@ tasks.withType(ProcessResources).configureEach {
+             loader_version_range: loader_version_range,
+             mod_id              : mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version,
+             mod_authors         : mod_authors, mod_description: mod_description,
++            farmersdelight_version_range: farmersdelight_version_range,
+     ]
+     inputs.properties replaceProperties
+ 
+@@ -73,125 +69,21 @@ tasks.withType(ProcessResources).configureEach {
+     }
+ }
+ 
+-// Example configuration to allow publishing using the maven-publish plugin
+-publishing {
+-    publications {
+-        register('mavenJava', MavenPublication) {
+-            from components.java
+-        }
+-    }
+-    repositories {
+-        maven {
+-            url "file://${project.projectDir}/repo"
+-        }
+-    }
+-}
+-
+-tasks.withType(JavaCompile).configureEach {
+-    options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+-}
+-
+ jar {
+     manifest {
+         attributes([
+-                "Specification-Title"     : "${mod_id}",
+-                "Specification-Vendor"    : "xkmc",
+-                "Specification-Version"   : "1", // We are version 1 of ourselves
+-                "Implementation-Title"    : project.name,
+-                "Implementation-Version"  : project.jar.archiveVersion,
+-                "Implementation-Vendor"   : "xkmc",
+-                "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
+-                'MixinConfigs'            : "${mod_id}.mixins.json"
++                "Specification-Title"   : "${mod_id}",
++                "Specification-Vendor"  : "xkmc",
++                "Specification-Version" : "1",
++                "Implementation-Title"  : project.name,
++                "Implementation-Version": project.jar.archiveVersion,
++                "Implementation-Vendor" : "xkmc",
++                'MixinConfigs'          : "${mod_id}.mixins.json"
+         ])
+     }
+ }
+ 
+-repositories {
+-    flatDir {
+-        dirs 'libs'
+-    }
+-    maven { // Registrate
+-        url "https://maven.ithundxr.dev/snapshots"
+-    }
+-    maven {
+-        url = "https://maven.theillusivec4.top/"
+-    }
+-    maven {
+-        // Location of the maven for vazkii's mods
+-        name 'blamejared'
+-        url 'https://maven.blamejared.com'
+-    }
+-    maven {
+-        url 'https://www.cursemaven.com'
+-        content {
+-            includeGroup "curse.maven"
+-        }
+-    }
+-    maven {
+-        // Location of the maven that hosts JEI files (and TiC)
+-        name 'Progwml6 maven'
+-        url 'https://dvs1.progwml6.com/files/maven'
+-    }
+-
+-    maven {
+-        name = "OctoStudios"
+-        url = uri("https://maven.octo-studios.com/releases")
+-    }
+-    mavenLocal();
+-}
+-
+-if (lljij.toBoolean()) {
+-
+-    tasks.jarJar.configure {
+-        archiveClassifier.set('')
+-    }
+-
+-    jar {
+-        archiveClassifier.set('slim')
+-    }
+-
+-}
+-
+-dependencies {
+-    implementation jarJar(group: 'com.tterrag.registrate', name: 'Registrate', version: "[${registrate_version},)")
+-    implementation jarJar(group: 'dev.xkmc', name: 'l2serial', version: "[${l2serial_ver},)")
+-    implementation jarJar(group: 'dev.xkmc', name: 'l2modularblocks', version: "[${l2modularblocks_ver},)")
+-    implementation jarJar(group: 'dev.xkmc', name: 'l2core', version: "[${l2core_ver},)")
+-
+-    implementation "mezz.jei:jei-${jei_minecraft_version}:${jei_version}"
+-
+-    implementation "dev.xkmc:cuisinedelight:1.2.1-slim"
+-    implementation "curse.maven:farmers-delight-398521:8001010"
+-    implementation "curse.maven:jade-324717:5729884"
+-    implementation "curse.maven:thirst-was-taken-679270:5568715"
+-    implementation "curse.maven:appleskin-248787:6616291"
+-}
+-
+-tasks.register('publishCurseForge', TaskPublishCurseForge) {
+-    apiToken = secrets.get("curseforge_token")
+-    def mainFile = upload(project.curseforge_project, new File("./build/libs/${mod_id}-${mod_version}.jar"))
+-    mainFile.changelog = new File('./changelog.txt')
+-    mainFile.addEnvironment("Client", "Server")
+-    mainFile.addGameVersion("1.21.1")
+-    mainFile.addModLoader("NeoForge")
+-    mainFile.addRequirement("farmers-delight")
+-    mainFile.addOptional("jade")
+-    mainFile.releaseType = "release"
+-    disableVersionDetection()
++tasks.withType(JavaCompile).configureEach {
++    options.encoding = 'UTF-8'
++    options.getRelease().set(25)
+ }
+-
+-modrinth {
+-    token = secrets.get("modrinth_token")
+-    projectId = project.modrinth_project
+-    versionName = "Barbeque's Delight [Forge/NeoForge] ${project.mod_version}"
+-    versionNumber = project.mod_version
+-    versionType = "release"
+-    uploadFile = new File("./build/libs/${mod_id}-${mod_version}.jar")
+-    gameVersions = ["1.21.1"]
+-    loaders = ["neoforge"]
+-    changelog = new File('./changelog.txt').text.split("\n\n")[0]
+-    dependencies {
+-        required.project "farmers-delight"
+-        optional.project "jade"
+-    }
+-}
+\ No newline at end of file
+diff --git a/gradle.properties b/gradle.properties
+index 7563510..296f553 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,19 +1,13 @@
+-# Sets default memory used for gradle commands. Can be overridden by user or command line properties.
+-org.gradle.jvmargs=-Xmx3G
++org.gradle.jvmargs=-Xmx2048m
+ org.gradle.daemon=false
+ org.gradle.debug=false
+ 
+-#read more on this at https://github.com/neoforged/NeoGradle/blob/NG_7.0/README.md#apply-parchment-mappings
+-# you can also find the latest versions at: https://parchmentmc.org/docs/getting-started
+-neogradle.subsystems.parchment.minecraftVersion=1.20.6
+-neogradle.subsystems.parchment.mappingsVersion=2024.06.02
+-
+-minecraft_version=1.21.1
+-minecraft_version_range=[1.21.1,1.22)
+-neo_version=21.1.197
+-neo_version_range=[21.1.61,)
+-loader_version_range=[2,)
+-farmersdelight_version_range=[1.2.4,)
++minecraft_version=26.4
++minecraft_version_range=[26.4,27.0)
++neo_version=26.4.0.32-beta
++neo_version_range=[26.4.0.32-beta,)
++loader_version_range=[1,)
++farmersdelight_version_range=[1.3.0,)
+ 
+ ## Mod Properties
+ mod_id=barbequesdelight
+@@ -23,19 +17,11 @@ mod_group_id=com.mao
+ mod_authors=lcy0x1
+ mod_description=Grills and Skewers
+ 
+-
+-jei_minecraft_version = 1.21-neoforge
+-jei_version = 19.5.0.44
+-registrate_version = MC1.21-1.3.0+50
+-
+-lljij = true
+-rootMod = true
++jei_version=32.4.0.8
++registrate_version=MC26.4-1.6.0+nknown
+ 
+ mod_version=1.3.0
+ 
+-l2serial_ver = 3.0.9+5
+-l2core_ver = 3.0.8+1
+-l2modularblocks_ver = 3.0.0+4
+-
+-curseforge_project = 1007788
+-modrinth_project = rtu7uERF
+\ No newline at end of file
++l2serial_ver=3.0.9+5
++l2core_ver=3.0.8+16
++l2modularblocks_ver=3.0.0
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index a441313..c61a118 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-8.8-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.4.1-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/generated/resources/assets/barbequesdelight/items/barbeque_sauce.json b/src/generated/resources/assets/barbequesdelight/items/barbeque_sauce.json
+new file mode 100644
+index 0000000..b4ec9a1
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/barbeque_sauce.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/barbeque_sauce"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/basin.json b/src/generated/resources/assets/barbequesdelight/items/basin.json
+new file mode 100644
+index 0000000..3cbf89b
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/basin.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/basin"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/bibimbap.json b/src/generated/resources/assets/barbequesdelight/items/bibimbap.json
+new file mode 100644
+index 0000000..349f65c
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/bibimbap.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/bibimbap"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/buffalo_sauce.json b/src/generated/resources/assets/barbequesdelight/items/buffalo_sauce.json
+new file mode 100644
+index 0000000..f48280a
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/buffalo_sauce.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/buffalo_sauce"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/burnt_skewer.json b/src/generated/resources/assets/barbequesdelight/items/burnt_skewer.json
+new file mode 100644
+index 0000000..e7dc35b
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/burnt_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/burnt_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/chili_powder.json b/src/generated/resources/assets/barbequesdelight/items/chili_powder.json
+new file mode 100644
+index 0000000..ff8a1c4
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/chili_powder.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/chili_powder"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/cumin_powder.json b/src/generated/resources/assets/barbequesdelight/items/cumin_powder.json
+new file mode 100644
+index 0000000..3d0afbf
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/cumin_powder.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/cumin_powder"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/grill.json b/src/generated/resources/assets/barbequesdelight/items/grill.json
+new file mode 100644
+index 0000000..8f13c9a
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/grill.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/grill"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/grilled_beef_skewer.json b/src/generated/resources/assets/barbequesdelight/items/grilled_beef_skewer.json
+new file mode 100644
+index 0000000..ad303e1
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/grilled_beef_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/grilled_beef_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/grilled_chicken_skewer.json b/src/generated/resources/assets/barbequesdelight/items/grilled_chicken_skewer.json
+new file mode 100644
+index 0000000..0e1cac3
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/grilled_chicken_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/grilled_chicken_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/grilled_cod_skewer.json b/src/generated/resources/assets/barbequesdelight/items/grilled_cod_skewer.json
+new file mode 100644
+index 0000000..60d4f7a
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/grilled_cod_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/grilled_cod_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/grilled_lamb_skewer.json b/src/generated/resources/assets/barbequesdelight/items/grilled_lamb_skewer.json
+new file mode 100644
+index 0000000..9687c1e
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/grilled_lamb_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/grilled_lamb_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/grilled_mushroom_skewer.json b/src/generated/resources/assets/barbequesdelight/items/grilled_mushroom_skewer.json
+new file mode 100644
+index 0000000..11f3804
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/grilled_mushroom_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/grilled_mushroom_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/grilled_pork_sausage_skewer.json b/src/generated/resources/assets/barbequesdelight/items/grilled_pork_sausage_skewer.json
+new file mode 100644
+index 0000000..f996501
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/grilled_pork_sausage_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/grilled_pork_sausage_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/grilled_potato_skewer.json b/src/generated/resources/assets/barbequesdelight/items/grilled_potato_skewer.json
+new file mode 100644
+index 0000000..8ac6cb0
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/grilled_potato_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/grilled_potato_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/grilled_rabbit_skewer.json b/src/generated/resources/assets/barbequesdelight/items/grilled_rabbit_skewer.json
+new file mode 100644
+index 0000000..0f26bb3
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/grilled_rabbit_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/grilled_rabbit_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/grilled_salmon_skewer.json b/src/generated/resources/assets/barbequesdelight/items/grilled_salmon_skewer.json
+new file mode 100644
+index 0000000..d787f28
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/grilled_salmon_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/grilled_salmon_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/grilled_vegetable_skewer.json b/src/generated/resources/assets/barbequesdelight/items/grilled_vegetable_skewer.json
+new file mode 100644
+index 0000000..db209bc
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/grilled_vegetable_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/grilled_vegetable_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/honey_mustard_sauce.json b/src/generated/resources/assets/barbequesdelight/items/honey_mustard_sauce.json
+new file mode 100644
+index 0000000..44a75d6
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/honey_mustard_sauce.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/honey_mustard_sauce"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/kebab_sandwich.json b/src/generated/resources/assets/barbequesdelight/items/kebab_sandwich.json
+new file mode 100644
+index 0000000..d68cb1f
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/kebab_sandwich.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/kebab_sandwich"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/kebab_wrap.json b/src/generated/resources/assets/barbequesdelight/items/kebab_wrap.json
+new file mode 100644
+index 0000000..01a873c
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/kebab_wrap.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/kebab_wrap"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/pepper_powder.json b/src/generated/resources/assets/barbequesdelight/items/pepper_powder.json
+new file mode 100644
+index 0000000..a84fdb2
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/pepper_powder.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/pepper_powder"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/raw_beef_skewer.json b/src/generated/resources/assets/barbequesdelight/items/raw_beef_skewer.json
+new file mode 100644
+index 0000000..d00bb24
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/raw_beef_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/raw_beef_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/raw_chicken_skewer.json b/src/generated/resources/assets/barbequesdelight/items/raw_chicken_skewer.json
+new file mode 100644
+index 0000000..6c68aa2
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/raw_chicken_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/raw_chicken_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/raw_cod_skewer.json b/src/generated/resources/assets/barbequesdelight/items/raw_cod_skewer.json
+new file mode 100644
+index 0000000..37b238c
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/raw_cod_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/raw_cod_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/raw_lamb_skewer.json b/src/generated/resources/assets/barbequesdelight/items/raw_lamb_skewer.json
+new file mode 100644
+index 0000000..80bee1b
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/raw_lamb_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/raw_lamb_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/raw_mushroom_skewer.json b/src/generated/resources/assets/barbequesdelight/items/raw_mushroom_skewer.json
+new file mode 100644
+index 0000000..d2fab0e
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/raw_mushroom_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/raw_mushroom_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/raw_pork_sausage_skewer.json b/src/generated/resources/assets/barbequesdelight/items/raw_pork_sausage_skewer.json
+new file mode 100644
+index 0000000..241227c
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/raw_pork_sausage_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/raw_pork_sausage_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/raw_potato_skewer.json b/src/generated/resources/assets/barbequesdelight/items/raw_potato_skewer.json
+new file mode 100644
+index 0000000..a65b0e1
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/raw_potato_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/raw_potato_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/raw_rabbit_skewer.json b/src/generated/resources/assets/barbequesdelight/items/raw_rabbit_skewer.json
+new file mode 100644
+index 0000000..540b6dd
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/raw_rabbit_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/raw_rabbit_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/raw_salmon_skewer.json b/src/generated/resources/assets/barbequesdelight/items/raw_salmon_skewer.json
+new file mode 100644
+index 0000000..56dd5dd
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/raw_salmon_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/raw_salmon_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/raw_vegetable_skewer.json b/src/generated/resources/assets/barbequesdelight/items/raw_vegetable_skewer.json
+new file mode 100644
+index 0000000..e7246d7
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/raw_vegetable_skewer.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/raw_vegetable_skewer"
++  }
++}
+diff --git a/src/generated/resources/assets/barbequesdelight/items/tray.json b/src/generated/resources/assets/barbequesdelight/items/tray.json
+new file mode 100644
+index 0000000..268cb87
+--- /dev/null
++++ b/src/generated/resources/assets/barbequesdelight/items/tray.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "barbequesdelight:item/tray"
++  }
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_beef_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_beef_skewer.json
+index 9d69ed0..eda655d 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_beef_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_beef_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:grilled_beef_skewer"
++        "recipes": "barbequesdelight:recipes/grilling/grilled_beef_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:grilled_beef_skewer"
++      "barbequesdelight:recipes/grilling/grilled_beef_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_chicken_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_chicken_skewer.json
+index c9ae4fd..1a19f7c 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_chicken_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_chicken_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:grilled_chicken_skewer"
++        "recipes": "barbequesdelight:recipes/grilling/grilled_chicken_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:grilled_chicken_skewer"
++      "barbequesdelight:recipes/grilling/grilled_chicken_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_cod_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_cod_skewer.json
+index f8940e9..8506597 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_cod_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_cod_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:grilled_cod_skewer"
++        "recipes": "barbequesdelight:recipes/grilling/grilled_cod_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:grilled_cod_skewer"
++      "barbequesdelight:recipes/grilling/grilled_cod_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_lamb_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_lamb_skewer.json
+index ec23069..69e9078 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_lamb_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_lamb_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:grilled_lamb_skewer"
++        "recipes": "barbequesdelight:recipes/grilling/grilled_lamb_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:grilled_lamb_skewer"
++      "barbequesdelight:recipes/grilling/grilled_lamb_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_mushroom_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_mushroom_skewer.json
+index 98652f4..28404f0 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_mushroom_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_mushroom_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:grilled_mushroom_skewer"
++        "recipes": "barbequesdelight:recipes/grilling/grilled_mushroom_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:grilled_mushroom_skewer"
++      "barbequesdelight:recipes/grilling/grilled_mushroom_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_pork_sausage_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_pork_sausage_skewer.json
+index 201b08a..ea180e9 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_pork_sausage_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_pork_sausage_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:grilled_pork_sausage_skewer"
++        "recipes": "barbequesdelight:recipes/grilling/grilled_pork_sausage_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:grilled_pork_sausage_skewer"
++      "barbequesdelight:recipes/grilling/grilled_pork_sausage_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_potato_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_potato_skewer.json
+index bac986d..3963c03 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_potato_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_potato_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:grilled_potato_skewer"
++        "recipes": "barbequesdelight:recipes/grilling/grilled_potato_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:grilled_potato_skewer"
++      "barbequesdelight:recipes/grilling/grilled_potato_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_rabbit_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_rabbit_skewer.json
+index 3dfd02b..aafd79f 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_rabbit_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_rabbit_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:grilled_rabbit_skewer"
++        "recipes": "barbequesdelight:recipes/grilling/grilled_rabbit_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:grilled_rabbit_skewer"
++      "barbequesdelight:recipes/grilling/grilled_rabbit_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_salmon_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_salmon_skewer.json
+index c547f2e..d74d8fe 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_salmon_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_salmon_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:grilled_salmon_skewer"
++        "recipes": "barbequesdelight:recipes/grilling/grilled_salmon_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:grilled_salmon_skewer"
++      "barbequesdelight:recipes/grilling/grilled_salmon_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_vegetable_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_vegetable_skewer.json
+index a17e42f..9727f90 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_vegetable_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/grilling/grilled_vegetable_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:grilled_vegetable_skewer"
++        "recipes": "barbequesdelight:recipes/grilling/grilled_vegetable_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:grilled_vegetable_skewer"
++      "barbequesdelight:recipes/grilling/grilled_vegetable_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/basin_from_logs_stonecutting.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/basin_from_logs_stonecutting.json
+index 6e6fea7..82f10cf 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/basin_from_logs_stonecutting.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/basin_from_logs_stonecutting.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:basin_from_logs_stonecutting"
++        "recipes": "barbequesdelight:basin_from_logs_stonecutting"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -29,4 +29,4 @@
+       "barbequesdelight:basin_from_logs_stonecutting"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/bibimbap.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/bibimbap.json
+index 786bb3a..395668e 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/bibimbap.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/bibimbap.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:bibimbap"
++        "recipes": "barbequesdelight:bibimbap"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -29,4 +29,4 @@
+       "barbequesdelight:bibimbap"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/grill.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/grill.json
+index 6e78565..94556c2 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/grill.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/grill.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:grill"
++        "recipes": "barbequesdelight:grill"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -29,4 +29,4 @@
+       "barbequesdelight:grill"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/kebab_sandwich.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/kebab_sandwich.json
+index 0a92329..8fbf70d 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/kebab_sandwich.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/kebab_sandwich.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:kebab_sandwich"
++        "recipes": "barbequesdelight:kebab_sandwich"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -29,4 +29,4 @@
+       "barbequesdelight:kebab_sandwich"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/kebab_wrap.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/kebab_wrap.json
+index 9baf226..cf18117 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/kebab_wrap.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/kebab_wrap.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:kebab_wrap"
++        "recipes": "barbequesdelight:kebab_wrap"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -29,4 +29,4 @@
+       "barbequesdelight:kebab_wrap"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/tray_from_logs_stonecutting.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/tray_from_logs_stonecutting.json
+index 73d4588..5dd7ea7 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/tray_from_logs_stonecutting.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/misc/tray_from_logs_stonecutting.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:tray_from_logs_stonecutting"
++        "recipes": "barbequesdelight:tray_from_logs_stonecutting"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -29,4 +29,4 @@
+       "barbequesdelight:tray_from_logs_stonecutting"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_beef_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_beef_skewer.json
+index 53ba30b..b680100 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_beef_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_beef_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:raw_beef_skewer"
++        "recipes": "barbequesdelight:recipes/skewering/raw_beef_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:raw_beef_skewer"
++      "barbequesdelight:recipes/skewering/raw_beef_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_chicken_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_chicken_skewer.json
+index 6c39724..9e4e5db 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_chicken_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_chicken_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:raw_chicken_skewer"
++        "recipes": "barbequesdelight:recipes/skewering/raw_chicken_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:raw_chicken_skewer"
++      "barbequesdelight:recipes/skewering/raw_chicken_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_cod_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_cod_skewer.json
+index 6287a4e..e879f55 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_cod_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_cod_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:raw_cod_skewer"
++        "recipes": "barbequesdelight:recipes/skewering/raw_cod_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:raw_cod_skewer"
++      "barbequesdelight:recipes/skewering/raw_cod_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_lamb_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_lamb_skewer.json
+index c58cd63..105853b 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_lamb_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_lamb_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:raw_lamb_skewer"
++        "recipes": "barbequesdelight:recipes/skewering/raw_lamb_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:raw_lamb_skewer"
++      "barbequesdelight:recipes/skewering/raw_lamb_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_mushroom_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_mushroom_skewer.json
+index 1c9e5fd..d7f3156 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_mushroom_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_mushroom_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:raw_mushroom_skewer"
++        "recipes": "barbequesdelight:recipes/skewering/raw_mushroom_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:raw_mushroom_skewer"
++      "barbequesdelight:recipes/skewering/raw_mushroom_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_pork_sausage_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_pork_sausage_skewer.json
+index 14e5aaa..4f71c52 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_pork_sausage_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_pork_sausage_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:raw_pork_sausage_skewer"
++        "recipes": "barbequesdelight:recipes/skewering/raw_pork_sausage_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:raw_pork_sausage_skewer"
++      "barbequesdelight:recipes/skewering/raw_pork_sausage_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_potato_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_potato_skewer.json
+index bd5b57d..edc6977 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_potato_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_potato_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:raw_potato_skewer"
++        "recipes": "barbequesdelight:recipes/skewering/raw_potato_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:raw_potato_skewer"
++      "barbequesdelight:recipes/skewering/raw_potato_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_rabbit_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_rabbit_skewer.json
+index 8345ef3..0ba1e85 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_rabbit_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_rabbit_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:raw_rabbit_skewer"
++        "recipes": "barbequesdelight:recipes/skewering/raw_rabbit_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:raw_rabbit_skewer"
++      "barbequesdelight:recipes/skewering/raw_rabbit_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_salmon_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_salmon_skewer.json
+index fba34ac..672067c 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_salmon_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_salmon_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:raw_salmon_skewer"
++        "recipes": "barbequesdelight:recipes/skewering/raw_salmon_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:raw_salmon_skewer"
++      "barbequesdelight:recipes/skewering/raw_salmon_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_vegetable_skewer.json b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_vegetable_skewer.json
+index 985770d..1f7b2be 100644
+--- a/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_vegetable_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/advancement/recipes/skewering/raw_vegetable_skewer.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "barbequesdelight:raw_vegetable_skewer"
++        "recipes": "barbequesdelight:recipes/skewering/raw_vegetable_skewer"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -26,7 +26,7 @@
+   ],
+   "rewards": {
+     "recipes": [
+-      "barbequesdelight:raw_vegetable_skewer"
++      "barbequesdelight:recipes/skewering/raw_vegetable_skewer"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/basin_from_logs_stonecutting.json b/src/generated/resources/data/barbequesdelight/recipe/basin_from_logs_stonecutting.json
+index abd7a9c..75fb5df 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/basin_from_logs_stonecutting.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/basin_from_logs_stonecutting.json
+@@ -1,10 +1,8 @@
+ {
+   "type": "minecraft:stonecutting",
+-  "ingredient": {
+-    "tag": "minecraft:logs"
+-  },
++  "ingredient": "#minecraft:logs",
+   "result": {
+     "count": 2,
+     "id": "barbequesdelight:basin"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/bibimbap.json b/src/generated/resources/data/barbequesdelight/recipe/bibimbap.json
+index 1edea4f..b1fd2ef 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/bibimbap.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/bibimbap.json
+@@ -2,27 +2,15 @@
+   "type": "barbequesdelight:combine",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "item": "farmersdelight:cooked_rice"
+-    },
+-    {
+-      "tag": "c:foods/onion"
+-    },
+-    {
+-      "tag": "c:crops/carrot"
+-    },
+-    {
+-      "tag": "barbequesdelight:grilled_skewers"
+-    },
+-    {
+-      "tag": "barbequesdelight:grilled_skewers"
+-    },
+-    {
+-      "tag": "barbequesdelight:grilled_skewers"
+-    }
++    "farmersdelight:cooked_rice",
++    "#c:foods/onion",
++    "#c:crops/carrot",
++    "#barbequesdelight:grilled_skewers",
++    "#barbequesdelight:grilled_skewers",
++    "#barbequesdelight:grilled_skewers"
+   ],
+   "result": {
+     "count": 1,
+     "id": "barbequesdelight:bibimbap"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/grill.json b/src/generated/resources/data/barbequesdelight/recipe/grill.json
+index 81ff677..bd79bd8 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/grill.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/grill.json
+@@ -2,12 +2,8 @@
+   "type": "minecraft:crafting_shaped",
+   "category": "misc",
+   "key": {
+-    "C": {
+-      "item": "minecraft:iron_trapdoor"
+-    },
+-    "I": {
+-      "item": "minecraft:iron_ingot"
+-    }
++    "C": "minecraft:iron_trapdoor",
++    "I": "minecraft:iron_ingot"
+   },
+   "pattern": [
+     "ICI",
+@@ -18,4 +14,4 @@
+     "count": 1,
+     "id": "barbequesdelight:grill"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/kebab_sandwich.json b/src/generated/resources/data/barbequesdelight/recipe/kebab_sandwich.json
+index bdc1786..4935875 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/kebab_sandwich.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/kebab_sandwich.json
+@@ -2,24 +2,14 @@
+   "type": "barbequesdelight:combine",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "tag": "c:foods/bread"
+-    },
+-    {
+-      "tag": "barbequesdelight:grilled_skewers"
+-    },
+-    {
+-      "tag": "barbequesdelight:grilled_skewers"
+-    },
+-    {
+-      "tag": "c:foods/cabbage"
+-    },
+-    {
+-      "tag": "c:foods/onion"
+-    }
++    "#c:foods/bread",
++    "#barbequesdelight:grilled_skewers",
++    "#barbequesdelight:grilled_skewers",
++    "#c:foods/cabbage",
++    "#c:foods/onion"
+   ],
+   "result": {
+     "count": 1,
+     "id": "barbequesdelight:kebab_sandwich"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/kebab_wrap.json b/src/generated/resources/data/barbequesdelight/recipe/kebab_wrap.json
+index 5536f1e..77da459 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/kebab_wrap.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/kebab_wrap.json
+@@ -2,18 +2,12 @@
+   "type": "barbequesdelight:combine",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "tag": "c:foods/bread"
+-    },
+-    {
+-      "tag": "barbequesdelight:grilled_skewers"
+-    },
+-    {
+-      "tag": "c:foods/cabbage"
+-    }
++    "#c:foods/bread",
++    "#barbequesdelight:grilled_skewers",
++    "#c:foods/cabbage"
+   ],
+   "result": {
+     "count": 1,
+     "id": "barbequesdelight:kebab_wrap"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_beef_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_beef_skewer.json
+index 0141f1d..a9d06f4 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_beef_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_beef_skewer.json
+@@ -1,11 +1,9 @@
+ {
+   "type": "barbequesdelight:grilling",
+   "barbecuingTime": 320,
+-  "ingredient": {
+-    "item": "barbequesdelight:raw_beef_skewer"
+-  },
++  "ingredient": "barbequesdelight:raw_beef_skewer",
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:grilled_beef_skewer"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_chicken_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_chicken_skewer.json
+index 267c198..6b6626f 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_chicken_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_chicken_skewer.json
+@@ -1,11 +1,9 @@
+ {
+   "type": "barbequesdelight:grilling",
+   "barbecuingTime": 280,
+-  "ingredient": {
+-    "item": "barbequesdelight:raw_chicken_skewer"
+-  },
++  "ingredient": "barbequesdelight:raw_chicken_skewer",
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:grilled_chicken_skewer"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_cod_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_cod_skewer.json
+index 37e672c..69b721b 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_cod_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_cod_skewer.json
+@@ -1,11 +1,9 @@
+ {
+   "type": "barbequesdelight:grilling",
+   "barbecuingTime": 240,
+-  "ingredient": {
+-    "item": "barbequesdelight:raw_cod_skewer"
+-  },
++  "ingredient": "barbequesdelight:raw_cod_skewer",
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:grilled_cod_skewer"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_lamb_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_lamb_skewer.json
+index 3b15d76..beb6bbf 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_lamb_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_lamb_skewer.json
+@@ -1,11 +1,9 @@
+ {
+   "type": "barbequesdelight:grilling",
+   "barbecuingTime": 320,
+-  "ingredient": {
+-    "item": "barbequesdelight:raw_lamb_skewer"
+-  },
++  "ingredient": "barbequesdelight:raw_lamb_skewer",
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:grilled_lamb_skewer"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_mushroom_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_mushroom_skewer.json
+index 6b3a4ee..e42043e 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_mushroom_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_mushroom_skewer.json
+@@ -1,11 +1,9 @@
+ {
+   "type": "barbequesdelight:grilling",
+   "barbecuingTime": 240,
+-  "ingredient": {
+-    "item": "barbequesdelight:raw_mushroom_skewer"
+-  },
++  "ingredient": "barbequesdelight:raw_mushroom_skewer",
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:grilled_mushroom_skewer"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_pork_sausage_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_pork_sausage_skewer.json
+index 5a135af..6500af7 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_pork_sausage_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_pork_sausage_skewer.json
+@@ -1,11 +1,9 @@
+ {
+   "type": "barbequesdelight:grilling",
+   "barbecuingTime": 360,
+-  "ingredient": {
+-    "item": "barbequesdelight:raw_pork_sausage_skewer"
+-  },
++  "ingredient": "barbequesdelight:raw_pork_sausage_skewer",
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:grilled_pork_sausage_skewer"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_potato_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_potato_skewer.json
+index eb7cc80..40da237 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_potato_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_potato_skewer.json
+@@ -1,11 +1,9 @@
+ {
+   "type": "barbequesdelight:grilling",
+   "barbecuingTime": 280,
+-  "ingredient": {
+-    "item": "barbequesdelight:raw_potato_skewer"
+-  },
++  "ingredient": "barbequesdelight:raw_potato_skewer",
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:grilled_potato_skewer"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_rabbit_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_rabbit_skewer.json
+index 2e2503a..a0d21c3 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_rabbit_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_rabbit_skewer.json
+@@ -1,11 +1,9 @@
+ {
+   "type": "barbequesdelight:grilling",
+   "barbecuingTime": 280,
+-  "ingredient": {
+-    "item": "barbequesdelight:raw_rabbit_skewer"
+-  },
++  "ingredient": "barbequesdelight:raw_rabbit_skewer",
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:grilled_rabbit_skewer"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_salmon_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_salmon_skewer.json
+index 044b6ba..db69671 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_salmon_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_salmon_skewer.json
+@@ -1,11 +1,9 @@
+ {
+   "type": "barbequesdelight:grilling",
+   "barbecuingTime": 240,
+-  "ingredient": {
+-    "item": "barbequesdelight:raw_salmon_skewer"
+-  },
++  "ingredient": "barbequesdelight:raw_salmon_skewer",
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:grilled_salmon_skewer"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_vegetable_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_vegetable_skewer.json
+index 611e5e7..a2f5e6f 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_vegetable_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/grilling/grilled_vegetable_skewer.json
+@@ -1,11 +1,9 @@
+ {
+   "type": "barbequesdelight:grilling",
+   "barbecuingTime": 160,
+-  "ingredient": {
+-    "item": "barbequesdelight:raw_vegetable_skewer"
+-  },
++  "ingredient": "barbequesdelight:raw_vegetable_skewer",
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:grilled_vegetable_skewer"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_beef_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_beef_skewer.json
+index a8d0b23..1a0fd5c 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_beef_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_beef_skewer.json
+@@ -1,18 +1,12 @@
+ {
+   "type": "barbequesdelight:skewering",
+-  "ingredient": {
+-    "tag": "c:foods/raw_beef"
+-  },
++  "ingredient": "#c:foods/raw_beef",
+   "ingredientCount": 2,
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:raw_beef_skewer"
+   },
+-  "side": {
+-    "tag": "c:foods/cabbage"
+-  },
++  "side": "#c:foods/cabbage",
+   "sideCount": 2,
+-  "tool": {
+-    "item": "minecraft:stick"
+-  }
+-}
+\ No newline at end of file
++  "tool": "minecraft:stick"
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_chicken_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_chicken_skewer.json
+index cc54920..3515a3f 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_chicken_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_chicken_skewer.json
+@@ -1,18 +1,12 @@
+ {
+   "type": "barbequesdelight:skewering",
+-  "ingredient": {
+-    "tag": "c:foods/raw_chicken"
+-  },
++  "ingredient": "#c:foods/raw_chicken",
+   "ingredientCount": 2,
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:raw_chicken_skewer"
+   },
+-  "side": {
+-    "tag": "c:foods/onion"
+-  },
++  "side": "#c:foods/onion",
+   "sideCount": 2,
+-  "tool": {
+-    "item": "minecraft:stick"
+-  }
+-}
+\ No newline at end of file
++  "tool": "minecraft:stick"
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_cod_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_cod_skewer.json
+index 2d6d454..1b3ab1a 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_cod_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_cod_skewer.json
+@@ -1,18 +1,12 @@
+ {
+   "type": "barbequesdelight:skewering",
+-  "ingredient": {
+-    "tag": "c:foods/raw_cod"
+-  },
++  "ingredient": "#c:foods/raw_cod",
+   "ingredientCount": 2,
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:raw_cod_skewer"
+   },
+-  "side": {
+-    "tag": "c:foods/tomato"
+-  },
++  "side": "#c:foods/tomato",
+   "sideCount": 2,
+-  "tool": {
+-    "item": "minecraft:stick"
+-  }
+-}
+\ No newline at end of file
++  "tool": "minecraft:stick"
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_lamb_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_lamb_skewer.json
+index 28a5e0c..066677c 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_lamb_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_lamb_skewer.json
+@@ -1,15 +1,11 @@
+ {
+   "type": "barbequesdelight:skewering",
+-  "ingredient": {
+-    "tag": "c:foods/raw_mutton"
+-  },
++  "ingredient": "#c:foods/raw_mutton",
+   "ingredientCount": 4,
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:raw_lamb_skewer"
+   },
+   "sideCount": 0,
+-  "tool": {
+-    "item": "minecraft:stick"
+-  }
+-}
+\ No newline at end of file
++  "tool": "minecraft:stick"
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_mushroom_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_mushroom_skewer.json
+index e39615c..d7f1a05 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_mushroom_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_mushroom_skewer.json
+@@ -1,15 +1,11 @@
+ {
+   "type": "barbequesdelight:skewering",
+-  "ingredient": {
+-    "item": "minecraft:brown_mushroom"
+-  },
++  "ingredient": "minecraft:brown_mushroom",
+   "ingredientCount": 4,
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:raw_mushroom_skewer"
+   },
+   "sideCount": 0,
+-  "tool": {
+-    "item": "minecraft:stick"
+-  }
+-}
+\ No newline at end of file
++  "tool": "minecraft:stick"
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_pork_sausage_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_pork_sausage_skewer.json
+index 595fe31..3156d88 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_pork_sausage_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_pork_sausage_skewer.json
+@@ -1,15 +1,11 @@
+ {
+   "type": "barbequesdelight:skewering",
+-  "ingredient": {
+-    "tag": "c:foods/raw_pork"
+-  },
++  "ingredient": "#c:foods/raw_pork",
+   "ingredientCount": 4,
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:raw_pork_sausage_skewer"
+   },
+   "sideCount": 0,
+-  "tool": {
+-    "item": "minecraft:stick"
+-  }
+-}
+\ No newline at end of file
++  "tool": "minecraft:stick"
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_potato_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_potato_skewer.json
+index a96e855..9a48094 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_potato_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_potato_skewer.json
+@@ -1,18 +1,12 @@
+ {
+   "type": "barbequesdelight:skewering",
+-  "ingredient": {
+-    "item": "minecraft:potato"
+-  },
++  "ingredient": "minecraft:potato",
+   "ingredientCount": 2,
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:raw_potato_skewer"
+   },
+-  "side": {
+-    "tag": "c:foods/raw_bacon"
+-  },
++  "side": "#c:foods/raw_bacon",
+   "sideCount": 2,
+-  "tool": {
+-    "item": "minecraft:stick"
+-  }
+-}
+\ No newline at end of file
++  "tool": "minecraft:stick"
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_rabbit_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_rabbit_skewer.json
+index 9edfc86..1ed8304 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_rabbit_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_rabbit_skewer.json
+@@ -1,18 +1,12 @@
+ {
+   "type": "barbequesdelight:skewering",
+-  "ingredient": {
+-    "item": "minecraft:rabbit"
+-  },
++  "ingredient": "minecraft:rabbit",
+   "ingredientCount": 2,
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:raw_rabbit_skewer"
+   },
+-  "side": {
+-    "tag": "c:foods/cabbage"
+-  },
++  "side": "#c:foods/cabbage",
+   "sideCount": 2,
+-  "tool": {
+-    "item": "minecraft:stick"
+-  }
+-}
+\ No newline at end of file
++  "tool": "minecraft:stick"
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_salmon_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_salmon_skewer.json
+index d6457c3..b8214d7 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_salmon_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_salmon_skewer.json
+@@ -1,18 +1,12 @@
+ {
+   "type": "barbequesdelight:skewering",
+-  "ingredient": {
+-    "tag": "c:foods/raw_salmon"
+-  },
++  "ingredient": "#c:foods/raw_salmon",
+   "ingredientCount": 2,
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:raw_salmon_skewer"
+   },
+-  "side": {
+-    "tag": "c:foods/tomato"
+-  },
++  "side": "#c:foods/tomato",
+   "sideCount": 2,
+-  "tool": {
+-    "item": "minecraft:stick"
+-  }
+-}
+\ No newline at end of file
++  "tool": "minecraft:stick"
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_vegetable_skewer.json b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_vegetable_skewer.json
+index 647baec..b8256dc 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_vegetable_skewer.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/recipes/skewering/raw_vegetable_skewer.json
+@@ -1,18 +1,12 @@
+ {
+   "type": "barbequesdelight:skewering",
+-  "ingredient": {
+-    "tag": "c:foods/vegetable"
+-  },
++  "ingredient": "#c:foods/vegetable",
+   "ingredientCount": 2,
+   "output": {
+     "count": 1,
+     "id": "barbequesdelight:raw_vegetable_skewer"
+   },
+-  "side": {
+-    "tag": "c:foods/fruit"
+-  },
++  "side": "#c:foods/fruit",
+   "sideCount": 2,
+-  "tool": {
+-    "item": "minecraft:stick"
+-  }
+-}
+\ No newline at end of file
++  "tool": "minecraft:stick"
++}
+diff --git a/src/generated/resources/data/barbequesdelight/recipe/tray_from_logs_stonecutting.json b/src/generated/resources/data/barbequesdelight/recipe/tray_from_logs_stonecutting.json
+index 98b3920..58ff6ca 100644
+--- a/src/generated/resources/data/barbequesdelight/recipe/tray_from_logs_stonecutting.json
++++ b/src/generated/resources/data/barbequesdelight/recipe/tray_from_logs_stonecutting.json
+@@ -1,10 +1,8 @@
+ {
+   "type": "minecraft:stonecutting",
+-  "ingredient": {
+-    "tag": "minecraft:logs"
+-  },
++  "ingredient": "#minecraft:logs",
+   "result": {
+     "count": 4,
+     "id": "barbequesdelight:tray"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/java/com/mao/barbequesdelight/compat/jade/GrillInfo.java b/src/main/java/com/mao/barbequesdelight/compat/jade/GrillInfo.java
+index 5cfc9df..e2c9a58 100644
+--- a/src/main/java/com/mao/barbequesdelight/compat/jade/GrillInfo.java
++++ b/src/main/java/com/mao/barbequesdelight/compat/jade/GrillInfo.java
+@@ -2,16 +2,16 @@ package com.mao.barbequesdelight.compat.jade;
+ 
+ import com.mao.barbequesdelight.content.block.GrillBlockEntity;
+ import com.mao.barbequesdelight.init.BarbequesDelight;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import snownee.jade.api.BlockAccessor;
+ import snownee.jade.api.IBlockComponentProvider;
+ import snownee.jade.api.ITooltip;
+ import snownee.jade.api.config.IPluginConfig;
+-import snownee.jade.api.ui.IElementHelper;
++import snownee.jade.api.ui.JadeUI;
+ 
+ public class GrillInfo implements IBlockComponentProvider {
+ 
+-	public static final ResourceLocation ID = BarbequesDelight.loc("grill");
++	public static final Identifier ID = BarbequesDelight.loc("grill");
+ 
+ 	@Override
+ 	public void appendTooltip(ITooltip tooltip, BlockAccessor access, IPluginConfig config) {
+@@ -19,15 +19,14 @@ public class GrillInfo implements IBlockComponentProvider {
+ 			for (int i = 0; i <= 1; i++) {
+ 				var s = be.entries[i];
+ 				if (s.stack.isEmpty()) continue;
+-				IElementHelper helper = IElementHelper.get();
+-				tooltip.add(helper.smallItem(s.stack));
++				tooltip.add(JadeUI.smallItem(s.stack));
+ 				tooltip.append(s.getTooltip());
+ 			}
+ 		}
+ 	}
+ 
+ 	@Override
+-	public ResourceLocation getUid() {
++	public Identifier getUid() {
+ 		return ID;
+ 	}
+ 	
+diff --git a/src/main/java/com/mao/barbequesdelight/compat/jade/package-info.java b/src/main/java/com/mao/barbequesdelight/compat/jade/package-info.java
+index a4f2928..2a68bbc 100644
+--- a/src/main/java/com/mao/barbequesdelight/compat/jade/package-info.java
++++ b/src/main/java/com/mao/barbequesdelight/compat/jade/package-info.java
+@@ -1,8 +1,6 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ 
+ package com.mao.barbequesdelight.compat.jade;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import javax.annotation.ParametersAreNonnullByDefault;
+\ No newline at end of file
+diff --git a/src/main/java/com/mao/barbequesdelight/compat/jei/BBQDJeiPlugin.java b/src/main/java/com/mao/barbequesdelight/compat/jei/BBQDJeiPlugin.java
+index 4809dce..84c0a33 100644
+--- a/src/main/java/com/mao/barbequesdelight/compat/jei/BBQDJeiPlugin.java
++++ b/src/main/java/com/mao/barbequesdelight/compat/jei/BBQDJeiPlugin.java
+@@ -7,23 +7,23 @@ import com.mao.barbequesdelight.init.registrate.BBQDBlocks;
+ import com.mao.barbequesdelight.init.registrate.BBQDRecipes;
+ import mezz.jei.api.IModPlugin;
+ import mezz.jei.api.JeiPlugin;
++import mezz.jei.api.constants.VanillaTypes;
+ import mezz.jei.api.helpers.IGuiHelper;
+ import mezz.jei.api.registration.IRecipeCatalystRegistration;
+ import mezz.jei.api.registration.IRecipeCategoryRegistration;
+ import mezz.jei.api.registration.IRecipeRegistration;
+-import net.minecraft.client.Minecraft;
+-import net.minecraft.client.multiplayer.ClientLevel;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
++import java.util.List;
+ import java.util.Objects;
+ 
+ @JeiPlugin
+ public class BBQDJeiPlugin implements IModPlugin {
+ 
+-	public static final ResourceLocation ID = BarbequesDelight.loc("main");
++	public static final Identifier ID = BarbequesDelight.loc("main");
+ 
+ 	@Override
+-	public ResourceLocation getPluginUid() {
++	public Identifier getPluginUid() {
+ 		return ID;
+ 	}
+ 
+@@ -39,17 +39,15 @@ public class BBQDJeiPlugin implements IModPlugin {
+ 	}
+ 
+ 	public void registerRecipes(IRecipeRegistration registration) {
+-		ClientLevel level = Minecraft.getInstance().level;
+-		assert level != null;
+-		registration.addRecipes(GRILL.getRecipeType(), level.getRecipeManager().getAllRecipesFor(BBQDRecipes.RT_BBQ.get())
+-				.stream().map(e -> e.value() instanceof SimpleGrillingRecipe b ? b : null).filter(Objects::nonNull).toList());
+-		registration.addRecipes(BASIN.getRecipeType(), level.getRecipeManager().getAllRecipesFor(BBQDRecipes.RT_SKR.get())
+-				.stream().map(e -> e.value() instanceof SimpleSkeweringRecipe b ? b : null).filter(Objects::nonNull).toList());
++		registration.addRecipes(GRILL.getRecipeType(), GRILL.getAll(BBQDRecipes.RT_BBQ.get())
++				.stream().map(e -> e instanceof SimpleGrillingRecipe b ? b : null).filter(Objects::nonNull).toList());
++		registration.addRecipes(BASIN.getRecipeType(), BASIN.getAll(BBQDRecipes.RT_SKR.get())
++				.stream().map(e -> e instanceof SimpleSkeweringRecipe b ? b : null).filter(Objects::nonNull).toList());
+ 	}
+ 
+ 	public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
+-		registration.addRecipeCatalyst(BBQDBlocks.GRILL.asStack(), GRILL.getRecipeType());
+-		registration.addRecipeCatalyst(BBQDBlocks.BASIN.asStack(), BASIN.getRecipeType());
++		registration.addCraftingStations(GRILL.getRecipeType(), VanillaTypes.ITEM_STACK, List.of(BBQDBlocks.GRILL.asStack()));
++		registration.addCraftingStations(BASIN.getRecipeType(), VanillaTypes.ITEM_STACK, List.of(BBQDBlocks.BASIN.asStack()));
+ 	}
+ 
+ 
+diff --git a/src/main/java/com/mao/barbequesdelight/compat/jei/BasinRecipeCategory.java b/src/main/java/com/mao/barbequesdelight/compat/jei/BasinRecipeCategory.java
+index 3978334..43a4ba3 100644
+--- a/src/main/java/com/mao/barbequesdelight/compat/jei/BasinRecipeCategory.java
++++ b/src/main/java/com/mao/barbequesdelight/compat/jei/BasinRecipeCategory.java
+@@ -11,13 +11,15 @@ import mezz.jei.api.helpers.IGuiHelper;
+ import mezz.jei.api.recipe.IFocusGroup;
+ import mezz.jei.api.recipe.RecipeIngredientRole;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
++import net.minecraft.world.item.ItemStack;
+ 
++import java.util.List;
+ import java.util.stream.Stream;
+ 
+ public class BasinRecipeCategory extends BaseRecipeCategory<SimpleSkeweringRecipe, BasinRecipeCategory> {
+ 
+-	protected static final ResourceLocation BG = BarbequesDelight.loc("textures/gui/skewering.png");
++	protected static final Identifier BG = BarbequesDelight.loc("textures/gui/skewering.png");
+ 
+ 	public BasinRecipeCategory() {
+ 		super(BarbequesDelight.loc("skewering"), SimpleSkeweringRecipe.class);
+@@ -36,16 +38,16 @@ public class BasinRecipeCategory extends BaseRecipeCategory<SimpleSkeweringRecip
+ 	}
+ 
+ 	public void setRecipe(IRecipeLayoutBuilder builder, SimpleSkeweringRecipe recipe, IFocusGroup focuses) {
+-		builder.addSlot(RecipeIngredientRole.INPUT, 13, 13).addIngredients(recipe.tool)
+-				.addTooltipCallback((view, list) -> list.add(BBQLangData.JEI_MAINHAND.get()));
++		builder.addSlot(RecipeIngredientRole.INPUT, 13, 13).add(recipe.tool)
++				.addRichTooltipCallback((view, list) -> list.add(BBQLangData.JEI_MAINHAND.get()));
+ 		builder.addSlot(RecipeIngredientRole.INPUT, 13, 32).addIngredients(VanillaTypes.ITEM_STACK,
+-						Stream.of(recipe.side.getItems()).map(e -> e.copyWithCount(recipe.sideCount)).toList())
+-				.addTooltipCallback((view, list) -> list.add(recipe.sideCount == 0 ?
++						recipe.side.items().map(h -> new ItemStack(h, recipe.sideCount)).toList())
++				.addRichTooltipCallback((view, list) -> list.add(recipe.sideCount == 0 ?
+ 						BBQLangData.JEI_EMPTY.get() : BBQLangData.JEI_OFFHAND.get()));
+ 		builder.addSlot(RecipeIngredientRole.INPUT, 33, 22).addIngredients(VanillaTypes.ITEM_STACK,
+-						Stream.of(recipe.ingredient.getItems()).map(e -> e.copyWithCount(recipe.ingredientCount)).toList())
+-				.addTooltipCallback((view, list) -> list.add(BBQLangData.JEI_BASIN.get()));
+-		builder.addSlot(RecipeIngredientRole.OUTPUT, 83, 22).addItemStack(recipe.output);
++						recipe.ingredient.items().map(h -> new ItemStack(h, recipe.ingredientCount)).toList())
++				.addRichTooltipCallback((view, list) -> list.add(BBQLangData.JEI_BASIN.get()));
++		builder.addSlot(RecipeIngredientRole.OUTPUT, 83, 22).add(recipe.output.create());
+ 	}
+ 
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/compat/jei/GrillRecipeCategory.java b/src/main/java/com/mao/barbequesdelight/compat/jei/GrillRecipeCategory.java
+index 9b27295..a77e6f1 100644
+--- a/src/main/java/com/mao/barbequesdelight/compat/jei/GrillRecipeCategory.java
++++ b/src/main/java/com/mao/barbequesdelight/compat/jei/GrillRecipeCategory.java
+@@ -11,11 +11,12 @@ import mezz.jei.api.helpers.IGuiHelper;
+ import mezz.jei.api.recipe.IFocusGroup;
+ import mezz.jei.api.recipe.RecipeIngredientRole;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
++import net.minecraft.world.item.ItemStack;
+ 
+ public class GrillRecipeCategory extends BaseRecipeCategory<SimpleGrillingRecipe, GrillRecipeCategory> {
+ 
+-	protected static final ResourceLocation BG = BarbequesDelight.loc("textures/gui/grill.png");
++	protected static final Identifier BG = BarbequesDelight.loc("textures/gui/grill.png");
+ 
+ 	public GrillRecipeCategory() {
+ 		super(BarbequesDelight.loc("grilling"), SimpleGrillingRecipe.class);
+@@ -34,9 +35,9 @@ public class GrillRecipeCategory extends BaseRecipeCategory<SimpleGrillingRecipe
+ 	}
+ 
+ 	public void setRecipe(IRecipeLayoutBuilder builder, SimpleGrillingRecipe recipe, IFocusGroup focuses) {
+-		builder.addSlot(RecipeIngredientRole.INPUT, 16, 22).addIngredients(recipe.ingredient);
+-		builder.addSlot(RecipeIngredientRole.OUTPUT, 85, 22).addItemStack(recipe.output)
+-				.addTooltipCallback((view, list) -> list.add(BBQLangData.JEI_TIME.get("" + recipe.barbecuingTime / 20)));
++		builder.addSlot(RecipeIngredientRole.INPUT, 16, 22).add(recipe.ingredient);
++		builder.addSlot(RecipeIngredientRole.OUTPUT, 85, 22).add(recipe.output.create())
++				.addRichTooltipCallback((view, list) -> list.add(BBQLangData.JEI_TIME.get("" + recipe.barbecuingTime / 20)));
+ 	}
+ 
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/compat/jei/package-info.java b/src/main/java/com/mao/barbequesdelight/compat/jei/package-info.java
+index 6a3331c..edd9fce 100644
+--- a/src/main/java/com/mao/barbequesdelight/compat/jei/package-info.java
++++ b/src/main/java/com/mao/barbequesdelight/compat/jei/package-info.java
+@@ -1,8 +1,6 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ 
+ package com.mao.barbequesdelight.compat.jei;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import javax.annotation.ParametersAreNonnullByDefault;
+\ No newline at end of file
+diff --git a/src/main/java/com/mao/barbequesdelight/content/block/BBQOverlay.java b/src/main/java/com/mao/barbequesdelight/content/block/BBQOverlay.java
+index 1766339..7ad0a81 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/block/BBQOverlay.java
++++ b/src/main/java/com/mao/barbequesdelight/content/block/BBQOverlay.java
+@@ -2,22 +2,23 @@ package com.mao.barbequesdelight.content.block;
+ 
+ import com.mao.barbequesdelight.init.data.BBQLangData;
+ import dev.xkmc.l2core.util.Proxy;
+-import net.minecraft.client.DeltaTracker;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.Font;
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.gui.LayeredDraw;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.player.LocalPlayer;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.phys.BlockHitResult;
+ import net.minecraft.world.phys.HitResult;
++import net.neoforged.neoforge.client.gui.HudLayer;
+ 
+-public class BBQOverlay implements LayeredDraw.Layer {
++public class BBQOverlay implements HudLayer {
+ 
+-	public void render(GuiGraphics g, DeltaTracker delta) {
++	@Override
++	public void render(GuiGraphicsExtractor g) {
+ 		LocalPlayer player = Proxy.getClientPlayer();
++		if (player == null) return;
+ 		HitResult ray = Minecraft.getInstance().hitResult;
+ 		if (ray instanceof BlockHitResult bray) {
+ 			BlockPos pos = bray.getBlockPos();
+@@ -33,9 +34,9 @@ public class BBQOverlay implements LayeredDraw.Layer {
+ 		}
+ 	}
+ 
+-	private static void renderText(Font font, GuiGraphics g, int x, int y, Component text) {
++	private static void renderText(Font font, GuiGraphicsExtractor g, int x, int y, Component text) {
+ 		x -= font.width(text) / 2;
+-		g.drawString(font, text, x, y, -1);
++		g.text(font, text, x, y, -1);
+ 	}
+ 
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/content/block/BasinBlockEntity.java b/src/main/java/com/mao/barbequesdelight/content/block/BasinBlockEntity.java
+index ca6e88f..9e602bb 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/block/BasinBlockEntity.java
++++ b/src/main/java/com/mao/barbequesdelight/content/block/BasinBlockEntity.java
+@@ -4,6 +4,8 @@ import com.mao.barbequesdelight.content.recipe.SkeweringInput;
+ import com.mao.barbequesdelight.init.registrate.BBQDRecipes;
+ import dev.xkmc.l2serial.serialization.marker.SerialClass;
+ import net.minecraft.core.BlockPos;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.util.Prediction;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+@@ -30,18 +32,20 @@ public class BasinBlockEntity extends StorageTileBlockEntity {
+ 
+ 	public boolean specialClick(Player user, int slot, InteractionHand hand) {
+ 		if (level == null) return false;
++		if (!(level instanceof ServerLevel sl)) return !user.getMainHandItem().isEmpty();
+ 		ItemStack stack = user.getMainHandItem();
+ 		ItemStack basin = items.getItem(slot);
+ 		ItemStack garnishes = user.getOffhandItem();
+ 		var cont = new SkeweringInput(stack, basin, garnishes);
+-		var optional = level.getRecipeManager().getRecipeFor(BBQDRecipes.RT_SKR.get(), cont, level);
++		var optional = sl.recipeAccess().getRecipeFor(BBQDRecipes.RT_SKR.get(), cont, sl);
+ 		if (optional.isEmpty()) return false;
+-		if (level.isClientSide()) return true;
+ 		var recipe = optional.get();
+-		ItemStack ret = recipe.value().assemble(cont, level.registryAccess());
++		ItemStack ret = recipe.value().assemble(cont, sl.registryAccess());
+ 		if (user.getItemInHand(hand).isEmpty()) {
+ 			user.setItemInHand(hand, ret);
+-		} else user.getInventory().placeItemBackInInventory(ret);
++		} else {
++			user.getInventory().placeItemBackInInventory(ret, Prediction.SERVER_ONLY);
++		}
+ 		notifyTile();
+ 		return true;
+ 	}
+diff --git a/src/main/java/com/mao/barbequesdelight/content/block/ClickStorageMethod.java b/src/main/java/com/mao/barbequesdelight/content/block/ClickStorageMethod.java
+index 328f2f2..65e508e 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/block/ClickStorageMethod.java
++++ b/src/main/java/com/mao/barbequesdelight/content/block/ClickStorageMethod.java
+@@ -5,9 +5,9 @@ import dev.xkmc.l2modularblock.mult.UseWithoutItemBlockMethod;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.sounds.SoundSource;
++import net.minecraft.util.Prediction;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.InteractionResult;
+-import net.minecraft.world.ItemInteractionResult;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.Level;
+@@ -19,21 +19,21 @@ public record ClickStorageMethod() implements UseWithoutItemBlockMethod, UseItem
+ 	public static final ClickStorageMethod INS = new ClickStorageMethod();
+ 
+ 	@Override
+-	public ItemInteractionResult useItemOn(ItemStack handStack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
++	public InteractionResult useItemOn(ItemStack handStack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+ 		if (!(level.getBlockEntity(pos) instanceof StorageTile basin))
+-			return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
++			return InteractionResult.PASS;
+ 		int i = basin.getSlotForHitting(hit, level);
+ 		if (i < 0 || i >= basin.size())
+-			return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
++			return InteractionResult.PASS;
+ 		if (basin.insert(level, i, handStack, !player.isShiftKeyDown())) {
+-			level.playSound(null, pos, SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 1.0f, 1.0f);
+-			return ItemInteractionResult.SUCCESS;
++			level.playSound(null, pos, SoundEvents.WOOD.hitSound().orElseThrow().value(), SoundSource.BLOCKS, 1.0f, 1.0f);
++			return InteractionResult.SUCCESS;
+ 		}
+ 		if (!handStack.isEmpty() && basin.specialClick(player, i, hand)) {
+ 			level.playSound(player, pos, SoundEvents.BUNDLE_INSERT, SoundSource.PLAYERS, 1.0f, 1.0f);
+-			return ItemInteractionResult.SUCCESS;
++			return InteractionResult.SUCCESS;
+ 		}
+-		return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
++		return InteractionResult.TRY_WITH_EMPTY_HAND;
+ 	}
+ 
+ 	@Override
+@@ -46,12 +46,14 @@ public record ClickStorageMethod() implements UseWithoutItemBlockMethod, UseItem
+ 		ItemStack basinStack = basin.getStack(i);
+ 		var hand = InteractionHand.MAIN_HAND;
+ 		if (player.getItemInHand(hand).isEmpty() && !basinStack.isEmpty()) {
+-			level.playSound(null, pos, SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 1.0f, 1.0f);
++			level.playSound(null, pos, SoundEvents.WOOD.hitSound().orElseThrow().value(), SoundSource.BLOCKS, 1.0f, 1.0f);
+ 			if (!level.isClientSide()) {
+ 				ItemStack ret = basinStack.split(player.isShiftKeyDown() ? 1 : basinStack.getCount());
+ 				if (player.getItemInHand(hand).isEmpty()) {
+ 					player.setItemInHand(hand, ret);
+-				} else player.getInventory().placeItemBackInInventory(ret);
++				} else {
++					player.getInventory().placeItemBackInInventory(ret, Prediction.SERVER_ONLY);
++				}
+ 				basin.notifyTile();
+ 			}
+ 			return InteractionResult.SUCCESS;
+diff --git a/src/main/java/com/mao/barbequesdelight/content/block/GrillBlock.java b/src/main/java/com/mao/barbequesdelight/content/block/GrillBlock.java
+index a167cfc..267bc07 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/block/GrillBlock.java
++++ b/src/main/java/com/mao/barbequesdelight/content/block/GrillBlock.java
+@@ -10,10 +10,10 @@ import dev.xkmc.l2modularblock.one.ShapeBlockMethod;
+ import dev.xkmc.l2modularblock.type.BlockMethod;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.sounds.SoundSource;
++import net.minecraft.util.Prediction;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.InteractionResult;
+-import net.minecraft.world.ItemInteractionResult;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.BlockGetter;
+@@ -56,21 +56,21 @@ public class GrillBlock implements ShapeBlockMethod, AnimateTickBlockMethod, Use
+ 	}
+ 
+ 	@Override
+-	public ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
++	public InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+ 		if (!(level.getBlockEntity(pos) instanceof GrillBlockEntity grill)) {
+-			return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
++			return InteractionResult.PASS;
+ 		}
+ 		int i = grill.getSlotForHitting(hit, level);
+-		if (i < 0 || i >= grill.size()) return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
++		if (i < 0 || i >= grill.size()) return InteractionResult.PASS;
+ 		ItemStack item = grill.getStack(i);
+-		if (stack.isEmpty()) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
++		if (stack.isEmpty()) return InteractionResult.TRY_WITH_EMPTY_HAND;
+ 		if (item.isEmpty()) {
+-			return grill.addItem(i, stack) ? ItemInteractionResult.SUCCESS : ItemInteractionResult.FAIL;
++			return grill.addItem(i, stack) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+ 		} else if (stack.getItem() instanceof SeasoningItem seasoning && seasoning.canSprinkle(item)) {
+ 			seasoning.sprinkle(stack, hit.getLocation(), item, player, hand);
+-			return ItemInteractionResult.SUCCESS;
++			return InteractionResult.SUCCESS;
+ 		}
+-		return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
++		return InteractionResult.TRY_WITH_EMPTY_HAND;
+ 	}
+ 
+ 	@Override
+@@ -88,7 +88,9 @@ public class GrillBlock implements ShapeBlockMethod, AnimateTickBlockMethod, Use
+ 				ItemStack ret = item.split(1);
+ 				if (player.getMainHandItem().isEmpty()) {
+ 					player.setItemInHand(InteractionHand.MAIN_HAND, ret);
+-				} else player.getInventory().placeItemBackInInventory(ret);
++				} else {
++					player.getInventory().placeItemBackInInventory(ret, Prediction.SERVER_ONLY);
++				}
+ 				grill.inventoryChanged();
+ 			}
+ 			return InteractionResult.SUCCESS;
+diff --git a/src/main/java/com/mao/barbequesdelight/content/block/GrillBlockEntity.java b/src/main/java/com/mao/barbequesdelight/content/block/GrillBlockEntity.java
+index abf135b..29198b3 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/block/GrillBlockEntity.java
++++ b/src/main/java/com/mao/barbequesdelight/content/block/GrillBlockEntity.java
+@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.particles.ParticleTypes;
+ import net.minecraft.network.chat.Component;
++import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.sounds.SoundSource;
+ import net.minecraft.world.Container;
+@@ -63,12 +64,12 @@ public class GrillBlockEntity extends BaseBlockEntity
+ 				be.inventoryChanged();
+ 			}
+ 			if (!flipped) return;
+-			if (time == duration && !be.level.isClientSide()) {
++			if (time == duration && be.level instanceof ServerLevel sl) {
+ 				var cont = new SingleRecipeInput(stack);
+-				var opt = be.level.getRecipeManager().getRecipeFor(BBQDRecipes.RT_BBQ.get(), cont, be.level);
++				var opt = sl.recipeAccess().getRecipeFor(BBQDRecipes.RT_BBQ.get(), cont, sl);
+ 				if (opt.isPresent()) {
+ 					var tag = stack.getComponentsPatch();
+-					stack = opt.get().value().assemble(cont, be.level.registryAccess());
++					stack = opt.get().value().assemble(cont, sl.registryAccess());
+ 					stack.applyComponents(tag);
+ 					be.inventoryChanged();
+ 				}
+@@ -98,18 +99,17 @@ public class GrillBlockEntity extends BaseBlockEntity
+ 
+ 		public boolean addItem(GrillBlockEntity be, ItemStack stack) {
+ 			if (be.level == null) return false;
+-			var opt = be.level.getRecipeManager()
+-					.getRecipeFor(BBQDRecipes.RT_BBQ.get(), new SingleRecipeInput(stack), be.level);
++			if (!(be.level instanceof ServerLevel sl)) return !stack.isEmpty();
++			var opt = sl.recipeAccess()
++					.getRecipeFor(BBQDRecipes.RT_BBQ.get(), new SingleRecipeInput(stack), sl);
+ 			if (opt.isEmpty()) return false;
+-			if (!be.level.isClientSide) {
+-				duration = opt.get().value().getBarbecuingTime();
+-				time = 0;
+-				flipped = burnt = false;
+-				this.stack = stack.copyWithCount(1);
+-				stack.shrink(1);
+-				be.inventoryChanged();
+-			}
+-			be.level.playSound(null, be.getBlockPos(), SoundEvents.LANTERN_PLACE, SoundSource.BLOCKS, 0.7F, 1.0F);
++			duration = opt.get().value().getBarbecuingTime();
++			time = 0;
++			flipped = burnt = false;
++			this.stack = stack.copyWithCount(1);
++			stack.shrink(1);
++			be.inventoryChanged();
++			be.level.playSound(null, be.getBlockPos(), SoundEvents.LANTERN.placeSound().orElseThrow().value(), SoundSource.BLOCKS, 0.7F, 1.0F);
+ 			return true;
+ 		}
+ 
+@@ -207,7 +207,7 @@ public class GrillBlockEntity extends BaseBlockEntity
+ 		Level level = getLevel();
+ 		if (level == null) return;
+ 		BlockPos pos = getBlockPos();
+-		var r = level.random;
++		var r = level.getRandom();
+ 		if (r.nextFloat() < 0.2F && isBarbecuing()) {
+ 			double x = pos.getX() + 0.5D + (r.nextDouble() * 0.4D - 0.2D);
+ 			double y = pos.getY() + 1.0D;
+diff --git a/src/main/java/com/mao/barbequesdelight/content/block/GrillBlockEntityRenderer.java b/src/main/java/com/mao/barbequesdelight/content/block/GrillBlockEntityRenderer.java
+index a6099ca..23ed119 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/block/GrillBlockEntityRenderer.java
++++ b/src/main/java/com/mao/barbequesdelight/content/block/GrillBlockEntityRenderer.java
+@@ -2,43 +2,76 @@ package com.mao.barbequesdelight.content.block;
+ 
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.mojang.math.Axis;
+-import net.minecraft.client.Minecraft;
+-import net.minecraft.client.renderer.LevelRenderer;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.SubmitNodeCollector;
+ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
++import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
++import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
++import net.minecraft.client.renderer.item.ItemModelResolver;
++import net.minecraft.client.renderer.item.ItemStackRenderState;
++import net.minecraft.client.renderer.state.level.CameraRenderState;
++import net.minecraft.client.renderer.texture.OverlayTexture;
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.item.ItemDisplayContext;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
++import net.minecraft.world.phys.Vec3;
++import org.jspecify.annotations.Nullable;
+ 
+-import java.util.Objects;
++public class GrillBlockEntityRenderer implements BlockEntityRenderer<GrillBlockEntity, GrillBlockEntityRenderer.GrillRenderState> {
+ 
+-public class GrillBlockEntityRenderer implements BlockEntityRenderer<GrillBlockEntity> {
++	private final ItemModelResolver itemModelResolver;
+ 
+ 	public GrillBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
++		this.itemModelResolver = context.itemModelResolver();
+ 	}
+ 
+ 	@Override
+-	public void render(GrillBlockEntity entity, float tickDelta, PoseStack matrices, MultiBufferSource vertexConsumers, int light, int overlay) {
+-		if (entity.getLevel() == null) return;
+-		for (int i = 0; i < entity.size(); ++i) {
+-			ItemStack itemStack = entity.getStack(i);
+-			if (!itemStack.isEmpty()) {
+-				Direction direction = entity.getBlockState().getValue(HorizontalDirectionalBlock.FACING).getOpposite();
++	public GrillRenderState createRenderState() {
++		return new GrillRenderState();
++	}
++
++	@Override
++	public void extractRenderState(GrillBlockEntity entity, GrillRenderState state, float tickDelta, Vec3 cameraPos, ModelFeatureRenderer.@Nullable CrumblingOverlay crumbling) {
++		BlockEntityRenderer.super.extractRenderState(entity, state, tickDelta, cameraPos, crumbling);
++		state.facing = entity.getBlockState().getValue(HorizontalDirectionalBlock.FACING).getOpposite();
++		for (int i = 0; i < state.items.length; i++) {
++			state.items[i].clear();
++			state.flipped[i] = false;
++			state.offsets[i] = 0f;
++			if (i < entity.size()) {
++				ItemStack stack = entity.getStack(i);
++				if (!stack.isEmpty() && entity.getLevel() != null) {
++					this.itemModelResolver.updateForTopItem(state.items[i], stack, ItemDisplayContext.FIXED, entity.getLevel(), null, i);
++					state.flipped[i] = entity.isFlipped(i);
++					state.offsets[i] = entity.getOffset(i);
++				}
++			}
++		}
++	}
++
++	@Override
++	public void submit(GrillRenderState state, PoseStack matrices, SubmitNodeCollector collector, CameraRenderState camera) {
++		for (int i = 0; i < state.items.length; ++i) {
++			ItemStackRenderState itemState = state.items[i];
++			if (!itemState.isEmpty()) {
+ 				matrices.pushPose();
+ 				matrices.translate(0.5, 0.96, 0.5);
+-				matrices.mulPose(Axis.YP.rotationDegrees(-direction.toYRot()));
+-				matrices.mulPose(Axis.XP.rotationDegrees(90.0F));
+-				var itemOffset = entity.getOffset(i);
+-				matrices.translate(itemOffset, 0, 0.0);
++				matrices.rotateDegrees(Axis.YP, -state.facing.toYRot());
++				matrices.rotateDegrees(Axis.XP, 90.0F);
++				matrices.translate(state.offsets[i], 0, 0.0);
+ 				matrices.scale(0.4f, 0.4f, 0.4f);
+-				matrices.mulPose(Axis.YP.rotationDegrees(entity.isFlipped(i) ? 180 : 0));
+-				int lightAbove = LevelRenderer.getLightColor(Objects.requireNonNull(entity.getLevel()), entity.getBlockPos().above());
+-				Minecraft.getInstance().getItemRenderer().renderStatic(itemStack, ItemDisplayContext.FIXED,
+-						lightAbove, overlay, matrices, vertexConsumers, entity.getLevel(), i);
++				matrices.rotateDegrees(Axis.YP, state.flipped[i] ? 180 : 0);
++				itemState.submit(matrices, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
+ 				matrices.popPose();
+ 			}
+ 		}
+ 	}
++
++	public static class GrillRenderState extends BlockEntityRenderState {
++		public final ItemStackRenderState[] items = {new ItemStackRenderState(), new ItemStackRenderState()};
++		public final boolean[] flipped = new boolean[2];
++		public final float[] offsets = new float[2];
++		public Direction facing = Direction.NORTH;
++	}
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/content/block/GrillPlace.java b/src/main/java/com/mao/barbequesdelight/content/block/GrillPlace.java
+index 0ecfc78..1033565 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/block/GrillPlace.java
++++ b/src/main/java/com/mao/barbequesdelight/content/block/GrillPlace.java
+@@ -1,21 +1,14 @@
+ package com.mao.barbequesdelight.content.block;
+ 
+-import com.mao.barbequesdelight.init.BarbequesDelight;
+-import com.tterrag.registrate.providers.DataGenContext;
+-import com.tterrag.registrate.providers.RegistrateBlockstateProvider;
+-import com.tterrag.registrate.providers.loot.RegistrateBlockLootTables;
+-import dev.xkmc.l2modularblock.core.DelegateBlock;
+ import dev.xkmc.l2modularblock.mult.CreateBlockStateBlockMethod;
+ import dev.xkmc.l2modularblock.mult.DefaultStateBlockMethod;
+ import dev.xkmc.l2modularblock.mult.PlacementBlockMethod;
+ import dev.xkmc.l2modularblock.mult.UseItemOnBlockMethod;
+ import dev.xkmc.l2modularblock.one.LightBlockMethod;
+-import net.minecraft.advancements.critereon.StatePropertiesPredicate;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+-import net.minecraft.resources.ResourceLocation;
+ import net.minecraft.world.InteractionHand;
+-import net.minecraft.world.ItemInteractionResult;
++import net.minecraft.world.InteractionResult;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.Items;
+@@ -28,14 +21,7 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+ import net.minecraft.world.level.block.state.properties.BooleanProperty;
+-import net.minecraft.world.level.storage.loot.LootPool;
+-import net.minecraft.world.level.storage.loot.LootTable;
+-import net.minecraft.world.level.storage.loot.entries.LootItem;
+-import net.minecraft.world.level.storage.loot.predicates.LootItemBlockStatePropertyCondition;
+ import net.minecraft.world.phys.BlockHitResult;
+-import net.neoforged.neoforge.client.model.generators.BlockModelBuilder;
+-import net.neoforged.neoforge.client.model.generators.ModelFile;
+-import net.neoforged.neoforge.client.model.generators.loaders.CompositeModelBuilder;
+ 
+ public class GrillPlace implements CreateBlockStateBlockMethod, PlacementBlockMethod, DefaultStateBlockMethod,
+ 		UseItemOnBlockMethod, LightBlockMethod {
+@@ -69,7 +55,7 @@ public class GrillPlace implements CreateBlockStateBlockMethod, PlacementBlockMe
+ 	}
+ 
+ 	@Override
+-	public ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
++	public InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+ 		if (!state.getValue(CAMPFIRE) && stack.is(Items.CAMPFIRE) && hit.getDirection().getAxis() != Direction.Axis.Y) {
+ 			if (!level.isClientSide()) {
+ 				level.setBlockAndUpdate(pos, state.setValue(CAMPFIRE, true));
+@@ -77,36 +63,9 @@ public class GrillPlace implements CreateBlockStateBlockMethod, PlacementBlockMe
+ 					stack.shrink(1);
+ 				}
+ 			}
+-			return ItemInteractionResult.SUCCESS;
++			return InteractionResult.SUCCESS;
+ 		}
+-		return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+-	}
+-
+-	public static void buildLoot(RegistrateBlockLootTables pvd, DelegateBlock block) {
+-		pvd.add(block, LootTable.lootTable()
+-				.withPool(LootPool.lootPool().add(LootItem.lootTableItem(block)))
+-				.withPool(LootPool.lootPool()
+-						.add(LootItem.lootTableItem(Blocks.CAMPFIRE))
+-						.when(LootItemBlockStatePropertyCondition.hasBlockStateProperties(block)
+-								.setProperties(StatePropertiesPredicate.Builder.properties()
+-										.hasProperty(CAMPFIRE, true)))));
+-	}
+-
+-	public static void buildModel(DataGenContext<Block, DelegateBlock> ctx, RegistrateBlockstateProvider pvd) {
+-		var grill = pvd.models().getBuilder("block/grill")
+-				.parent(new ModelFile.UncheckedModelFile(BarbequesDelight.loc("custom/grill")))
+-				.texture("side", pvd.modLoc("block/grill_side"))
+-				.texture("top", pvd.modLoc("block/grill_top"))
+-				.renderType("cutout");
+-		var camp = pvd.models().getExistingFile(ResourceLocation.withDefaultNamespace("block/campfire"));
+-		var grillRef = new ModelFile.UncheckedModelFile(BarbequesDelight.loc("block/grill"));
+-		var composite = pvd.models().getBuilder("block/grill_with_campfire")
+-				.customLoader(CompositeModelBuilder::begin)
+-				.child("campfire", new BlockModelBuilder(null, pvd.models().existingFileHelper).parent(camp).renderType("cutout"))
+-				.child("grill", new BlockModelBuilder(null, pvd.models().existingFileHelper).parent(grillRef))
+-				.end().texture("particle", pvd.modLoc("block/grill_side")).ao(false);
+-
+-		pvd.horizontalBlock(ctx.get(), state -> state.getValue(CAMPFIRE) ? composite : grill);
++		return InteractionResult.TRY_WITH_EMPTY_HAND;
+ 	}
+ 
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/content/block/StorageTileBlockEntity.java b/src/main/java/com/mao/barbequesdelight/content/block/StorageTileBlockEntity.java
+index f43eea6..69cd2f2 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/block/StorageTileBlockEntity.java
++++ b/src/main/java/com/mao/barbequesdelight/content/block/StorageTileBlockEntity.java
+@@ -10,8 +10,9 @@ import net.minecraft.world.Container;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockState;
+-import net.neoforged.neoforge.items.IItemHandler;
+-import net.neoforged.neoforge.items.wrapper.InvWrapper;
++import net.neoforged.neoforge.transfer.ResourceHandler;
++import net.neoforged.neoforge.transfer.item.ItemResource;
++import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
+ 
+ import javax.annotation.Nullable;
+ import java.util.List;
+@@ -22,7 +23,7 @@ public abstract class StorageTileBlockEntity extends BaseBlockEntity implements
+ 	@SerialField
+ 	public final StorageTileContainer items = new StorageTileContainer(size());
+ 
+-	private final InvWrapper handler = new InvWrapper(items);
++	private final ResourceHandler<ItemResource> handler = VanillaContainerWrapper.of(items);
+ 
+ 	public StorageTileBlockEntity(BlockEntityType<? extends StorageTileBlockEntity> type, BlockPos pos, BlockState state) {
+ 		super(type, pos, state);
+@@ -48,7 +49,7 @@ public abstract class StorageTileBlockEntity extends BaseBlockEntity implements
+ 		return List.of(items);
+ 	}
+ 
+-	public IItemHandler getItemHandler(@Nullable Direction side) {
++	public ResourceHandler<ItemResource> getItemHandler(@Nullable Direction side) {
+ 		return handler;
+ 	}
+ 
+diff --git a/src/main/java/com/mao/barbequesdelight/content/block/StorageTileRenderer.java b/src/main/java/com/mao/barbequesdelight/content/block/StorageTileRenderer.java
+index 8e6e42e..ec4b6bb 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/block/StorageTileRenderer.java
++++ b/src/main/java/com/mao/barbequesdelight/content/block/StorageTileRenderer.java
+@@ -2,20 +2,26 @@ package com.mao.barbequesdelight.content.block;
+ 
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.mojang.math.Axis;
+-import net.minecraft.client.Minecraft;
+-import net.minecraft.client.renderer.LevelRenderer;
+-import net.minecraft.client.renderer.MultiBufferSource;
++import net.minecraft.client.renderer.SubmitNodeCollector;
+ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
++import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
++import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
++import net.minecraft.client.renderer.item.ItemModelResolver;
++import net.minecraft.client.renderer.item.ItemStackRenderState;
++import net.minecraft.client.renderer.state.level.CameraRenderState;
++import net.minecraft.client.renderer.texture.OverlayTexture;
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.item.ItemDisplayContext;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+ import net.minecraft.world.level.block.entity.BlockEntity;
++import net.minecraft.world.phys.Vec3;
++import org.jspecify.annotations.Nullable;
+ 
+ import java.util.Random;
+ 
+-public class StorageTileRenderer<T extends BlockEntity & StorageTile> implements BlockEntityRenderer<T> {
++public class StorageTileRenderer<T extends BlockEntity & StorageTile> implements BlockEntityRenderer<T, StorageTileRenderer.StorageRenderState> {
+ 
+ 	private static final int[] COUNT = {0, 1, 2, 4, 6, 8, 12, 16, 24, 32, 40, 56, 64};
+ 	private static final int[] REV = new int[64];
+@@ -29,34 +35,55 @@ public class StorageTileRenderer<T extends BlockEntity & StorageTile> implements
+ 	}
+ 
+ 	private final Random random = new Random(42);
+-
++	private final ItemModelResolver itemModelResolver;
+ 
+ 	public StorageTileRenderer(BlockEntityRendererProvider.Context context) {
++		this.itemModelResolver = context.itemModelResolver();
++	}
++
++	@Override
++	public StorageRenderState createRenderState() {
++		return new StorageRenderState();
++	}
++
++	@Override
++	public void extractRenderState(T entity, StorageRenderState state, float pTick, Vec3 cameraPos, ModelFeatureRenderer.@Nullable CrumblingOverlay crumbling) {
++		BlockEntityRenderer.super.extractRenderState(entity, state, pTick, cameraPos, crumbling);
++		state.facing = entity.getBlockState().getValue(HorizontalDirectionalBlock.FACING).getOpposite();
++		int sz = Math.min(entity.size(), state.items.length);
++		state.size = sz;
++		for (int i = 0; i < state.items.length; i++) {
++			state.items[i].clear();
++			state.modelCounts[i] = 0;
++			state.seeds[i] = 187;
++			state.offsets[i] = 0f;
++			if (i < sz) {
++				ItemStack stack = entity.getStack(i);
++				if (!stack.isEmpty() && entity.getLevel() != null) {
++					this.itemModelResolver.updateForTopItem(state.items[i], stack, ItemDisplayContext.FIXED, entity.getLevel(), null, i);
++					state.modelCounts[i] = getModelCount(stack);
++					state.seeds[i] = stack.getItem().hashCode() + stack.getCount() + i * 64;
++					state.offsets[i] = entity.getOffset(i);
++				}
++			}
++		}
+ 	}
+ 
+ 	@Override
+-	public void render(T entity, float pTick, PoseStack pose, MultiBufferSource buffer, int light, int overlay) {
+-		if (entity.getLevel() == null) return;
+-		int lightAbove = LevelRenderer.getLightColor(entity.getLevel(), entity.getBlockPos().above());
+-		for (int i = 0; i < entity.size(); ++i) {
+-			ItemStack stack = entity.getStack(i);
+-			Direction direction = entity.getBlockState().getValue(HorizontalDirectionalBlock.FACING).getOpposite();
+-			int seed = stack.isEmpty() ? 187 : stack.getItem().hashCode() + stack.getCount() + i * 64;
+-			this.random.setSeed(seed);
+-			var itemOffset = entity.getOffset(i);
+-			for (int j = 0; j < getModelCount(stack); ++j) {
++	public void submit(StorageRenderState state, PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
++		for (int i = 0; i < state.size; ++i) {
++			ItemStackRenderState itemState = state.items[i];
++			if (itemState.isEmpty()) continue;
++			this.random.setSeed(state.seeds[i]);
++			for (int j = 0; j < state.modelCounts[i]; ++j) {
+ 				float r = (this.random.nextFloat() * 2.0F - 1.0F) * 0.03F;
+ 				pose.pushPose();
+-
+ 				pose.translate(0.5, 0.2, 0.5);
+-				pose.mulPose(Axis.YP.rotationDegrees(-direction.toYRot()));
+-				pose.translate(itemOffset + r, 0, 0.35 - j * 0.05);
+-				pose.mulPose(Axis.XP.rotationDegrees(20 + j * 4));
++				pose.rotateDegrees(Axis.YP, -state.facing.toYRot());
++				pose.translate(state.offsets[i] + r, 0, 0.35 - j * 0.05);
++				pose.rotateDegrees(Axis.XP, 20 + j * 4);
+ 				pose.scale(0.375f, 0.375f, 0.375f);
+-
+-				Minecraft.getInstance().getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED,
+-						lightAbove, overlay, pose, buffer, entity.getLevel(), i);
+-
++				itemState.submit(pose, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
+ 				pose.popPose();
+ 			}
+ 		}
+@@ -67,4 +94,13 @@ public class StorageTileRenderer<T extends BlockEntity & StorageTile> implements
+ 		return count < REV.length ? REV[count] : 12;
+ 	}
+ 
++	public static class StorageRenderState extends BlockEntityRenderState {
++		public final ItemStackRenderState[] items = {new ItemStackRenderState(), new ItemStackRenderState(), new ItemStackRenderState()};
++		public final int[] modelCounts = new int[3];
++		public final int[] seeds = new int[3];
++		public final float[] offsets = new float[3];
++		public int size = 0;
++		public Direction facing = Direction.NORTH;
++	}
++
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/content/block/TrayBlock.java b/src/main/java/com/mao/barbequesdelight/content/block/TrayBlock.java
+index 811c81d..4d8c925 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/block/TrayBlock.java
++++ b/src/main/java/com/mao/barbequesdelight/content/block/TrayBlock.java
+@@ -5,7 +5,6 @@ import dev.xkmc.l2modularblock.impl.BlockEntityBlockMethodImpl;
+ import dev.xkmc.l2modularblock.mult.CreateBlockStateBlockMethod;
+ import dev.xkmc.l2modularblock.mult.PlacementBlockMethod;
+ import dev.xkmc.l2modularblock.mult.ShapeUpdateBlockMethod;
+-import dev.xkmc.l2modularblock.mult.SurviveBlockMethod;
+ import dev.xkmc.l2modularblock.one.ShapeBlockMethod;
+ import dev.xkmc.l2modularblock.type.BlockMethod;
+ import net.minecraft.core.BlockPos;
+@@ -25,7 +24,7 @@ import net.minecraft.world.phys.shapes.Shapes;
+ import net.minecraft.world.phys.shapes.VoxelShape;
+ import org.jetbrains.annotations.Nullable;
+ 
+-public class TrayBlock implements ShapeBlockMethod, SurviveBlockMethod, ShapeUpdateBlockMethod, CreateBlockStateBlockMethod, PlacementBlockMethod {
++public class TrayBlock implements ShapeBlockMethod, ShapeUpdateBlockMethod, CreateBlockStateBlockMethod, PlacementBlockMethod {
+ 
+ 	public static final VoxelShape OUTER = Block.box(0, 0, 0, 16, 3, 16);
+ 
+@@ -51,7 +50,6 @@ public class TrayBlock implements ShapeBlockMethod, SurviveBlockMethod, ShapeUpd
+ 		return Block.canSupportRigidBlock(level, pos.below());
+ 	}
+ 
+-	@Override
+ 	public boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
+ 		BlockState below = level.getBlockState(pos.below());
+ 		return supported(level, pos) || below.is(state.getBlock());
+diff --git a/src/main/java/com/mao/barbequesdelight/content/block/package-info.java b/src/main/java/com/mao/barbequesdelight/content/block/package-info.java
+index d9fc62b..3c7420f 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/block/package-info.java
++++ b/src/main/java/com/mao/barbequesdelight/content/block/package-info.java
+@@ -1,8 +1,6 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ 
+ package com.mao.barbequesdelight.content.block;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import javax.annotation.ParametersAreNonnullByDefault;
+\ No newline at end of file
+diff --git a/src/main/java/com/mao/barbequesdelight/content/item/BBQSandwichItem.java b/src/main/java/com/mao/barbequesdelight/content/item/BBQSandwichItem.java
+index 583d918..775e91e 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/item/BBQSandwichItem.java
++++ b/src/main/java/com/mao/barbequesdelight/content/item/BBQSandwichItem.java
+@@ -1,20 +1,14 @@
+ package com.mao.barbequesdelight.content.item;
+ 
+ import com.mao.barbequesdelight.init.registrate.BBQDItems;
+-import net.minecraft.core.Holder;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.world.effect.MobEffect;
+ import net.minecraft.world.entity.LivingEntity;
+-import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.TooltipFlag;
++import net.minecraft.world.item.component.TooltipDisplay;
+ import net.minecraft.world.level.Level;
+-import org.jetbrains.annotations.Nullable;
+ 
+-import java.util.ArrayList;
+-import java.util.HashSet;
+-import java.util.List;
+-import java.util.Set;
++import java.util.function.Consumer;
+ 
+ public class BBQSandwichItem extends FoodItem {
+ 
+@@ -28,36 +22,6 @@ public class BBQSandwichItem extends FoodItem {
+ 		super(properties);
+ 	}
+ 
+-	@Override
+-	public @Nullable FoodProperties getFoodProperties(ItemStack stack, @Nullable LivingEntity entity) {
+-		var skewers = getSkewers(stack);
+-		FoodProperties old = super.getFoodProperties(stack, entity);
+-		if (old == null || skewers.stack().isEmpty()) return old;
+-		FoodProperties.Builder builder = new FoodProperties.Builder();
+-		builder.nutrition(old.nutrition());
+-		builder.saturationModifier(old.saturation() / old.nutrition() / 2);
+-		if (old.eatDurationTicks() < 20) builder.fast();
+-		if (old.canAlwaysEat()) builder.alwaysEdible();
+-		Set<Holder<MobEffect>> set = new HashSet<>();
+-		var list = new ArrayList<ItemStack>();
+-		list.add(getDefaultInstance());
+-		list.addAll(skewers.stack());
+-		for (var e : list) {
+-			FoodProperties x = e.getFoodProperties(entity);
+-			if (x == null) continue;
+-			for (var eff : x.effects()) {
+-				var ins = eff.effect();
+-				if (set.contains(ins.getEffect()))
+-					continue;
+-				set.add(eff.effect().getEffect());
+-				builder.effect(eff::effect, eff.probability());
+-			}
+-			if (x.eatDurationTicks() < 20) builder.fast();
+-			if (x.canAlwaysEat()) builder.alwaysEdible();
+-		}
+-		return builder.build();
+-	}
+-
+ 	@Override
+ 	public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity) {
+ 		var skewers = getSkewers(stack);
+@@ -70,12 +34,12 @@ public class BBQSandwichItem extends FoodItem {
+ 	}
+ 
+ 	@Override
+-	public void appendHoverText(ItemStack stack, TooltipContext level, List<Component> list, TooltipFlag flag) {
++	public void appendHoverText(ItemStack stack, TooltipContext level, TooltipDisplay display, Consumer<Component> list, TooltipFlag flag) {
+ 		var skewers = getSkewers(stack);
+ 		for (var e : skewers.stack()) {
+-			list.add(e.getHoverName());
++			list.accept(e.getHoverName());
+ 		}
+-		super.appendHoverText(stack, level, list, flag);
++		super.appendHoverText(stack, level, display, list, flag);
+ 	}
+ 
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/content/item/BBQSkewerItem.java b/src/main/java/com/mao/barbequesdelight/content/item/BBQSkewerItem.java
+index 96d1d1b..8349611 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/item/BBQSkewerItem.java
++++ b/src/main/java/com/mao/barbequesdelight/content/item/BBQSkewerItem.java
+@@ -5,13 +5,13 @@ import com.mao.barbequesdelight.init.registrate.BBQDItems;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.entity.player.Player;
+-import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.TooltipFlag;
++import net.minecraft.world.item.component.TooltipDisplay;
+ import net.minecraft.world.level.Level;
+ import org.jetbrains.annotations.Nullable;
+ 
+-import java.util.List;
++import java.util.function.Consumer;
+ 
+ public class BBQSkewerItem extends FoodItem {
+ 
+@@ -32,39 +32,10 @@ public class BBQSkewerItem extends FoodItem {
+ 		return super.getName(stack);
+ 	}
+ 
+-	@Override
+-	public @Nullable FoodProperties getFoodProperties(ItemStack stack, @Nullable LivingEntity entity) {
+-		var ans = super.getFoodProperties(stack, entity);
+-		if (ans == null || stack.isComponentsPatchEmpty()) return ans;
+-		BBQSeasoning seasoning = getSeasoning(stack);
+-		if (seasoning == null) return ans;
+-		FoodProperties.Builder builder = new FoodProperties.Builder()
+-				.nutrition(ans.nutrition())
+-				.saturationModifier(ans.saturation() / ans.nutrition() / 2);
+-		for (var e : ans.effects()) {
+-			seasoning.appendEffect(builder, e.effect(), e.probability());
+-		}
+-		if (ans.eatDurationTicks() < 20) builder.fast();
+-		if (ans.canAlwaysEat()) builder.alwaysEdible();
+-		seasoning.modify(builder);
+-		return builder.build();
+-	}
+-
+ 	@Override
+ 	public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity consumer) {
+ 		applyEffects(stack, consumer);
+-		ItemStack remain = stack.getCraftingRemainingItem();
+-		ItemStack ans = super.finishUsingItem(stack, level, consumer);
+-		if (remain.isEmpty()) {
+-			return ans;
+-		}
+-		if (ans.isEmpty()) {
+-			return remain;
+-		}
+-		if (consumer instanceof Player player && !player.isCreative()) {
+-			player.getInventory().placeItemBackInInventory(remain);
+-		}
+-		return ans;
++		return super.finishUsingItem(stack, level, consumer);
+ 	}
+ 
+ 	protected void applyEffects(ItemStack stack, LivingEntity consumer) {
+@@ -75,11 +46,11 @@ public class BBQSkewerItem extends FoodItem {
+ 	}
+ 
+ 	@Override
+-	public void appendHoverText(ItemStack stack, TooltipContext level, List<Component> list, TooltipFlag flag) {
++	public void appendHoverText(ItemStack stack, TooltipContext level, TooltipDisplay display, Consumer<Component> list, TooltipFlag flag) {
+ 		BBQSeasoning seasoning = getSeasoning(stack);
+ 		if (seasoning != null)
+-			list.add(seasoning.getTitle());
+-		super.appendHoverText(stack, level, list, flag);
++			list.accept(seasoning.getTitle());
++		super.appendHoverText(stack, level, display, list, flag);
+ 	}
+ 
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/content/item/FoodItem.java b/src/main/java/com/mao/barbequesdelight/content/item/FoodItem.java
+index 8125a62..48f8e5e 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/item/FoodItem.java
++++ b/src/main/java/com/mao/barbequesdelight/content/item/FoodItem.java
+@@ -2,17 +2,20 @@ package com.mao.barbequesdelight.content.item;
+ 
+ import com.mao.barbequesdelight.init.data.BBQLangData;
+ import com.mao.barbequesdelight.util.FDConfig;
++import net.minecraft.core.component.DataComponents;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.MutableComponent;
+ import net.minecraft.world.effect.MobEffect;
+ import net.minecraft.world.effect.MobEffectInstance;
+ import net.minecraft.world.effect.MobEffectUtil;
+-import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.TooltipFlag;
++import net.minecraft.world.item.component.Consumable;
++import net.minecraft.world.item.component.TooltipDisplay;
++import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;
+ 
+-import java.util.List;
++import java.util.function.Consumer;
+ 
+ public class FoodItem extends Item {
+ 
+@@ -32,21 +35,25 @@ public class FoodItem extends Item {
+ 		return ans.withStyle(mobeffect.getCategory().getTooltipFormatting());
+ 	}
+ 
+-	public static void getFoodEffects(ItemStack stack, List<Component> list) {
+-		var food = stack.getFoodProperties(null);
+-		if (food == null) return;
+-		getFoodEffects(food, list);
++	public static void getFoodEffects(ItemStack stack, Consumer<Component> list) {
++		Consumable cons = stack.get(DataComponents.CONSUMABLE);
++		if (cons == null) return;
++		getFoodEffects(cons, list);
+ 	}
+ 
+-	public static void getFoodEffects(FoodProperties food, List<Component> list) {
+-		for (var eff : food.effects()) {
+-			int chance = Math.round(eff.probability() * 100);
+-			if (eff.effect() == null) continue; //I hate stupid modders
+-			Component ans = getTooltip(eff.effect());
+-			if (chance == 100) {
+-				list.add(ans);
+-			} else {
+-				list.add(BBQLangData.CHANCE_EFFECT.get(ans, chance));
++	public static void getFoodEffects(Consumable cons, Consumer<Component> list) {
++		for (var ce : cons.onConsumeEffects()) {
++			if (ce instanceof ApplyStatusEffectsConsumeEffect apply) {
++				int chance = Math.round(apply.probability() * 100);
++				for (var eff : apply.effects()) {
++					if (eff == null) continue;
++					Component ans = getTooltip(eff);
++					if (chance == 100) {
++						list.accept(ans);
++					} else {
++						list.accept(BBQLangData.CHANCE_EFFECT.get(ans, chance));
++					}
++				}
+ 			}
+ 		}
+ 	}
+@@ -56,7 +63,7 @@ public class FoodItem extends Item {
+ 	}
+ 
+ 	@Override
+-	public void appendHoverText(ItemStack stack, TooltipContext level, List<Component> list, TooltipFlag flag) {
++	public void appendHoverText(ItemStack stack, TooltipContext level, TooltipDisplay display, Consumer<Component> list, TooltipFlag flag) {
+ 		if (FDConfig.addTooltip())
+ 			getFoodEffects(stack, list);
+ 	}
+diff --git a/src/main/java/com/mao/barbequesdelight/content/item/SeasoningItem.java b/src/main/java/com/mao/barbequesdelight/content/item/SeasoningItem.java
+index ec44649..375995f 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/item/SeasoningItem.java
++++ b/src/main/java/com/mao/barbequesdelight/content/item/SeasoningItem.java
+@@ -5,17 +5,20 @@ import com.mao.barbequesdelight.init.registrate.BBQDItems;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.core.particles.DustParticleOptions;
+ import net.minecraft.network.chat.Component;
++import net.minecraft.network.chat.TextColor;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.sounds.SoundEvents;
++import net.minecraft.util.ARGB;
+ import net.minecraft.world.InteractionHand;
+-import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.entity.EquipmentSlot;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.TooltipFlag;
++import net.minecraft.world.item.component.TooltipDisplay;
+ import net.minecraft.world.phys.Vec3;
+ 
+-import java.util.List;
++import java.util.function.Consumer;
+ 
+ public class SeasoningItem extends Item {
+ 
+@@ -31,20 +34,21 @@ public class SeasoningItem extends Item {
+ 	}
+ 
+ 	@Override
+-	public void appendHoverText(ItemStack stack, TooltipContext level, List<Component> list, TooltipFlag flag) {
+-		list.add(seasoning.getInfo().withStyle(ChatFormatting.YELLOW));
+-		super.appendHoverText(stack, level, list, flag);
++	public void appendHoverText(ItemStack stack, TooltipContext level, TooltipDisplay display, Consumer<Component> list, TooltipFlag flag) {
++		list.accept(seasoning.getInfo().withStyle(ChatFormatting.YELLOW));
++		super.appendHoverText(stack, level, display, list, flag);
+ 	}
+ 
+ 	public void sprinkle(ItemStack self, Vec3 pos, ItemStack skewer, Player player, InteractionHand hand) {
+ 		if (!(player.level() instanceof ServerLevel sl)) return;
+ 		BBQDItems.SEASONING.set(skewer, getSeasoning());
+-		player.playSound(SoundEvents.SAND_BREAK, 1.0f, 1.0f);
+-		Integer color = seasoning.color.getColor();
+-		int col = color == null ? 0 : color;
+-		sl.sendParticles(new DustParticleOptions(Vec3.fromRGB24(col).toVector3f(), 1f),
++		getSeasoning().applyToStack(skewer);
++		player.playSound(SoundEvents.SAND.breakSound().orElseThrow().value(), 1.0f, 1.0f);
++		TextColor tc = TextColor.fromLegacyFormat(seasoning.color);
++		int col = tc == null ? 0xFFFFFF : ARGB.opaque(tc.getValue());
++		sl.sendParticles(new DustParticleOptions(col, 1f),
+ 				pos.x, pos.y, pos.z, 8, 0d, 0, 0d, 1d);
+-		self.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
++		self.hurtAndBreak(1, player, hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
+ 	}
+ 
+ 	public boolean canSprinkle(ItemStack storedStack) {
+diff --git a/src/main/java/com/mao/barbequesdelight/content/item/package-info.java b/src/main/java/com/mao/barbequesdelight/content/item/package-info.java
+index fa2dda3..8d4e361 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/item/package-info.java
++++ b/src/main/java/com/mao/barbequesdelight/content/item/package-info.java
+@@ -1,8 +1,6 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ 
+ package com.mao.barbequesdelight.content.item;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import javax.annotation.ParametersAreNonnullByDefault;
+\ No newline at end of file
+diff --git a/src/main/java/com/mao/barbequesdelight/content/recipe/CombineItemRecipe.java b/src/main/java/com/mao/barbequesdelight/content/recipe/CombineItemRecipe.java
+index 57c7b3d..4429f6d 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/recipe/CombineItemRecipe.java
++++ b/src/main/java/com/mao/barbequesdelight/content/recipe/CombineItemRecipe.java
+@@ -5,14 +5,25 @@ import com.mao.barbequesdelight.init.data.BBQTagGen;
+ import com.mao.barbequesdelight.init.registrate.BBQDItems;
+ import com.mao.barbequesdelight.init.registrate.BBQDRecipes;
+ import dev.xkmc.l2core.serial.recipe.AbstractShapelessRecipe;
++import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.core.NonNullList;
++import net.minecraft.core.component.DataComponents;
++import net.minecraft.world.effect.MobEffect;
++import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.component.Consumable;
++import net.minecraft.world.item.component.Consumables;
++import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;
+ import net.minecraft.world.item.crafting.CraftingInput;
+ import net.minecraft.world.item.crafting.Ingredient;
++import net.minecraft.world.item.crafting.RecipeSerializer;
++import net.minecraft.world.item.crafting.ShapelessRecipe;
+ 
+ import java.util.ArrayList;
++import java.util.HashSet;
+ import java.util.List;
++import java.util.Set;
+ 
+ public class CombineItemRecipe extends AbstractShapelessRecipe<CombineItemRecipe> {
+ 
+@@ -20,6 +31,10 @@ public class CombineItemRecipe extends AbstractShapelessRecipe<CombineItemRecipe
+ 		super(group, result, ingredients);
+ 	}
+ 
++	public CombineItemRecipe(ShapelessRecipe delegate) {
++		super(delegate);
++	}
++
+ 	@Override
+ 	public ItemStack assemble(CraftingInput cont, HolderLookup.Provider access) {
+ 		ItemStack ans = super.assemble(cont, access);
+@@ -31,11 +46,52 @@ public class CombineItemRecipe extends AbstractShapelessRecipe<CombineItemRecipe
+ 			}
+ 		}
+ 		BBQDItems.CONTENTS.set(ans, new DCListStack(tag));
++		if (!tag.isEmpty()) {
++			FoodProperties old = ans.get(DataComponents.FOOD);
++			Consumable oldCons = ans.get(DataComponents.CONSUMABLE);
++			if (old != null) {
++				FoodProperties.Builder foodBuilder = new FoodProperties.Builder()
++						.nutrition(old.nutrition())
++						.saturationModifier(old.saturation() / Math.max(1f, old.nutrition()) / 2f);
++				if (old.canAlwaysEat()) foodBuilder.alwaysEdible();
++				Consumable.Builder consBuilder = Consumables.defaultFood();
++				float consumeSec = oldCons != null ? oldCons.consumeSeconds() : Consumable.DEFAULT_CONSUME_SECONDS;
++				Set<Holder<MobEffect>> seen = new HashSet<>();
++				List<ItemStack> all = new ArrayList<>();
++				all.add(ans.getItem().getDefaultInstance());
++				all.addAll(tag);
++				for (ItemStack e : all) {
++					FoodProperties fp = e.get(DataComponents.FOOD);
++					if (fp != null && fp.canAlwaysEat()) {
++						foodBuilder.alwaysEdible();
++					}
++					Consumable c = e.get(DataComponents.CONSUMABLE);
++					if (c != null) {
++						if (c.consumeSeconds() < consumeSec) consumeSec = c.consumeSeconds();
++						for (var ce : c.onConsumeEffects()) {
++							if (ce instanceof ApplyStatusEffectsConsumeEffect apply) {
++								var filtered = apply.effects().stream()
++										.filter(inst -> seen.add(inst.getEffect()))
++										.toList();
++								if (!filtered.isEmpty()) {
++									consBuilder.onConsume(new ApplyStatusEffectsConsumeEffect(filtered, apply.probability()));
++								}
++							} else {
++								consBuilder.onConsume(ce);
++							}
++						}
++					}
++				}
++				consBuilder.consumeSeconds(consumeSec);
++				ans.set(DataComponents.FOOD, foodBuilder.build());
++				ans.set(DataComponents.CONSUMABLE, consBuilder.build());
++			}
++		}
+ 		return ans;
+ 	}
+ 
+ 	@Override
+-	public Serializer<CombineItemRecipe> getSerializer() {
++	public RecipeSerializer<CombineItemRecipe> getSerializer() {
+ 		return BBQDRecipes.COMBINE.get();
+ 	}
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/content/recipe/GrillingRecipeBuilder.java b/src/main/java/com/mao/barbequesdelight/content/recipe/GrillingRecipeBuilder.java
+index dfa1574..a30a8b6 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/recipe/GrillingRecipeBuilder.java
++++ b/src/main/java/com/mao/barbequesdelight/content/recipe/GrillingRecipeBuilder.java
+@@ -3,6 +3,7 @@ package com.mao.barbequesdelight.content.recipe;
+ import com.mao.barbequesdelight.init.registrate.BBQDRecipes;
+ import dev.xkmc.l2core.serial.recipe.BaseRecipeBuilder;
+ import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.ItemStackTemplate;
+ import net.minecraft.world.item.crafting.Ingredient;
+ import net.minecraft.world.item.crafting.SingleRecipeInput;
+ 
+@@ -12,7 +13,7 @@ public class GrillingRecipeBuilder extends BaseRecipeBuilder<
+ 
+ 	public GrillingRecipeBuilder(Ingredient ing, ItemStack result, int time) {
+ 		super(BBQDRecipes.RS_BBQ.get(), result.getItem());
+-		recipe.output = result;
++		recipe.output = ItemStackTemplate.fromNonEmptyStack(result);
+ 		recipe.ingredient = ing;
+ 		recipe.barbecuingTime = time;
+ 	}
+diff --git a/src/main/java/com/mao/barbequesdelight/content/recipe/SimpleGrillingRecipe.java b/src/main/java/com/mao/barbequesdelight/content/recipe/SimpleGrillingRecipe.java
+index dd0f213..9981195 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/recipe/SimpleGrillingRecipe.java
++++ b/src/main/java/com/mao/barbequesdelight/content/recipe/SimpleGrillingRecipe.java
+@@ -5,6 +5,7 @@ import dev.xkmc.l2serial.serialization.marker.SerialClass;
+ import dev.xkmc.l2serial.serialization.marker.SerialField;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.ItemStackTemplate;
+ import net.minecraft.world.item.crafting.Ingredient;
+ import net.minecraft.world.item.crafting.SingleRecipeInput;
+ import net.minecraft.world.level.Level;
+@@ -15,12 +16,12 @@ public class SimpleGrillingRecipe extends GrillingRecipe<SimpleGrillingRecipe> {
+ 	@SerialField
+ 	public Ingredient ingredient;
+ 	@SerialField
+-	public ItemStack output;
++	public ItemStackTemplate output;
+ 	@SerialField
+ 	public int barbecuingTime;
+ 
+ 	public SimpleGrillingRecipe() {
+-		super(BBQDRecipes.RS_BBQ.get());
++		super(BBQDRecipes.REC_BBQ);
+ 	}
+ 
+ 	@Override
+@@ -35,12 +36,12 @@ public class SimpleGrillingRecipe extends GrillingRecipe<SimpleGrillingRecipe> {
+ 
+ 	@Override
+ 	public ItemStack assemble(SingleRecipeInput cont, HolderLookup.Provider level) {
+-		return output.copy();
++		return output.create();
+ 	}
+ 
+ 	@Override
+ 	public ItemStack getResultItem(HolderLookup.Provider level) {
+-		return output;
++		return output.create();
+ 	}
+ 
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/content/recipe/SimpleSkeweringRecipe.java b/src/main/java/com/mao/barbequesdelight/content/recipe/SimpleSkeweringRecipe.java
+index 2b60426..26e9602 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/recipe/SimpleSkeweringRecipe.java
++++ b/src/main/java/com/mao/barbequesdelight/content/recipe/SimpleSkeweringRecipe.java
+@@ -5,6 +5,7 @@ import dev.xkmc.l2serial.serialization.marker.SerialClass;
+ import dev.xkmc.l2serial.serialization.marker.SerialField;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.ItemStackTemplate;
+ import net.minecraft.world.item.crafting.Ingredient;
+ import net.minecraft.world.level.Level;
+ 
+@@ -16,10 +17,10 @@ public class SimpleSkeweringRecipe extends SkeweringRecipe<SimpleSkeweringRecipe
+ 	@SerialField
+ 	public int ingredientCount, sideCount;
+ 	@SerialField
+-	public ItemStack output;
++	public ItemStackTemplate output;
+ 
+ 	public SimpleSkeweringRecipe() {
+-		super(BBQDRecipes.RS_SKR.get());
++		super(BBQDRecipes.REC_SKR);
+ 	}
+ 
+ 	@Override
+@@ -36,12 +37,12 @@ public class SimpleSkeweringRecipe extends SkeweringRecipe<SimpleSkeweringRecipe
+ 		if (sideCount > 0) {
+ 			cont.side().shrink(sideCount);
+ 		}
+-		return output.copy();
++		return output.create();
+ 	}
+ 
+ 	@Override
+ 	public ItemStack getResultItem(HolderLookup.Provider level) {
+-		return output;
++		return output.create();
+ 	}
+ 
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/content/recipe/SkeweringRecipeBuilder.java b/src/main/java/com/mao/barbequesdelight/content/recipe/SkeweringRecipeBuilder.java
+index 25ac9f2..a5526b4 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/recipe/SkeweringRecipeBuilder.java
++++ b/src/main/java/com/mao/barbequesdelight/content/recipe/SkeweringRecipeBuilder.java
+@@ -3,6 +3,7 @@ package com.mao.barbequesdelight.content.recipe;
+ import com.mao.barbequesdelight.init.registrate.BBQDRecipes;
+ import dev.xkmc.l2core.serial.recipe.BaseRecipeBuilder;
+ import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.ItemStackTemplate;
+ import net.minecraft.world.item.crafting.Ingredient;
+ 
+ public class SkeweringRecipeBuilder extends BaseRecipeBuilder<
+@@ -20,7 +21,7 @@ public class SkeweringRecipeBuilder extends BaseRecipeBuilder<
+ 		recipe.ingredientCount = count;
+ 		recipe.side = side;
+ 		recipe.sideCount = sideCount;
+-		recipe.output = result;
++		recipe.output = ItemStackTemplate.fromNonEmptyStack(result);
+ 	}
+ 
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/content/recipe/package-info.java b/src/main/java/com/mao/barbequesdelight/content/recipe/package-info.java
+index d024671..a7b76e7 100644
+--- a/src/main/java/com/mao/barbequesdelight/content/recipe/package-info.java
++++ b/src/main/java/com/mao/barbequesdelight/content/recipe/package-info.java
+@@ -1,8 +1,6 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ 
+ package com.mao.barbequesdelight.content.recipe;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import javax.annotation.ParametersAreNonnullByDefault;
+\ No newline at end of file
+diff --git a/src/main/java/com/mao/barbequesdelight/event/BBQGeneralEventHandlers.java b/src/main/java/com/mao/barbequesdelight/event/BBQGeneralEventHandlers.java
+index afa1421..3db51aa 100644
+--- a/src/main/java/com/mao/barbequesdelight/event/BBQGeneralEventHandlers.java
++++ b/src/main/java/com/mao/barbequesdelight/event/BBQGeneralEventHandlers.java
+@@ -1,26 +1,5 @@
+ package com.mao.barbequesdelight.event;
+ 
+-import com.mao.barbequesdelight.init.BarbequesDelight;
+-import com.mao.barbequesdelight.init.food.BBQSeasoning;
+-import net.minecraft.world.entity.npc.VillagerProfession;
+-import net.neoforged.bus.api.SubscribeEvent;
+-import net.neoforged.fml.common.EventBusSubscriber;
+-import net.neoforged.neoforge.common.BasicItemListing;
+-import net.neoforged.neoforge.event.village.VillagerTradesEvent;
+-
+-
+-@EventBusSubscriber(modid = BarbequesDelight.MODID, bus = EventBusSubscriber.Bus.GAME)
+ public class BBQGeneralEventHandlers {
+-
+-	@SubscribeEvent
+-	public static void registerBBQDTrades(VillagerTradesEvent event) {
+-		if (event.getType() == VillagerProfession.BUTCHER) {
+-			for (var e : BBQSeasoning.values())
+-				if (e.isCustomSeasoning())
+-					event.getTrades().get(1).add(new BasicItemListing(
+-							12, e.asItem().getDefaultInstance(), 4, 4, 0.05f
+-					));
+-		}
+-	}
+-
++	// Villager trades migrated to 26.4 data-driven villager_trade JSONs.
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/event/package-info.java b/src/main/java/com/mao/barbequesdelight/event/package-info.java
+index f0c2341..9c0c3e5 100644
+--- a/src/main/java/com/mao/barbequesdelight/event/package-info.java
++++ b/src/main/java/com/mao/barbequesdelight/event/package-info.java
+@@ -1,8 +1,6 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ 
+ package com.mao.barbequesdelight.event;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import javax.annotation.ParametersAreNonnullByDefault;
+\ No newline at end of file
+diff --git a/src/main/java/com/mao/barbequesdelight/init/BBQDClient.java b/src/main/java/com/mao/barbequesdelight/init/BBQDClient.java
+index 01c402a..f0a2635 100644
+--- a/src/main/java/com/mao/barbequesdelight/init/BBQDClient.java
++++ b/src/main/java/com/mao/barbequesdelight/init/BBQDClient.java
+@@ -4,15 +4,15 @@ import com.mao.barbequesdelight.content.block.BBQOverlay;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
++import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
++import net.neoforged.neoforge.client.gui.VanillaHudLayers;
+ 
+-@EventBusSubscriber(value = Dist.CLIENT, modid = BarbequesDelight.MODID, bus = EventBusSubscriber.Bus.MOD)
++@EventBusSubscriber(value = Dist.CLIENT, modid = BarbequesDelight.MODID)
+ public class BBQDClient {
+ 
+ 	@SubscribeEvent
+-	public static void onLayer(RegisterGuiLayersEvent event) {
+-		event.registerAbove(VanillaGuiLayers.HOTBAR, BarbequesDelight.loc("block_info"), new BBQOverlay());
++	public static void onLayer(RegisterHudLayersEvent event) {
++		event.registerAbove(VanillaHudLayers.HOTBAR, BarbequesDelight.loc("block_info"), new BBQOverlay());
+ 	}
+ 
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/init/BarbequesDelight.java b/src/main/java/com/mao/barbequesdelight/init/BarbequesDelight.java
+index b29ace5..5d3849c 100644
+--- a/src/main/java/com/mao/barbequesdelight/init/BarbequesDelight.java
++++ b/src/main/java/com/mao/barbequesdelight/init/BarbequesDelight.java
+@@ -1,10 +1,7 @@
+ package com.mao.barbequesdelight.init;
+ 
+-
+ import com.mao.barbequesdelight.content.block.StorageTileBlockEntity;
+ import com.mao.barbequesdelight.init.data.BBQLangData;
+-import com.mao.barbequesdelight.init.data.BBQRecipeGen;
+-import com.mao.barbequesdelight.init.data.BBQTagGen;
+ import com.mao.barbequesdelight.init.food.BBQSeasoning;
+ import com.mao.barbequesdelight.init.food.BBQSkewers;
+ import com.mao.barbequesdelight.init.registrate.BBQDBlocks;
+@@ -14,9 +11,8 @@ import com.tterrag.registrate.providers.ProviderType;
+ import dev.xkmc.l2core.init.reg.registrate.L2Registrate;
+ import dev.xkmc.l2core.init.reg.registrate.SimpleEntry;
+ import dev.xkmc.l2core.init.reg.simple.Reg;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.CreativeModeTab;
+-import net.neoforged.bus.api.EventPriority;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.InterModComms;
+ import net.neoforged.fml.common.EventBusSubscriber;
+@@ -25,14 +21,11 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.fml.event.lifecycle.InterModEnqueueEvent;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+-import net.neoforged.neoforge.data.event.GatherDataEvent;
+-import net.neoforged.neoforge.registries.datamaps.builtin.Compostable;
+-import net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps;
+ import org.slf4j.Logger;
+ import org.slf4j.LoggerFactory;
+ 
+ @Mod(BarbequesDelight.MODID)
+-@EventBusSubscriber(modid = BarbequesDelight.MODID, bus = EventBusSubscriber.Bus.MOD)
++@EventBusSubscriber(modid = BarbequesDelight.MODID)
+ public class BarbequesDelight {
+ 
+ 	public static final String MODID = "barbequesdelight";
+@@ -51,8 +44,6 @@ public class BarbequesDelight {
+ 		BBQDRecipes.register();
+ 
+ 		REGISTRATE.addDataGenerator(ProviderType.LANG, BBQLangData::genLang);
+-		REGISTRATE.addDataGenerator(ProviderType.RECIPE, BBQRecipeGen::genRecipe);
+-		REGISTRATE.addDataGenerator(ProviderType.BLOCK_TAGS, BBQTagGen::onBlockTagGen);
+ 	}
+ 
+ 	@SubscribeEvent
+@@ -64,23 +55,8 @@ public class BarbequesDelight {
+ 
+ 	@SubscribeEvent
+ 	public static void onCapabilityRegister(RegisterCapabilitiesEvent event) {
+-		event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BBQDBlocks.TE_BASIN.get(), StorageTileBlockEntity::getItemHandler);
+-		event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, BBQDBlocks.TE_TRAY.get(), StorageTileBlockEntity::getItemHandler);
+-	}
+-
+-	@SubscribeEvent(priority = EventPriority.HIGH)
+-	public static void gatherData(GatherDataEvent event) {
+-		REGISTRATE.addDataGenerator(ProviderType.DATA_MAP, ctx -> {
+-			var builder = ctx.builder(NeoForgeDataMaps.COMPOSTABLES);
+-			for (var e : BBQSkewers.values()) {
+-				builder.add(e.item, new Compostable(0.25f), false);
+-				builder.add(e.skewer, new Compostable(0.5f), false);
+-			}
+-			builder.add(BBQDItems.BURNT_FOOD, new Compostable(0.25f), false);
+-			builder.add(BBQDItems.KEBAB_WRAP, new Compostable(0.5f), false);
+-			builder.add(BBQDItems.KEBAB_SANDWICH, new Compostable(0.75f), false);
+-			builder.add(BBQDItems.BIBIMBAP, new Compostable(1f), false);
+-		});
++		event.registerBlockEntity(Capabilities.Item.BLOCK, BBQDBlocks.TE_BASIN.get(), StorageTileBlockEntity::getItemHandler);
++		event.registerBlockEntity(Capabilities.Item.BLOCK, BBQDBlocks.TE_TRAY.get(), StorageTileBlockEntity::getItemHandler);
+ 	}
+ 
+ 	@SubscribeEvent
+@@ -90,7 +66,7 @@ public class BarbequesDelight {
+ 		});
+ 	}
+ 
+-	public static ResourceLocation loc(String id) {
+-		return ResourceLocation.fromNamespaceAndPath(MODID, id);
++	public static Identifier loc(String id) {
++		return Identifier.fromNamespaceAndPath(MODID, id);
+ 	}
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/init/data/BBQTagGen.java b/src/main/java/com/mao/barbequesdelight/init/data/BBQTagGen.java
+index 24e3caa..175554b 100644
+--- a/src/main/java/com/mao/barbequesdelight/init/data/BBQTagGen.java
++++ b/src/main/java/com/mao/barbequesdelight/init/data/BBQTagGen.java
+@@ -1,23 +1,13 @@
+ package com.mao.barbequesdelight.init.data;
+ 
+ import com.mao.barbequesdelight.init.BarbequesDelight;
+-import com.mao.barbequesdelight.init.registrate.BBQDBlocks;
+-import com.tterrag.registrate.providers.RegistrateTagsProvider;
+-import net.minecraft.resources.ResourceLocation;
+-import net.minecraft.tags.BlockTags;
+ import net.minecraft.tags.ItemTags;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.item.Item;
+-import net.minecraft.world.level.block.Block;
+ 
+ public class BBQTagGen {
+ 
+ 	public static final TagKey<Item> GRILLED_SKEWERS = ItemTags.create(BarbequesDelight.loc("grilled_skewers"));
+ 	public static final TagKey<Item> RAW_SKEWERS = ItemTags.create(BarbequesDelight.loc("raw_skewers"));
+ 
+-	public static void onBlockTagGen(RegistrateTagsProvider.IntrinsicImpl<Block> pvd) {
+-		pvd.addTag(BlockTags.create(ResourceLocation.fromNamespaceAndPath("carryon", "block_blacklist")))
+-				.add(BBQDBlocks.GRILL.get(), BBQDBlocks.BASIN.get());
+-	}
+-
+ }
+diff --git a/src/main/java/com/mao/barbequesdelight/init/data/package-info.java b/src/main/java/com/mao/barbequesdelight/init/data/package-info.java
+index f2b5486..02b3fdf 100644
+--- a/src/main/java/com/mao/barbequesdelight/init/data/package-info.java
++++ b/src/main/java/com/mao/barbequesdelight/init/data/package-info.java
+@@ -1,8 +1,6 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ 
+ package com.mao.barbequesdelight.init.data;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import javax.annotation.ParametersAreNonnullByDefault;
+\ No newline at end of file
+diff --git a/src/main/java/com/mao/barbequesdelight/init/food/BBQSeasoning.java b/src/main/java/com/mao/barbequesdelight/init/food/BBQSeasoning.java
+index f527c08..017e9d4 100644
+--- a/src/main/java/com/mao/barbequesdelight/init/food/BBQSeasoning.java
++++ b/src/main/java/com/mao/barbequesdelight/init/food/BBQSeasoning.java
+@@ -5,11 +5,17 @@ import com.mao.barbequesdelight.init.BarbequesDelight;
+ import com.mao.barbequesdelight.init.data.BBQLangData;
+ import com.tterrag.registrate.util.entry.ItemEntry;
+ import net.minecraft.ChatFormatting;
++import net.minecraft.core.component.DataComponents;
+ import net.minecraft.network.chat.MutableComponent;
++import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.effect.MobEffectInstance;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.Item;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.component.Consumable;
++import net.minecraft.world.item.component.Consumables;
++import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;
+ import net.minecraft.world.level.ItemLike;
+ 
+ import java.util.Locale;
+@@ -60,20 +66,25 @@ public enum BBQSeasoning implements ItemLike {
+ 	}
+ 
+ 	public void onFinish(Player player) {
+-		if (this == CHILI)
+-			player.hurt(player.damageSources().inFire(), 2);
+-		if (this == BUFFALO)
+-			player.hurt(player.damageSources().inFire(), 2);
++		if (player.level() instanceof ServerLevel sl) {
++			if (this == CHILI)
++				player.hurtServer(sl, player.damageSources().inFire(), 2);
++			if (this == BUFFALO)
++				player.hurtServer(sl, player.damageSources().inFire(), 2);
++		}
+ 		if (this == CUMIN)
+ 			player.heal(2);
+ 	}
+ 
+ 	public void modify(FoodProperties.Builder builder) {
+ 		if (this == CHILI) builder.alwaysEdible();
+-		if (this == PEPPER) builder.fast();
+ 	}
+ 
+-	public void appendEffect(FoodProperties.Builder builder, MobEffectInstance ins, float second) {
++	public void modifyConsumable(Consumable.Builder builder) {
++		if (this == PEPPER) builder.consumeSeconds(0.8f);
++	}
++
++	public void appendEffect(Consumable.Builder builder, MobEffectInstance ins, float second) {
+ 		int dur = ins.getDuration();
+ 		int amp = ins.getAmplifier();
+ 		if (this == HONEY_MUSTARD) {
+@@ -85,9 +96,34 @@ public enum BBQSeasoning implements ItemLike {
+ 		} else if (this == BARBEQUE) {
+ 			dur *= 2;
+ 		}
+-		int finalDur = dur;
+-		int finalAmp = amp;
+-		builder.effect(() -> new MobEffectInstance(ins.getEffect(), finalDur, finalAmp), second);
++		builder.onConsume(new ApplyStatusEffectsConsumeEffect(new MobEffectInstance(ins.getEffect(), dur, amp), second));
++	}
++
++	public void applyToStack(ItemStack skewer) {
++		FoodProperties baseFood = skewer.getItem().components().get(DataComponents.FOOD);
++		if (baseFood != null) {
++			FoodProperties.Builder fb = new FoodProperties.Builder()
++					.nutrition(baseFood.nutrition())
++					.saturationModifier(baseFood.saturation() / Math.max(1f, baseFood.nutrition()) / 2f);
++			if (baseFood.canAlwaysEat()) fb.alwaysEdible();
++			modify(fb);
++			skewer.set(DataComponents.FOOD, fb.build());
++		}
++		Consumable baseCons = skewer.getItem().components().get(DataComponents.CONSUMABLE);
++		if (baseCons != null) {
++			Consumable.Builder cb = Consumables.defaultFood().consumeSeconds(baseCons.consumeSeconds());
++			for (var ce : baseCons.onConsumeEffects()) {
++				if (ce instanceof ApplyStatusEffectsConsumeEffect apply) {
++					for (var eff : apply.effects()) {
++						appendEffect(cb, eff, apply.probability());
++					}
++				} else {
++					cb.onConsume(ce);
++				}
++			}
++			modifyConsumable(cb);
++			skewer.set(DataComponents.CONSUMABLE, cb.build());
++		}
+ 	}
+ 
+ 	public static void register() {
+diff --git a/src/main/java/com/mao/barbequesdelight/init/food/BBQSkewers.java b/src/main/java/com/mao/barbequesdelight/init/food/BBQSkewers.java
+index 5549aee..3a575c0 100644
+--- a/src/main/java/com/mao/barbequesdelight/init/food/BBQSkewers.java
++++ b/src/main/java/com/mao/barbequesdelight/init/food/BBQSkewers.java
+@@ -7,6 +7,9 @@ import com.tterrag.registrate.util.entry.ItemEntry;
+ import net.minecraft.world.effect.MobEffects;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.Items;
++import net.minecraft.world.item.component.Consumable;
++import net.minecraft.world.item.component.Consumables;
++import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;
+ import vectorwing.farmersdelight.common.registry.ModEffects;
+ 
+ import java.util.Locale;
+@@ -16,10 +19,10 @@ public enum BBQSkewers {
+ 	SALMON(7, 1f),
+ 	CHICKEN(7, 0.7f),
+ 	MUSHROOM(6, 0.4f),
+-	BEEF(8, 0.7f, new EffectEntry(MobEffects.DAMAGE_BOOST, 1800, 0, 0.5f)),
++	BEEF(8, 0.7f, new EffectEntry(MobEffects.STRENGTH, 1800, 0, 0.5f)),
+ 	LAMB(12, 0.8f, new EffectEntry(MobEffects.REGENERATION, 1800, 0, 0.5f)),
+-	RABBIT(10, 0.8f, new EffectEntry(MobEffects.JUMP, 1800, 0, 1)),
+-	PORK_SAUSAGE(8, 0.7f, new EffectEntry(MobEffects.DAMAGE_RESISTANCE, 1800, 0, 0.5f)),
++	RABBIT(10, 0.8f, new EffectEntry(MobEffects.JUMP_BOOST, 1800, 0, 1)),
++	PORK_SAUSAGE(8, 0.7f, new EffectEntry(MobEffects.RESISTANCE, 1800, 0, 0.5f)),
+ 	POTATO(6, 0.6f, new EffectEntry(ModEffects.NOURISHMENT, 1800, 0, 0.5f)),
+ 	VEGETABLE(5, 0.5f, new EffectEntry(MobEffects.REGENERATION, 1200, 0, 0.25f)),
+ 	;
+@@ -32,21 +35,26 @@ public enum BBQSkewers {
+ 		item = BarbequesDelight.REGISTRATE.item("raw_" + id + "_skewer",
+ 						p -> new BBQSkewerItem(p.craftRemainder(Items.STICK)))
+ 				.tag(BBQTagGen.RAW_SKEWERS)
+-				.model((ctx, pvd) -> pvd.handheld(ctx)).register();
++				.register();
+ 		skewer = BarbequesDelight.REGISTRATE.item("grilled_" + id + "_skewer",
+-						p -> new BBQSkewerItem(p.craftRemainder(Items.STICK)
+-								.food(food(food, sat, entries))))
++						p -> new BBQSkewerItem(p.craftRemainder(Items.STICK).usingConvertsTo(Items.STICK)
++								.food(food(food, sat), consumable(entries))))
+ 				.tag(BBQTagGen.GRILLED_SKEWERS)
+-				.model((ctx, pvd) -> pvd.handheld(ctx)).register();
++				.register();
+ 	}
+ 
+-	private static FoodProperties food(int food, float sat, EffectEntry... entries) {
+-		var ans = new FoodProperties.Builder()
+-				.nutrition(food).saturationModifier(sat);
++	private static FoodProperties food(int food, float sat) {
++		return new FoodProperties.Builder()
++				.nutrition(food).saturationModifier(sat)
++				.build();
++	}
++
++	private static Consumable consumable(EffectEntry... entries) {
++		var cb = Consumables.defaultFood();
+ 		for (var e : entries) {
+-			ans.effect(e::getEffect, e.chance());
++			cb.onConsume(new ApplyStatusEffectsConsumeEffect(e.getEffect(), e.chance()));
+ 		}
+-		return ans.build();
++		return cb.build();
+ 	}
+ 
+ 	public static void register() {
+diff --git a/src/main/java/com/mao/barbequesdelight/init/food/package-info.java b/src/main/java/com/mao/barbequesdelight/init/food/package-info.java
+index ab20dbf..d4bfb3f 100644
+--- a/src/main/java/com/mao/barbequesdelight/init/food/package-info.java
++++ b/src/main/java/com/mao/barbequesdelight/init/food/package-info.java
+@@ -1,8 +1,6 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ 
+ package com.mao.barbequesdelight.init.food;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import javax.annotation.ParametersAreNonnullByDefault;
+\ No newline at end of file
+diff --git a/src/main/java/com/mao/barbequesdelight/init/package-info.java b/src/main/java/com/mao/barbequesdelight/init/package-info.java
+index ef4add3..76d88a3 100644
+--- a/src/main/java/com/mao/barbequesdelight/init/package-info.java
++++ b/src/main/java/com/mao/barbequesdelight/init/package-info.java
+@@ -1,8 +1,6 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ 
+ package com.mao.barbequesdelight.init;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import javax.annotation.ParametersAreNonnullByDefault;
+\ No newline at end of file
+diff --git a/src/main/java/com/mao/barbequesdelight/init/registrate/BBQDBlocks.java b/src/main/java/com/mao/barbequesdelight/init/registrate/BBQDBlocks.java
+index c8e43be..98b595e 100644
+--- a/src/main/java/com/mao/barbequesdelight/init/registrate/BBQDBlocks.java
++++ b/src/main/java/com/mao/barbequesdelight/init/registrate/BBQDBlocks.java
+@@ -6,21 +6,23 @@ import com.tterrag.registrate.util.entry.BlockEntityEntry;
+ import com.tterrag.registrate.util.entry.BlockEntry;
+ import dev.xkmc.l2modularblock.core.BlockTemplates;
+ import dev.xkmc.l2modularblock.core.DelegateBlock;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.resources.Identifier;
++import net.minecraft.resources.ResourceKey;
+ import net.minecraft.tags.BlockTags;
+ import net.minecraft.world.level.block.Blocks;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.material.MapColor;
+-import net.neoforged.neoforge.client.model.generators.ModelFile;
+ 
+ public class BBQDBlocks {
+ 
+ 	public static final BlockEntry<DelegateBlock> GRILL = BarbequesDelight.REGISTRATE.block("grill", p ->
+-					DelegateBlock.newBaseBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL)
+-									.strength(0.5F, 6.0F).sound(SoundType.LANTERN).noOcclusion(),
++					DelegateBlock.newBaseBlock(p.mapColor(MapColor.METAL)
++									.strength(0.5F, 6.0F).sound(BlockSoundSets.LANTERN).noOcclusion(),
+ 							BlockTemplates.HORIZONTAL, new GrillPlace(), new GrillBlock(), GrillBlock.TE
+-					)).blockstate(GrillPlace::buildModel).item(GrillBlockItem::new).build()
+-			.loot(GrillPlace::buildLoot).tag(BlockTags.MINEABLE_WITH_PICKAXE).register();
++					)).item(GrillBlockItem::new).build()
++			.tag(BlockTags.MINEABLE_WITH_PICKAXE).register();
+ 
+ 	public static final BlockEntityEntry<GrillBlockEntity> TE_GRILL = BarbequesDelight.REGISTRATE
+ 			.blockEntity("grill", GrillBlockEntity::new).validBlock(GRILL)
+@@ -28,12 +30,9 @@ public class BBQDBlocks {
+ 
+ 
+ 	public static final BlockEntry<DelegateBlock> BASIN = BarbequesDelight.REGISTRATE.block("basin", p -> DelegateBlock.newBaseBlock(
+-					BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS),
++					BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS).setId(ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(BarbequesDelight.MODID, "basin"))),
+ 					BlockTemplates.HORIZONTAL, ClickStorageMethod.INS, new BasinBlock(), BasinBlock.TE
+-			)).blockstate((ctx, pvd) -> pvd.horizontalBlock(ctx.get(), pvd.models().getBuilder("block/basin")
+-					.parent(new ModelFile.UncheckedModelFile(BarbequesDelight.loc("custom/basin")))
+-					.renderType("cutout")
+-			)).simpleItem().defaultLoot().tag(BlockTags.MINEABLE_WITH_AXE)
++			)).simpleItem().tag(BlockTags.MINEABLE_WITH_AXE)
+ 			.lang("Ingredients Basin").register();
+ 
+ 	public static final BlockEntityEntry<BasinBlockEntity> TE_BASIN = BarbequesDelight.REGISTRATE
+@@ -42,15 +41,9 @@ public class BBQDBlocks {
+ 
+ 
+ 	public static final BlockEntry<DelegateBlock> TRAY = BarbequesDelight.REGISTRATE.block("tray", p -> DelegateBlock.newBaseBlock(
+-			BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS),
++			BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS).setId(ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(BarbequesDelight.MODID, "tray"))),
+ 			BlockTemplates.HORIZONTAL, ClickStorageMethod.INS, new TrayBlock(), TrayBlock.TE
+-	)).blockstate((ctx, pvd) -> {
+-		var base = pvd.models().getBuilder("block/tray")
+-				.parent(new ModelFile.UncheckedModelFile(pvd.modLoc("custom/tray")));
+-		var tray = pvd.models().getBuilder("block/tray_support")
+-				.parent(new ModelFile.UncheckedModelFile(pvd.modLoc("custom/tray_support")));
+-		pvd.horizontalBlock(ctx.get(), s -> s.getValue(TrayBlock.SUPPORT) ? tray : base, 90);
+-	}).simpleItem().defaultLoot().tag(BlockTags.MINEABLE_WITH_AXE).register();
++	)).simpleItem().tag(BlockTags.MINEABLE_WITH_AXE).register();
+ 
+ 
+ 	public static final BlockEntityEntry<TrayBlockEntity> TE_TRAY = BarbequesDelight.REGISTRATE
+diff --git a/src/main/java/com/mao/barbequesdelight/init/registrate/BBQDItems.java b/src/main/java/com/mao/barbequesdelight/init/registrate/BBQDItems.java
+index 0487407..4717fbe 100644
+--- a/src/main/java/com/mao/barbequesdelight/init/registrate/BBQDItems.java
++++ b/src/main/java/com/mao/barbequesdelight/init/registrate/BBQDItems.java
+@@ -19,6 +19,8 @@ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.Items;
++import net.minecraft.world.item.component.Consumables;
++import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;
+ import vectorwing.farmersdelight.common.registry.ModEffects;
+ 
+ import java.util.List;
+@@ -26,25 +28,31 @@ import java.util.List;
+ public class BBQDItems {
+ 
+ 	public static final ItemEntry<FoodItem> BURNT_FOOD = reg("burnt_skewer",
+-			p -> new FoodItem(p.craftRemainder(Items.STICK).food(
+-					new FoodProperties.Builder().alwaysEdible().nutrition(4).saturationModifier(.2f)
+-							.effect(() -> new MobEffectInstance(MobEffects.POISON, 200, 1), 1.0f)
+-							.effect(() -> new MobEffectInstance(MobEffects.CONFUSION, 200, 1), 1.0f)
++			p -> new FoodItem(p.craftRemainder(Items.STICK).usingConvertsTo(Items.STICK).food(
++					new FoodProperties.Builder().alwaysEdible().nutrition(4).saturationModifier(.2f).build(),
++					Consumables.defaultFood()
++							.onConsume(new ApplyStatusEffectsConsumeEffect(List.of(
++									new MobEffectInstance(MobEffects.POISON, 200, 1),
++									new MobEffectInstance(MobEffects.NAUSEA, 200, 1)), 1.0f))
+ 							.build()))).register();
+ 
+ 	public static final ItemEntry<BBQSandwichItem> KEBAB_WRAP = reg("kebab_wrap",
+-			p -> new BBQSandwichItem(p.food(new FoodProperties.Builder().nutrition(8).saturationModifier(0.7f)
+-					.effect(() -> new MobEffectInstance(ModEffects.NOURISHMENT, 1200, 0), 0.5f)
+-					.build()))).register();
++			p -> new BBQSandwichItem(p.food(new FoodProperties.Builder().nutrition(8).saturationModifier(0.7f).build(),
++					Consumables.defaultFood()
++							.onConsume(new ApplyStatusEffectsConsumeEffect(
++									new MobEffectInstance(ModEffects.NOURISHMENT, 1200, 0), 0.5f))
++							.build()))).register();
+ 
+ 	public static final ItemEntry<BBQSandwichItem> KEBAB_SANDWICH = reg("kebab_sandwich",
+ 			p -> new BBQSandwichItem(p.food(new FoodProperties.Builder().nutrition(14).saturationModifier(0.7f)
+ 					.build()))).register();
+ 
+ 	public static final ItemEntry<BBQSandwichItem> BIBIMBAP = reg("bibimbap",
+-			p -> new BBQSandwichItem(p.food(new FoodProperties.Builder().nutrition(16).saturationModifier(0.7f)
+-					.effect(() -> new MobEffectInstance(ModEffects.NOURISHMENT, 2400), 1)
+-					.build()))).register();
++			p -> new BBQSandwichItem(p.food(new FoodProperties.Builder().nutrition(16).saturationModifier(0.7f).build(),
++					Consumables.defaultFood()
++							.onConsume(new ApplyStatusEffectsConsumeEffect(
++									new MobEffectInstance(ModEffects.NOURISHMENT, 2400), 1.0f))
++							.build()))).register();
+ 
+ 	private static final DCReg DC = DCReg.of(BarbequesDelight.REG);
+ 	public static final DCVal<BBQSeasoning> SEASONING = DC.enumVal("seasoning", EnumCodec.of(BBQSeasoning.class, BBQSeasoning.values()));
+diff --git a/src/main/java/com/mao/barbequesdelight/init/registrate/BBQDRecipes.java b/src/main/java/com/mao/barbequesdelight/init/registrate/BBQDRecipes.java
+index e566046..8287a23 100644
+--- a/src/main/java/com/mao/barbequesdelight/init/registrate/BBQDRecipes.java
++++ b/src/main/java/com/mao/barbequesdelight/init/registrate/BBQDRecipes.java
+@@ -20,14 +20,20 @@ public class BBQDRecipes {
+ 	public static final Val<RecipeType<GrillingRecipe<?>>> RT_BBQ = RT.reg("grilling", RecipeType::simple);
+ 	public static final Val<RecipeType<SkeweringRecipe<?>>> RT_SKR = RT.reg("skewering", RecipeType::simple);
+ 
+-	public static final Val<BaseRecipe.RecType<SimpleGrillingRecipe, GrillingRecipe<?>, SingleRecipeInput>>
+-			RS_BBQ = RS.reg("grilling", () -> new BaseRecipe.RecType<>(SimpleGrillingRecipe.class, RT_BBQ));
++	public static final BaseRecipe.RecType<SimpleGrillingRecipe, GrillingRecipe<?>, SingleRecipeInput>
++			REC_BBQ = new BaseRecipe.RecType<>(SimpleGrillingRecipe.class, RT_BBQ);
+ 
+-	public static final Val<BaseRecipe.RecType<SimpleSkeweringRecipe, SkeweringRecipe<?>, SkeweringInput>>
+-			RS_SKR = RS.reg("skewering", () -> new BaseRecipe.RecType<>(SimpleSkeweringRecipe.class, RT_SKR));
++	public static final BaseRecipe.RecType<SimpleSkeweringRecipe, SkeweringRecipe<?>, SkeweringInput>
++			REC_SKR = new BaseRecipe.RecType<>(SimpleSkeweringRecipe.class, RT_SKR);
+ 
+-	public static final Val<AbstractShapelessRecipe.Serializer<CombineItemRecipe>>
+-			COMBINE = RS.reg("combine", () -> new AbstractShapelessRecipe.Serializer<>(CombineItemRecipe::new));
++	public static final Val<RecipeSerializer<SimpleGrillingRecipe>>
++			RS_BBQ = RS.reg("grilling", REC_BBQ::serializer);
++
++	public static final Val<RecipeSerializer<SimpleSkeweringRecipe>>
++			RS_SKR = RS.reg("skewering", REC_SKR::serializer);
++
++	public static final Val<RecipeSerializer<CombineItemRecipe>>
++			COMBINE = RS.reg("combine", () -> AbstractShapelessRecipe.serializerDelegate(CombineItemRecipe::new));
+ 
+ 	public static void register() {
+ 	}
+diff --git a/src/main/java/com/mao/barbequesdelight/init/registrate/package-info.java b/src/main/java/com/mao/barbequesdelight/init/registrate/package-info.java
+index 16879b7..869337e 100644
+--- a/src/main/java/com/mao/barbequesdelight/init/registrate/package-info.java
++++ b/src/main/java/com/mao/barbequesdelight/init/registrate/package-info.java
+@@ -1,8 +1,6 @@
+ @ParametersAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ 
+ package com.mao.barbequesdelight.init.registrate;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import javax.annotation.ParametersAreNonnullByDefault;
+\ No newline at end of file
+diff --git a/src/main/java/com/mao/barbequesdelight/mixin/CuttingBoardBlockMixin.java b/src/main/java/com/mao/barbequesdelight/mixin/CuttingBoardBlockMixin.java
+index 6e322eb..e9bdeab 100644
+--- a/src/main/java/com/mao/barbequesdelight/mixin/CuttingBoardBlockMixin.java
++++ b/src/main/java/com/mao/barbequesdelight/mixin/CuttingBoardBlockMixin.java
+@@ -4,7 +4,6 @@ import com.mao.barbequesdelight.content.item.SeasoningItem;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.InteractionResult;
+-import net.minecraft.world.ItemInteractionResult;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.Level;
+@@ -21,13 +20,13 @@ import vectorwing.farmersdelight.common.block.entity.CuttingBoardBlockEntity;
+ public abstract class CuttingBoardBlockMixin {
+ 
+ 	@Inject(method = "useItemOn", at = @At("HEAD"), cancellable = true)
+-	public void barbequesdelight$use$seasoning(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit, CallbackInfoReturnable<ItemInteractionResult> cir) {
++	public void barbequesdelight$use$seasoning(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit, CallbackInfoReturnable<InteractionResult> cir) {
+ 		if (level.getBlockEntity(pos) instanceof CuttingBoardBlockEntity be) {
+ 			ItemStack handStack = player.getItemInHand(hand);
+ 			ItemStack storedStack = be.getStoredItem();
+ 			if (handStack.getItem() instanceof SeasoningItem seasoningItem && seasoningItem.canSprinkle(storedStack)) {
+ 				seasoningItem.sprinkle(handStack, hit.getLocation(), storedStack, player, hand);
+-				cir.setReturnValue(ItemInteractionResult.SUCCESS);
++				cir.setReturnValue(InteractionResult.SUCCESS);
+ 			}
+ 		}
+ 	}
+diff --git a/src/main/java/com/mao/barbequesdelight/util/package-info.java b/src/main/java/com/mao/barbequesdelight/util/package-info.java
+index 1c5d9a9..f0619b4 100644
+--- a/src/main/java/com/mao/barbequesdelight/util/package-info.java
++++ b/src/main/java/com/mao/barbequesdelight/util/package-info.java
+@@ -1,8 +1,6 @@
+-@MethodsReturnNonnullByDefault
+ @ParametersAreNonnullByDefault
+ 
+ package com.mao.barbequesdelight.util;
+ 
+-import net.minecraft.MethodsReturnNonnullByDefault;
++import javax.annotation.ParametersAreNonnullByDefault;
+ 
+-import javax.annotation.ParametersAreNonnullByDefault;
+\ No newline at end of file
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index e93a1ec..7d22935 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -23,7 +23,7 @@ ordering = "NONE"
+ side = "BOTH"
+ [[dependencies.${ mod_id }]]
+ modId="farmersdelight"
+-mandatory=true
+-versionRange="${project.farmersdelight_version_range}"
++type="required"
++versionRange="${farmersdelight_version_range}"
+ ordering="AFTER"
+ side="BOTH"
+diff --git a/src/main/resources/barbequesdelight.mixins.json b/src/main/resources/barbequesdelight.mixins.json
+index 774796c..12ca296 100644
+--- a/src/main/resources/barbequesdelight.mixins.json
++++ b/src/main/resources/barbequesdelight.mixins.json
+@@ -2,7 +2,7 @@
+   "required": true,
+   "minVersion": "0.8",
+   "package": "com.mao.barbequesdelight.mixin",
+-  "compatibilityLevel": "JAVA_21",
++  "compatibilityLevel": "JAVA_25",
+   "mixins": [
+     "CuttingBoardBlockMixin"
+   ],
+diff --git a/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_barbeque_sauce.json b/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_barbeque_sauce.json
+new file mode 100644
+index 0000000..301c39c
+--- /dev/null
++++ b/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_barbeque_sauce.json
+@@ -0,0 +1,12 @@
++{
++  "gives": {
++    "id": "barbequesdelight:barbeque_sauce"
++  },
++  "max_uses": 4,
++  "reputation_discount": 0.05,
++  "wants": {
++    "count": 12,
++    "id": "minecraft:emerald"
++  },
++  "xp": 4
++}
+diff --git a/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_buffalo_sauce.json b/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_buffalo_sauce.json
+new file mode 100644
+index 0000000..ebe8279
+--- /dev/null
++++ b/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_buffalo_sauce.json
+@@ -0,0 +1,12 @@
++{
++  "gives": {
++    "id": "barbequesdelight:buffalo_sauce"
++  },
++  "max_uses": 4,
++  "reputation_discount": 0.05,
++  "wants": {
++    "count": 12,
++    "id": "minecraft:emerald"
++  },
++  "xp": 4
++}
+diff --git a/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_chili_powder.json b/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_chili_powder.json
+new file mode 100644
+index 0000000..fd1983d
+--- /dev/null
++++ b/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_chili_powder.json
+@@ -0,0 +1,12 @@
++{
++  "gives": {
++    "id": "barbequesdelight:chili_powder"
++  },
++  "max_uses": 4,
++  "reputation_discount": 0.05,
++  "wants": {
++    "count": 12,
++    "id": "minecraft:emerald"
++  },
++  "xp": 4
++}
+diff --git a/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_cumin_powder.json b/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_cumin_powder.json
+new file mode 100644
+index 0000000..7a46d3b
+--- /dev/null
++++ b/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_cumin_powder.json
+@@ -0,0 +1,12 @@
++{
++  "gives": {
++    "id": "barbequesdelight:cumin_powder"
++  },
++  "max_uses": 4,
++  "reputation_discount": 0.05,
++  "wants": {
++    "count": 12,
++    "id": "minecraft:emerald"
++  },
++  "xp": 4
++}
+diff --git a/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_honey_mustard_sauce.json b/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_honey_mustard_sauce.json
+new file mode 100644
+index 0000000..f3c2912
+--- /dev/null
++++ b/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_honey_mustard_sauce.json
+@@ -0,0 +1,12 @@
++{
++  "gives": {
++    "id": "barbequesdelight:honey_mustard_sauce"
++  },
++  "max_uses": 4,
++  "reputation_discount": 0.05,
++  "wants": {
++    "count": 12,
++    "id": "minecraft:emerald"
++  },
++  "xp": 4
++}
+diff --git a/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_pepper_powder.json b/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_pepper_powder.json
+new file mode 100644
+index 0000000..d2ddc74
+--- /dev/null
++++ b/src/main/resources/data/barbequesdelight/villager_trade/butcher/1/emerald_pepper_powder.json
+@@ -0,0 +1,12 @@
++{
++  "gives": {
++    "id": "barbequesdelight:pepper_powder"
++  },
++  "max_uses": 4,
++  "reputation_discount": 0.05,
++  "wants": {
++    "count": 12,
++    "id": "minecraft:emerald"
++  },
++  "xp": 4
++}
+diff --git a/src/main/resources/data/c/tags/item/foods/bread.json b/src/main/resources/data/c/tags/item/foods/bread.json
+new file mode 100644
+index 0000000..0db5968
+--- /dev/null
++++ b/src/main/resources/data/c/tags/item/foods/bread.json
+@@ -0,0 +1,6 @@
++{
++  "replace": false,
++  "values": [
++    "minecraft:bread"
++  ]
++}
+diff --git a/src/main/resources/data/c/tags/item/foods/onion.json b/src/main/resources/data/c/tags/item/foods/onion.json
+new file mode 100644
+index 0000000..4bf9d01
+--- /dev/null
++++ b/src/main/resources/data/c/tags/item/foods/onion.json
+@@ -0,0 +1,9 @@
++{
++  "replace": false,
++  "values": [
++    {
++      "id": "farmersdelight:onion",
++      "required": false
++    }
++  ]
++}
+diff --git a/src/main/resources/data/minecraft/tags/villager_trade/butcher/level_1.json b/src/main/resources/data/minecraft/tags/villager_trade/butcher/level_1.json
+new file mode 100644
+index 0000000..a13f8e0
+--- /dev/null
++++ b/src/main/resources/data/minecraft/tags/villager_trade/butcher/level_1.json
+@@ -0,0 +1,11 @@
++{
++  "replace": false,
++  "values": [
++    "barbequesdelight:butcher/1/emerald_cumin_powder",
++    "barbequesdelight:butcher/1/emerald_pepper_powder",
++    "barbequesdelight:butcher/1/emerald_chili_powder",
++    "barbequesdelight:butcher/1/emerald_honey_mustard_sauce",
++    "barbequesdelight:butcher/1/emerald_buffalo_sauce",
++    "barbequesdelight:butcher/1/emerald_barbeque_sauce"
++  ]
++}
