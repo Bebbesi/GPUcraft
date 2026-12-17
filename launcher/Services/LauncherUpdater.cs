@@ -37,34 +37,54 @@ public sealed class LauncherUpdater : IDisposable
     }
 
     private const string FinishArgument = "--finish-update";
+    private const string UpdatePrefix = "OalgoCraft-Update";
 
     private static string CurrentExe => Environment.ProcessPath ?? "";
     private static string Folder => Path.GetDirectoryName(CurrentExe) ?? "";
-    private static string UpdateExe => Path.Combine(Folder, "OalgoCraft-Update.exe");
 
-    /// <summary>Deletes the update exe the last update ran from. Call at start; it may still be closing, so it retries.</summary>
+    /// <summary>Deletes staged update exes left by previous updates. Call at start; they may still be closing, so it retries.</summary>
     public static void CleanUp()
     {
-        if (!File.Exists(UpdateExe) || string.Equals(UpdateExe, CurrentExe, StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrEmpty(Folder) || !Directory.Exists(Folder))
             return;
+
+        string[] stale;
+        try
+        {
+            stale = Directory.EnumerateFiles(Folder, $"{UpdatePrefix}*.exe")
+                .Concat(Directory.EnumerateFiles(Folder, $"{UpdatePrefix}*.part"))
+                .Where(path => !string.Equals(path, CurrentExe, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        if (stale.Length == 0)
+            return;
+
         _ = Task.Run(async () =>
         {
-            for (var attempt = 0; attempt < 20 && File.Exists(UpdateExe); attempt++)
+            foreach (var path in stale)
             {
-                try
+                for (var attempt = 0; attempt < 20 && File.Exists(path); attempt++)
                 {
-                    File.Delete(UpdateExe);
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    await Task.Delay(500);
+                    try
+                    {
+                        File.Delete(path);
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        await Task.Delay(500);
+                    }
                 }
             }
         });
     }
 
     /// <summary>
-    /// Second half of an update, run by the downloaded OalgoCraft-Update.exe: waits for the old launcher to close,
+    /// Second half of an update, run by the downloaded OalgoCraft-Update-*.exe: waits for the old launcher to close,
     /// copies itself over it and starts it. True when these arguments asked for that (the app then shuts down).
     /// </summary>
     public static bool FinishUpdate(string[] args)
@@ -74,25 +94,8 @@ public sealed class LauncherUpdater : IDisposable
         var target = Path.Combine(Folder, SelfInstaller.ExeName);
         try
         {
-            if (int.TryParse(args[1], out var oldLauncher))
-            {
-                try
-                {
-                    using var old = Process.GetProcessById(oldLauncher);
-                    if (!old.WaitForExit(20_000) && IsLauncherAt(old, target))
-                    {
-                        // The old launcher did not close by itself (it should within seconds): end it, or it would
-                        // keep its exe locked and the update could never finish.
-                        old.Kill();
-                        old.WaitForExit(10_000);
-                    }
-                }
-                catch (Exception exception) when (exception is ArgumentException or InvalidOperationException
-                                                      or System.ComponentModel.Win32Exception)
-                {
-                    // already closed, or it closed while being checked
-                }
-            }
+            var parentPid = int.TryParse(args[1], out var parsed) ? parsed : (int?)null;
+            WaitForLauncherProcesses(target, parentPid);
 
             for (var attempt = 0; ; attempt++)
             {
@@ -101,9 +104,9 @@ public sealed class LauncherUpdater : IDisposable
                     File.Copy(CurrentExe, target, overwrite: true);
                     break;
                 }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && attempt < 40)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && attempt < 60)
                 {
-                    Thread.Sleep(500); // the old launcher can take a moment to let go of its exe
+                    Thread.Sleep(500); // the old launcher or AV scanner can take a moment to let go of its exe
                 }
             }
             Process.Start(new ProcessStartInfo(target) { UseShellExecute = false, WorkingDirectory = Folder });
@@ -117,6 +120,51 @@ public sealed class LauncherUpdater : IDisposable
                 "Launcher update", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
         }
         return true;
+    }
+
+    private static void WaitForLauncherProcesses(string targetExe, int? parentPid)
+    {
+        if (parentPid is { } pid)
+        {
+            try
+            {
+                using var old = Process.GetProcessById(pid);
+                if (!old.WaitForExit(20_000) && IsLauncherAt(old, targetExe))
+                {
+                    // The old launcher did not close by itself (it should within seconds): end it, or it would keep
+                    // its exe locked and the update could never finish.
+                    old.Kill();
+                    old.WaitForExit(10_000);
+                }
+            }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException
+                                                  or System.ComponentModel.Win32Exception)
+            {
+                // already closed, or it closed while being checked
+            }
+        }
+
+        var myPid = Environment.ProcessId;
+        var processName = Path.GetFileNameWithoutExtension(targetExe);
+        foreach (var proc in Process.GetProcessesByName(processName))
+        {
+            using (proc)
+            {
+                if (proc.Id == myPid || proc.Id == parentPid)
+                    continue;
+                try
+                {
+                    if (string.Equals(proc.MainModule?.FileName, targetExe, StringComparison.OrdinalIgnoreCase))
+                        proc.WaitForExit(15_000);
+                }
+                catch (Exception exception) when (exception is InvalidOperationException
+                                                      or System.ComponentModel.Win32Exception
+                                                      or NotSupportedException)
+                {
+                    // already exited or cannot be queried
+                }
+            }
+        }
     }
 
     /// <summary>True when <paramref name="process"/> runs the installed launcher exe (never end any other process).</summary>
@@ -181,13 +229,16 @@ public sealed class LauncherUpdater : IDisposable
     /// <summary>Downloads and checks the update and starts it to replace this launcher. The caller then closes.</summary>
     public async Task ApplyAsync(LauncherUpdate update, IProgress<string> progress, CancellationToken ct)
     {
+        var stamp = $"{Environment.ProcessId}-{Guid.NewGuid().ToString("N")[..8]}";
+        var partPath = Path.Combine(Folder, $"{UpdatePrefix}-{stamp}.part");
+        var stagedExe = Path.Combine(Folder, $"{UpdatePrefix}-{stamp}.exe");
         try
         {
             using (var response = await _http.GetAsync(update.Url, HttpCompletionOption.ResponseHeadersRead, ct))
             {
                 response.EnsureSuccessStatusCode();
                 await using var source = await response.Content.ReadAsStreamAsync(ct);
-                await using var target = new FileStream(UpdateExe, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true);
+                await using var target = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true);
                 var buffer = new byte[1 << 16];
                 long total = 0, reported = 0;
                 int read;
@@ -203,34 +254,38 @@ public sealed class LauncherUpdater : IDisposable
                 }
             }
 
-            if (!HashFile(UpdateExe).Equals(update.Sha256, StringComparison.OrdinalIgnoreCase))
+            if (!HashFile(partPath).Equals(update.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("The launcher update did not match its published checksum. Try again later.");
+
+            File.Move(partPath, stagedExe, overwrite: true);
         }
         catch (HttpRequestException exception)
         {
-            CleanUpNew();
+            TryDeleteFile(partPath);
+            TryDeleteFile(stagedExe);
             throw new InvalidOperationException("The launcher update could not be downloaded. Check your internet connection.", exception);
         }
         catch
         {
-            CleanUpNew();
+            TryDeleteFile(partPath);
+            TryDeleteFile(stagedExe);
             throw;
         }
 
-        Process.Start(new ProcessStartInfo(UpdateExe, $"{FinishArgument} {Environment.ProcessId}")
+        Process.Start(new ProcessStartInfo(stagedExe, $"{FinishArgument} {Environment.ProcessId}")
         {
             UseShellExecute = false, WorkingDirectory = Folder
         });
     }
 
-    private static void CleanUpNew()
+    private static void TryDeleteFile(string path)
     {
         try
         {
-            if (File.Exists(UpdateExe))
-                File.Delete(UpdateExe);
+            if (File.Exists(path))
+                File.Delete(path);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
         }
     }
