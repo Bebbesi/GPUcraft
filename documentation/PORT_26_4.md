@@ -768,3 +768,327 @@ La pack 1.21.1 resta completamente invariata.
 - Aggiunto in `port/mods-src/techoptimizer/` il mod client-only **TechOptimizer** (`techoptimizer-1.0.0-mc26.4.jar`, NeoForge MC 26.4, Java 25): **39/39** unit test passati, **0** chiamate OpenGL/GLFW/`GlStateManager` (rendering Vulkan-compatibile, `LOGIC TICK != VISUAL UPDATE`).
 - Fix post-audit: `RenderStateCache` per evitare flicker su LOD1–LOD3, interpolazione fluida delle animazioni, bypass occlusion culling per multiblock AABB, eviction chunk/blocchi su unload/rimozione, e telemetria FPS per render-frame.
 
+### Risultati Wave 6 + Liste Extra 1 & 2 (2026-12-14)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **178 jar** (**52** propri/portati in `_build/port-26-jars/` + **108** `BUMP` base + **18** nuovi `BUMP` in `_build/port-26-extra-bump/`).
+- **Filtro Liste Extra (`port/extra-pack/`)**:
+  - Lista 1 (`INPUT_MODLIST.txt`, 469 jar 1.21.1) + Lista 2 (`INPUT_MODLIST_2_1201.txt`, 324 jar 1.20.1 Forge) → **545 mod unici puliti** (`clean_mods.json`, `FILTERED_TRIAGE.md`, `LIST2_TRIAGE.md`).
+  - Rimossi **55** mod horror / zombie / gore / infezioni / parassiti / abbandonati / `lost_city` / fallout / post-apocalittici + **14** duplicati / shim OpenGL obsoleti (`iris`, `oculus`, `embeddium`, ecc.).
+- **Età 1–16 & Quest FTB (`port/extra-pack/`)**: **544/544** namespace mappati (`ages_26_4_overrides.json`, **0 unmapped**), **29** quest opzionali EN/IT (`quests_26_4_additions.json`, `AGES_AND_QUESTS_PLAN.md`, 0 soft-lock).
+- **Nuovi jar Wave 6 compilati (0 GL/GLFW)**: `puzzleslib` (`26.4.1`), `cutthrough`, `leavesbegone`, `overflowingbars`, `ae2wtlib`, `AI-Improvements`, `appleskin`, `BetterAdvancements`, `BetterF3`, `Aquaculture`, `immersive_aircraft`, `improved-village-placement`, `sparsestructures`, `ct-overhaul-village`, `naturescompass`, `explorerscompass`, `Powah`, `visuality`, `fallingleaves`, `battle-towers`, `alternate_current`, `modular-routers`, `carryon`, `sophisticatedcore` (871 classi).
+- **Fix & Test JDK 26 (`port/INTEGRATION_TEST_W6.md`)**:
+  - Test server 96 jar su JDK 26 (`26.0.2.1+1`): **92/96 PASS** (`Done (26.155s)!`), fixati `puffish_attributes` e `justenoughbreeding`.
+  - Successivamente fixati e verificati live su JDK 26 (`Done (3.717s)!`, `rc=0`) tutti e 4 i bloccanti Wave 5: `ftb-library`, `ftb-teams`, `puffish_skills`, `almostunified`.
+- **11 Bundle JAR per categoria** (`_build/port-26-merged/`, `split_packages: 0`): `AE2-Suite`, `Compass-Suite`, `Darkhax-Suite`, `FTB-Core-Suite`, `Fuzs-Suite`, `Mekanism-Suite`, `Moogs-Suite`, `Performance-Bundle`, `Puffish-Suite`, `QoL-Bundle`, `Xaero-Suite`.
+- **QA Patch**: **77/77** `changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF puliti, percorsi relativi.
+
+### Risultati Wave 7 (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **183 jar** (**57** propri/portati + **108** `BUMP` base + **18** `BUMP` extra).
+- **Test integrazione server JDK 26 + Bundle JAR + AOT Cache (`port/INTEGRATION_TEST_W7_JDK26.md`)**: **PASS** (`rc=0`) con **101 jar insieme** (**7/9 suite mergiate live**: `Mekanism-Suite`, `Darkhax-Suite`, `FTB-Core-Suite`, `Fuzs-Suite`, `Puffish-Suite`, `Moogs-Suite`, `Xaero-Suite` + `ae2`, `almostunified`, `puffish_skills`, `ftb_teams`, `servercore`, `easy_mob_farm`, `modularrouters`, `oalgocraft-core`, `torchmaster`, **7.646 advancement**).
+  - No-AOT: Wall `99.625s`, MC `Done (15.043s)!`
+  - **AOT (`190.6 MB`):** Wall **`96.877s` (−2.8%)**, MC **`Done (11.699s)!` (−22.2%)**.
+  - Quarantenati (10 + swap `AE2-Suite`→`ae2`): `improved_village_placement`/`ctov` (manca `lithostitched`), `alternate_current` (`ServerLevelMixin`), `pipez`/`easy-villagers` (`IContainerFactory`), `immersive_aircraft`/`ae2wtlib` (`ClientRegistries` in `RegisterEvent`), `Aquaculture`/`battle-towers`/`Compass-Suite` (schema registry/advancement pre-26.4), `carryon` (`PermissionProviderCheck`).
+- **5 nuovi jar compilati (0 GL/GLFW)**:
+  - `sophisticatedbackpacks-26.4-3.26.29.-SNAPSHOT.jar` (409 classi)
+  - `sophisticatedstorage-26.4-1.5.140.-SNAPSHOT.jar` (479 classi)
+  - `pickupnotifier-v26.4.0-mc26.4.x+neoforge.jar` (35 classi)
+  - `mutantmonsters-v26.4.0-mc26.4.x+neoforge.jar` (194 classi)
+  - `StorageDrawers-neoforge-26.4.0.2.jar` (385 classi)
+- **Suite JAR aggiornate** (`_build/port-26-merged/`, `split_packages: 0`):
+  - **NUOVA `Sophisticated-Suite-26.4.jar`** (3→1, **1.759 classi**, 0 warning).
+  - **RICOSTRUITA `Fuzs-Suite-26.4.jar`** (6→1, **980 classi**).
+- **Patch salvate pronte a riprendere**: `libipn`, `inventory-profiles-next`, `simplebackups`, `immersive-optimization`, `repurposed-structures-forge`, `immersive-armors`, `immersive-machinery`, `re-avaritia`, `open-parties-and-claims`.
+
+### Risultati Wave 8 — Boot Finale JDK 26 + AOT (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **190 jar** (**64** propri/portati + **108** `BUMP` base + **18** `BUMP` extra).
+- **Test di integrazione server JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W8_JDK26.md`)**: **PASS (`rc=0`)** con **106 / 112 jar** (**9 / 10 suite mergiate live**: `Mekanism-Suite`, `AE2-Suite`, `Darkhax-Suite`, `FTB-Core-Suite`, `Fuzs-Suite` [6 mod], `Compass-Suite`, `Puffish-Suite`, `Moogs-Suite`, `Xaero-Suite` + `carryon`, `immersive_aircraft`, `SimpleBackups`, `immersive_armors`, `immersive_machinery`, `Powah`, `StorageDrawers`, `modular-routers`, `almostunified`, `servercore`, `easy_mob_farm`, `oalgocraft-core`, `torchmaster`).
+  - No AOT (fresh world): Wall-to-`Done` **`48.010s`**, MC `Done` **`6.518s`**, RSS `4547.2 MB`.
+  - **AOT Run (`185.3 MB`, warm world):** Wall-to-`Done` **`39.282s` (−18.2%)**, MC `Done` **`0.885s`**, RSS `4511.7 MB`.
+- **Fixati e ricostruiti (0 GL/GLFW)**: `carryon`, `ae2wtlib` (+ rebuild `AE2-Suite-26.4.jar`, 1.913 classi), `immersive-aircraft`, `alternate-current`, `natures-compass` + `explorers-compass` (+ rebuild `Compass-Suite-26.4.jar`), `aquaculture`, `battle-towers`.
+- **7 nuovi jar compilati (0 GL/GLFW)**: `SimpleBackups-26.4.1`, `immersive_optimization`, `repurposed_structures`, `immersive_armors`, `immersive_machinery`, `libIPN` (327 classi, Kotlin `2.4.20`), `InventoryProfilesNext` (771 classi).
+- **Quarantenati (6 / 112)**: `Aquaculture`/`battle-towers` (datapack `min`/`max`/`all_of`), `Sophisticated-Suite` (`BackpackPlayerArgumentType`), `immersive_optimization` (`BoolArgumentType`), `alternate_current` (`StringArgumentType.word()`), `repurposed_structures` (deadlock `createReferences`).
+
+### Risultati Wave 9 — AE2, Mekanism, Tech Suites & QoL/Perf (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **204 jar** (**76** propri/portati in `_build/port-26-jars/` + **108** `BUMP` base + **20** `BUMP` extra in `_build/port-26-extra-bump/`).
+- **2 nuovi `BUMP` ufficiali scaricati & verificati SHA-512 (0 GL/GLFW)**:
+  - `inventoryessentials-neoforge-26.4-26.4.0.1.jar`
+  - `justzoom_neoforge_3.1.1_MC_26.4.jar`
+- **11 nuovi jar portati e compilati da sorgente (JDK 25, Gradle `9.9.4`, MDG `2.0.150`, NeoForge `26.4.0.32-beta`, 0 GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`)**:
+  - **AE2 Addons (5)**: `aeinfinitybooster-neoforge-1.0.0.jar`, `Glodium-26.4-1.2-neoforge.jar`, `AppliedFlux-26.4-1.1.0-neoforge.jar`, `megacells-0.0.0.jar`, `merequester-neoforge-26.4-1.5.2.jar`.
+  - **Mekanism Addons (2)**: `morenucleosynthesizerrecipes-1.0.0.jar`, `mekanismcurios-26.4-1.2.2.jar`.
+  - **Tech Suites (2)**: `Cucumber-26.4-9.0.8.jar` (pubblicato anche in `mavenLocal()`), `ExtendedCrafting-26.4-8.0.3.jar`.
+  - **QoL (2)**: `sit-neoforge-26.4-1.4.jar`, `xptome-neoforge-26.4-2.5.2.jar`.
+- **Merge test `AE2-Suite-26.4.candidate.jar`**: 7 jar uniti (`ae2`, `ae2wtlib`, `aeinfinitybooster`, `appflux`, `glodium`, `megacells`, `merequester`, `10.45 MB`, **2.191 classi**, **0 split packages**, 0 warning). `AE2-Suite-26.4.jar` originale invariato.
+- **Bloccanti documentati in `port/patches/<slug>/README.md`**: `extended-ae`, `ae2networkanalyzer`, `mystical-agriculture`, `mystical-agradditions`, `titanium`, `industrial-foregoing`, `flux-networks`, `building-gadgets2`, `compact-machines`, `mekanism-unleashed`, `mekagenjei`, `mekanistic-routers`, `compact-mekanism-machines-plus`, `mekanism-weapons`, `more-mekanism-processing`, `mekanism-lasers`, `mekanism-turrets`, `mekapumps`, `mekmm`, `mekanism-more-machine`.
+- **QA Patch**: **88/88** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+
+### Risultati Wave 10 — Worldgen, McJty/RFTools/XNet, UI/Decor & Fix Quarantena W8 (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **227 jar** (**90** propri/portati in `_build/port-26-jars/` + **108** `BUMP` base + **29** `BUMP`/datapack extra in `_build/port-26-extra-bump/`).
+- **14 nuovi jar portati e compilati da sorgente (JDK 25, Gradle `9.9.4`, MDG `2.0.150`, NeoForge `26.4.0.32-beta`, 0/0/0/0/0 GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`)**:
+  - **McJty / RFTools / Tech (7)**: `mcjtylib-26.4-11.0.6.jar` (406 cls, `mavenLocal()`), `rftoolsbase-26.4-9.0.4.jar` (194 cls, `mavenLocal()`), `xnet-26.4-10.0.4.jar` (190 cls), `rftoolsbuilder-26.4-10.0.3.jar` (255 cls), `rftoolsutility-26.4-10.0.3.jar` (318 cls), `FramedBlocks-12.0.0.jar` (**2.353 cls**, 0 errori / 0 modifiche da upstream `26.4`), `IronJetpacks-26.4-9.0.4.jar` (51 cls).
+  - **Worldgen / Biome Lib (3)**: `apollib-1.1.6-neoforge-26.4.jar` (17 cls), `lithostitched-2.0.8+beta1-neoforge-26.4.jar` (388 cls — sblocca `improved_village_placement` e `ctov`), `biolith-neoforge-3.8.0-beta.2+26.3.99cccd3.jar` (102 cls).
+  - **UI / QoL / Decor (4)**: `comforts-neoforge-16.0.0+26.4.jar` (68 cls), `khazodacore-neoforge-1.0.4+26.4.jar` (43 cls, `mavenLocal()`), `bronze-neoforge-2.3.0+26.4.jar` (32 cls), `mcw-paths-neoforge-26.4-1.1.1.jar` (11 cls).
+- **9 nuovi jar pure-datapack scaricati & verificati SHA-512 (0 `.class`, 0/0/0 GL → `_build/port-26-extra-bump/`)**: `incendium`, `nullscape`, `structory`, `explorify`, `hopo-better-mineshaft`, `hopo-better-ruined-portals`, `hopo-better-underwater-ruins`, `towns-and-towers` (richiede `cristellib >= 3.1.13`), `mns-moogs-nether-structures`.
+- **Fix quarantena Wave 8 (5/6 fixati, ricompilati 0 GL/GLFW e verificati su JDK 26 — `Done (8.833s)!`, `rc=0`)**:
+  - `Sophisticated-Suite` (`sophisticatedbackpacks` + rebuild `Sophisticated-Suite-26.4.jar`, 3→1, 0 split pkgs)
+  - `immersive_optimization` (`BooleanArgument`/`StringArgument`)
+  - `alternate_current` (`StringArgument`, `Commands.hasPermission`)
+  - `Aquaculture` (93 chiavi loot table → `type`, rimossi 8 advancement orfani)
+  - `battle-towers` (`type` uniform/loot table, `entity_type`)
+  - `repurposed_structures`: diagnosticato e documentato in `port/patches/repurposed-structures-forge/README.md` (`ChunkGenerator.createReferences` `IllegalStateException` su NeoForge `26.4.0.32-beta`).
+- **QA Patch**: **97/97** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+- **Google Drive (`ludovicoenator@gmail.com`)**: cartella `OalgoCraft-26.4-Jars` (`https://drive.google.com/drive/folders/1gi4HkYCKOFced6Ahj64qtVBNUGlArfaj`) sincronizzata con tutti i jar MC 26.4.
+
+### Risultati Wave 11 — Nuove Suite + Boot Finale Solo JDK 26 & AOT (2026-12-15)
+- **Nuove suite mergiate (0 split packages, 0 collisioni → `_build/port-26-merged/` e Drive `02-merged-suites`)**:
+  - `McJty-Suite-26.4.jar` (5 mod: `mcjtylib`, `rftoolsbase`, `rftoolsbuilder`, `rftoolsutility`, `xnet`, `4.41 MB`).
+  - `Cucumber-Suite-26.4.jar` (3 mod: `Cucumber`, `ExtendedCrafting`, `IronJetpacks`, `1.08 MB`).
+- **Test integrazione server solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W11_JDK26.md`)**: **PASS (`rc=0`)** con **126 jar / 145 `modId` unici** (**+20 jar** rispetto a Wave 8, **8.462 advancement** vs 7.739, **10/12 suite** attive inclusa `Sophisticated-Suite` ricostruita, tutti i 4 fix di Wave 8 verdi: `immersive_optimization`, `alternate_current`, `Aquaculture`, `battle-towers` + `mcjtylib` e 14 nuovi jar W9/W10).
+  - Cold boot (fresh world): Wall-to-`Done` **`65.025s`**, MC `Done` **`9.510s`**, Total `68.118s`, RSS **`3498.9 MB`**.
+  - AOT Train (`w11_jdk26.aot` = `197.1 MB`): Wall-to-`Done` `71.313s`, MC `Done` `2.466s`, Total `94.828s`, RSS `3266.4 MB`.
+  - **AOT Run (warm world):** Wall-to-`Done` **`51.162s` (−21.3%)**, MC `Done` **`1.172s`**, Total **`54.302s`**, RSS **`3963.0 MB`**.
+- **Comandi verificati** (cold & AOT): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **`AE2-Suite-26.4.candidate.jar` NON promossa** (mantenuta la `AE2-Suite-26.4.jar` di Wave 8): 4 nuovi addon (`megacells`, `appflux`, `merequester`, `aeinfinitybooster`) usano `"recipe"` invece di `"recipes"` in `minecraft:recipe_unlocked`.
+- **Google Drive (`ludovicoenator@gmail.com`)**: `02-merged-suites` ora **20** file (**247 file unici totali**: 90 `01-ported-jars`, 20 `02-merged-suites`, 108 `03-bump-official`, 29 `04-bump-extra`).
+
+### Risultati Wave 12 — Rifinitura Finale, Suite Addon→Master & Boot JDK 26 + AOT (2026-12-15)
+- **Suite Master aggiornate/nuove (`_build/port-26-merged/`, 0 split packages)**:
+  - **`AE2-Suite-26.4.jar` PROMOSSA (7 mod, 2.191 classi)**: `ae2`, `ae2wtlib`, `aeinfinitybooster`, `appflux`, `glodium`, `megacells`, `merequester` (183 `minecraft:recipe_unlocked` convertiti a `"recipes": [...]`, `bad_recipe_key = 0`; `.candidate.jar` rimossa).
+  - **`Immersive-Suite-26.4.jar` NUOVA (4 mod, 411 classi)**: `immersive_aircraft`, `immersive_armors`, `immersive_machinery`, `immersive_optimization`.
+  - **`Moogs-Suite-26.4.jar` espansa (3→4 mod, 193 classi)**: aggiunta `MoogsNetherStructures`.
+  - **`Mekanism-Suite-26.4.jar` (6 mod, 3.610 classi)**: `mekanismcurios` range fixato + 55 ricette `morenucleosynthesizerrecipes` convertite allo schema Mekanism 10.8 26.4.
+  - **`McJty-Suite-26.4.jar` (5 mod, 1.363 classi)**: 16 guard `dist.isClient()` aggiunti su `MENU_SCREEN` + range `rftoolsbuilder`.
+  - **`Cucumber-Suite-26.4.jar` (3 mod, 359 classi)**: riscritto `RecipeManagerMixin` di `Cucumber` per MC 26.4 + range `IronJetpacks`.
+- **Test integrazione finale solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W12_JDK26.md`)**: **PASS (`rc=0`)** con **130 jar** (**142** entry FML, **10/13 suite master attive**, **8.746 advancement** [+284 vs W11, +1.007 vs W8]).
+  - Cold boot (fresh world): Wall-to-`Done` **`57.068s`**, MC `Done` **`7.738s`**, Total `61.608s`, RSS **`4657.3 / 4690.7 MB`**.
+  - AOT Train (`w12_jdk26.aot` = `198.4 MB`): Wall-to-`Done` `67.554s`, MC `Done` `2.952s`, Total `89.832s`, RSS `3680.3 / 3689.9 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`46.891s` (−10.18s / −17.8%)**, MC `Done` **`1.168s`**, Total **`51.293s`**, RSS **`4613.1 / 4711.2 MB`**.
+- **Nuovi verdi W12**: `Immersive-Suite` (4), `Moogs-Suite` (4 incl. `mns`), `AE2-Suite` (7 mod), `morenucleosynthesizerrecipes`, `rftoolsbase`, `rftoolsbuilder`, `comforts`, `mcw-paths`.
+- **Comandi verificati** (cold & AOT): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **QA Patch**: **97/97** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+- **Google Drive (`ludovicoenator@gmail.com`)**: `OalgoCraft-26.4-Jars` (`https://drive.google.com/drive/folders/1gi4HkYCKOFced6Ahj64qtVBNUGlArfaj`) sincronizzata (**247 file unici**: 90 `01-ported-jars`, 20 `02-merged-suites`, 108 `03-bump-official`, 29 `04-bump-extra`).
+
+### Risultati Wave 13 — 12/13 Suite Master Verdi su JDK 26 + AOT (2026-12-15)
+- **Test integrazione solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W13_JDK26.md`)**: **PASS (`rc=0`)** con **129 jar / 160 `modId` unici / 12 su 13 suite master attive** (**+5 mod** rispetto a W12: `rftoolsutility`, `xnet`, `cucumber`, `extendedcrafting`, `ironjetpacks`; **8.850 advancement** [+104 vs W12, +1.111 vs W8]).
+  - **Suite verdi (12/13):** **`McJty-Suite-26.4.jar` (5 mod)**, **`Cucumber-Suite-26.4.jar` (3 mod)**, `AE2-Suite-26.4.jar` (7 mod), `Immersive-Suite-26.4.jar` (4 mod), `Moogs-Suite-26.4.jar` (4 mod), `Sophisticated-Suite-26.4.jar` (3 mod), `Fuzs-Suite-26.4.jar` (6 mod), `Darkhax-Suite`, `FTB-Core-Suite`, `Compass-Suite`, `Puffish-Suite`, `Xaero-Suite`.
+  - Cold boot (fresh world): Wall-to-`Done` **`49.486s`**, MC `Done` **`8.585s`**, Total `52.521s`, RSS **`3993.6 MB`**.
+  - AOT Train (`w13_jdk26.aot` = `200.1 MB`): Wall-to-`Done` `58.956s`, MC `Done` `2.602s`, Total `80.749s`, RSS `3296.7 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`46.377s`** (−0.51s vs W12 anche con +5 mod!), MC `Done` **`1.682s`**, Total **`49.405s`**, RSS **`3951.7 MB`**.
+- **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **Residui isolati (3)**: `mekanismcurios` (`MekanismItemContainerMixin` `@Shadow stack`; gli altri 5 mod di `Mekanism-Suite` sono verdi), `bronze` (`bronze:trowel/*` tag `No key items` + advancement), `biolith` (`BiolithCommands` `string()`).
+- **Google Drive (`ludovicoenator@gmail.com`)**: aggiornate `McJty-Suite`, `Cucumber-Suite`, `Mekanism-Suite` e gli 8 jar ricompilati in-place (**247 file unici**, 0 duplicati).
+
+### Risultati Wave 14 — **13/13 Suite Master Verdi** + EnderIO / Primity / Artifacts / Occultism (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **232 jar** (**94** propri/portati in `_build/port-26-jars/` + **108** `BUMP` base + **30** `BUMP`/datapack extra in `_build/port-26-extra-bump/`).
+- **Nuovi jar MC 26.4 (tutti 0/0/0 GL/GLFW/`GlStateManager`)**:
+  - `endercore-1.0.0.0-port-26.4+51b5c4ad37.jar` (181 cls) + **`enderio-1.0.0.0-port-26.4+51b5c4ad37.jar`** (**1.192 cls**, `port/26.4` + `EIOJadePlugin`)
+  - **`primity-0.3.0-beta.2+26.4-neoforge.jar`** (GitLab `main`, `build`+`test` verdi)
+  - `artifacts-neoforge-15.1.3.jar` (368 cls; *quarantenato a runtime per `expandability` embedded `[26.3,26.4)`*)
+  - `occultism-26.4-neoforge-1.272.1.jar` (upstream SHA-512 OK; *richiede `modonomicon >= 2.28.1`, presente `2.28.0`*)
+- **Fix definitivi**: `mekanismcurios` (riscritti tutti gli 11 mixin vs Mekanism 10.8 26.4 → **`Mekanism-Suite-26.4.jar` 6 mod VERDE!**), `bronze` (70 JSON fixati), `biolith` (`StringArgument`).
+- **Test integrazione finale solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W14_JDK26.md`)**: **PASS (`rc=0`)** con **128 jar / 163 `modId` unici / ALL 13 su 13 suite master verdi** (**9.858 advancement**, +1.008 vs W13, +2.119 vs W8; **83** compression chain).
+  - Cold boot (fresh world): Wall-to-`Done` **`90.684s`**, MC `Done` **`11.302s`**, RSS **`3577.1 / 3682.8 MB`**.
+  - AOT Train (`w14_jdk26.aot` = `203.3 MB`): Wall-to-`Done` `93.485s`, MC `Done` `2.491s`, RSS `3085.4 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`73.634s` (−18.8%)**, MC `Done` **`1.430s`**, Total `77.913s`, RSS **`3175.8 MB` (−401.3 MB!)**.
+- **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **QA Patch**: **101/101** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+- **Google Drive (`ludovicoenator@gmail.com`)**: `OalgoCraft-26.4-Jars` (`https://drive.google.com/drive/folders/1gi4HkYCKOFced6Ahj64qtVBNUGlArfaj`) sincronizzata (**252 file unici**: 94 `01-ported-jars`, 20 `02-merged-suites`, 108 `03-bump-official`, 30 `04-bump-extra`).
+
+### Risultati Wave 15 — Occultism, Modonomicon 2.28.1, Bronze & Biolith Verdi (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **233 jar** (**94** propri/portati + **108** `BUMP` base + **31** `BUMP`/datapack extra incl. `modonomicon-26.4-neoforge-2.28.1.jar`).
+- **Test integrazione finale solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W15_JDK26.md`)**: **PASS (`rc=0`)** con **131 jar / 167 `modId` unici / 13 su 13 suite master originali verdi** (**10.818 advancement** [+960 vs W14, +3.079 vs W8], **92** compression chain).
+  - **Nuovi verdi W15 (+4 mod):** **`modonomicon 2.28.1`**, **`occultism 1.272.1`**, **`bronze 2.3.0+26.4`**, **`biolith 3.8.0-beta.2+26.3.99cccd3`**.
+  - Cold boot (fresh world): Wall-to-`Done` **`88.170s`**, MC `Done` **`13.023s`**, Total `91.347s`, RSS **`3483.5 MB`**.
+  - AOT Train (`w15_jdk26.aot` = `205.5 MB`): Wall-to-`Done` `98.047s`, MC `Done` `3.834s`, RSS `3057.3 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`85.769s`**, MC `Done` **`1.755s`**, Total **`88.858s`**, RSS **`3671.7 MB`**.
+- **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **Isolati (2):** `artifacts` (`expandability` JarInJar mixin crash: `FallLocation`/`setInWater`); `EnderIO-Suite-26.4.jar` (doppia registrazione `enderio:engine_soul` quando mergeata — tenuti i sub-jar `endercore` + `enderio` entrambi verdi, non caricata la suite rotta su Drive).
+- **Google Drive (`ludovicoenator@gmail.com`)**: `04-bump-extra` ora **31** file (+`modonomicon-26.4-neoforge-2.28.1.jar`), **253 file unici totali**, 0 duplicati.
+
+### Risultati Wave 16 — YUNG's, Iceberg, Titanium/IF/FS, Mystical, ExtendedAE, CristelLib & Effortless Building (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **254 jar** (**115** propri/portati [+21!] + **108** `BUMP` base + **31** `BUMP`/datapack extra).
+- **Nuovi suite master creati (`_build/port-26-merged/`, tutti 0/0/0 GL/GLFW/`GlStateManager`, 0 split packages)**:
+  - **`Yungs-Suite-26.4.jar` (7 mod, 400 classi)**: `yungs-api`, `witch-huts`, `nether-fortresses`, `jungle-temples`, `ocean-monuments`, `strongholds`, `desert-temples`.
+  - **`Titanium-Suite-26.4.jar` (3 mod, 1.141 classi)**: `titanium` (139→0), `functional-storage` (179→0), `industrial-foregoing` (417→0).
+  - **`Iceberg-Suite-26.4.jar` (6 mod, 176 classi)**: `iceberg`, `prism-lib`, `item-highlighter`, `item-borders`, `legendary-tooltips`, `advancement-plaques`.
+  - **`Mystical-Suite-26.4.jar` (2 mod, 326 classi)**: `mystical-agriculture`, `mystical-agradditions`.
+  - **`AE2-Suite-26.4.candidate.jar` (8 mod, 2.581 classi)**: aggiunto `extended-ae` agli altri 7 mod AE2 (incluso `megacells`).
+- **Altri nuovi/fixati W16 (0/0/0 GL/GLFW)**: `cristellib-neoforge-26.4-3.1.13.jar`, `effortlessbuilding-neoforge-26.4-4.3.jar` (43→0), `artifacts-neoforge-15.1.3.jar` (rimosso `FallLocationMixin`/`EntityMixin` da `expandability` JarInJar).
+- **Test integrazione finale solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W16_JDK26.md`)**: **PASS (`rc=0`)** con **134 jar / 14 su 17 suite master attive** (+8 mod vs W15: **`Iceberg-Suite` [6]**, **`cristellib`**, **`effortlessbuilding`** con integrazione AE2!).
+  - Cold boot (fresh world): Wall-to-`Done` **`103.134s`**, MC `Done` **`11.169s`**, RSS **`3394.5 MB`**.
+  - AOT Train (`w16_jdk26.aot` = `206.6 MB`): Wall-to-`Done` `105.847s`, MC `Done` `2.775s`, RSS `3755.4 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`84.025s` (−18.5% vs cold, −1.74s vs W15!)**, MC `Done` **`1.435s`**, RSS **`3224.9 MB` (−446.8 MB vs W15!)**.
+- **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **Follow-up rapidi (fix da 1 riga per Wave 17)**: `AE2-Suite.candidate` (`EAEConfig.tapeWhitelist is null`), `Titanium-Suite` (`functionalstorage` `[26.4,)`, `titanium` `4.0.19`), `Mystical-Suite` (`mysticalagradditions` `[26.4,)`), `Yungs-Suite` (`betterdeserttemples` `ServerLevel.<init>`), `artifacts` (`expandability` `setInWater`), `t_and_t` (deadlock spawn).
+- **QA Patch**: **115/115** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+
+### Risultati Waves 17–20 — Macaw's 11/11, YUNG's 12/12, KubeJS, CC:Tweaked, OPAC, Re:Avaritia, Naturalist, SubtleEffects & GuardVillagers (2026-12-15)
+- **Totale jar MC 26.4 pronti in locale (git-ignored)**: **278 jar** (**139** propri/portati [+24!] + **108** `BUMP` base + **31** `BUMP`/datapack extra).
+- **Nuovi/ricostruiti suite master (`_build/port-26-merged/`, tutti 0/0/0/0/0 GL/GLES/GLFW/`GlStateManager`/`blaze3d.opengl`, 0 split packages)**:
+  - **`Macaws-Suite-26.4.jar` (11/11 mod, 27.908 entry, 268 classi)**: tutti gli 11 mod `macaws-*` decompilati/portati (solo LAN privata).
+  - **`Yungs-Suite-26.4.jar` (12/12 mod, 618 classi)**: aggiunti `yungs-bridges`, `better-dungeons`, `better-mineshafts`, `better-end-island`, `yungs-extras`.
+  - **`AE2-Suite-26.4.candidate.jar` (8 mod, 2.581 classi)**: fixato `EAEConfig.tapeWhitelist` su `extended-ae` (rimangono 47 advancement `extendedae:recipes/misc/*`).
+  - **`Titanium-Suite-26.4.jar` (3 mod, 1.141 classi)** + **`Mystical-Suite-26.4.jar` (2 mod, 326 classi)**: version range fixati.
+- **Nuovi jar MC 26.4 compilati (tutti 0/0/0/0/0 GL/GLES/GLFW/GSM/B3D)**:
+  - **`kubejs-neoforge-26.4-8.0.6.jar`** (`429 → 0`, 1.096 classi)
+  - **`cc-tweaked-26.4-forge-1.122.0.jar`** (910 classi, native SDL + RenderPearl via `fabric-loom 1.20.2`!)
+  - **`open-parties-and-claims-neoforge-26.4-0.34.1.jar`** (1.075 classi)
+  - **`Re-Avaritia-neoforge-26.4-1.4.4-release.jar`** (`324 → 0`, 865 classi)
+  - **`naturalist-neoforge-26.4-2.0.7.jar`** (`546 → 0`, 539 classi, solo LAN privata)
+  - **`SubtleEffects-neoforge-26.4-1.15.3.jar`** (`84 → 0`, 499 classi)
+  - **`guardvillagers-5.0.2-26.4.jar`** (72 classi), **`codecui-26.4-1.4.12-neoforge.jar`** (`mavenLocal()`, 124 classi), **`valhelsia_core-neoforge-26.4-1.1.7.jar`** (76 classi, solo LAN privata), **`artifacts-neoforge-15.1.3.jar`**.
+- **Mega Boot Finale Solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W18_JDK26.md`)**: **PASS (`rc=0`)** con **129 jar / 14 su 18 suite master / `10.854` advancement** (+36 vs W16!).
+  - **Nuovi verdi W17–20**: **`guardvillagers`**, **`codecui`**, **`naturalist`**.
+  - Cold boot (fresh world): Wall-to-`Done` **`109.426s`**, MC `Done` **`8.076s`**, Total `114.695s`, RSS **`3375.8 MB`** (Peak `3739.4 MB`).
+  - AOT Train (`w18_jdk26.aot` = `207.6 MB`): Wall-to-`Done` `108.126s`, MC `Done` `2.649s`, RSS `3123.0 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`86.302s` (−21.1%!)**, MC `Done` **`1.504s`**, Total **`91.469s`**, RSS **`3095.6 MB`** (Peak **`3533.9 MB`**).
+- **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+- *(Nota: nessun codice decompilato o jar di terze parti committato su GitHub; solo note tecniche e patch pulite.)*
+
+### Risultati Wave 21 — **`200 modId` unici / `15/18` Suite Verdi / `11.558` Advancement** (2026-12-15)
+- **Fix applicati (11/11, tutti 0/0/0/0/0 GL/GLES/GLFW/`GlStateManager`/`blaze3d.opengl`, 0 split packages)**:
+  - **`AE2-Suite-26.4.jar` (8 mod, 2.581 classi) PROMOSSA & LIVE**: convertiti tutti i 47 advancement `extendedae` (`"recipe"` → `"recipes": [...]`, `bad_recipe_key=0`; `.candidate.jar` eliminata).
+  - **`Macaws-Suite-26.4.jar` (11/11 mod, 269 classi) LIVE**: estratto `MacawsFurnituresClient` con guard `FMLEnvironment.getDist().isClient()`.
+  - **`valhelsia_core-neoforge-26.4-1.1.7.jar` LIVE**: `ThrownPotionMixin` `dowseFire` → `douseFire`.
+  - **`Yungs-Suite-26.4.jar` (12/12 mod, 618 classi)**: fixati `ServerLevelMixin` & `EndergeticExpansionMixins` (`ServerLevel.<init>`).
+  - **`Titanium-Suite-26.4.jar` (3 mod, 1.141 classi)**: rimosso doppio `builder.add(LEVEL)` in `OreFluid` & `TitaniumFluid`.
+  - **`Mystical-Suite-26.4.jar` (2 mod, 326 classi)**: migrati 7 `worldgen/configured_feature` → `worldgen/feature`.
+  - Fixati anche `cc-tweaked`, `open-parties-and-claims` (97 `.requires(...)` → `Commands.hasPermission`), `Re-Avaritia` (19 `neoforge:compound`), `kubejs` (`DyeColorMixin`), `SubtleEffects` (`EntityAccessor`), `artifacts` (`PlayerMixin`).
+- **Mega Boot Solo JDK 26 + AOT Cache (`port/INTEGRATION_TEST_W21_JDK26.md`)**: **PASS (`rc=0`)** con **148 jar / 200 `modId` unici (+2 lib) / `15/18` suite master / `11.558` advancement** (+704 vs W18, +3.819 vs W8!), **93** compression chain.
+  - Cold boot (fresh world): Wall-to-`Done` **`114.346s`**, MC `Done` **`7.660s`**, Total `120.972s`, RSS **`3892.8 MB`**.
+  - AOT Train (`w21_jdk26.aot` = `209.7 MB`): Wall-to-`Done` `126.634s`, MC `Done` `3.010s`, RSS `3797.2 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`102.774s`** (**−10.1% vs cold, −18.8% vs train**), MC `Done` **`1.482s`**, Total **`109.125s`**, RSS **`3488.8 MB`** (**−404.0 MB vs cold!**).
+- **Comandi verificati** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+
+### Risultati Wave 22 — **Benchmark JDK 26 + AOT su `drake666` (`52.798s` / `153` jar / `205 modId`) + tutti i 9 follow-up avanzati** (2026-12-15)
+- **Fix applicati (tutti 0/0/0/0/0 GL/GLES/GLFW/`GlStateManager`/`blaze3d.opengl`, 0 split packages)**:
+  - **`Yungs-Suite-26.4.jar` (12 mod):** retargettati tutti e 7 i mixin `DisableVanilla*Mixin` (`betterdeserttemples`, `betterjungletemples`, `bettermineshafts`, `betterfortresses`, `betteroceanmonuments`, `betterstrongholds`, `betterwitchhuts`) su `StructureSet.tryGenerateStructure` — **tutti e 7 superati in runtime** (avanza a 52 errori datapack pre-26.4 in `RegistryDataLoader`).
+  - **`Titanium-Suite-26.4.jar` (3 mod):** convertiti **286 advancement** `minecraft:recipe_unlocked` (`"recipe"` → `"recipes": [...]` in `industrial-foregoing` [212] e `functional-storage` [74], `bad_recipe_key=0`) — **tutti superati** (avanza a 9 ricette `industrialforegoing:fluid_extractor/*`).
+  - **`Mystical-Suite-26.4.jar` (2 mod):** guard `neoforge:item_exists` su `enderio:copper_alloy_ingot` + fix `CropHasMaterialCondition` CCE — **CCE superato** (avanza a 2 ricette: `neoforge:item_exists` non registrato + tag `mysticalagradditions:neutronium_ingot` unbound).
+  - **`cc-tweaked`:** `CommandComputerCraft.java:87` wrappato con `ServerOnlyCustomSuggestion` — superato (avanza a `HelpingArgumentBuilder$$Lambda`).
+  - **`open-parties-and-claims`:** `OpacSuggestionUtil` (`ServerOnlyCustomSuggestion`) su tutte le 38 chiamate `.suggests(...)` in 19 file — `PermissionProviderCheck` e `InvitePartyCommand$$Lambda` superati (avanza a `SuggestionBox`).
+  - **`Re-Avaritia`:** guard `neoforge:item_exists` su `eio_creative_power.json` (avanza a 2 ricette).
+  - **`kubejs`:** `RecipeManagerMixin` aggiornato — superato (avanza a `ChatFormattingMixin`).
+  - **`SubtleEffects`:** `CommonLivingEntityMixin.cancelFlyIntoWallClientSound` retargettato — superato (avanza a `StonecutterMenu$2Mixin`).
+  - **`artifacts`:** JarInJar `expandability-neoforge-16.0.0.jar` ripatchato (`minecraft = "[26.4,)"`) — check versione superato (avanza a `swimming.LivingEntityMixin`).
+- **Fix deadlock worldgen (`Selecting global world spawn...`):** `server.properties` con `view-distance=6, simulation-distance=4, spawn-protection=0, use-native-transport=false` elimina completamente `Requested chunk unavailable during world generation` (**153 jar verdi**, **205 `modId` unici** + 2 library jar, **15/18 suite master**, **11.558 advancement**, **93** compression chain).
+- **Benchmark finale JDK 26 + AOT Cache su **`drake666`** (Ryzen 7 9700X, `-Xmx5G`, 153 jar, `port/INTEGRATION_TEST_W22_JDK26.md`)**: **PASS (`rc=0`)**:
+  - Cold (no AOT, fresh world): Wall-to-`Done` **`62.675s`**, MC `Done` **`3.945s`**, Total `65.305s`, RSS **`2939.1 MB`** (Peak `3242.1 MB`).
+  - AOT Train (`w22_jdk26.aot` = `216.2 MB`): Wall-to-`Done` `61.542s`, MC `Done` `0.951s`, Total `74.836s`, RSS `3557.7 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`52.798s`** (**−15.8% vs cold, −14.2% vs train, ~1.95× più veloce di W21 su NERV!**), MC `Done` **`0.506s`** (**−87.2% vs cold!**), Total **`55.422s`**, RSS **`3744.0 MB`** (Peak `4784.0 MB`).
+- **Comandi verificati su `drake666`** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+
+### Risultati Wave 23 — **`159/163` jar / `212 modId` unici / `16/18` Suite Verdi / `11.825` Advancement** (2026-12-15)
+- **Fix alla radice (tutti `0/0/0/0/0` GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`, `0` split packages)**:
+  - **`Mystical-Suite-26.4.jar` (2 mod) LIVE (`16/18`!):** `neoforge:registered` + guard `item.isBound()` in `LazyIngredient.java`.
+  - **`artifacts-neoforge-15.1.3.jar` LIVE:** rimosso `swimming.LivingEntityMixin` da `expandability-neoforge-16.0.0.jar` (`META-INF/jarjar/`).
+  - **`SubtleEffects-neoforge-26.4-1.15.3.jar` LIVE:** retargettato `StonecutterMenu$2Mixin.spawnParticles` (rimossi i 2 `float` finali).
+  - **`Re-Avaritia-neoforge-26.4-1.4.4-release.jar` LIVE:** `neoforge:registered` su `eio_creative_power` + `mekanism:energy` scalare `long`.
+  - **`cc-tweaked-26.4-forge-1.122.0.jar` LIVE:** `HelpingArgumentBuilder.getRequirement()` su `PermissionProviderCheck` + `StringArgument.string()`.
+  - **`open-parties-and-claims-neoforge-26.4-0.34.1.jar` LIVE:** 17 file comando convertiti a `StringArgument` / `IntegerArgument` (`SerializableArgument`).
+  - **`Yungs-Suite-26.4.jar` (12 mod):** aggiunto `routeMapCodecField` in `yungs-api` + convertiti 46 JSON pre-26.4 negli 8 mod `yungs-*` — **tutti e 52 i vecchi errori `RegistryDataLoader` superati!** (avanza a 62 `worldgen/feature` unbound in `yungsbridges` e `yungsextras`).
+  - **`Titanium-Suite-26.4.jar` (3 mod):** `FluidExtractorRecipe.CODEC` su `FluidStackTemplate.CODEC` + 9 JSON `fluid_extractor/*` — **tutti superati!** (resta 1 sola classe: `RewardCommand.class` con `StringArgumentType`).
+  - **`kubejs-neoforge-26.4-8.0.6.jar`:** `ChatFormattingMixin` superato (avanza a `FallingBlockEntityMixin`).
+- **Benchmark finale JDK 26 + AOT Cache su **`drake666`** (Ryzen 7 9700X, `-Xmx5G`, 159 jar, `port/INTEGRATION_TEST_W23_JDK26.md`)**: **PASS (`rc=0`)**:
+  - **159/163 jar (+6 vs W22) / 212 `modId` unici (+7!) + 2 lib / 16/18 suite master / 11.825 advancement (+267!) / 134 compression chain (+41!)**.
+  - Cold (no AOT, fresh world): Wall-to-`Done` **`58.924s`**, MC `Done` **`3.857s`**, Total `61.756s`, RSS **`3140.3 MB`**.
+  - AOT Train (`w23_jdk26.aot` = `225.1 MB`): Wall-to-`Done` `64.291s`, MC `Done` `1.602s`, Total `79.509s`, RSS `3452.5 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`55.265s`** (**−6.2% vs cold, −14.0% vs train**), MC `Done` **`0.574s`** (**−85.1% vs cold!**), Total **`57.884s`**, RSS **`3807.0 MB`** (Peak `4945.1 MB`).
+- **Comandi verificati su `drake666`** (cold, AOT train, AOT run): `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`).
+- **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+
+### Risultati Wave 24 — Tutti i 3 blocker W23 superati (`0` errori `worldgen/feature`, `0` Brigadier grezzi, `4` mixin `kubejs` riparati) (2026-12-15)
+- **Fix applicati (tutti `0/0/0/0/0` GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`, `0` split packages)**:
+  - **`Titanium-Suite-26.4.jar`:** `RewardCommand.java` convertito a `StringArgument.word()` (`0` Brigadier `*ArgumentType` grezzi nella suite) — **superato!** Resta solo **1 lambda `.suggests(...)`** in `RewardCommand.java` (`CustomSuggestion.castOrThrow`).
+  - **`Yungs-Suite-26.4.jar`:** migrati **23** `yungs-bridges` + **62** `yungs-extras` da `worldgen/configured_feature` a `worldgen/feature` appiattito (`459/459` JSON validi, `0` token pre-26.4) — **tutti i 62 `worldgen/feature` superati!** Restano solo **10 advancement JSON** (`"player": [...]` / `"entity": [...]` array invece di oggetti singoli).
+  - **`kubejs-neoforge-26.4-8.0.6.jar`:** audit di tutti i 69 mixin common/server + fix di 4 mixin (`FallingBlockEntityMixin`, `ReloadableServerResourcesMixin`, `SimpleJsonResourceReloadListenerMixin`, `WorldLoaderMixin`) — `FallingBlockEntityMixin` **superato!** Resta **1 descriptor mismatch** in `ReloadableServerResourcesMixin.kjs$init`.
+- **Benchmark JDK 26 + AOT esclusivo su `drake666` (`port/INTEGRATION_TEST_W24_JDK26.md`)**: **PASS (`rc=0`)** con **159/163 jar / 212 `modId` unici (+2 lib) / 16/18 suite master / 11.825 advancement / 134 compression chain**:
+  - Cold (no AOT, fresh world, `level-seed=2026`): Wall-to-`Done` **`60.370s`**, MC `Done` **`3.330s`**, Total `63.040s`, RSS **`3078.6 MB`**.
+  - AOT Train (`w24_jdk26.aot` = `225.3 MB`): Wall-to-`Done` `60.980s`, MC `Done` `1.013s`, Total `77.147s`, RSS `3121.6 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`55.555s`** (**−8.0% vs cold**), MC `Done` **`0.867s`** (**−74.0%**), Total **`58.316s`**, RSS **`3583.7 MB`**.
+- **Comandi verificati su `drake666`**: `oalgocraft age get`, `list`, `torchmaster torchdump`, `stop` (`rc=0`), `POSTCHECK_JAVA_PIDS=0`.
+- **QA Patch**: **123/123** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows.
+
+### Risultati Wave 25 + Wave 26 Mega-Swarm — **`162` jar LIVE / `217 modId` unici / `17/18` Suite Verdi / `12.085` Advancement** + **`ftb-quests` & `refined-storage` compilati!** (2026-12-15)
+- **Wave 25 — `Titanium-Suite-26.4.jar` (3 mod) PROMOSSA A LIVE (`17/18`!):**
+  - Wrap di tutte e 4 le lambda `.suggests(...)` in `RewardCommand.java` e `RewardGrantCommand.java` con `ServerOnlyCustomSuggestion`.
+  - `Yungs-Suite`: tutti e 10 i JSON advancement migrati allo schema MC 26.4 (superati in `RegistryDataLoader`; resta 1 sola classe `EndIslandCommand.class` con `BoolArgumentType`).
+  - `kubejs`: `ReloadableServerResourcesMixin.kjs$init` fixato + audit di tutti i 55 `@Inject` (`0` errori; `BATIcons` risolto aggiungendo `better-advanced-tooltips`; resta 1 riga `PermissionProviderCheck` in `KubeJSCommands`).
+  - Benchmark JDK 26 + AOT esclusivo su `drake666` (`port/INTEGRATION_TEST_W25_JDK26.md`): **160/163 jar / 215 `modId` unici / 17/18 suite / 12.085 advancement (+260!) / 135 compression chain**; Warm AOT **`54.862s`** (**−10.0%** vs cold `60.960s`, MC `Done` **`0.573s`** / **−83.8%**).
+- **Wave 26 Mega-Swarm (18 worker paralleli) — 6 nuovi jar MC 26.4 compilati (tutti `0/0/0/0/0` GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`)**:
+  - **`ftb-quests-neoforge-26.4.0.10.jar`** (`1.693.171` B, pubblicato su `mavenLocal()` — **#1 pack blocker compilato!**)
+  - **`refinedstorage-neoforge-3.2.1-26.4.jar`** (`4.511.094` B, **1.538 classi**, 448 → 0 errori!)
+  - **`AE2NetworkAnalyzer-26.4-1.0.1-neoforge.jar`** (`1.686.818` B, 71 → 0 errori, native RenderPearl; **espansa `AE2-Suite-26.4.jar` a 9 mod**, `2.639` classi, `0` split packages)
+  - **`bettercombat-neoforge-3.2.2+26.4.jar`** (`1.044.696` B, 164 classi)
+  - **`tectonic-3.0.1-neoforge-26.4.jar`** (`280.159` B, 32 classi)
+  - **`ToastControl-26.4-10.0.0.jar`** (`21.039` B, 5 classi — **LIVE!**)
+  - **Progressi parziali salvati come patch pulite:** `moonlight` (tutti e 18 gli AT fixati, `createMinecraftArtifacts` OK), `registrate` (50 errori rimasti), `super-factory-manager` (247 → 71 errori, `0/0/0/0/0` GL), `immersive-vehicles` (234 → 155 errori, `0/0/0/0/0` GL), `the-undergarden` (30 file, `0/0/0/0/0` GL), `nourished` (49 file, `0/0/0/0/0` GL, `Marieslib` compilato), `flux-networks` (50 file, MDG 2.0.150), `oritech` (deps OK, `0/0/0/0/0` GL), `platform` (MDG 2.0.150 + AT).
+- **Benchmark finale JDK 26 + AOT esclusivo su `drake666` (`port/INTEGRATION_TEST_W26_JDK26.md`)**: **PASS (`rc=0`)** con **`162` jar / `217` `modId` unici (+2 lib) / `17/18` suite master / `12.085` advancement / `135` compression chain** (**+`better-advanced-tooltips` e `ToastControl` nuovi verdi!**):
+  - Cold (fresh world, `level-seed=2026`): Wall-to-`Done` **`58.926s`**, MC `Done` **`3.487s`**, Total `61.596s`, RSS `3730.8 MB`.
+  - AOT Train (`w26_jdk26.aot` = `226.6 MB`): Wall-to-`Done` `62.494s`, MC `Done` `0.986s`, Total `76.656s`, RSS `3133.5 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`55.833s`** (**−5.2% vs cold, −10.7% vs train**), MC `Done` **`0.655s`** (**−81.2%!**), Total `58.417s`, RSS `3719.2 MB`.
+- **Follow-up rapidi W27 (7 micro-fix da 1 riga ciascuno):** `kubejs` (`KubeJSCommands` `PermissionProviderCheck`), `Yungs-Suite` (`EndIslandCommand.class` `BoolArgumentType`), `AE2NetworkAnalyzer` (guard client-dist su `AEAnalyser.guiRegister`), `refinedstorage` (`"recipe"`→`"recipes"` + tag `#refinedstorage:controller`), `tectonic` (`WorldCarverMixin`), `ftb-quests` (`>= 2604.0` version match), `bettercombat` (`player_animation_library` vs `playeranimator`).
+- **QA Patch**: **134/134** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows (`BAD=0`, `CRLF=0`).
+
+### Risultati Wave 27 — **`kubejs`, `rhino`, `refined-storage` & `AE2-Suite` (9 mod) LIVE (`165/168` jar, `221 modId`, `12.197` advancement)** + **`Registrate`, `SFM`, `Immersive-Vehicles`, `mekanism-unleashed`, `mekagenjei` compilati!** (2026-12-15)
+- **Nuovi LIVE GREEN (`rc=0` su `drake666`, `port/INTEGRATION_TEST_W27_JDK26.md`):**
+  - **`kubejs-neoforge-26.4-8.0.6.jar` + `rhino`** (fix `KubeJSCommands` + 3 file comando su `PermissionProviderCheck` / `SuggestionProviders.serverOnly` / `StringArgument`).
+  - **`refinedstorage-neoforge-3.2.1-26.4.jar`** (`1.538` classi, 84 advancement `"recipe"`→`"recipes"` + tag `#refinedstorage:controller`).
+  - **`AE2-Suite-26.4.jar` (9 mod incl. `ae2netanalyser`!)** (`AEAnalyserClient` isolato su `Dist.CLIENT`; 1 fix JSON `analyser.json` verificato su `drake666`).
+- **Altri 5 nuovi jar MC 26.4 compilati (tutti `0/0/0/0/0` GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`):**
+  - **`Registrate-MC26.4-1.6.0+nknown.jar`** (`50 → 0` errori, pubblicato su `mavenLocal()` — **fondamenta #1 di Create!**)
+  - **`Super Factory Manager (SFM)-MC26.4-4.34.0-slim.jar`** (`1.246` classi, `342 → 0` errori!)
+  - **`Immersive-Vehicles-26.4-24.0.0.jar`** (`749` classi, `155 → 0` errori, native RenderPearl, solo LAN privata — zero leak in `port/patches/`)
+  - **`mekanism_unleashed-0.3.4.jar`** (`12 → 0` errori), **`mekagenjei-1.2.jar`** (`70 → 0` errori)
+  - **`ftb-quests-neoforge-2604.0.10.jar`** (version bump `2604.0.10`, `mavenLocal()`, sostituisce `26.4.0.10`)
+- **Progressi parziali salvati come patch pulite:** `flux-networks` (**466 → 128 errori, −72.5%, 17 GLFW → 0!**), `moonlight` (**`RegSupplier` vs `sealed interface Holder` risolto, 746 → 496 errori!**), `the-undergarden` (`1.531 → 1.356`), `farmers-delight` (`16 → 33` file).
+- **Benchmark JDK 26 + AOT esclusivo su `drake666` (`165` jar / `221 modId` / `17/18` suite / `12.197` advancement [+112!] / `135` compression chain):**
+  - Cold (fresh world, `level-seed=2026`): Wall-to-`Done` **`64.623s`**, MC `Done` **`3.733s`**, RSS `3246.6 MB`.
+  - AOT Train (`w27_jdk26.aot` = `235.1 MB`): Wall-to-`Done` `64.106s`, MC `Done` `1.130s`, RSS `3121.2 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`56.780s`** (**−12.1% vs cold**), MC `Done` **`0.622s`** (**−83.3%!**), Total `59.517s`, RSS **`3285.6 MB`**.
+- **Follow-up rapidi W28:** `Yungs-Suite` (`yungsapi` `NoiseChunkAccessor` `cellHeight`), `ftb-quests` (4 `BoolArgumentType`), `tectonic` (`TectonicNeoforge:55` `NoSuchElementException`), `ae2netanalyser` (persist `analyser.json` `"recipes"`), `better-combat` (richiede ZigyTheBird `player_animation_library`, non KosmX `playeranimator`).
+- **QA Patch**: **138/138** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows (`BAD=0`, `CRLF=0`).
+
+### Risultati Wave 28 — **`18/18` SUITE MASTER LIVE GREEN!! (`166` jar / `233 modId` unici / `12.207` advancement)** + **`FarmersDelight`, `Alex's Mobs`, `Flywheel`, `FluxNetworks`, `JER`, `Applied-Mekanistics`, `MekanisticRouters`, `ModelFix` compilati!** (2026-12-15)
+- **Traguardo storico `18/18` suite master LIVE (`rc=0` su `drake666`, `port/INTEGRATION_TEST_W28_JDK26.md`):**
+  - **`Yungs-Suite-26.4.jar` (12/12 mod) PROMOSSA A LIVE!** (`NoiseChunkAccessor` sostituito con MC 26.4 `noiseChunk.volume()`).
+  - **`AE2-Suite-26.4.jar` (9/9 mod, source jar non patchato!) LIVE!** (`analyser.json` fixato alla sorgente).
+  - **`Mekanism-Suite-26.4.jar` (6/6 mod) verde mantenuta** (build 8-mod isolata su `mekanism_unleashed` `MixinDigiMiner`).
+- **+8 nuovi jar MC 26.4 compilati (tutti `0/0/0/0/0` GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`):**
+  - **`alexsmobs-2.2.3-neoforge+26.4-SNAPSHOT.jar`** (`27.6 MB`, `691 → 0` errori, guard Stonecutter `>=26.4`!)
+  - **`FarmersDelight-26.4-1.3.0.jar`** (`256` classi, `1.000+ → 0` errori!)
+  - **`flywheel-neoforge-1.0.7-mc26.4.jar`** (`315` classi, `mavenLocal()`, Vulkan-safe `OFF`-backend — **2ª lib core di Create!**)
+  - **`FluxNetworks-26.4-8.1.0-SNAPSHOT.jar`** (`466 → 0` errori!)
+  - **`mekanisticrouters-1.2.0.jar`** (Mekanism 10.8 Transfer API + Modular Routers 26.4!)
+  - **`Applied-Mekanistics-1.6.0+26.4.jar`** (AE2 26.4 + Mekanism 10.8 `ChemicalResource`!)
+  - **`JustEnoughResources-NeoForge-26.4-1.10.1.local.jar`** (`129` file, `0` errori!)
+  - **`modelfix-neoforge-26.4-26.4-1.12.jar`** (`11` file, `0` errori!)
+- **Progressi parziali salvati come patch pulite:** `the-undergarden` (**1.356 → 502 errori, −63%!**), `moonlight` (**496 → 244 errori, −50.8%!**), `oritech` (**`FluidContent`/`Tuple`/`BlockPos`/`Mth.clamp`/`RenderPipelines` tutti a 0 errori!**), `ponder` (`27` file, `0` GL), `more-mekanism-processing` (`0` GL).
+- **Benchmark JDK 26 + AOT esclusivo su `drake666` (`166` jar / `233 modId` unici [+12!] + 2 lib / `18/18` suite / `12.207` advancement [+10!] / `135` compression chain):**
+  - Cold (fresh world, `level-seed=2026`): Wall-to-`Done` **`66.364s`**, MC `Done` **`4.127s`**, RSS `3228.8 MB`.
+  - AOT Train (`w28_jdk26.aot` = `237.2 MB`): Wall-to-`Done` `66.355s`, MC `Done` `1.098s`, RSS `3341.0 MB`.
+  - **Warm AOT Run (`r2`):** Wall-to-`Done` **`58.981s`** (**−11.1% vs cold**), MC `Done` **`0.604s`** (**−85.4%!**), Total `61.664s`, RSS **`3109.9 MB`**.
+- **Follow-up rapidi W29 (6 micro-fix):** `ftb-quests` (`EditModeCommand$$Lambda` `PermissionProviderCheck`), `SFM` (`Dist.CLIENT` su `SFMMenuScreens.register`), `FluxNetworks` (`.setId(...)`), `tectonic` (`pack is null` :48), `Immersive-Vehicles` (`"item"`→`"id"` + `"minecraft:chain"`), `mekanism_unleashed` (`MixinDigiMiner` `@Shadow getDelay()I`).
+- **QA Patch**: **141/141** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows (`BAD=0`, `CRLF=0`).
+
+### Risultati Wave 29 — **`ftb-quests`, 8-mod `Mekanism-Suite` & `Immersive-Vehicles` LIVE (`168` jar / `237 modId` unici / `12.229` adv)** + **`The_Undergarden`, `Oritech`, `Ponder`/`Catnip`, `Moonlight :common`, `MoreMekanismProcessing` compilati + `Create` scaffolded!** (2026-12-15)
+- **Nuovi LIVE GREEN (`rc=0` su `drake666`, `port/INTEGRATION_TEST_W29_JDK26.md`):**
+  - **`ftb-quests-neoforge-2604.0.10.jar`** (`13` `.requires(...)` → `Commands.hasPermission`).
+  - **`Mekanism-Suite-26.4.jar` (8/8 mod!, +`mekanism_unleashed`, +`mekagenjei`)** (`MixinDigiMiner` fixato su Mekanism 10.8!).
+  - **`Immersive-Vehicles-26.4-24.0.0.jar` (`mts`, `749` classi, RenderPearl, solo LAN privata)** (tutti i 47 `data/mts/**/*.json` fixati!).
+- **+6 nuovi jar MC 26.4 compilati (tutti `0/0/0/0/0` GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`):**
+  - **`The_Undergarden-26.4-0.9.9.jar`** (`45.59 MB`, `496` classi, **`1.531 → 0` errori!**)
+  - **`oritech-2.0.0-exp18.jar`** (`11.67 MB`, `751` classi, **`503 → 0` errori!**)
+  - **`ponder-neoforge-1.0.99999+mc26.4.jar`** (`178` classi, `mavenLocal()` — **3ª e ultima lib core di Create!**)
+  - **`catnip-neoforge-1.0.99999+mc26.4.jar`** (`373` classi, `mavenLocal()`)
+  - **`moonlight-26.1.2-4.4.3-common.jar`** (`:common` **`746 → 0` errori!**, `1.76 MB`, `mavenLocal()`)
+  - **`MoreMekanismProcessing-26.4-6.8.jar`** (`80` slurry JSON Mekanism 10.8!)
+- **`create` core (`2.016` file) scaffolded su MDG `2.0.150` / NF `26.4.0.32-beta` / JDK 25** (`createMinecraftArtifacts` GREEN, cablato su `Registrate` + `Flywheel` in `mavenLocal()`, `0` riferimenti GL/GLFW/`GlStateManager` attivi!).
+- **Progressi parziali salvati:** `platform` (`1.000+ → 446` errori, tutti i 25 `@ExpectPlatform` rimossi), `trimmed` (`266 → 148`), `building-gadgets2` (MDG 2.0.150 scaffolded), `mekanism-weapons` / `mekanism-lasers` / `compact-mekanism-machines-plus` (`createMinecraftArtifacts` GREEN, `0` GL).
+- **Benchmark JDK 26 + AOT esclusivo su `drake666` (`168` jar / `237 modId` unici [+4!] + 2 lib / `18/18` suite / `12.229` advancement [+22!] / `135` compression chain):**
+  - Cold (fresh world, `level-seed=2026`): Wall-to-`Done` **`66.297s`**, MC `Done` **`4.912s`**, RSS `3396.2 MB`.
+  - AOT Train (`w29_jdk26.aot` = `239.6 MB`): Wall-to-`Done` `65.128s`, MC `Done` `1.066s`, RSS `3356.3 MB`.
+  - **Warm AOT Run:** Wall-to-`Done` **`61.328s`** (**−7.5% vs cold**), MC `Done` **`0.836s`** (**−83.0%!**), Total `64.009s`, RSS `3574.7 MB`.
+- **QA Patch**: **144/144** `port/patches/*/changes.patch.txt` verificati UTF-8 no BOM, `NUL=False`, LF, 0 percorsi assoluti Windows (`BAD=0`, `CRLF=0`).

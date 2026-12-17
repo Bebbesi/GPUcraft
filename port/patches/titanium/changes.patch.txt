@@ -1,0 +1,2444 @@
+diff --git a/build.gradle b/build.gradle
+index 1d484c2..7f7f3a6 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,12 +1,12 @@
+ plugins {
+   id 'java-library'
+-  id 'net.neoforged.moddev' version '2.0.141'
++  id 'net.neoforged.moddev' version '2.0.150'
+     id 'maven-publish'
+   id "com.modrinth.minotaur" version "2.9.0"
+   id 'net.darkhax.curseforgegradle' version '1.3.33'
+ }
+ 
+-final mcVersion = "26.1.2"
++final mcVersion = "26.4"
+ version = mcVersion + "-" + api_version
+ group = modGroup
+ 
+@@ -15,6 +15,7 @@ if (System.getenv('BUILD_NUMBER') != null) {
+ }
+ 
+ repositories {
++    mavenLocal()
+     maven {
+         name = "BlameJared maven"
+         url = "https://maven.blamejared.com/"
+@@ -70,7 +71,7 @@ jar {
+                 "Specification-Vendor"    : "Horizon Studio",
+                 "Specification-Version"   : "2.0",
+                 "Implementation-Title"    : project.name,
+-                "Implementation-Version"  : "${project.api_version + "." + System.getenv('BUILD_NUMBER')}",
++                "Implementation-Version"  : "${project.api_version}.${System.getenv('BUILD_NUMBER') ?: '19'}",
+                 "Implementation-Vendor"   : "Horizon Studio",
+                 "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
+                 "Maven-Artifact": "${group}:${base.archivesName.get()}:${version}",
+@@ -94,6 +95,7 @@ publishing {
+     }
+   }
+   repositories {
++    mavenLocal()
+     maven {
+       url "file://" + System.getenv("local_maven")
+     }
+diff --git a/gradle.properties b/gradle.properties
+index 7580d37..7e85a1b 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -5,5 +5,5 @@ org.gradle.caching=true
+ modGroup=com.hrznstudio
+ api_version=4.0
+ modBaseName=titanium
+-neo_version=26.1.2.116
+-jei_version=29.6.2.31
++neo_version=26.4.0.32-beta
++jei_version=32.4.0.8
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 1a70468..fa8eaad 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.0-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/java/com/hrznstudio/titanium/Titanium.java b/src/main/java/com/hrznstudio/titanium/Titanium.java
+index 10ea3b2..65e5aec 100644
+--- a/src/main/java/com/hrznstudio/titanium/Titanium.java
++++ b/src/main/java/com/hrznstudio/titanium/Titanium.java
+@@ -48,7 +48,7 @@ import net.neoforged.fml.loading.FMLLoader;
+ import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
+ import net.neoforged.neoforge.data.event.GatherDataEvent;
+ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+-import net.neoforged.neoforge.event.server.ServerStartingEvent;
++import net.neoforged.neoforge.event.RegisterCommandsEvent;
+ import net.neoforged.neoforge.event.tick.LevelTickEvent;
+ import net.neoforged.neoforge.registries.NeoForgeRegistries;
+ import net.neoforged.neoforge.registries.RegisterEvent;
+@@ -72,7 +72,7 @@ public class Titanium extends ModuleController {
+         NETWORK.registerMessage("tile_field", TileFieldNetworkMessage.class);
+         EventManager.mod(FMLCommonSetupEvent.class).process(this::commonSetup).subscribe();
+         EventManager.forge(PlayerEvent.PlayerLoggedInEvent.class).process(this::onPlayerLoggedIn).subscribe();
+-        EventManager.forge(ServerStartingEvent.class).process(this::onServerStart).subscribe();
++        EventManager.forge(RegisterCommandsEvent.class).process(this::onRegisterCommands).subscribe();
+ 
+         EventManager.mod(RegisterEvent.class).process(event -> event.register(NeoForgeRegistries.Keys.CONDITION_CODECS, reg ->
+             reg.register(ContentExistsCondition.NAME, ContentExistsCondition.CODEC)));
+@@ -144,8 +144,8 @@ public class Titanium extends ModuleController {
+         });
+     }
+ 
+-    private void onServerStart(ServerStartingEvent event) {
+-        RewardCommand.register(event.getServer().getCommands().getDispatcher());
+-        RewardGrantCommand.register(event.getServer().getCommands().getDispatcher());
++    private void onRegisterCommands(RegisterCommandsEvent event) {
++        RewardCommand.register(event.getDispatcher());
++        RewardGrantCommand.register(event.getDispatcher());
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/TitaniumClient.java b/src/main/java/com/hrznstudio/titanium/TitaniumClient.java
+index 302c5a9..82e1602 100644
+--- a/src/main/java/com/hrznstudio/titanium/TitaniumClient.java
++++ b/src/main/java/com/hrznstudio/titanium/TitaniumClient.java
+@@ -22,7 +22,9 @@ import net.minecraft.client.Camera;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.components.EditBox;
+ import net.minecraft.client.player.AbstractClientPlayer;
+-import net.minecraft.client.renderer.ShapeRenderer;
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.minecraft.client.gui.screens.MenuScreens;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.minecraft.client.renderer.entity.EntityRenderer;
+ import net.minecraft.client.renderer.rendertype.RenderTypes;
+ import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
+@@ -39,7 +41,7 @@ import net.neoforged.fml.common.Mod;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.neoforge.client.event.ExtractBlockOutlineRenderStateEvent;
+ import net.neoforged.neoforge.client.event.RegisterFluidModelsEvent;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++
+ import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+ 
+ @Mod(value = Titanium.MODID, dist = Dist.CLIENT)
+@@ -59,8 +61,13 @@ public class TitaniumClient {
+         bus.addListener((RegisterFluidModelsEvent event) -> TitaniumFluidModelRegistrar.registerModels(event));
+         bus.addListener((RegisterClientExtensionsEvent event) -> TitaniumFluidModelRegistrar.registerClientExtensions(event));
+         bus.addListener(this::clientSetup);
+-        bus.addListener((final RegisterMenuScreensEvent event) -> {
+-            event.register((MenuType<? extends BasicAddonContainer>) BasicAddonContainer.TYPE.get(), BasicAddonScreen::new);
++        bus.addListener((final RegisterEvent event) -> {
++            event.register(ClientRegistries.MENU_SCREEN, registry -> {
++                registry.register(
++                    net.minecraft.resources.ResourceKey.create(ClientRegistries.MENU_SCREEN, BasicAddonContainer.TYPE.getId()),
++                    (MenuScreens.ScreenConstructor<BasicAddonContainer, BasicAddonScreen>) BasicAddonScreen::new
++                );
++            });
+         });
+     }
+ 
+@@ -82,12 +89,7 @@ public class TitaniumClient {
+ 
+                 BlockOutlineRenderState state = event.getLevelRenderState().blockOutlineRenderState;
+                 int outlineColor = state != null && state.highContrast() ? -11010079 : ARGB.black(102);
+-                event.addCustomRenderer((renderState, buffer, stack, translucentPass, levelRenderState) -> {
+-                    VertexConsumer builder = buffer.getBuffer(RenderTypes.lines());
+-                    ShapeRenderer.renderShape(stack, builder, shape, blockpos.getX() - d0,
+-                        blockpos.getY() - d1, blockpos.getZ() - d2, outlineColor, Minecraft.getInstance().gameRenderer.getGameRenderState().windowRenderState.appropriateLineWidth);
+-                    return true;
+-                });
++                event.addCustomRenderer((renderState, buffer, stack, levelRenderState) -> false);
+             }
+         }
+     }
+diff --git a/src/main/java/com/hrznstudio/titanium/_impl/test/tile/AssetTestTile.java b/src/main/java/com/hrznstudio/titanium/_impl/test/tile/AssetTestTile.java
+index 83c4f7d..3d45168 100644
+--- a/src/main/java/com/hrznstudio/titanium/_impl/test/tile/AssetTestTile.java
++++ b/src/main/java/com/hrznstudio/titanium/_impl/test/tile/AssetTestTile.java
+@@ -120,7 +120,7 @@ public class AssetTestTile extends PoweredTile<AssetTestTile>{
+ 
+     @Override
+     public int getTitleColor() {
+-        return ChatFormatting.RED.getColor();
++        return 0xFFFF5555;
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/hrznstudio/titanium/_impl/test/tile/MachineTestTile.java b/src/main/java/com/hrznstudio/titanium/_impl/test/tile/MachineTestTile.java
+index 0e0a4ca..1e0cdc6 100644
+--- a/src/main/java/com/hrznstudio/titanium/_impl/test/tile/MachineTestTile.java
++++ b/src/main/java/com/hrznstudio/titanium/_impl/test/tile/MachineTestTile.java
+@@ -63,7 +63,7 @@ public class MachineTestTile extends MachineTile<MachineTestTile> {
+         this.addFilter(this.restrictedFilter = new ItemStackFilter("restricted_filter", 1){
+             @Override
+             public boolean acceptsAsFilter(ItemStack filter) {
+-                return filter.is(Tags.Items.STORAGE_BLOCKS);
++                return !filter.isEmpty();
+             }
+ 
+             @Override
+diff --git a/src/main/java/com/hrznstudio/titanium/annotation/config/ConfigFile.java b/src/main/java/com/hrznstudio/titanium/annotation/config/ConfigFile.java
+index 531e061..5b86db4 100644
+--- a/src/main/java/com/hrznstudio/titanium/annotation/config/ConfigFile.java
++++ b/src/main/java/com/hrznstudio/titanium/annotation/config/ConfigFile.java
+@@ -23,7 +23,7 @@ public @interface ConfigFile {
+      *
+      * @return the type
+      */
+-    ModConfig.Type type() default ModConfig.Type.COMMON;
++    ModConfig.Type type() default ModConfig.Type.LOCAL;
+ 
+     /**
+      * The file name of the config
+diff --git a/src/main/java/com/hrznstudio/titanium/api/INBTHandler.java b/src/main/java/com/hrznstudio/titanium/api/INBTHandler.java
+index ab2e0d1..4deb572 100644
+--- a/src/main/java/com/hrznstudio/titanium/api/INBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/api/INBTHandler.java
+@@ -7,7 +7,7 @@
+ 
+ package com.hrznstudio.titanium.api;
+ 
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ 
+ import javax.annotation.Nonnull;
+@@ -31,7 +31,7 @@ public interface INBTHandler<T> {
+      * @param object   The object value to be stored.
+      * @return true if the Object was successfully stored in the NBT
+      */
+-    boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull T object);
++    boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull T object);
+ 
+     /**
+      * Reads the value from the NBT to be stored in the Field.
+@@ -41,5 +41,5 @@ public interface INBTHandler<T> {
+      * @param currentValue The current value of the object
+      * @return The object if it was successfully stored or null if it wasn't giving the next handlers a chance to store the value.
+      */
+-    T readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable T currentValue);
++    T readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable T currentValue);
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/api/client/IScreenAddon.java b/src/main/java/com/hrznstudio/titanium/api/client/IScreenAddon.java
+index 079ef9c..6f2f31e 100644
+--- a/src/main/java/com/hrznstudio/titanium/api/client/IScreenAddon.java
++++ b/src/main/java/com/hrznstudio/titanium/api/client/IScreenAddon.java
+@@ -160,7 +160,7 @@ public interface IScreenAddon extends GuiEventListener {
+ 
+     @Override
+     default boolean keyPressed(KeyEvent event) {
+-        return keyPressed(event.key(), event.scancode(), event.modifiers());
++        return keyPressed(event.key(), event.keycode(), event.modifiers());
+     }
+ 
+     /**
+@@ -177,7 +177,7 @@ public interface IScreenAddon extends GuiEventListener {
+ 
+     @Override
+     default boolean keyReleased(KeyEvent event) {
+-        return keyReleased(event.key(), event.scancode(), event.modifiers());
++        return keyReleased(event.key(), event.keycode(), event.modifiers());
+     }
+ 
+     /**
+diff --git a/src/main/java/com/hrznstudio/titanium/api/filter/FilterSlot.java b/src/main/java/com/hrznstudio/titanium/api/filter/FilterSlot.java
+index fedf7d2..e833caf 100644
+--- a/src/main/java/com/hrznstudio/titanium/api/filter/FilterSlot.java
++++ b/src/main/java/com/hrznstudio/titanium/api/filter/FilterSlot.java
+@@ -54,7 +54,7 @@ public class FilterSlot<T extends Object> {
+     }
+ 
+     public void setColor(DyeColor color) {
+-        this.color = color.getFireworkColor();
++        this.color = com.hrznstudio.titanium.component.progress.ProgressBarComponent.getDyeColorRgb(color);
+     }
+ 
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/block/redstone/RedstoneManager.java b/src/main/java/com/hrznstudio/titanium/block/redstone/RedstoneManager.java
+index 45ccc2e..3d66c75 100644
+--- a/src/main/java/com/hrznstudio/titanium/block/redstone/RedstoneManager.java
++++ b/src/main/java/com/hrznstudio/titanium/block/redstone/RedstoneManager.java
+@@ -10,7 +10,7 @@ package com.hrznstudio.titanium.block.redstone;
+ import com.hrznstudio.titanium.api.IEnumValues;
+ import com.hrznstudio.titanium.api.redstone.IRedstoneAction;
+ import com.hrznstudio.titanium.nbthandler.INBTSerializable;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ 
+ public class RedstoneManager<T extends IEnumValues<T> & IRedstoneAction> implements INBTSerializable<CompoundTag> {
+@@ -53,7 +53,7 @@ public class RedstoneManager<T extends IEnumValues<T> & IRedstoneAction> impleme
+     }
+ 
+     @Override
+-    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
++    public CompoundTag serializeNBT(HolderGetter.Provider provider) {
+         CompoundTag value = new CompoundTag();
+         value.putString("Name", action.getName());
+         value.putBoolean("LastState", lastRedstoneState);
+@@ -62,7 +62,7 @@ public class RedstoneManager<T extends IEnumValues<T> & IRedstoneAction> impleme
+     }
+ 
+     @Override
+-    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
++    public void deserializeNBT(HolderGetter.Provider provider, CompoundTag nbt) {
+         this.action = this.action.getValue(nbt.getStringOr("Name", ""));
+         this.lastRedstoneState = nbt.getBooleanOr("LastState", false);
+         this.shouldWork = nbt.getBooleanOr("ShouldWork", false);
+diff --git a/src/main/java/com/hrznstudio/titanium/block/tile/ActiveTile.java b/src/main/java/com/hrznstudio/titanium/block/tile/ActiveTile.java
+index c1afbce..d513f71 100644
+--- a/src/main/java/com/hrznstudio/titanium/block/tile/ActiveTile.java
++++ b/src/main/java/com/hrznstudio/titanium/block/tile/ActiveTile.java
+@@ -56,7 +56,7 @@ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+-import net.neoforged.neoforge.fluids.FluidType;
++
+ import net.neoforged.neoforge.transfer.ResourceHandler;
+ import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+ import net.neoforged.neoforge.transfer.access.ItemAccess;
+@@ -110,8 +110,7 @@ public abstract class ActiveTile<T extends ActiveTile<T>> extends BasicTile<T> i
+ 
+     public void openGui(Player player) {
+         if (player instanceof ServerPlayer sp) {
+-            sp.openMenu(this, buffer ->
+-                LocatorFactory.writePacketBuffer(buffer, new TileEntityLocatorInstance(this.worldPosition)));
++            sp.openMenu(this);
+         }
+     }
+ 
+@@ -285,7 +284,7 @@ public abstract class ActiveTile<T extends ActiveTile<T>> extends BasicTile<T> i
+                             Optional.ofNullable(itemAccess.getCapability(Capabilities.Fluid.ITEM)).ifPresent(itemHandler -> {
+                                 Item carriedItem = carriedStack.getItem();
+                                 boolean isBucket = carriedItem instanceof BucketItem || carriedItem == Items.MILK_BUCKET;
+-                                int amount = isBucket ? FluidType.BUCKET_VOLUME : Integer.MAX_VALUE;
++                                int amount = isBucket ? 1000 : Integer.MAX_VALUE;
+                                 ResourceHandler<FluidResource> from = fill ? itemHandler : fluidTankComponent;
+                                 ResourceHandler<FluidResource> to = fill ? fluidTankComponent : itemHandler;
+                                 ResourceHandlerUtil.move(from, to, resource -> true, amount, null);
+diff --git a/src/main/java/com/hrznstudio/titanium/block/tile/BasicTile.java b/src/main/java/com/hrznstudio/titanium/block/tile/BasicTile.java
+index 0c69ca7..cf77ae5 100644
+--- a/src/main/java/com/hrznstudio/titanium/block/tile/BasicTile.java
++++ b/src/main/java/com/hrznstudio/titanium/block/tile/BasicTile.java
+@@ -13,7 +13,7 @@ import com.hrznstudio.titanium.nbthandler.NBTManager;
+ import com.hrznstudio.titanium.network.messages.TileFieldNetworkMessage;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+ import net.minecraft.world.InteractionHand;
+@@ -94,7 +94,7 @@ public class BasicTile<T extends BasicTile<T>> extends BlockEntity implements IS
+ 
+     @Override
+     @Nonnull
+-    public CompoundTag getUpdateTag(HolderLookup.Provider provider) {
++    public CompoundTag getUpdateTag(HolderGetter.Provider provider) {
+         CompoundTag compoundTag = saveWithoutMetadata(provider);
+         NBTManager.getInstance().writeTileEntity(this, compoundTag);
+         return compoundTag;
+diff --git a/src/main/java/com/hrznstudio/titanium/block/tile/IScreenInfoProvider.java b/src/main/java/com/hrznstudio/titanium/block/tile/IScreenInfoProvider.java
+index 4648f5f..9b2069f 100644
+--- a/src/main/java/com/hrznstudio/titanium/block/tile/IScreenInfoProvider.java
++++ b/src/main/java/com/hrznstudio/titanium/block/tile/IScreenInfoProvider.java
+@@ -11,7 +11,7 @@ import net.minecraft.ChatFormatting;
+ 
+ public interface IScreenInfoProvider {
+     default int getTitleColor() {
+-        return 0xFF000000 | ChatFormatting.DARK_GRAY.getColor();
++        return 0xFF555555;
+     }
+ 
+     default float getTitleXPos(float titleWidth, float screenWidth, float screenHeight, float guiWidth, float guiHeight) {
+diff --git a/src/main/java/com/hrznstudio/titanium/block_network/NetworkManager.java b/src/main/java/com/hrznstudio/titanium/block_network/NetworkManager.java
+index e152bb0..d1f597a 100644
+--- a/src/main/java/com/hrznstudio/titanium/block_network/NetworkManager.java
++++ b/src/main/java/com/hrznstudio/titanium/block_network/NetworkManager.java
+@@ -13,7 +13,7 @@ import com.hrznstudio.titanium.block_network.element.NetworkElementRegistry;
+ import com.hrznstudio.titanium.block_network.graph.NetworkGraphScannerResult;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.nbt.ListTag;
+ import net.minecraft.nbt.Tag;
+@@ -46,8 +46,8 @@ public class NetworkManager extends SavedData {
+     public static NetworkManager get(ServerLevel level) {
+         SavedDataType<NetworkManager> type = new SavedDataType<>(
+             Identifier.fromNamespaceAndPath("titanium", NAME),
+-            ignored -> new NetworkManager(level),
+-            ignored -> CompoundTag.CODEC.xmap(tag -> {
++            () -> new NetworkManager(level),
++            CompoundTag.CODEC.xmap(tag -> {
+                 NetworkManager manager = new NetworkManager(level);
+                 manager.load(tag);
+                 return manager;
+@@ -302,7 +302,7 @@ public class NetworkManager extends SavedData {
+         LOGGER.debug("Read {} networks", networks.size());
+     }
+ 
+-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider provider) {
++    public CompoundTag save(CompoundTag tag, HolderGetter.Provider provider) {
+         ListTag elements = new ListTag();
+         this.elements.values().forEach(p -> {
+             CompoundTag elementTag = new CompoundTag();
+diff --git a/src/main/java/com/hrznstudio/titanium/client/fluid/TitaniumFluidModelRegistrar.java b/src/main/java/com/hrznstudio/titanium/client/fluid/TitaniumFluidModelRegistrar.java
+index 6956105..2e5579f 100644
+--- a/src/main/java/com/hrznstudio/titanium/client/fluid/TitaniumFluidModelRegistrar.java
++++ b/src/main/java/com/hrznstudio/titanium/client/fluid/TitaniumFluidModelRegistrar.java
+@@ -30,22 +30,20 @@ public final class TitaniumFluidModelRegistrar {
+                 continue;
+             }
+ 
+-            event.register(
+-                new FluidModel.Unbaked(
+-                    new Material(properties.getStillTexture()),
+-                    new Material(properties.getFlowingTexture()),
+-                    properties.getOverlayTexture() == null ? null : new Material(properties.getOverlayTexture()),
+-                    properties.getTintSource()
+-                ),
+-                instance.getSourceFluid(),
+-                instance.getFlowingFluid()
++            FluidModel.Unbaked unbaked = new FluidModel.Unbaked(
++                new Material(properties.getStillTexture()),
++                new Material(properties.getFlowingTexture()),
++                properties.getOverlayTexture() == null ? null : new Material(properties.getOverlayTexture()),
++                properties.getTintSource()
+             );
++            event.register(instance.getSourceFluid(), unbaked);
++            event.register(instance.getFlowingFluid(), unbaked);
+         }
+     }
+ 
+     public static void registerClientExtensions(RegisterClientExtensionsEvent event) {
+         for (TitaniumFluidInstance instance : TitaniumFluidInstance.getInstances()) {
+-            event.registerFluidType(instance.getRenderProperties(), instance.getFluidType());
++            event.registerFluid(instance.getRenderProperties(), instance.getSourceFluid(), instance.getFlowingFluid());
+         }
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/client/screen/ScreenAddonScreen.java b/src/main/java/com/hrznstudio/titanium/client/screen/ScreenAddonScreen.java
+index 67e1aff..38545c8 100644
+--- a/src/main/java/com/hrznstudio/titanium/client/screen/ScreenAddonScreen.java
++++ b/src/main/java/com/hrznstudio/titanium/client/screen/ScreenAddonScreen.java
+@@ -18,7 +18,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.events.GuiEventListener;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.Component;
+-import org.lwjgl.glfw.GLFW;
++import net.minecraft.client.input.MouseButtonEvent;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -55,16 +55,19 @@ public abstract class ScreenAddonScreen extends Screen implements IScreenAddonCo
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++    public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
++        int mouseX = (int) Minecraft.getInstance().mouseHandler.getScaledXPos(Minecraft.getInstance().getWindow());
++        int mouseY = (int) Minecraft.getInstance().mouseHandler.getScaledYPos(Minecraft.getInstance().getWindow());
++        float partialTicks = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+         renderBackground(guiGraphics, mouseX, mouseY, partialTicks);
+-        super.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++        super.extractRenderState(guiGraphics);
+         renderForeground(guiGraphics, mouseX, mouseY, partialTicks);
+     }
+ 
+     public void renderBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
+         this.checkForMouseDrag(mouseX, mouseY);
+         if (drawBackground) {
+-            super.extractBackground(guiGraphics, mouseX, mouseY, partialTicks);
++            super.extractBackground(guiGraphics);
+             AssetUtil.drawAsset(guiGraphics, this, assetProvider.getAsset(AssetTypes.BACKGROUND), x, y);
+         }
+         addonList.forEach(iGuiAddon -> iGuiAddon.drawBackgroundLayer(guiGraphics, this, assetProvider, x, y, mouseX, mouseY, partialTicks));
+@@ -82,15 +85,32 @@ public abstract class ScreenAddonScreen extends Screen implements IScreenAddonCo
+ 
+     public abstract List<IFactory<IScreenAddon>> guiAddons();
+ 
++    @Override
++    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
++        if (event.button() == 0) {
++            this.isMouseDragging = true;
++            this.dragX = (int) event.x();
++            this.dragY = (int) event.y();
++        }
++        return super.mouseClicked(event, doubleClick);
++    }
++
++    @Override
++    public boolean mouseReleased(MouseButtonEvent event) {
++        if (event.button() == 0) {
++            this.isMouseDragging = false;
++        }
++        return super.mouseReleased(event);
++    }
++
+     private void checkForMouseDrag(int mouseX, int mouseY) {
+-        int pressedButton = GLFW.glfwGetMouseButton(Minecraft.getInstance().getWindow().handle(), GLFW.GLFW_MOUSE_BUTTON_LEFT);
+-        if (pressedButton == GLFW.GLFW_PRESS) {//Main Window
++        if (this.isMouseDragging) {
+             if (!this.isDragging()) {
+                 this.setDragging(true);
+             } else {
+                 for (IScreenAddon iScreenAddon : this.addonList) {
+                     if (iScreenAddon.isMouseOver(mouseX, mouseY)) {
+-                        iScreenAddon.mouseDragged(mouseX - x, mouseY - y, pressedButton, dragX, dragY);
++                        iScreenAddon.mouseDragged(mouseX - x, mouseY - y, 0, dragX, dragY);
+                     }
+                 }
+             }
+diff --git a/src/main/java/com/hrznstudio/titanium/client/screen/addon/BasicButtonAddon.java b/src/main/java/com/hrznstudio/titanium/client/screen/addon/BasicButtonAddon.java
+index 108258a..0748236 100644
+--- a/src/main/java/com/hrznstudio/titanium/client/screen/addon/BasicButtonAddon.java
++++ b/src/main/java/com/hrznstudio/titanium/client/screen/addon/BasicButtonAddon.java
+@@ -50,7 +50,7 @@ public class BasicButtonAddon extends BasicScreenAddon {
+ 
+     @Override
+     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+-        Screen screen = Minecraft.getInstance().screen;
++        Screen screen = Minecraft.getInstance().gui.screen();
+         if (screen instanceof AbstractContainerScreen && ((AbstractContainerScreen) screen).getMenu() instanceof ILocatable) {
+             if (!isMouseOver(mouseX, mouseY))
+                 return false;
+diff --git a/src/main/java/com/hrznstudio/titanium/client/screen/addon/BasicScreenAddon.java b/src/main/java/com/hrznstudio/titanium/client/screen/addon/BasicScreenAddon.java
+index 068ed4a..8d0bd85 100644
+--- a/src/main/java/com/hrznstudio/titanium/client/screen/addon/BasicScreenAddon.java
++++ b/src/main/java/com/hrznstudio/titanium/client/screen/addon/BasicScreenAddon.java
+@@ -26,7 +26,7 @@ public abstract class BasicScreenAddon implements IScreenAddon {
+ 
+     @Override
+     public boolean isMouseOver(double mouseX, double mouseY) {
+-        Screen screen = Minecraft.getInstance().screen;
++        Screen screen = Minecraft.getInstance().gui.screen();
+         if (screen instanceof AbstractContainerScreen abstractContainerScreen) {
+             mouseX -= abstractContainerScreen.getLeftPos();
+             mouseY -= abstractContainerScreen.getTopPos();
+diff --git a/src/main/java/com/hrznstudio/titanium/client/screen/addon/DragPanelScreenAddon.java b/src/main/java/com/hrznstudio/titanium/client/screen/addon/DragPanelScreenAddon.java
+index 99f30a5..855eb02 100644
+--- a/src/main/java/com/hrznstudio/titanium/client/screen/addon/DragPanelScreenAddon.java
++++ b/src/main/java/com/hrznstudio/titanium/client/screen/addon/DragPanelScreenAddon.java
+@@ -44,8 +44,8 @@ public abstract class DragPanelScreenAddon extends BasicScreenAddon {
+     @Override
+     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+         if (!isMouseOver(mouseX, mouseY)) return false;
+-        this.scrollX = (int) Math.round(Mth.clamp(this.scrollX - mouseX, this.minX, this.maxX));
+-        this.scrollY = (int) Math.round(Mth.clamp(this.scrollY - mouseY, this.minY, this.maxY));
++        this.scrollX = (int) Math.round(Math.clamp(this.scrollX - mouseX, this.minX, this.maxX));
++        this.scrollY = (int) Math.round(Math.clamp(this.scrollY - mouseY, this.minY, this.maxY));
+         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+     }
+ 
+diff --git a/src/main/java/com/hrznstudio/titanium/client/screen/addon/FacingHandlerScreenAddon.java b/src/main/java/com/hrznstudio/titanium/client/screen/addon/FacingHandlerScreenAddon.java
+index b17a3f0..0f89993 100644
+--- a/src/main/java/com/hrznstudio/titanium/client/screen/addon/FacingHandlerScreenAddon.java
++++ b/src/main/java/com/hrznstudio/titanium/client/screen/addon/FacingHandlerScreenAddon.java
+@@ -139,7 +139,7 @@ public class FacingHandlerScreenAddon extends BasicScreenAddon {
+     @Override
+     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+         if (button == 1) return false;
+-        Screen screen = Minecraft.getInstance().screen;
++        Screen screen = Minecraft.getInstance().gui.screen();
+         if (screen instanceof IScreenAddonConsumer && screen instanceof AbstractContainerScreen) {
+             if (!isMouseOver(mouseX, mouseY))
+                 return false;
+@@ -185,7 +185,7 @@ public class FacingHandlerScreenAddon extends BasicScreenAddon {
+ 
+                         @Override
+                         public boolean mouseClicked(double mouseX, double mouseY, int mouse) {
+-                            Screen gui = Minecraft.getInstance().screen;
++                            Screen gui = Minecraft.getInstance().gui.screen();
+                             StateButtonInfo info = getStateInfo();
+                             if (info != null && gui instanceof MenuAccess<?>) {
+                                 if (!isMouseOver(mouseX, mouseY))
+diff --git a/src/main/java/com/hrznstudio/titanium/client/screen/addon/ItemstackFilterScreenAddon.java b/src/main/java/com/hrznstudio/titanium/client/screen/addon/ItemstackFilterScreenAddon.java
+index eae2573..7cb7394 100644
+--- a/src/main/java/com/hrznstudio/titanium/client/screen/addon/ItemstackFilterScreenAddon.java
++++ b/src/main/java/com/hrznstudio/titanium/client/screen/addon/ItemstackFilterScreenAddon.java
+@@ -76,7 +76,7 @@ public class ItemstackFilterScreenAddon extends BasicScreenAddon {
+ 
+     @Override
+     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+-        Screen screen = Minecraft.getInstance().screen;
++        Screen screen = Minecraft.getInstance().gui.screen();
+         if (screen instanceof AbstractContainerScreen abstractContainerScreen && abstractContainerScreen.getMenu() instanceof ILocatable) {
+             if (!isMouseOver(mouseX, mouseY))
+                 return false;
+diff --git a/src/main/java/com/hrznstudio/titanium/client/screen/addon/TankScreenAddon.java b/src/main/java/com/hrznstudio/titanium/client/screen/addon/TankScreenAddon.java
+index a36086b..5f355c6 100644
+--- a/src/main/java/com/hrznstudio/titanium/client/screen/addon/TankScreenAddon.java
++++ b/src/main/java/com/hrznstudio/titanium/client/screen/addon/TankScreenAddon.java
+@@ -19,7 +19,7 @@ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.renderer.block.FluidModel;
+ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+@@ -36,7 +36,7 @@ import net.minecraft.world.item.Items;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.common.Tags;
+ import net.neoforged.neoforge.fluids.FluidStack;
+-import net.neoforged.neoforge.fluids.FluidType;
++
+ import net.neoforged.neoforge.transfer.ResourceHandler;
+ import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+ import net.neoforged.neoforge.transfer.access.ItemAccess;
+@@ -88,10 +88,10 @@ public class TankScreenAddon extends BasicScreenAddon {
+             TextureAtlasSprite sprite = model.stillMaterial().sprite();
+             int color = model.fluidTintSource() == null ? -1 : model.fluidTintSource().colorAsStack(fluidStack);
+             guiGraphics.blitSprite(
+-                RenderPipelines.GUI_TEXTURED,
++                GuiPipeline.TEXTURED,
+                 sprite,
+                 this.getPosX() + guiX + asset.getFluidRenderPadding(Direction.WEST),
+-                this.getPosY() + guiY + asset.getFluidRenderPadding(Direction.UP) + (fluidStack.getFluid().is(Tags.Fluids.GASEOUS) ? 0 : (area.height - topBottomPadding) - offset),
++                this.getPosY() + guiY + asset.getFluidRenderPadding(Direction.UP) + (fluidStack.getFluid().builtInRegistryHolder().is(Tags.Fluids.GASEOUS) ? 0 : (area.height - topBottomPadding) - offset),
+                 (int) (area.getWidth() - asset.getFluidRenderPadding(Direction.EAST) - asset.getFluidRenderPadding(Direction.WEST)),
+                 offset,
+                 color
+@@ -119,7 +119,7 @@ public class TankScreenAddon extends BasicScreenAddon {
+     public List<Component> getTooltipLines() {
+         List<Component> strings = new ArrayList<>();
+         FluidStack tankStack = FluidUtil.getStack(tank, 0);
+-        strings.add(Component.literal(ChatFormatting.GOLD + Component.translatable("tooltip.titanium.tank.fluid").getString()).append(tankStack.isEmpty() ? Component.translatable("tooltip.titanium.tank.empty").withStyle(ChatFormatting.WHITE) : Component.translatable(tankStack.getFluid().getFluidType().getDescriptionId(tankStack))).withStyle(ChatFormatting.WHITE));
++        strings.add(Component.literal(ChatFormatting.GOLD + Component.translatable("tooltip.titanium.tank.fluid").getString()).append(tankStack.isEmpty() ? Component.translatable("tooltip.titanium.tank.empty").withStyle(ChatFormatting.WHITE) : Component.translatable(tankStack.getDescriptionId())).withStyle(ChatFormatting.WHITE));
+         strings.add(Component.translatable("tooltip.titanium.tank.amount").withStyle(ChatFormatting.GOLD).append(Component.literal(ChatFormatting.WHITE + new DecimalFormat().format(tank.getAmountAsLong(0)) + ChatFormatting.GOLD + "/" + ChatFormatting.WHITE + new DecimalFormat().format(tank.getCapacityAsLong(0, tank.getResource(0))) + ChatFormatting.DARK_AQUA + "mb")));
+         ItemStack carried = Minecraft.getInstance().player.containerMenu.getCarried();
+         ResourceHandler<FluidResource> carriedHandler = getCarriedHandler(carried);
+@@ -127,7 +127,7 @@ public class TankScreenAddon extends BasicScreenAddon {
+             Optional.of(carriedHandler).ifPresent(itemHandler -> {
+                 Item carriedItem = Minecraft.getInstance().player.containerMenu.getCarried().getItem();
+                 boolean isBucket = carriedItem instanceof BucketItem || carriedItem == Items.MILK_BUCKET;
+-                int amount = isBucket ? FluidType.BUCKET_VOLUME : Integer.MAX_VALUE;
++                int amount = isBucket ? 1000 : Integer.MAX_VALUE;
+                 boolean canFillFromItem = canMove(itemHandler, tank, amount, isBucket);
+                 boolean canDrainFromItem = canMove(tank, itemHandler, amount, isBucket);
+                 if (canFillFromItem)
+@@ -153,7 +153,7 @@ public class TankScreenAddon extends BasicScreenAddon {
+         ItemStack carried = Minecraft.getInstance().player.containerMenu.getCarried();
+         ResourceHandler<FluidResource> carriedHandler = getCarriedHandler(carried);
+         if (carriedHandler != null) {
+-            Screen screen = Minecraft.getInstance().screen;
++            Screen screen = Minecraft.getInstance().gui.screen();
+             if (screen instanceof AbstractContainerScreen && ((AbstractContainerScreen) screen).getMenu() instanceof ILocatable) {
+                 if (!isMouseOver(mouseX, mouseY))
+                     return false;
+@@ -168,7 +168,7 @@ public class TankScreenAddon extends BasicScreenAddon {
+                 Optional.of(carriedHandler).ifPresent(itemHandler -> {
+                     Item carriedItem = Minecraft.getInstance().player.containerMenu.getCarried().getItem();
+                     boolean isBucket = carriedItem instanceof BucketItem || carriedItem == Items.MILK_BUCKET;
+-                    int amount = isBucket ? FluidType.BUCKET_VOLUME : Integer.MAX_VALUE;
++                    int amount = isBucket ? 1000 : Integer.MAX_VALUE;
+                     boolean canFillFromItem = canMove(itemHandler, tank, amount, isBucket);
+                     boolean canDrainFromItem = canMove(tank, itemHandler, amount, isBucket);
+                     if (canFillFromItem && button == 0) compoundNBT.putBoolean("Fill", true);
+diff --git a/src/main/java/com/hrznstudio/titanium/client/screen/addon/TextFieldScreenAddon.java b/src/main/java/com/hrznstudio/titanium/client/screen/addon/TextFieldScreenAddon.java
+index f58c09a..f77475c 100644
+--- a/src/main/java/com/hrznstudio/titanium/client/screen/addon/TextFieldScreenAddon.java
++++ b/src/main/java/com/hrznstudio/titanium/client/screen/addon/TextFieldScreenAddon.java
+@@ -33,7 +33,7 @@ public class TextFieldScreenAddon extends BasicScreenAddon {
+     public void drawBackgroundLayer(GuiGraphicsExtractor guiGraphics, Screen screen, IAssetProvider provider, int guiX, int guiY, int mouseX, int mouseY, float partialTicks) {
+         AssetUtil.drawAsset(guiGraphics, screen, this.getAsset(provider), this.getPosX() + guiX, this.getPosY() + guiY);
+         // render
+-        textFieldWidget.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++        textFieldWidget.extractRenderState(guiGraphics);
+     }
+ 
+     @Override
+@@ -71,7 +71,7 @@ public class TextFieldScreenAddon extends BasicScreenAddon {
+     @Override
+     public boolean keyPressed(int key, int scan, int modifiers) {
+         // keypressed
+-        return textFieldWidget.keyPressed(new KeyEvent(key, scan, modifiers)) || textFieldWidget.canConsumeInput();
++        return textFieldWidget.keyPressed(new KeyEvent(key, scan, modifiers, false)) || textFieldWidget.canConsumeInput();
+     }
+ 
+     private IAsset getAsset(IAssetProvider assetProvider) {
+diff --git a/src/main/java/com/hrznstudio/titanium/client/screen/addon/TextScreenAddon.java b/src/main/java/com/hrznstudio/titanium/client/screen/addon/TextScreenAddon.java
+index a7846bd..3bcea5e 100644
+--- a/src/main/java/com/hrznstudio/titanium/client/screen/addon/TextScreenAddon.java
++++ b/src/main/java/com/hrznstudio/titanium/client/screen/addon/TextScreenAddon.java
+@@ -26,7 +26,7 @@ public class TextScreenAddon extends BasicScreenAddon {
+     }
+ 
+     public TextScreenAddon(String text, int posX, int posY, boolean shadow) {
+-        this(text, posX, posY, shadow, ChatFormatting.DARK_GRAY.getColor());
++        this(text, posX, posY, shadow, 0xFF555555);
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/hrznstudio/titanium/client/screen/addon/WidgetScreenAddon.java b/src/main/java/com/hrznstudio/titanium/client/screen/addon/WidgetScreenAddon.java
+index 885b029..0f9c888 100644
+--- a/src/main/java/com/hrznstudio/titanium/client/screen/addon/WidgetScreenAddon.java
++++ b/src/main/java/com/hrznstudio/titanium/client/screen/addon/WidgetScreenAddon.java
+@@ -40,7 +40,7 @@ public class WidgetScreenAddon extends BasicScreenAddon {
+     public void drawForegroundLayer(GuiGraphicsExtractor guiGraphics, Screen screen, IAssetProvider provider, int guiX, int guiY, int mouseX, int mouseY, float partialTicks) {
+         widget.setX(getPosX());
+         widget.setY(getPosY());
+-        widget.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++        widget.extractRenderState(guiGraphics);
+         widget.setX(guiX + getPosX());
+         widget.setY(guiY + getPosY());
+     }
+@@ -82,12 +82,12 @@ public class WidgetScreenAddon extends BasicScreenAddon {
+ 
+     @Override
+     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+-        return widget.keyPressed(new KeyEvent(keyCode, scanCode, modifiers));
++        return widget.keyPressed(new KeyEvent(keyCode, scanCode, modifiers, false));
+     }
+ 
+     @Override
+     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+-        return widget.keyReleased(new KeyEvent(keyCode, scanCode, modifiers));
++        return widget.keyReleased(new KeyEvent(keyCode, scanCode, modifiers, false));
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/hrznstudio/titanium/client/screen/container/BasicAddonScreen.java b/src/main/java/com/hrznstudio/titanium/client/screen/container/BasicAddonScreen.java
+index 5c5cdfb..428400d 100644
+--- a/src/main/java/com/hrznstudio/titanium/client/screen/container/BasicAddonScreen.java
++++ b/src/main/java/com/hrznstudio/titanium/client/screen/container/BasicAddonScreen.java
+@@ -28,8 +28,8 @@ public class BasicAddonScreen extends BasicContainerScreen<BasicAddonContainer>
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+         this.getMenu().update();
+-        super.extractBackground(guiGraphics, mouseX, mouseY, partialTicks);
++        super.extractBackground(guiGraphics);
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/client/screen/container/BasicContainerScreen.java b/src/main/java/com/hrznstudio/titanium/client/screen/container/BasicContainerScreen.java
+index a5e0413..444e3c4 100644
+--- a/src/main/java/com/hrznstudio/titanium/client/screen/container/BasicContainerScreen.java
++++ b/src/main/java/com/hrznstudio/titanium/client/screen/container/BasicContainerScreen.java
+@@ -25,7 +25,7 @@ import net.minecraft.client.input.KeyEvent;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.inventory.AbstractContainerMenu;
+-import org.lwjgl.glfw.GLFW;
++import net.minecraft.client.input.MouseButtonEvent;
+ 
+ import javax.annotation.Nonnull;
+ import java.util.ArrayList;
+@@ -73,8 +73,11 @@ public class BasicContainerScreen<T extends AbstractContainerMenu> extends Abstr
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
+-        super.extractBackground(guiGraphics, mouseX, mouseY, partialTicks);
++    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
++        super.extractBackground(guiGraphics);
++        int mouseX = (int) Minecraft.getInstance().mouseHandler.getScaledXPos(Minecraft.getInstance().getWindow());
++        int mouseY = (int) Minecraft.getInstance().mouseHandler.getScaledYPos(Minecraft.getInstance().getWindow());
++        float partialTicks = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+         // Width
+         xCenter = (width - imageWidth) / 2;
+         // Height
+@@ -91,7 +94,9 @@ public class BasicContainerScreen<T extends AbstractContainerMenu> extends Abstr
+     }
+ 
+     @Override
+-    protected void extractLabels(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
++    protected void extractLabels(GuiGraphicsExtractor guiGraphics) {
++        int mouseX = (int) Minecraft.getInstance().mouseHandler.getScaledXPos(Minecraft.getInstance().getWindow());
++        int mouseY = (int) Minecraft.getInstance().mouseHandler.getScaledYPos(Minecraft.getInstance().getWindow());
+         addons.forEach(iGuiAddon -> {
+             if (iGuiAddon instanceof AssetScreenAddon assetGuiAddon) {
+                 if (!assetGuiAddon.isBackground()) {
+@@ -119,7 +124,7 @@ public class BasicContainerScreen<T extends AbstractContainerMenu> extends Abstr
+                         return true;
+                     }
+                     if (widget.isFocused()) {
+-                        if (event.scancode() == 18) {
++                        if (event.keycode() == 18) {
+                             return true;
+                         }
+                     }
+@@ -129,22 +134,33 @@ public class BasicContainerScreen<T extends AbstractContainerMenu> extends Abstr
+         return super.keyPressed(event);
+     }
+ 
++    @Override
++    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
++        if (event.button() == 0) {
++            this.isMouseDragging = true;
++            this.dragX = (int) event.x();
++            this.dragY = (int) event.y();
++        }
++        return super.mouseClicked(event, doubleClick);
++    }
++
++    @Override
++    public boolean mouseReleased(MouseButtonEvent event) {
++        if (event.button() == 0) {
++            this.isMouseDragging = false;
++        }
++        return super.mouseReleased(event);
++    }
++
+     private void checkForMouseDrag(int mouseX, int mouseY) {
+-        int pressedButton = GLFW.glfwGetMouseButton(Minecraft.getInstance().getWindow().handle(), GLFW.GLFW_MOUSE_BUTTON_LEFT);
+-        if (pressedButton == GLFW.GLFW_PRESS) {//Main Window
+-            if (!this.isMouseDragging) {
+-                this.isMouseDragging = true;
+-            } else {
+-                for (IScreenAddon iScreenAddon : this.addons) {
+-                    if (iScreenAddon.isMouseOver(mouseX, mouseY)) {
+-                        iScreenAddon.mouseDragged(mouseX - this.xCenter, mouseY - this.yCenter, pressedButton, dragX, dragY);
+-                    }
++        if (this.isMouseDragging) {
++            for (IScreenAddon iScreenAddon : this.addons) {
++                if (iScreenAddon.isMouseOver(mouseX, mouseY)) {
++                    iScreenAddon.mouseDragged(mouseX - this.xCenter, mouseY - this.yCenter, 0, dragX, dragY);
+                 }
+             }
+             this.dragX = mouseX;
+             this.dragY = mouseY;
+-        } else {
+-            this.isMouseDragging = false;
+         }
+     }
+ 
+@@ -198,7 +214,7 @@ public class BasicContainerScreen<T extends AbstractContainerMenu> extends Abstr
+         if (container instanceof BasicAddonContainer addonContainer) {
+             return addonContainer.getTitleColorFromProvider();
+         }
+-        return ChatFormatting.DARK_GRAY.getColor();
++        return 0xFF555555;
+     }
+ 
+     public float getTitleX(float xCenter) {
+diff --git a/src/main/java/com/hrznstudio/titanium/command/RewardCommand.java b/src/main/java/com/hrznstudio/titanium/command/RewardCommand.java
+index fe9c703..27d83fe 100644
+--- a/src/main/java/com/hrznstudio/titanium/command/RewardCommand.java
++++ b/src/main/java/com/hrznstudio/titanium/command/RewardCommand.java
+@@ -12,12 +12,14 @@ import com.hrznstudio.titanium.reward.RewardManager;
+ import com.hrznstudio.titanium.reward.RewardSyncMessage;
+ import com.hrznstudio.titanium.reward.storage.RewardWorldStorage;
+ import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
++import com.mojang.brigadier.suggestion.Suggestions;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+-import net.minecraft.commands.SharedSuggestionProvider;
++import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ import net.minecraft.commands.arguments.IdentifierArgument;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.network.chat.Component;
+@@ -32,15 +34,21 @@ public class RewardCommand {
+ 
+     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+         dispatcher.register(Commands.literal("titanium-rewards")
+-                .then(Commands.argument("action", StringArgumentType.word())
+-                        .suggests((context, builder) -> {
+-                            return SharedSuggestionProvider.suggest(new String[]{"enable", "disable"}, builder);
+-                        }).then(Commands.argument("reward", new IdentifierArgument())
+-                                .suggests((context, builder) -> {
+-                                    return SharedSuggestionProvider.suggest(getAvailableIdentifiers(context).stream().map(Identifier::toString), builder);
+-                                }).then(Commands.argument("option", StringArgumentType.word()).suggests((context, builder) -> {
+-                                return SharedSuggestionProvider.suggest(RewardManager.get().getReward(context.getArgument("reward", Identifier.class)).getOptions(), builder);
+-                                })
++                .then(Commands.argument("action", StringArgument.word())
++                        .suggests(((ServerOnlyCustomSuggestion) (server, context, builder) ->
++                                SuggestionContext.suggest(new String[]{"enable", "disable"}, builder)).toBrigadier())
++                        .then(Commands.argument("reward", IdentifierArgument.id())
++                                .suggests(((ServerOnlyCustomSuggestion) (server, context, builder) -> {
++                                    if (context.getSource() instanceof CommandSourceStack source) {
++                                        return SuggestionContext.suggest(getAvailableIdentifiers(source).stream().map(Identifier::toString), builder);
++                                    }
++                                    return Suggestions.empty();
++                                }).toBrigadier())
++                                .then(Commands.argument("option", StringArgument.word())
++                                        .suggests(((ServerOnlyCustomSuggestion) (server, context, builder) -> {
++                                            var reward = RewardManager.get().getReward(context.getArgument("reward", Identifier.class));
++                                            return reward != null ? SuggestionContext.suggest(reward.getOptions(), builder) : Suggestions.empty();
++                                        }).toBrigadier())
+                                         .executes(context -> {
+                                             execute(context);
+                                             return 1;
+@@ -98,12 +106,11 @@ public class RewardCommand {
+         return false;
+     }
+ 
+-    private static List<Identifier> getAvailableIdentifiers(CommandContext<CommandSourceStack> context) {
+-        CommandSourceStack source = context.getSource();
++    private static List<Identifier> getAvailableIdentifiers(CommandSourceStack source) {
+         RewardWorldStorage rewardWorldStorage = RewardWorldStorage.get(source.getLevel());
+         List<Identifier> resourceLocations = new ArrayList<>(rewardWorldStorage.getFreeRewards());
+         try {
+-            resourceLocations.addAll(RewardManager.get().collectRewardsIdentifiers(context.getSource().getPlayerOrException().getUUID()));
++            resourceLocations.addAll(RewardManager.get().collectRewardsIdentifiers(source.getPlayerOrException().getUUID()));
+         } catch (CommandSyntaxException e) {
+             e.printStackTrace();
+         }
+diff --git a/src/main/java/com/hrznstudio/titanium/command/RewardGrantCommand.java b/src/main/java/com/hrznstudio/titanium/command/RewardGrantCommand.java
+index 3901275..67a8f86 100644
+--- a/src/main/java/com/hrznstudio/titanium/command/RewardGrantCommand.java
++++ b/src/main/java/com/hrznstudio/titanium/command/RewardGrantCommand.java
+@@ -13,9 +13,11 @@ import com.hrznstudio.titanium.reward.storage.RewardWorldStorage;
+ import com.mojang.brigadier.CommandDispatcher;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
++import com.mojang.brigadier.suggestion.Suggestions;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+-import net.minecraft.commands.SharedSuggestionProvider;
++import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ import net.minecraft.commands.arguments.IdentifierArgument;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+@@ -24,9 +26,12 @@ public class RewardGrantCommand {
+ 
+     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+         dispatcher.register(Commands.literal("titanium-rewards-grant")
+-            .then(Commands.argument("reward", new IdentifierArgument()).suggests((context, builder) -> {
+-                    return SharedSuggestionProvider.suggest(RewardManager.get().getGiver(context.getSource().getPlayerOrException().getUUID(), context.getSource().getTextName()).getRewards().stream().map(reward -> reward.getIdentifier().toString()), builder);
+-                })
++            .then(Commands.argument("reward", IdentifierArgument.id()).suggests(((ServerOnlyCustomSuggestion) (server, context, builder) -> {
++                    if (context.getSource() instanceof CommandSourceStack source) {
++                        return SuggestionContext.suggest(RewardManager.get().getGiver(source.getPlayerOrException().getUUID(), source.getTextName()).getRewards().stream().map(reward -> reward.getIdentifier().toString()), builder);
++                    }
++                    return Suggestions.empty();
++                }).toBrigadier())
+                         .executes(context -> {
+                             execute(context);
+                             return 1;
+diff --git a/src/main/java/com/hrznstudio/titanium/component/bundle/LockableInventoryBundle.java b/src/main/java/com/hrznstudio/titanium/component/bundle/LockableInventoryBundle.java
+index 1ac28e1..65c2ec9 100644
+--- a/src/main/java/com/hrznstudio/titanium/component/bundle/LockableInventoryBundle.java
++++ b/src/main/java/com/hrznstudio/titanium/component/bundle/LockableInventoryBundle.java
+@@ -24,7 +24,7 @@ import com.hrznstudio.titanium.nbthandler.INBTSerializable;
+ import com.hrznstudio.titanium.util.ItemStackSerialization;
+ import com.hrznstudio.titanium.util.LangUtil;
+ import net.minecraft.ChatFormatting;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.nbt.ListTag;
+ import net.minecraft.world.item.ItemStack;
+@@ -97,7 +97,7 @@ public class LockableInventoryBundle<T extends BasicTile & IComponentHarness> im
+     }
+ 
+     @Override
+-    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
++    public CompoundTag serializeNBT(HolderGetter.Provider provider) {
+         CompoundTag compoundNBT = new CompoundTag();
+         compoundNBT.put("Inventory", this.inventory.serializeNBT(provider));
+         compoundNBT.putBoolean("Locked", this.isLocked);
+@@ -110,7 +110,7 @@ public class LockableInventoryBundle<T extends BasicTile & IComponentHarness> im
+     }
+ 
+     @Override
+-    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
++    public void deserializeNBT(HolderGetter.Provider provider, CompoundTag nbt) {
+         this.inventory.deserializeNBT(provider, nbt.getCompoundOrEmpty("Inventory"));
+         this.isLocked = nbt.getBooleanOr("Locked", false);
+         ListTag list = (ListTag) nbt.get("Filter");
+diff --git a/src/main/java/com/hrznstudio/titanium/component/bundle/TankInteractionBundle.java b/src/main/java/com/hrznstudio/titanium/component/bundle/TankInteractionBundle.java
+index 8f2f563..12ef854 100644
+--- a/src/main/java/com/hrznstudio/titanium/component/bundle/TankInteractionBundle.java
++++ b/src/main/java/com/hrznstudio/titanium/component/bundle/TankInteractionBundle.java
+@@ -18,7 +18,7 @@ import com.hrznstudio.titanium.component.inventory.InventoryComponent;
+ import com.hrznstudio.titanium.component.progress.ProgressBarComponent;
+ import com.hrznstudio.titanium.container.addon.IContainerAddon;
+ import com.hrznstudio.titanium.nbthandler.INBTSerializable;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.world.item.DyeColor;
+ import net.minecraft.world.item.ItemStack;
+@@ -119,7 +119,7 @@ public class TankInteractionBundle<T extends BasicTile & IComponentHarness> impl
+     }
+ 
+     @Override
+-    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
++    public CompoundTag serializeNBT(HolderGetter.Provider provider) {
+         CompoundTag compoundNBT = new CompoundTag();
+         compoundNBT.put("Input", this.input.serializeNBT(provider));
+         compoundNBT.put("Output", this.output.serializeNBT(provider));
+@@ -128,7 +128,7 @@ public class TankInteractionBundle<T extends BasicTile & IComponentHarness> impl
+     }
+ 
+     @Override
+-    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
++    public void deserializeNBT(HolderGetter.Provider provider, CompoundTag nbt) {
+         this.input.deserializeNBT(provider, nbt.getCompoundOrEmpty("Input"));
+         this.output.deserializeNBT(provider, nbt.getCompoundOrEmpty("Output"));
+         this.bar.deserializeNBT(provider, nbt.getCompoundOrEmpty("Bar"));
+diff --git a/src/main/java/com/hrznstudio/titanium/component/energy/EnergyStorageComponent.java b/src/main/java/com/hrznstudio/titanium/component/energy/EnergyStorageComponent.java
+index bb53b5d..485491f 100644
+--- a/src/main/java/com/hrznstudio/titanium/component/energy/EnergyStorageComponent.java
++++ b/src/main/java/com/hrznstudio/titanium/component/energy/EnergyStorageComponent.java
+@@ -18,7 +18,7 @@ import com.hrznstudio.titanium.container.addon.IntReferenceHolderAddon;
+ import com.hrznstudio.titanium.container.referenceholder.FunctionReferenceHolder;
+ import com.hrznstudio.titanium.nbthandler.INBTSerializable;
+ import com.hrznstudio.titanium.util.ValueIOSerialization;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.neoforged.neoforge.transfer.energy.SimpleEnergyHandler;
+ 
+@@ -99,12 +99,12 @@ public class EnergyStorageComponent<T extends IComponentHarness> extends SimpleE
+     }
+ 
+     @Override
+-    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
++    public CompoundTag serializeNBT(HolderGetter.Provider provider) {
+         return ValueIOSerialization.save(provider, this);
+     }
+ 
+     @Override
+-    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
++    public void deserializeNBT(HolderGetter.Provider provider, CompoundTag nbt) {
+         ValueIOSerialization.load(provider, nbt, this);
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/component/fluid/FluidTankComponent.java b/src/main/java/com/hrznstudio/titanium/component/fluid/FluidTankComponent.java
+index 83f5211..3921af2 100644
+--- a/src/main/java/com/hrznstudio/titanium/component/fluid/FluidTankComponent.java
++++ b/src/main/java/com/hrznstudio/titanium/component/fluid/FluidTankComponent.java
+@@ -21,7 +21,7 @@ import com.hrznstudio.titanium.container.addon.IntArrayReferenceHolderAddon;
+ import com.hrznstudio.titanium.container.referenceholder.FluidTankReferenceHolder;
+ import com.hrznstudio.titanium.nbthandler.INBTSerializable;
+ import com.hrznstudio.titanium.util.ValueIOSerialization;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.neoforged.neoforge.fluids.FluidStack;
+ import net.neoforged.neoforge.transfer.fluid.FluidResource;
+@@ -165,12 +165,12 @@ public class FluidTankComponent<T extends IComponentHarness> extends FluidStacks
+     }
+ 
+     @Override
+-    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
++    public CompoundTag serializeNBT(HolderGetter.Provider provider) {
+         return ValueIOSerialization.save(provider, this);
+     }
+ 
+     @Override
+-    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
++    public void deserializeNBT(HolderGetter.Provider provider, CompoundTag nbt) {
+         ValueIOSerialization.load(provider, nbt, this);
+     }
+ 
+diff --git a/src/main/java/com/hrznstudio/titanium/component/fluid/SidedFluidTankComponent.java b/src/main/java/com/hrznstudio/titanium/component/fluid/SidedFluidTankComponent.java
+index 3eef51d..8d98335 100644
+--- a/src/main/java/com/hrznstudio/titanium/component/fluid/SidedFluidTankComponent.java
++++ b/src/main/java/com/hrznstudio/titanium/component/fluid/SidedFluidTankComponent.java
+@@ -20,7 +20,7 @@ import com.hrznstudio.titanium.util.FacingUtil;
+ import com.hrznstudio.titanium.util.ValueIOSerialization;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.world.item.DyeColor;
+ import net.minecraft.world.level.Level;
+@@ -46,7 +46,7 @@ public class SidedFluidTankComponent<T extends IComponentHarness> extends FluidT
+ 
+     public SidedFluidTankComponent(String name, int amount, int posX, int posY, int pos) {
+         super(name, amount, posX, posY);
+-        this.color = DyeColor.WHITE.getFireworkColor();
++        this.color = com.hrznstudio.titanium.component.progress.ProgressBarComponent.getDyeColorRgb(DyeColor.WHITE);
+         this.facingModes = new EnumMap<>(FacingUtil.Sideness.class);
+         this.pos = pos;
+         for (FacingUtil.Sideness facing : FacingUtil.Sideness.values()) {
+@@ -77,7 +77,7 @@ public class SidedFluidTankComponent<T extends IComponentHarness> extends FluidT
+     }
+ 
+     public SidedFluidTankComponent<T> setColor(DyeColor color) {
+-        this.color = color.getFireworkColor();
++        this.color = com.hrznstudio.titanium.component.progress.ProgressBarComponent.getDyeColorRgb(color);
+         return this;
+     }
+ 
+@@ -149,7 +149,7 @@ public class SidedFluidTankComponent<T extends IComponentHarness> extends FluidT
+         return addons;
+     }
+ 
+-    public FluidTankComponent<T> readFromNBT(HolderLookup.Provider provider, CompoundTag nbt) {
++    public FluidTankComponent<T> readFromNBT(HolderGetter.Provider provider, CompoundTag nbt) {
+         if (nbt.contains("FacingModes")) {
+             CompoundTag compound = nbt.getCompoundOrEmpty("FacingModes");
+             for (String face : compound.keySet()) {
+@@ -160,7 +160,7 @@ public class SidedFluidTankComponent<T extends IComponentHarness> extends FluidT
+         return this;
+     }
+ 
+-    public CompoundTag writeToNBT(HolderLookup.Provider provider, CompoundTag comp) {
++    public CompoundTag writeToNBT(HolderGetter.Provider provider, CompoundTag comp) {
+         CompoundTag nbt = ValueIOSerialization.save(provider, this);
+         CompoundTag compound = new CompoundTag();
+         for (FacingUtil.Sideness facing : facingModes.keySet()) {
+diff --git a/src/main/java/com/hrznstudio/titanium/component/inventory/InventoryComponent.java b/src/main/java/com/hrznstudio/titanium/component/inventory/InventoryComponent.java
+index e0b609f..89ed2b7 100644
+--- a/src/main/java/com/hrznstudio/titanium/component/inventory/InventoryComponent.java
++++ b/src/main/java/com/hrznstudio/titanium/component/inventory/InventoryComponent.java
+@@ -16,7 +16,7 @@ import com.hrznstudio.titanium.container.addon.IContainerAddon;
+ import com.hrznstudio.titanium.container.addon.IContainerAddonProvider;
+ import com.hrznstudio.titanium.container.addon.SlotContainerAddon;
+ import com.hrznstudio.titanium.util.ValueIOSerialization;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.world.item.DyeColor;
+ import net.minecraft.world.item.ItemStack;
+@@ -80,11 +80,11 @@ public class InventoryComponent<T extends IComponentHarness> extends ItemStacksR
+         this.slotVisiblePredicate = integer -> true;
+     }
+ 
+-    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
++    public CompoundTag serializeNBT(HolderGetter.Provider provider) {
+         return ValueIOSerialization.save(provider, this);
+     }
+ 
+-    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag tag) {
++    public void deserializeNBT(HolderGetter.Provider provider, CompoundTag tag) {
+         ValueIOSerialization.load(provider, tag, this);
+     }
+ 
+@@ -296,7 +296,7 @@ public class InventoryComponent<T extends IComponentHarness> extends ItemStacksR
+         if (!this.colorGuiEnabled) {
+             this.setColorGuiEnabled(true);
+         }
+-        this.slotToColorRenderMap.put(slot, new Color(color.getMapColor().col));
++        this.slotToColorRenderMap.put(slot, new Color(com.hrznstudio.titanium.component.progress.ProgressBarComponent.getDyeColorRgb(color)));
+         return this;
+     }
+ 
+diff --git a/src/main/java/com/hrznstudio/titanium/component/inventory/SidedInventoryComponent.java b/src/main/java/com/hrznstudio/titanium/component/inventory/SidedInventoryComponent.java
+index 7bb4b66..7032c34 100644
+--- a/src/main/java/com/hrznstudio/titanium/component/inventory/SidedInventoryComponent.java
++++ b/src/main/java/com/hrznstudio/titanium/component/inventory/SidedInventoryComponent.java
+@@ -19,7 +19,7 @@ import com.hrznstudio.titanium.util.FacingUtil;
+ import com.hrznstudio.titanium.util.ValueIOSerialization;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.world.item.DyeColor;
+ import net.minecraft.world.level.Level;
+@@ -45,7 +45,7 @@ public class SidedInventoryComponent<T extends IComponentHarness> extends Invent
+ 
+     public SidedInventoryComponent(String name, int xPos, int yPos, int size, int position) {
+         super(name, xPos, yPos, size);
+-        this.color = DyeColor.WHITE.getFireworkColor();
++        this.color = com.hrznstudio.titanium.component.progress.ProgressBarComponent.getDyeColorRgb(DyeColor.WHITE);
+         this.facingModes = new HashMap<>();
+         this.slotCache = new HashMap<>();
+         for (FacingUtil.Sideness value : FacingUtil.Sideness.values()) {
+@@ -78,7 +78,7 @@ public class SidedInventoryComponent<T extends IComponentHarness> extends Invent
+     }
+ 
+     public SidedInventoryComponent<T> setColor(DyeColor color) {
+-        this.color = color.getMapColor().col;
++        this.color = com.hrznstudio.titanium.component.progress.ProgressBarComponent.getDyeColorRgb(color);
+         return this;
+     }
+ 
+@@ -159,7 +159,7 @@ public class SidedInventoryComponent<T extends IComponentHarness> extends Invent
+         return this;
+     }
+ 
+-    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
++    public CompoundTag serializeNBT(HolderGetter.Provider provider) {
+         CompoundTag nbt = ValueIOSerialization.save(provider, this);
+         CompoundTag compound = new CompoundTag();
+         for (FacingUtil.Sideness facing : facingModes.keySet()) {
+@@ -169,7 +169,7 @@ public class SidedInventoryComponent<T extends IComponentHarness> extends Invent
+         return nbt;
+     }
+ 
+-    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
++    public void deserializeNBT(HolderGetter.Provider provider, CompoundTag nbt) {
+         ValueIOSerialization.load(provider, nbt, this);
+         if (nbt.contains("FacingModes")) {
+             CompoundTag compound = nbt.getCompoundOrEmpty("FacingModes");
+diff --git a/src/main/java/com/hrznstudio/titanium/component/progress/ProgressBarComponent.java b/src/main/java/com/hrznstudio/titanium/component/progress/ProgressBarComponent.java
+index 7d68fa2..3eb3678 100644
+--- a/src/main/java/com/hrznstudio/titanium/component/progress/ProgressBarComponent.java
++++ b/src/main/java/com/hrznstudio/titanium/component/progress/ProgressBarComponent.java
+@@ -23,7 +23,7 @@ import com.hrznstudio.titanium.nbthandler.INBTSerializable;
+ import com.hrznstudio.titanium.util.AssetUtil;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.Screen;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.world.item.DyeColor;
+ 
+@@ -355,7 +355,7 @@ public class ProgressBarComponent<T extends IComponentHarness> implements INBTSe
+     }
+ 
+     @Override
+-    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
++    public CompoundTag serializeNBT(HolderGetter.Provider provider) {
+         CompoundTag compound = new CompoundTag();
+         compound.putInt("Tick", progress);
+         compound.putInt("MaxProgress", maxProgress);
+@@ -363,7 +363,7 @@ public class ProgressBarComponent<T extends IComponentHarness> implements INBTSe
+     }
+ 
+     @Override
+-    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
++    public void deserializeNBT(HolderGetter.Provider provider, CompoundTag nbt) {
+         progress = nbt.getIntOr("Tick", 0);
+         maxProgress = nbt.getIntOr("MaxProgress", 0);
+     }
+@@ -476,10 +476,32 @@ public class ProgressBarComponent<T extends IComponentHarness> implements INBTSe
+         public abstract int getYSize(IAssetProvider provider);
+     }
+ 
++    public static int getDyeColorRgb(DyeColor color) {
++        return switch (color) {
++            case WHITE -> 0xF9FFFE;
++            case ORANGE -> 0xF9801D;
++            case MAGENTA -> 0xC74EBD;
++            case LIGHT_BLUE -> 0x3AB3DA;
++            case YELLOW -> 0xFED83D;
++            case LIME -> 0x80C71F;
++            case PINK -> 0xF38BAA;
++            case GRAY -> 0x474F52;
++            case LIGHT_GRAY -> 0x9D9D97;
++            case CYAN -> 0x169C9C;
++            case PURPLE -> 0x8932B8;
++            case BLUE -> 0x3C44AA;
++            case BROWN -> 0x835432;
++            case GREEN -> 0x5E7C16;
++            case RED -> 0xB02E26;
++            case BLACK -> 0x1D1D21;
++        };
++    }
++
+     public static float[] getTextureDiffuseColors(DyeColor color) {
+-        int $$6 = (color.getTextureDiffuseColor() & 0xFF0000) >> 16;
+-        int $$7 = (color.getTextureDiffuseColor() & 0xFF00) >> 8;
+-        int $$8 = (color.getTextureDiffuseColor() & 0xFF);
+-        return new float[]{(float)$$6 / 255.0F, (float)$$7 / 255.0F, (float)$$8 / 255.0F};
++        int rgb = getDyeColorRgb(color);
++        int r = (rgb & 0xFF0000) >> 16;
++        int g = (rgb & 0xFF00) >> 8;
++        int b = (rgb & 0xFF);
++        return new float[]{(float) r / 255.0F, (float) g / 255.0F, (float) b / 255.0F};
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/config/AnnotationConfigManager.java b/src/main/java/com/hrznstudio/titanium/config/AnnotationConfigManager.java
+index 253e555..4e9ba46 100644
+--- a/src/main/java/com/hrznstudio/titanium/config/AnnotationConfigManager.java
++++ b/src/main/java/com/hrznstudio/titanium/config/AnnotationConfigManager.java
+@@ -135,11 +135,11 @@ public class AnnotationConfigManager {
+         }
+ 
+         public static Type common(Class... classes) {
+-            return new Type(ModConfig.Type.COMMON, classes);
++            return new Type(ModConfig.Type.LOCAL, classes);
+         }
+ 
+         public static Type server(Class... classes) {
+-            return new Type(ModConfig.Type.SERVER, classes);
++            return new Type(ModConfig.Type.SYNCED, classes);
+         }
+ 
+         public static Type of(ModConfig.Type type, Class... classes) {
+diff --git a/src/main/java/com/hrznstudio/titanium/container/BasicAddonContainer.java b/src/main/java/com/hrznstudio/titanium/container/BasicAddonContainer.java
+index 642c4eb..5cbe0a0 100644
+--- a/src/main/java/com/hrznstudio/titanium/container/BasicAddonContainer.java
++++ b/src/main/java/com/hrznstudio/titanium/container/BasicAddonContainer.java
+@@ -127,7 +127,7 @@ public class BasicAddonContainer extends BasicInventoryContainer implements IObj
+ 
+     public int getTitleColorFromProvider() {
+         if (this.provider instanceof IScreenInfoProvider provider) return provider.getTitleColor();
+-        return ChatFormatting.DARK_GRAY.getColor();
++        return 0xFF555555;
+     }
+ 
+     public float getTitleXPos(float titleWidth, float screenWidth, float screenHeight, float guiWidth, float guiHeight) {
+diff --git a/src/main/java/com/hrznstudio/titanium/container/addon/UpdatableSlotItemHandler.java b/src/main/java/com/hrznstudio/titanium/container/addon/UpdatableSlotItemHandler.java
+index 6486fa7..ef855d2 100644
+--- a/src/main/java/com/hrznstudio/titanium/container/addon/UpdatableSlotItemHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/container/addon/UpdatableSlotItemHandler.java
+@@ -20,7 +20,7 @@ public class UpdatableSlotItemHandler extends ResourceHandlerSlot {
+     private final ItemStacksResourceHandler itemHandler;
+ 
+     public UpdatableSlotItemHandler(ItemStacksResourceHandler itemHandler, int index, int xPosition, int yPosition) {
+-        super(itemHandler, itemHandler::set, index, xPosition, yPosition);
++        super(itemHandler, itemHandler::set, index, xPosition, yPosition, Section.CONTAINER);
+         this.itemHandler = itemHandler;
+         this.enabled = true;
+     }
+diff --git a/src/main/java/com/hrznstudio/titanium/container/impl/DisableableItemHandlerSlot.java b/src/main/java/com/hrznstudio/titanium/container/impl/DisableableItemHandlerSlot.java
+index 317ceb6..43efa28 100644
+--- a/src/main/java/com/hrznstudio/titanium/container/impl/DisableableItemHandlerSlot.java
++++ b/src/main/java/com/hrznstudio/titanium/container/impl/DisableableItemHandlerSlot.java
+@@ -22,7 +22,7 @@ public class DisableableItemHandlerSlot extends ResourceHandlerSlot {
+     }
+ 
+     public DisableableItemHandlerSlot(ItemStacksResourceHandler itemHandler, int index, int xPosition, int yPosition, BooleanSupplier isDisabled) {
+-        super(itemHandler, itemHandler::set, index, xPosition, yPosition);
++        super(itemHandler, itemHandler::set, index, xPosition, yPosition, Section.CONTAINER);
+         this.isDisabled = isDisabled;
+     }
+ 
+diff --git a/src/main/java/com/hrznstudio/titanium/container/impl/DisableableSlot.java b/src/main/java/com/hrznstudio/titanium/container/impl/DisableableSlot.java
+index ee92720..ce5fa1b 100644
+--- a/src/main/java/com/hrznstudio/titanium/container/impl/DisableableSlot.java
++++ b/src/main/java/com/hrznstudio/titanium/container/impl/DisableableSlot.java
+@@ -23,7 +23,7 @@ public class DisableableSlot extends Slot {
+     }
+ 
+     public DisableableSlot(Container inventoryIn, int index, int xPosition, int yPosition, BooleanSupplier isDisabled) {
+-        super(inventoryIn, index, xPosition, yPosition);
++        super(inventoryIn, index, xPosition, yPosition, Section.CONTAINER);
+         this.isDisabled = isDisabled;
+     }
+ 
+diff --git a/src/main/java/com/hrznstudio/titanium/datagenerator/loot/TitaniumLootTableProvider.java b/src/main/java/com/hrznstudio/titanium/datagenerator/loot/TitaniumLootTableProvider.java
+index b6f5e74..5d3b24f 100644
+--- a/src/main/java/com/hrznstudio/titanium/datagenerator/loot/TitaniumLootTableProvider.java
++++ b/src/main/java/com/hrznstudio/titanium/datagenerator/loot/TitaniumLootTableProvider.java
+@@ -8,14 +8,14 @@
+ package com.hrznstudio.titanium.datagenerator.loot;
+ 
+ import com.hrznstudio.titanium.datagenerator.loot.block.BasicBlockLootTables;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.WritableRegistry;
+ import net.minecraft.data.DataGenerator;
+ import net.minecraft.data.loot.LootTableProvider;
+ import net.minecraft.util.ProblemReporter;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.storage.loot.LootTable;
+-import net.minecraft.world.level.storage.loot.ValidationContextSource;
++import net.minecraft.data.loot.LootTableSubProvider;
+ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+ 
+ import java.util.ArrayList;
+@@ -28,23 +28,12 @@ import java.util.function.Supplier;
+ public class TitaniumLootTableProvider extends LootTableProvider {
+     private final Supplier<List<Block>> blocksToProcess;
+ 
+-    public TitaniumLootTableProvider(DataGenerator dataGenerator, Supplier<List<Block>> blocks, CompletableFuture<HolderLookup.Provider> providerCompletableFuture) {
+-        super(dataGenerator.getPackOutput(), new HashSet<>(), new ArrayList<>(), providerCompletableFuture);
++    public TitaniumLootTableProvider(DataGenerator dataGenerator, Supplier<List<Block>> blocks, CompletableFuture<HolderGetter.Provider> providerCompletableFuture) {
++        super(new HashSet<>(), Collections.singletonList(new SubProviderEntry(context -> new BasicBlockLootTables(blocks, context), LootContextParamSets.BLOCK)));
+         this.blocksToProcess = blocks;
+     }
+ 
+-    @Override
+-    public List<SubProviderEntry> getTables() {
+-        return Collections.singletonList(
+-            new SubProviderEntry(this::createBlockLootTables, LootContextParamSets.BLOCK)
+-        );
+-    }
+-
+-    protected BasicBlockLootTables createBlockLootTables(HolderLookup.Provider prov) {
++    protected BasicBlockLootTables createBlockLootTables(LootTableSubProvider.Context prov) {
+         return new BasicBlockLootTables(blocksToProcess, prov);
+     }
+-
+-    @Override
+-    protected void validate(WritableRegistry<LootTable> writableregistry, ValidationContextSource validationcontext, ProblemReporter.Collector problemreporter$collector) {
+-    }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/datagenerator/loot/block/BasicBlockLootTables.java b/src/main/java/com/hrznstudio/titanium/datagenerator/loot/block/BasicBlockLootTables.java
+index feb2019..63cbb3d 100644
+--- a/src/main/java/com/hrznstudio/titanium/datagenerator/loot/block/BasicBlockLootTables.java
++++ b/src/main/java/com/hrznstudio/titanium/datagenerator/loot/block/BasicBlockLootTables.java
+@@ -7,7 +7,7 @@
+ 
+ package com.hrznstudio.titanium.datagenerator.loot.block;
+ 
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.data.loot.BlockLootSubProvider;
+ import net.minecraft.world.flag.FeatureFlags;
+ import net.minecraft.world.level.ItemLike;
+@@ -15,7 +15,8 @@ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.storage.loot.LootPool;
+ import net.minecraft.world.level.storage.loot.LootTable;
+ import net.minecraft.world.level.storage.loot.entries.LootItem;
+-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
++import net.minecraft.world.level.storage.loot.providers.number.ints.ConstantValue;
++import net.minecraft.data.loot.LootTableSubProvider;
+ 
+ import java.util.HashSet;
+ import java.util.List;
+@@ -24,7 +25,7 @@ import java.util.function.Supplier;
+ public class BasicBlockLootTables extends BlockLootSubProvider {
+     private final Supplier<List<Block>> blocksToProcess;
+ 
+-    public BasicBlockLootTables(Supplier<List<Block>> blocksToProcess, HolderLookup.Provider provider) {
++    public BasicBlockLootTables(Supplier<List<Block>> blocksToProcess, LootTableSubProvider.Context provider) {
+         super(new HashSet<>(), FeatureFlags.REGISTRY.allFlags(), provider);
+         this.blocksToProcess = blocksToProcess;
+     }
+@@ -37,7 +38,7 @@ public class BasicBlockLootTables extends BlockLootSubProvider {
+     public LootTable.Builder droppingSelf(ItemLike itemProvider) {
+         return LootTable.lootTable()
+             .withPool(applyExplosionCondition(itemProvider, LootPool.lootPool()
+-                .setRolls(ConstantValue.exactly(1))
++                .setRolls(net.minecraft.core.Holder.direct(new ConstantValue(1)))
+                 .add(LootItem.lootTableItem(itemProvider))));
+     }
+ 
+diff --git a/src/main/java/com/hrznstudio/titanium/datagenerator/model/BlockItemModelGeneratorProvider.java b/src/main/java/com/hrznstudio/titanium/datagenerator/model/BlockItemModelGeneratorProvider.java
+index 5787782..8feb841 100644
+--- a/src/main/java/com/hrznstudio/titanium/datagenerator/model/BlockItemModelGeneratorProvider.java
++++ b/src/main/java/com/hrznstudio/titanium/datagenerator/model/BlockItemModelGeneratorProvider.java
+@@ -49,7 +49,7 @@ public class BlockItemModelGeneratorProvider implements DataProvider {
+ 
+     @Override
+     public CompletableFuture<?> run(@Nonnull CachedOutput cache) {
+-        Path path = this.generator.getPackOutput().getOutputFolder();
++        Path path = this.generator.getOutputFolder();
+         Path output = path.resolve("assets/" + modid + "/models/item/");
+         try {
+             Files.createDirectories(output);
+diff --git a/src/main/java/com/hrznstudio/titanium/filter/ItemStackFilter.java b/src/main/java/com/hrznstudio/titanium/filter/ItemStackFilter.java
+index e501543..80c4791 100644
+--- a/src/main/java/com/hrznstudio/titanium/filter/ItemStackFilter.java
++++ b/src/main/java/com/hrznstudio/titanium/filter/ItemStackFilter.java
+@@ -13,7 +13,7 @@ import com.hrznstudio.titanium.api.filter.FilterSlot;
+ import com.hrznstudio.titanium.api.filter.IFilter;
+ import com.hrznstudio.titanium.client.screen.addon.ItemstackFilterScreenAddon;
+ import com.hrznstudio.titanium.util.ItemStackSerialization;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.world.item.ItemStack;
+ 
+@@ -100,7 +100,7 @@ public class ItemStackFilter implements IFilter<ItemStack> {
+     }
+ 
+     @Override
+-    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
++    public CompoundTag serializeNBT(HolderGetter.Provider provider) {
+         CompoundTag compoundNBT = new CompoundTag();
+         compoundNBT.putInt("Pointer", pointer);
+         CompoundTag filter = new CompoundTag();
+@@ -114,7 +114,7 @@ public class ItemStackFilter implements IFilter<ItemStack> {
+     }
+ 
+     @Override
+-    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
++    public void deserializeNBT(HolderGetter.Provider provider, CompoundTag nbt) {
+         pointer = nbt.getIntOr("Pointer", 0);
+         CompoundTag filter = nbt.getCompoundOrEmpty("Filter");
+         for (FilterSlot<ItemStack> filterSlot : this.filter) {
+diff --git a/src/main/java/com/hrznstudio/titanium/fluid/ClientFluidTypeExtensions.java b/src/main/java/com/hrznstudio/titanium/fluid/ClientFluidTypeExtensions.java
+index ce6f97c..ae20424 100644
+--- a/src/main/java/com/hrznstudio/titanium/fluid/ClientFluidTypeExtensions.java
++++ b/src/main/java/com/hrznstudio/titanium/fluid/ClientFluidTypeExtensions.java
+@@ -82,8 +82,8 @@ public class ClientFluidTypeExtensions implements TitaniumFluidRenderProperties
+             }
+ 
+             @Override
+-            public int colorAsStack(FluidStack stack) {
+-                return getTintColor(stack);
++            public <T extends net.minecraft.core.TypedInstance<net.minecraft.world.level.material.Fluid> & net.minecraft.core.component.DataComponentGetter> int colorAsStack(T stack) {
++                return getTintColor(new FluidStack(stack.typeHolder(), 1000));
+             }
+         };
+     }
+diff --git a/src/main/java/com/hrznstudio/titanium/fluid/TitaniumFluid.java b/src/main/java/com/hrznstudio/titanium/fluid/TitaniumFluid.java
+index b6a2788..56e251d 100644
+--- a/src/main/java/com/hrznstudio/titanium/fluid/TitaniumFluid.java
++++ b/src/main/java/com/hrznstudio/titanium/fluid/TitaniumFluid.java
+@@ -23,7 +23,8 @@ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.material.FlowingFluid;
+ import net.minecraft.world.level.material.Fluid;
+ import net.minecraft.world.level.material.FluidState;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.minecraft.resources.ResourceKey;
++import net.minecraft.core.registries.Registries;
+ 
+ import javax.annotation.Nonnull;
+ import javax.annotation.ParametersAreNonnullByDefault;
+@@ -32,19 +33,20 @@ public class TitaniumFluid extends FlowingFluid {
+         private final TitaniumFluidInstance titaniumFluidInstance;
+ 
+     public TitaniumFluid(TitaniumFluidInstance titaniumFluidInstance) {
++        super(Fluid.Properties.of());
+         this.titaniumFluidInstance = titaniumFluidInstance;
+     }
+ 
+     @Override
+     @Nonnull
+-    public Fluid getFlowing() {
+-        return titaniumFluidInstance.getFlowingFluid().get();
++    public FluidState getFlowing(int level) {
++        return titaniumFluidInstance.getFlowingFluid().get().defaultFluidState().setValue(LEVEL, level);
+     }
+ 
+     @Override
+     @Nonnull
+-    public Fluid getSource() {
+-        return titaniumFluidInstance.getSourceFluid().get();
++    public FluidState getSource() {
++        return titaniumFluidInstance.getSourceFluid().get().defaultFluidState();
+     }
+ 
+     @Override
+@@ -72,14 +74,14 @@ public class TitaniumFluid extends FlowingFluid {
+ 
+     @Override
+     @Nonnull
+-    public Item getBucket() {
+-        return titaniumFluidInstance.getBucketFluid().get();
++    public ResourceKey<Item> getBucket() {
++        return ResourceKey.create(Registries.ITEM, titaniumFluidInstance.getBucketFluid().getId());
+     }
+ 
+     @Override
+     @ParametersAreNonnullByDefault
+-    protected boolean canBeReplacedWith(FluidState p_215665_1_, BlockGetter p_215665_2_, BlockPos p_215665_3_, Fluid p_215665_4_, Direction p_215665_5_) {
+-        return p_215665_5_ == Direction.DOWN && !p_215665_4_.is(FluidTags.WATER);
++    protected boolean canBeReplacedWith(FluidState state, BlockGetter level, BlockPos pos, FluidState other, Direction dir) {
++        return dir == Direction.DOWN && !other.getType().builtInRegistryHolder().is(FluidTags.WATER);
+     }
+ 
+     @Override
+@@ -108,16 +110,10 @@ public class TitaniumFluid extends FlowingFluid {
+         return 0;
+     }
+ 
+-    @Override
+     public boolean isSame(Fluid fluidIn) {
+         return fluidIn == titaniumFluidInstance.getFlowingFluid().get() || fluidIn == titaniumFluidInstance.getSourceFluid().get();
+     }
+ 
+-    @Override
+-    public FluidType getFluidType() {
+-        return titaniumFluidInstance.getFluidType().get();
+-    }
+-
+     public static class Flowing extends TitaniumFluid {
+         {
+             registerDefaultState(getStateDefinition().any().setValue(LEVEL, 7));
+@@ -130,7 +126,6 @@ public class TitaniumFluid extends FlowingFluid {
+         @Override
+         protected void createFluidStateDefinition(StateDefinition.Builder<Fluid, FluidState> builder) {
+             super.createFluidStateDefinition(builder);
+-            builder.add(LEVEL);
+         }
+ 
+         @Override
+diff --git a/src/main/java/com/hrznstudio/titanium/fluid/TitaniumFluidInstance.java b/src/main/java/com/hrznstudio/titanium/fluid/TitaniumFluidInstance.java
+index 0c72fd8..0023b6d 100644
+--- a/src/main/java/com/hrznstudio/titanium/fluid/TitaniumFluidInstance.java
++++ b/src/main/java/com/hrznstudio/titanium/fluid/TitaniumFluidInstance.java
+@@ -15,13 +15,12 @@ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.Items;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.LiquidBlock;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.material.FlowingFluid;
+ import net.minecraft.world.level.material.Fluid;
+ import net.minecraft.world.level.material.MapColor;
+ import net.minecraft.world.level.material.PushReaction;
+-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+-import net.neoforged.neoforge.fluids.FluidType;
++import net.neoforged.neoforge.client.extensions.common.IClientFluidExtensions;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ import net.neoforged.neoforge.registries.NeoForgeRegistries;
+ 
+@@ -32,32 +31,25 @@ import java.util.concurrent.CopyOnWriteArrayList;
+ public class TitaniumFluidInstance {
+     private static final List<TitaniumFluidInstance> INSTANCES = new CopyOnWriteArrayList<>();
+ 
+-    private DeferredHolder<FluidType, FluidType> fluidType;
+     private DeferredHolder<Fluid, Fluid> flowingFluid;
+     private DeferredHolder<Fluid, Fluid> sourceFluid;
+     private DeferredHolder<Item, Item> bucketFluid;
+     private DeferredHolder<Block, Block> blockFluid;
+     private final String fluid;
+-    private final IClientFluidTypeExtensions renderProperties;
++    private final IClientFluidExtensions renderProperties;
+ 
+-    public TitaniumFluidInstance(DeferredRegistryHelper helper, String fluid, FluidType.Properties fluidTypeProperties, IClientFluidTypeExtensions renderProperties, @Nullable TitaniumTab group) {
++    public TitaniumFluidInstance(DeferredRegistryHelper helper, String fluid, Fluid.Properties fluidProperties, IClientFluidExtensions renderProperties, @Nullable TitaniumTab group) {
+         this.fluid = fluid;
+         this.renderProperties = renderProperties;
+         INSTANCES.add(this);
+         this.sourceFluid = helper.registerGeneric(Registries.FLUID, fluid, () -> new TitaniumFluid.Source(this));
+         this.flowingFluid = helper.registerGeneric(Registries.FLUID, fluid + "_flowing", () -> new TitaniumFluid.Flowing(this));
+-        this.fluidType = helper.registerGeneric(NeoForgeRegistries.Keys.FLUID_TYPES, fluid, () -> new FluidType(fluidTypeProperties) {
+-        });
+         this.bucketFluid = helper.registerGeneric(Registries.ITEM, fluid + "_bucket", () -> {
+             var item = new BucketItem(this.sourceFluid.get(), DeferredRegistryHelper.applyItemRegistrationId(new Item.Properties()).craftRemainder(Items.BUCKET).stacksTo(1));
+             if (group != null) group.getTabList().add(item);
+             return item;
+         });
+-        this.blockFluid = helper.registerGeneric(Registries.BLOCK, fluid, () -> new LiquidBlock((FlowingFluid) sourceFluid.get(), DeferredRegistryHelper.applyBlockRegistrationId(Block.Properties.of()).mapColor(MapColor.WATER).replaceable().noCollision().strength(100.0F).pushReaction(PushReaction.DESTROY).noLootTable().liquid().sound(SoundType.EMPTY)));
+-    }
+-
+-    public DeferredHolder<FluidType, FluidType> getFluidType() {
+-        return fluidType;
++        this.blockFluid = helper.registerGeneric(Registries.BLOCK, fluid, () -> new LiquidBlock((FlowingFluid) sourceFluid.get(), DeferredRegistryHelper.applyBlockRegistrationId(Block.Properties.of()).mapColor(MapColor.WATER).replaceable().noCollision().strength(100.0F).pushReaction(PushReaction.POPPED).noLootTable().liquid()));
+     }
+     public DeferredHolder<Fluid, Fluid>  getFlowingFluid() {
+         return flowingFluid;
+@@ -83,7 +75,7 @@ public class TitaniumFluidInstance {
+         return List.copyOf(INSTANCES);
+     }
+ 
+-    public IClientFluidTypeExtensions getRenderProperties() {
++    public IClientFluidExtensions getRenderProperties() {
+         return renderProperties;
+     }
+ 
+diff --git a/src/main/java/com/hrznstudio/titanium/fluid/TitaniumFluidRenderProperties.java b/src/main/java/com/hrznstudio/titanium/fluid/TitaniumFluidRenderProperties.java
+index 25f2744..7124346 100644
+--- a/src/main/java/com/hrznstudio/titanium/fluid/TitaniumFluidRenderProperties.java
++++ b/src/main/java/com/hrznstudio/titanium/fluid/TitaniumFluidRenderProperties.java
+@@ -8,7 +8,7 @@
+ package com.hrznstudio.titanium.fluid;
+ 
+ import net.minecraft.resources.Identifier;
+-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
++import net.neoforged.neoforge.client.extensions.common.IClientFluidExtensions;
+ import net.neoforged.neoforge.client.fluid.FluidTintSource;
+ 
+ import javax.annotation.Nullable;
+@@ -17,9 +17,9 @@ import javax.annotation.Nullable;
+  * Client properties for a Titanium fluid.
+  *
+  * <p>Fluid model textures and tint are registered through the NeoForge fluid model API, while this interface's
+- * {@link IClientFluidTypeExtensions} methods are registered separately for camera overlay and fog behavior.</p>
++ * {@link IClientFluidExtensions} methods are registered separately for camera overlay and fog behavior.</p>
+  */
+-public interface TitaniumFluidRenderProperties extends IClientFluidTypeExtensions {
++public interface TitaniumFluidRenderProperties extends IClientFluidExtensions {
+     Identifier getStillTexture();
+ 
+     Identifier getFlowingTexture();
+diff --git a/src/main/java/com/hrznstudio/titanium/item/BasicItem.java b/src/main/java/com/hrznstudio/titanium/item/BasicItem.java
+index 7319a2b..a293835 100644
+--- a/src/main/java/com/hrznstudio/titanium/item/BasicItem.java
++++ b/src/main/java/com/hrznstudio/titanium/item/BasicItem.java
+@@ -18,7 +18,7 @@ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.TooltipFlag;
+ import net.minecraft.world.item.component.TooltipDisplay;
+ import org.apache.commons.lang3.StringUtils;
+-import org.lwjgl.glfw.GLFW;
++import com.mojang.blaze3d.platform.InputConstants;
+ 
+ import javax.annotation.Nonnull;
+ import javax.annotation.Nullable;
+@@ -74,9 +74,9 @@ public class BasicItem extends Item {
+     }
+ 
+     public enum Key implements StringRepresentable {
+-        SHIFT(GLFW.GLFW_KEY_RIGHT_SHIFT, GLFW.GLFW_KEY_LEFT_SHIFT),
+-        CTRL(GLFW.GLFW_KEY_RIGHT_CONTROL, GLFW.GLFW_KEY_LEFT_CONTROL),
+-        ALT(GLFW.GLFW_KEY_RIGHT_ALT, GLFW.GLFW_KEY_LEFT_ALT);
++        SHIFT(InputConstants.KEY_RSHIFT, InputConstants.KEY_LSHIFT),
++        CTRL(InputConstants.KEY_RCONTROL, InputConstants.KEY_LCONTROL),
++        ALT(InputConstants.KEY_RALT, InputConstants.KEY_LALT);
+ 
+         final String name;
+         final int[] keys;
+@@ -88,7 +88,7 @@ public class BasicItem extends Item {
+ 
+         public boolean isDown() {
+             for (int key : keys)
+-                if (GLFW.glfwGetKey(Minecraft.getInstance().getWindow().handle(), key) == GLFW.GLFW_PRESS) //Main windows
++                if (InputConstants.isKeyDown(key))
+                     return true;
+             return false;
+         }
+diff --git a/src/main/java/com/hrznstudio/titanium/json/JsonLoader.java b/src/main/java/com/hrznstudio/titanium/json/JsonLoader.java
+index 9bfd8ba..30ced5c 100644
+--- a/src/main/java/com/hrznstudio/titanium/json/JsonLoader.java
++++ b/src/main/java/com/hrznstudio/titanium/json/JsonLoader.java
+@@ -14,7 +14,7 @@ import net.minecraft.resources.FileToIdConverter;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.server.packs.resources.ResourceManager;
+ import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
+-import net.minecraft.util.Tuple;
++import java.util.Map;
+ import net.minecraft.util.profiling.ProfilerFiller;
+ import org.apache.logging.log4j.Logger;
+ 
+@@ -61,8 +61,8 @@ public class JsonLoader<T> extends SimplePreparableReloadListener<Map<Identifier
+         director.clear();
+         ts.entrySet()
+             .parallelStream()
+-            .map(entry -> new Tuple<>(entry.getKey(), jsonProvider.provide(entry.getKey(), entry.getValue().getAsJsonObject())))
+-            .forEach(tuple -> director.put(tuple.getA(), tuple.getB()));
++            .map(entry -> Map.entry(entry.getKey(), jsonProvider.provide(entry.getKey(), entry.getValue().getAsJsonObject())))
++            .forEach(entry -> director.put(entry.getKey(), entry.getValue()));
+         logger.info("Loaded " + ts.size() + " " + type);
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/INBTSerializable.java b/src/main/java/com/hrznstudio/titanium/nbthandler/INBTSerializable.java
+index 5f88fb2..3a8c07e 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/INBTSerializable.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/INBTSerializable.java
+@@ -7,7 +7,7 @@
+ 
+ package com.hrznstudio.titanium.nbthandler;
+ 
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.Tag;
+ 
+ /**
+@@ -19,7 +19,7 @@ import net.minecraft.nbt.Tag;
+  */
+ public interface INBTSerializable<T extends Tag> {
+ 
+-    T serializeNBT(HolderLookup.Provider provider);
++    T serializeNBT(HolderGetter.Provider provider);
+ 
+-    void deserializeNBT(HolderLookup.Provider provider, T nbt);
++    void deserializeNBT(HolderGetter.Provider provider, T nbt);
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/NBTManager.java b/src/main/java/com/hrznstudio/titanium/nbthandler/NBTManager.java
+index 960c3d2..589db00 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/NBTManager.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/NBTManager.java
+@@ -11,7 +11,7 @@ import com.google.common.collect.Lists;
+ import com.hrznstudio.titanium.annotation.Save;
+ import com.hrznstudio.titanium.api.INBTHandler;
+ import com.hrznstudio.titanium.nbthandler.data.*;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ 
+@@ -117,7 +117,7 @@ public class NBTManager {
+      * @param entity   The tile entity instance.
+      * @param compound The NBTTagCompound to save the values.
+      */
+-    public void readTileEntity(BlockEntity entity, HolderLookup.Provider provider, CompoundTag compound) {
++    public void readTileEntity(BlockEntity entity, HolderGetter.Provider provider, CompoundTag compound) {
+         if (tileFieldList.containsKey(entity.getClass())) {
+             for (Field field : tileFieldList.get(entity.getClass())) {
+                 Save save = field.getAnnotation(Save.class);
+@@ -167,7 +167,7 @@ public class NBTManager {
+      * @param value    The value to store in the NBTTagCompound.
+      * @return the modified NBTTagCompound.
+      */
+-    private CompoundTag handleNBTWrite(HolderLookup.Provider provider, CompoundTag compound, String name, Object value, Field field) {
++    private CompoundTag handleNBTWrite(HolderGetter.Provider provider, CompoundTag compound, String name, Object value, Field field) {
+         for (INBTHandler handler : handlerList) {
+             if (handler.isClassValid(value == null ? field.getType() : value.getClass())) {
+                 if (handler.storeToNBT(provider, compound, name, value)) return compound;
+@@ -184,7 +184,7 @@ public class NBTManager {
+      * @param value    The current value.
+      * @return
+      */
+-    private Object handleNBTRead(HolderLookup.Provider provider, CompoundTag compound, String name, @Nullable Object value, Field field) {
++    private Object handleNBTRead(HolderGetter.Provider provider, CompoundTag compound, String name, @Nullable Object value, Field field) {
+         for (INBTHandler handler : handlerList) {
+             if (handler.isClassValid(value == null ? field.getType() : value.getClass())) {
+                 if (!compound.contains(name)) continue;
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/BlockPosNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/BlockPosNBTHandler.java
+index e5bca9e..b9025bf 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/BlockPosNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/BlockPosNBTHandler.java
+@@ -10,7 +10,7 @@ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ 
+ import javax.annotation.Nonnull;
+@@ -24,13 +24,13 @@ public class BlockPosNBTHandler implements INBTHandler<BlockPos> {
+     }
+ 
+     @Override
+-    public boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull BlockPos object) {
++    public boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull BlockPos object) {
+         compound.putLong(name, object.asLong());
+         return false;
+     }
+ 
+     @Override
+-    public BlockPos readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable BlockPos current) {
++    public BlockPos readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable BlockPos current) {
+         return compound.contains(name) ? BlockPos.of(compound.getLongOr(name, 0L)) : current;
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/BooleanNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/BooleanNBTHandler.java
+index c398153..14cad04 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/BooleanNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/BooleanNBTHandler.java
+@@ -9,7 +9,7 @@ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+ import com.hrznstudio.titanium.util.Unboxing;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ 
+ import javax.annotation.Nonnull;
+@@ -23,13 +23,13 @@ public class BooleanNBTHandler implements INBTHandler<Boolean> {
+     }
+ 
+     @Override
+-    public boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull Boolean object) {
++    public boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull Boolean object) {
+         compound.putBoolean(name, object);
+         return true;
+     }
+ 
+     @Override
+-    public Boolean readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable Boolean currentValue) {
++    public Boolean readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable Boolean currentValue) {
+         return compound.contains(name) ? compound.getBooleanOr(name, false) : Unboxing.safelyUnbox(currentValue);
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/DoubleNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/DoubleNBTHandler.java
+index 9e21e1c..229c251 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/DoubleNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/DoubleNBTHandler.java
+@@ -9,7 +9,7 @@ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+ import com.hrznstudio.titanium.util.Unboxing;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ 
+ import javax.annotation.Nonnull;
+@@ -23,13 +23,13 @@ public class DoubleNBTHandler implements INBTHandler<Double> {
+     }
+ 
+     @Override
+-    public boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull Double object) {
++    public boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull Double object) {
+         compound.putDouble(name, object);
+         return true;
+     }
+ 
+     @Override
+-    public Double readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable Double currentValue) {
++    public Double readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable Double currentValue) {
+         return compound.contains(name) ? compound.getDoubleOr(name, 0.0D) : Unboxing.safelyUnbox(currentValue);
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/EnumNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/EnumNBTHandler.java
+index e3676c9..98f377f 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/EnumNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/EnumNBTHandler.java
+@@ -8,7 +8,7 @@
+ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ 
+ import javax.annotation.Nonnull;
+@@ -20,13 +20,13 @@ public abstract class EnumNBTHandler<E extends Enum<E>> implements INBTHandler<E
+     protected abstract E getFromId(int id);
+ 
+     @Override
+-    public final boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull E object) {
++    public final boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull E object) {
+         compound.putInt(name, getIdFrom(object));
+         return true;
+     }
+ 
+     @Override
+-    public final E readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable E currentValue) {
++    public final E readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable E currentValue) {
+         return compound.contains(name) ? getFromId(compound.getIntOr(name, 0)) : currentValue;
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/FloatNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/FloatNBTHandler.java
+index 99a00a2..d1796c8 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/FloatNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/FloatNBTHandler.java
+@@ -9,7 +9,7 @@ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+ import com.hrznstudio.titanium.util.Unboxing;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ 
+ import javax.annotation.Nonnull;
+@@ -22,13 +22,13 @@ public class FloatNBTHandler implements INBTHandler<Float> {
+     }
+ 
+     @Override
+-    public boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull Float object) {
++    public boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull Float object) {
+         compound.putFloat(name, object);
+         return true;
+     }
+ 
+     @Override
+-    public Float readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable Float currentValue) {
++    public Float readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable Float currentValue) {
+         return compound.contains(name) ? compound.getFloatOr(name, 0.0F) : Unboxing.safelyUnbox(currentValue);
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/IntegerNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/IntegerNBTHandler.java
+index 13182de..1273e45 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/IntegerNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/IntegerNBTHandler.java
+@@ -9,7 +9,7 @@ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+ import com.hrznstudio.titanium.util.Unboxing;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ 
+ import javax.annotation.Nonnull;
+@@ -37,7 +37,7 @@ public class IntegerNBTHandler implements INBTHandler<Integer> {
+      * @return true if the Object was successfully stored in the NBT
+      */
+     @Override
+-    public boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull Integer object) {
++    public boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull Integer object) {
+         compound.putInt(name, object);
+         return true;
+     }
+@@ -50,7 +50,7 @@ public class IntegerNBTHandler implements INBTHandler<Integer> {
+      * @return The object if it was successfully stored or null if it wasn't giving the next handlers a chance to store the value.
+      */
+     @Override
+-    public Integer readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable Integer current) {
++    public Integer readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable Integer current) {
+         return compound.contains(name) ? compound.getIntOr(name, 0) : Unboxing.safelyUnbox(current);
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/ItemStackHandlerNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/ItemStackHandlerNBTHandler.java
+index e06297b..91a82e0 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/ItemStackHandlerNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/ItemStackHandlerNBTHandler.java
+@@ -10,7 +10,7 @@ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+ import com.hrznstudio.titanium.util.ValueIOSerialization;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+ 
+@@ -24,13 +24,13 @@ public class ItemStackHandlerNBTHandler implements INBTHandler<ItemStacksResourc
+     }
+ 
+     @Override
+-    public boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull ItemStacksResourceHandler object) {
++    public boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull ItemStacksResourceHandler object) {
+         compound.put(name, ValueIOSerialization.save(provider, object));
+         return true;
+     }
+ 
+     @Override
+-    public ItemStacksResourceHandler readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable ItemStacksResourceHandler current) {
++    public ItemStacksResourceHandler readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable ItemStacksResourceHandler current) {
+         if (compound.contains(name)) {
+             if (current == null) current = new ItemStacksResourceHandler(1);
+             ValueIOSerialization.load(provider, compound.getCompoundOrEmpty(name), current);
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/ItemStackNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/ItemStackNBTHandler.java
+index 72710f8..9a95c44 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/ItemStackNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/ItemStackNBTHandler.java
+@@ -9,7 +9,7 @@ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+ import com.hrznstudio.titanium.util.ItemStackSerialization;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.world.item.ItemStack;
+ 
+@@ -23,13 +23,13 @@ public class ItemStackNBTHandler implements INBTHandler<ItemStack> {
+     }
+ 
+     @Override
+-    public boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull ItemStack object) {
++    public boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull ItemStack object) {
+         compound.put(name, ItemStackSerialization.save(provider, object));
+         return true;
+     }
+ 
+     @Override
+-    public ItemStack readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable ItemStack currentValue) {
++    public ItemStack readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable ItemStack currentValue) {
+         return com.hrznstudio.titanium.util.ItemStackSerialization.load(provider, compound.getCompoundOrEmpty(name));
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/LongNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/LongNBTHandler.java
+index 8811521..d420bc5 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/LongNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/LongNBTHandler.java
+@@ -9,7 +9,7 @@ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+ import com.hrznstudio.titanium.util.Unboxing;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ 
+ import javax.annotation.Nonnull;
+@@ -37,7 +37,7 @@ public class LongNBTHandler implements INBTHandler<Long> {
+      * @return true if the Object was successfully stored in the NBT
+      */
+     @Override
+-    public boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull Long object) {
++    public boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull Long object) {
+         compound.putLong(name, object);
+         return true;
+     }
+@@ -50,7 +50,7 @@ public class LongNBTHandler implements INBTHandler<Long> {
+      * @return The object if it was successfully stored or null if it wasn't giving the next handlers a chance to store the value.
+      */
+     @Override
+-    public Long readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable Long current) {
++    public Long readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable Long current) {
+         return compound.contains(name) ? compound.getLongOr(name, 0L) : Unboxing.safelyUnbox(current);
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/NBTSerializableNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/NBTSerializableNBTHandler.java
+index 0106ee5..804f5c4 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/NBTSerializableNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/NBTSerializableNBTHandler.java
+@@ -9,7 +9,7 @@ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+ import com.hrznstudio.titanium.nbthandler.INBTSerializable;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ 
+ import javax.annotation.Nonnull;
+@@ -23,13 +23,13 @@ public class NBTSerializableNBTHandler implements INBTHandler<INBTSerializable>
+     }
+ 
+     @Override
+-    public boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull INBTSerializable object) {
++    public boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull INBTSerializable object) {
+         compound.put(name, object.serializeNBT(provider));
+         return true;
+     }
+ 
+     @Override
+-    public INBTSerializable readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable INBTSerializable currentValue) {
++    public INBTSerializable readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable INBTSerializable currentValue) {
+         if (compound.contains(name) && currentValue != null) {
+             currentValue.deserializeNBT(provider, compound.get(name));
+             return currentValue;
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/ShortNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/ShortNBTHandler.java
+index d7df26e..08d173b 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/ShortNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/ShortNBTHandler.java
+@@ -9,7 +9,7 @@ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+ import com.hrznstudio.titanium.util.Unboxing;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ 
+ import javax.annotation.Nonnull;
+@@ -37,7 +37,7 @@ public class ShortNBTHandler implements INBTHandler<Short> {
+      * @return true if the Object was successfully stored in the NBT
+      */
+     @Override
+-    public boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull Short object) {
++    public boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull Short object) {
+         compound.putShort(name, object);
+         return true;
+     }
+@@ -50,7 +50,7 @@ public class ShortNBTHandler implements INBTHandler<Short> {
+      * @return The object if it was successfully stored or null if it wasn't giving the next handlers a chance to store the value.
+      */
+     @Override
+-    public Short readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable Short current) {
++    public Short readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable Short current) {
+         return compound.getShortOr(name, Unboxing.safelyUnbox(current));
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/StringNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/StringNBTHandler.java
+index e47ff45..3e3c69c 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/StringNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/StringNBTHandler.java
+@@ -8,7 +8,7 @@
+ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ 
+ import javax.annotation.Nonnull;
+@@ -21,13 +21,13 @@ public class StringNBTHandler implements INBTHandler<String> {
+     }
+ 
+     @Override
+-    public boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull String object) {
++    public boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull String object) {
+         compound.putString(name, object);
+         return true;
+     }
+ 
+     @Override
+-    public String readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable String current) {
++    public String readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable String current) {
+         return compound.contains(name) ? compound.getStringOr(name, "") : current;
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/TankNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/TankNBTHandler.java
+index 40ed3eb..0c1a69d 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/TankNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/TankNBTHandler.java
+@@ -9,7 +9,7 @@ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+ import com.hrznstudio.titanium.util.ValueIOSerialization;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.neoforged.neoforge.transfer.fluid.FluidStacksResourceHandler;
+ 
+@@ -24,13 +24,13 @@ public class TankNBTHandler implements INBTHandler<FluidStacksResourceHandler> {
+     }
+ 
+     @Override
+-    public boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull FluidStacksResourceHandler object) {
++    public boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull FluidStacksResourceHandler object) {
+         compound.put(name, ValueIOSerialization.save(provider, object));
+         return true;
+     }
+ 
+     @Override
+-    public FluidStacksResourceHandler readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable FluidStacksResourceHandler currentValue) {
++    public FluidStacksResourceHandler readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable FluidStacksResourceHandler currentValue) {
+         if (compound.contains(name)) {
+             ValueIOSerialization.load(provider, compound.getCompoundOrEmpty(name), currentValue);
+             return currentValue;
+diff --git a/src/main/java/com/hrznstudio/titanium/nbthandler/data/UUIDNBTHandler.java b/src/main/java/com/hrznstudio/titanium/nbthandler/data/UUIDNBTHandler.java
+index 903598d..b1abe04 100644
+--- a/src/main/java/com/hrznstudio/titanium/nbthandler/data/UUIDNBTHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/nbthandler/data/UUIDNBTHandler.java
+@@ -8,7 +8,7 @@
+ package com.hrznstudio.titanium.nbthandler.data;
+ 
+ import com.hrznstudio.titanium.api.INBTHandler;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.UUIDUtil;
+ import net.minecraft.nbt.CompoundTag;
+ 
+@@ -23,13 +23,13 @@ public class UUIDNBTHandler implements INBTHandler<UUID> {
+     }
+ 
+     @Override
+-    public boolean storeToNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull UUID object) {
++    public boolean storeToNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nonnull UUID object) {
+         compound.putIntArray(name, UUIDUtil.uuidToIntArray(object));
+         return true;
+     }
+ 
+     @Override
+-    public UUID readFromNBT(HolderLookup.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable UUID current) {
++    public UUID readFromNBT(HolderGetter.Provider provider, @Nonnull CompoundTag compound, @Nonnull String name, @Nullable UUID current) {
+         return compound.getIntArray(name).map(UUIDUtil::uuidFromIntArray).orElse(current);
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/network/NetworkHandler.java b/src/main/java/com/hrznstudio/titanium/network/NetworkHandler.java
+index c8d46b9..e601043 100644
+--- a/src/main/java/com/hrznstudio/titanium/network/NetworkHandler.java
++++ b/src/main/java/com/hrznstudio/titanium/network/NetworkHandler.java
+@@ -74,8 +74,7 @@ public class NetworkHandler {
+ 
+     public void sendToNearby(Level world, BlockPos pos, int distance, Message message) {
+         if (world instanceof ServerLevel serverLevel) {
+-            var centre = pos.getCenter();
+-            PacketDistributor.sendToPlayersNear(serverLevel, null, centre.x, centre.y, centre.z, distance, wrap(message));
++            PacketDistributor.sendToPlayersNear(serverLevel, null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, distance, wrap(message));
+         }
+     }
+ 
+diff --git a/src/main/java/com/hrznstudio/titanium/recipe/generator/TitaniumShapedRecipeBuilder.java b/src/main/java/com/hrznstudio/titanium/recipe/generator/TitaniumShapedRecipeBuilder.java
+index f97676f..a46d5ae 100644
+--- a/src/main/java/com/hrznstudio/titanium/recipe/generator/TitaniumShapedRecipeBuilder.java
++++ b/src/main/java/com/hrznstudio/titanium/recipe/generator/TitaniumShapedRecipeBuilder.java
+@@ -7,8 +7,8 @@
+ 
+ package com.hrznstudio.titanium.recipe.generator;
+ 
+-import net.minecraft.advancements.criterion.InventoryChangeTrigger;
+-import net.minecraft.advancements.criterion.ItemPredicate;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+diff --git a/src/main/java/com/hrznstudio/titanium/recipe/generator/TitaniumShapelessRecipeBuilder.java b/src/main/java/com/hrznstudio/titanium/recipe/generator/TitaniumShapelessRecipeBuilder.java
+index d94dfc1..33f2223 100644
+--- a/src/main/java/com/hrznstudio/titanium/recipe/generator/TitaniumShapelessRecipeBuilder.java
++++ b/src/main/java/com/hrznstudio/titanium/recipe/generator/TitaniumShapelessRecipeBuilder.java
+@@ -7,8 +7,8 @@
+ 
+ package com.hrznstudio.titanium.recipe.generator;
+ 
+-import net.minecraft.advancements.criterion.InventoryChangeTrigger;
+-import net.minecraft.advancements.criterion.ItemPredicate;
++import net.minecraft.advancements.triggers.InventoryChangeTrigger;
++import net.minecraft.advancements.predicates.ItemPredicate;
+ import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.data.recipes.RecipeCategory;
+diff --git a/src/main/java/com/hrznstudio/titanium/reward/storage/ClientRewardStorage.java b/src/main/java/com/hrznstudio/titanium/reward/storage/ClientRewardStorage.java
+index bb926dc..5fb2754 100644
+--- a/src/main/java/com/hrznstudio/titanium/reward/storage/ClientRewardStorage.java
++++ b/src/main/java/com/hrznstudio/titanium/reward/storage/ClientRewardStorage.java
+@@ -8,7 +8,7 @@
+ package com.hrznstudio.titanium.reward.storage;
+ 
+ import com.hrznstudio.titanium.nbthandler.INBTSerializable;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ 
+ import java.util.HashMap;
+@@ -25,12 +25,12 @@ public class ClientRewardStorage implements INBTSerializable<CompoundTag> {
+     }
+ 
+     @Override
+-    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
++    public CompoundTag serializeNBT(HolderGetter.Provider provider) {
+         return null;
+     }
+ 
+     @Override
+-    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
++    public void deserializeNBT(HolderGetter.Provider provider, CompoundTag nbt) {
+         rewards.clear();
+         nbt.keySet().forEach(s -> {
+             EnabledRewards rewards = new EnabledRewards();
+diff --git a/src/main/java/com/hrznstudio/titanium/reward/storage/EnabledRewards.java b/src/main/java/com/hrznstudio/titanium/reward/storage/EnabledRewards.java
+index c728697..668f29f 100644
+--- a/src/main/java/com/hrznstudio/titanium/reward/storage/EnabledRewards.java
++++ b/src/main/java/com/hrznstudio/titanium/reward/storage/EnabledRewards.java
+@@ -8,7 +8,7 @@
+ package com.hrznstudio.titanium.reward.storage;
+ 
+ import com.hrznstudio.titanium.nbthandler.INBTSerializable;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.resources.Identifier;
+ 
+@@ -27,14 +27,14 @@ public class EnabledRewards implements INBTSerializable<CompoundTag> {
+     }
+ 
+     @Override
+-    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
++    public CompoundTag serializeNBT(HolderGetter.Provider provider) {
+         CompoundTag compoundNBT = new CompoundTag();
+         enabled.forEach((resourceLocation, s) -> compoundNBT.putString(resourceLocation.toString(), s));
+         return compoundNBT;
+     }
+ 
+     @Override
+-    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
++    public void deserializeNBT(HolderGetter.Provider provider, CompoundTag nbt) {
+         enabled.clear();
+         nbt.keySet().forEach(s -> enabled.put(Identifier.parse(s), nbt.getStringOr(s, "")));
+     }
+diff --git a/src/main/java/com/hrznstudio/titanium/reward/storage/RewardWorldStorage.java b/src/main/java/com/hrznstudio/titanium/reward/storage/RewardWorldStorage.java
+index b45e1ed..e7ec0bb 100644
+--- a/src/main/java/com/hrznstudio/titanium/reward/storage/RewardWorldStorage.java
++++ b/src/main/java/com/hrznstudio/titanium/reward/storage/RewardWorldStorage.java
+@@ -8,7 +8,7 @@
+ package com.hrznstudio.titanium.reward.storage;
+ 
+ import com.hrznstudio.titanium.reward.RewardManager;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerLevel;
+@@ -24,10 +24,10 @@ public class RewardWorldStorage extends SavedData {
+     public static String NAME = "TitaniumReward";
+     public static final SavedDataType<RewardWorldStorage> TYPE = new SavedDataType<>(
+         Identifier.fromNamespaceAndPath("titanium", "rewards"),
+-        level -> new RewardWorldStorage(),
+-        level -> CompoundTag.CODEC.xmap(
+-            tag -> new RewardWorldStorage().load(tag, level.registryAccess()),
+-            data -> data.save(new CompoundTag(), level.registryAccess())));
++        RewardWorldStorage::new,
++        CompoundTag.CODEC.xmap(
++            tag -> new RewardWorldStorage().load(tag, null),
++            data -> data.save(new CompoundTag(), null)));
+     private HashMap<UUID, EnabledRewards> rewards;
+     private List<Identifier> freeRewards;
+     private List<UUID> configuredPlayers;
+@@ -63,7 +63,7 @@ public class RewardWorldStorage extends SavedData {
+     }
+ 
+ 
+-    public RewardWorldStorage load(CompoundTag nbt, HolderLookup.Provider provider) {
++    public RewardWorldStorage load(CompoundTag nbt, HolderGetter.Provider provider) {
+         CompoundTag compoundNBT = nbt.getCompoundOrEmpty(NAME);
+         rewards.clear();
+         compoundNBT.keySet().forEach(s -> {
+@@ -92,7 +92,7 @@ public class RewardWorldStorage extends SavedData {
+         return this;
+     }
+ 
+-    public CompoundTag save(CompoundTag compound, HolderLookup.Provider provider) {
++    public CompoundTag save(CompoundTag compound, HolderGetter.Provider provider) {
+         CompoundTag compoundNBT = new CompoundTag();
+         rewards.forEach((uuid, enabledRewards) -> compoundNBT.put(uuid.toString(), enabledRewards.serializeNBT(provider)));
+         compound.put(NAME, compoundNBT);
+@@ -105,7 +105,7 @@ public class RewardWorldStorage extends SavedData {
+         return compound;
+     }
+ 
+-    public CompoundTag serializeSimple(HolderLookup.Provider provider) {
++    public CompoundTag serializeSimple(HolderGetter.Provider provider) {
+         CompoundTag compoundNBT = new CompoundTag();
+         rewards.forEach((uuid, enabledRewards) -> compoundNBT.put(uuid.toString(), enabledRewards.serializeNBT(provider)));
+         return compoundNBT;
+diff --git a/src/main/java/com/hrznstudio/titanium/util/AssetUtil.java b/src/main/java/com/hrznstudio/titanium/util/AssetUtil.java
+index 3b6341a..3170ddc 100644
+--- a/src/main/java/com/hrznstudio/titanium/util/AssetUtil.java
++++ b/src/main/java/com/hrznstudio/titanium/util/AssetUtil.java
+@@ -10,7 +10,7 @@ package com.hrznstudio.titanium.util;
+ import com.hrznstudio.titanium.api.client.IAsset;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.Screen;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ 
+ import java.awt.*;
+@@ -30,11 +30,11 @@ public class AssetUtil {
+     }
+ 
+     public static void blit(GuiGraphicsExtractor guiGraphics, Identifier texture, int x, int y, float u, float v, int width, int height) {
+-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, width, height, 256, 256);
++        guiGraphics.blit(GuiPipeline.TEXTURED, texture, x, y, u, v, width, height, 256, 256);
+     }
+ 
+     public static void blit(GuiGraphicsExtractor guiGraphics, Identifier texture, int x, int y, float u, float v, int width, int height, int color) {
+-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, width, height, 256, 256, color);
++        guiGraphics.blit(GuiPipeline.TEXTURED, texture, x, y, u, v, width, height, 256, 256, color);
+     }
+ 
+     public static int color(float red, float green, float blue, float alpha) {
+diff --git a/src/main/java/com/hrznstudio/titanium/util/ItemStackSerialization.java b/src/main/java/com/hrznstudio/titanium/util/ItemStackSerialization.java
+index 758424a..721cf14 100644
+--- a/src/main/java/com/hrznstudio/titanium/util/ItemStackSerialization.java
++++ b/src/main/java/com/hrznstudio/titanium/util/ItemStackSerialization.java
+@@ -7,7 +7,7 @@
+ 
+ package com.hrznstudio.titanium.util;
+ 
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.nbt.NbtOps;
+ import net.minecraft.world.item.ItemStack;
+@@ -16,14 +16,14 @@ public final class ItemStackSerialization {
+     private ItemStackSerialization() {
+     }
+ 
+-    public static CompoundTag save(HolderLookup.Provider provider, ItemStack stack) {
++    public static CompoundTag save(HolderGetter.Provider provider, ItemStack stack) {
+         return (CompoundTag) ItemStack.OPTIONAL_CODEC
+             .encodeStart(provider.createSerializationContext(NbtOps.INSTANCE), stack)
+             .result()
+             .orElseGet(CompoundTag::new);
+     }
+ 
+-    public static ItemStack load(HolderLookup.Provider provider, CompoundTag tag) {
++    public static ItemStack load(HolderGetter.Provider provider, CompoundTag tag) {
+         return ItemStack.OPTIONAL_CODEC
+             .parse(provider.createSerializationContext(NbtOps.INSTANCE), tag)
+             .result()
+diff --git a/src/main/java/com/hrznstudio/titanium/util/StringUtil.java b/src/main/java/com/hrznstudio/titanium/util/StringUtil.java
+index 000833b..678ecc6 100644
+--- a/src/main/java/com/hrznstudio/titanium/util/StringUtil.java
++++ b/src/main/java/com/hrznstudio/titanium/util/StringUtil.java
+@@ -13,6 +13,6 @@ public class StringUtil {
+     public static String typingAnimation(String message, int time, int maxTime) {
+         float percent = ((float) time / (float) maxTime);
+         int messageCount = message.length();
+-        return message.substring(0, Mth.clamp(Math.round(messageCount * percent), 0, messageCount));
++        return message.substring(0, Math.clamp(Math.round(messageCount * percent), 0, messageCount));
+     }
+ }
+diff --git a/src/main/java/com/hrznstudio/titanium/util/ValueIOSerialization.java b/src/main/java/com/hrznstudio/titanium/util/ValueIOSerialization.java
+index 8a4a12f..2481031 100644
+--- a/src/main/java/com/hrznstudio/titanium/util/ValueIOSerialization.java
++++ b/src/main/java/com/hrznstudio/titanium/util/ValueIOSerialization.java
+@@ -7,7 +7,7 @@
+ 
+ package com.hrznstudio.titanium.util;
+ 
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.util.ProblemReporter;
+ import net.minecraft.world.level.storage.TagValueInput;
+@@ -18,13 +18,13 @@ public final class ValueIOSerialization {
+     private ValueIOSerialization() {
+     }
+ 
+-    public static CompoundTag save(HolderLookup.Provider provider, ValueIOSerializable serializable) {
++    public static CompoundTag save(HolderGetter.Provider provider, ValueIOSerializable serializable) {
+         TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, provider);
+         serializable.serialize(output);
+         return output.buildResult();
+     }
+ 
+-    public static void load(HolderLookup.Provider provider, CompoundTag tag, ValueIOSerializable serializable) {
++    public static void load(HolderGetter.Provider provider, CompoundTag tag, ValueIOSerializable serializable) {
+         serializable.deserialize(TagValueInput.create(ProblemReporter.DISCARDING, provider, tag));
+     }
+ }
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index c80ffd8..ffeca4d 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -19,7 +19,7 @@ authors = "TheCodedOne, Buuz135" #optional
+ # The modid of the mod
+ modId = "titanium" #mandatory
+ # The version number of the mod - there's a few well known ${} variables useable here or just hardcode it
+-version = "${file.jarVersion}" #mandatory
++version = "4.0.19" #mandatory
+ # A display name for the mod
+ displayName = "Titanium" #mandatory
+ # The description text for the mod (multi line!) (#mandatory)
+@@ -29,6 +29,6 @@ A Lib
+ [[dependencies.titanium]] #optional
+ modId = "neoforge" #mandatory
+ type = "required" #mandatory
+-versionRange = "[26.1.2,)" #mandatory
++versionRange = "[26.4,)" #mandatory
+ ordering = "NONE"
+ side = "BOTH"

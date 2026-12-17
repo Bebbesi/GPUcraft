@@ -1,0 +1,679 @@
+diff --git a/buildSrc/src/main/kotlin/com/texelsaurus/Versions.kt b/buildSrc/src/main/kotlin/com/texelsaurus/Versions.kt
+index b91be430..d780f13e 100644
+--- a/buildSrc/src/main/kotlin/com/texelsaurus/Versions.kt
++++ b/buildSrc/src/main/kotlin/com/texelsaurus/Versions.kt
+@@ -1,17 +1,17 @@
+ package com.texelsaurus;
+ 
+ object Versions {
+-    const val mod = "26.3.0.2"
++    const val mod = "26.4.0.2"
+     const val java = "25"
+-    const val minecraft = "26.3"
+-    const val minecraftRange = "[26.3.0,26.4.0)"
+-    const val minecraftLower = "26.3.0"
+-    const val minecraftUpper = "26.4.0"
++    const val minecraft = "26.4"
++    const val minecraftRange = "[26.4.0,26.5.0)"
++    const val minecraftLower = "26.4.0"
++    const val minecraftUpper = "26.5.0"
+     const val forge = "66.0.8"
+     const val forgeVersionRange = "[66,)"
+     const val forgeLoaderRange = "[66,)"
+-    const val neoForge = "26.3.0.69-beta"
+-    const val neoForgeVersionRange = "[26.3.0.37,)"
++    const val neoForge = "26.4.0.32-beta"
++    const val neoForgeVersionRange = "[26.4.0.32-beta,)"
+     const val neoForgeLoaderRange = "[4,)"
+     const val fabric = "0.161.0+26.3"
+     const val fabricLoaderMin = "0.19.5"
+diff --git a/buildSrc/src/main/kotlin/java-conv.gradle.kts b/buildSrc/src/main/kotlin/java-conv.gradle.kts
+index 59793003..ac11a526 100644
+--- a/buildSrc/src/main/kotlin/java-conv.gradle.kts
++++ b/buildSrc/src/main/kotlin/java-conv.gradle.kts
+@@ -25,6 +25,9 @@ java {
+ @Suppress("UnstableApiUsage")
+ repositories {
+     mavenCentral()
++    maven("https://libraries.minecraft.net/") {
++        name = "Mojang Libraries"
++    }
+     maven("https://maven.blamejared.com/") {
+         name = "BlameJared"
+         content {
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/BlockDrawers.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/BlockDrawers.java
+index b792036f..31b59915 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/BlockDrawers.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/BlockDrawers.java
+@@ -347,7 +347,7 @@ public abstract class BlockDrawers extends FaceSlotBlock implements INetworked,
+                 item.shrink(1);
+                 if (item.getCount() <= 0)
+                     context.player.getInventory().setItem(context.player.getInventory().getSelectedSlot(), ItemStack.EMPTY);
+-                context.level.playSound(null, context.pos, SoundEvents.WOOD_PLACE, SoundSource.PLAYERS, .2f,
++                context.level.playSound(null, context.pos, SoundEvents.ITEM_FRAME_PLACE, SoundSource.PLAYERS, .2f,
+                     ((context.level.getRandom().nextFloat() - context.level.getRandom().nextFloat()) * .7f + 1) * 2);
+             }
+ 
+@@ -363,7 +363,7 @@ public abstract class BlockDrawers extends FaceSlotBlock implements INetworked,
+                 item.shrink(1);
+                 if (item.getCount() <= 0)
+                     context.player.getInventory().setItem(context.player.getInventory().getSelectedSlot(), ItemStack.EMPTY);
+-                context.level.playSound(null, context.pos, SoundEvents.WOOD_PLACE, SoundSource.PLAYERS, .2f,
++                context.level.playSound(null, context.pos, SoundEvents.ITEM_FRAME_PLACE, SoundSource.PLAYERS, .2f,
+                     ((context.level.getRandom().nextFloat() - context.level.getRandom().nextFloat()) * .7f + 1) * 2);
+             }
+ 
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/BlockKeyButton.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/BlockKeyButton.java
+index 30ebd784..13c2f8ae 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/BlockKeyButton.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/BlockKeyButton.java
+@@ -131,7 +131,7 @@ public class BlockKeyButton  extends FaceAttachedHorizontalDirectionalBlock
+     }
+ 
+     protected SoundEvent getSound(boolean clickOn) {
+-        return clickOn ? BlockSetType.OAK.buttonClickOn() : BlockSetType.OAK.buttonClickOff();
++        return clickOn ? BlockSetType.DEFAULT_WOOD.buttonClickOn() : BlockSetType.DEFAULT_WOOD.buttonClickOff();
+     }
+ 
+     @Override
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/tile/BaseBlockEntity.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/tile/BaseBlockEntity.java
+index 530fbde2..a2677c62 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/tile/BaseBlockEntity.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/tile/BaseBlockEntity.java
+@@ -2,6 +2,7 @@ package com.jaquadro.minecraft.storagedrawers.block.tile;
+ 
+ import com.jaquadro.minecraft.storagedrawers.block.tile.tiledata.BlockEntityDataShim;
+ import net.minecraft.core.BlockPos;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.network.Connection;
+@@ -148,7 +149,7 @@ public class BaseBlockEntity extends BlockEntity
+ 
+     @Override
+     @NotNull
+-    public final CompoundTag getUpdateTag (HolderLookup.Provider provider) {
++    public final CompoundTag getUpdateTag (HolderGetter.Provider provider) {
+         //save(tag);
+         return this.saveCustomOnly(provider);
+     }
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/tile/tiledata/UpgradeData.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/tile/tiledata/UpgradeData.java
+index 5ed31ecd..a98513f7 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/tile/tiledata/UpgradeData.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/block/tile/tiledata/UpgradeData.java
+@@ -62,7 +62,7 @@ public class UpgradeData extends BlockEntityDataShim
+ 
+     @NotNull
+     public ItemStack getUpgrade (int slot) {
+-        slot = Mth.clamp(slot, 0, upgrades.length - 1);
++        slot = Math.clamp(slot, 0, upgrades.length - 1);
+         return upgrades[slot];
+     }
+ 
+@@ -80,7 +80,7 @@ public class UpgradeData extends BlockEntityDataShim
+     }
+ 
+     public boolean setUpgrade (int slot, @NotNull ItemStack upgrade) {
+-        slot = Mth.clamp(slot, 0, upgrades.length - 1);
++        slot = Math.clamp(slot, 0, upgrades.length - 1);
+ 
+         if (!upgrade.isEmpty()) {
+             upgrade = upgrade.copy();
+@@ -144,7 +144,7 @@ public class UpgradeData extends BlockEntityDataShim
+     }
+ 
+     public boolean canRemoveUpgrade (int slot) {
+-        slot = Mth.clamp(slot, 0, upgrades.length - 1);
++        slot = Math.clamp(slot, 0, upgrades.length - 1);
+         return !upgrades[slot].isEmpty();
+     }
+ 
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/client/gui/ClientDetachedDrawerTooltip.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/client/gui/ClientDetachedDrawerTooltip.java
+index 204361b3..1567819c 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/client/gui/ClientDetachedDrawerTooltip.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/client/gui/ClientDetachedDrawerTooltip.java
+@@ -7,7 +7,7 @@ import com.jaquadro.minecraft.storagedrawers.util.CountFormatter;
+ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.ItemStack;
+ 
+@@ -46,7 +46,7 @@ public class ClientDetachedDrawerTooltip implements ClientTooltipComponent
+         boolean forceCapCheck = ModCommonConfig.INSTANCE.DRAWERS.detached.forceMaxCapacityCheck.get();
+         int bgY = forceCapCheck ? 0 : 24;
+ 
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND_SPRITE,
++        graphics.blit(GuiPipeline.TEXTURED, BACKGROUND_SPRITE,
+             pX, pY, 0, bgY, this.backgroundWidth(), this.backgroundHeight(), 128, 64);
+ 
+         renderSlot(pX + 3, pY + 3, graphics, font);
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/client/gui/ClientKeyringTooltip.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/client/gui/ClientKeyringTooltip.java
+index bbc6222e..8fe98b3a 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/client/gui/ClientKeyringTooltip.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/client/gui/ClientKeyringTooltip.java
+@@ -5,7 +5,7 @@ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+ import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.core.component.DataComponents;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+@@ -127,14 +127,14 @@ public class ClientKeyringTooltip implements ClientTooltipComponent
+         boolean selected = itemIndex == this.contents.getSelectedItem();
+         ItemStack item = items.get(itemIndex);
+         if (selected)
+-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_HIGHLIGHT_BACK_SPRITE, pX, pY, SLOT_SIZE, SLOT_SIZE);
++            graphics.blitSprite(GuiPipeline.TEXTURED, SLOT_HIGHLIGHT_BACK_SPRITE, pX, pY, SLOT_SIZE, SLOT_SIZE);
+         else
+-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_BACKGROUND_SPRITE, pX, pY, SLOT_SIZE, SLOT_SIZE);
++            graphics.blitSprite(GuiPipeline.TEXTURED, SLOT_BACKGROUND_SPRITE, pX, pY, SLOT_SIZE, SLOT_SIZE);
+ 
+         graphics.item(item, pX + SLOT_MARGIN, pY + SLOT_MARGIN, renderIndex);
+         graphics.itemDecorations(font, item, pX + SLOT_MARGIN, pY + SLOT_MARGIN);
+         if (selected)
+-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_HIGHLIGHT_FRONT_SPRITE, pX, pY, 24, 24);
++            graphics.blitSprite(GuiPipeline.TEXTURED, SLOT_HIGHLIGHT_FRONT_SPRITE, pX, pY, 24, 24);
+     }
+ 
+     private void drawSelectedItemTooltip(Font font, GuiGraphicsExtractor graphics, int pX, int pY, int pW) {
+@@ -144,7 +144,7 @@ public class ClientKeyringTooltip implements ClientTooltipComponent
+             int textWidth = font.width(hoverComponent.getVisualOrderText());
+             int textOffset = pX + pW / 2 - 12;
+             ClientTooltipComponent tooltip = ClientTooltipComponent.create(hoverComponent.getVisualOrderText());
+-            graphics.tooltip(font, List.of(tooltip), textOffset - textWidth / 2, pY - 15, DefaultTooltipPositioner.INSTANCE, item.get(DataComponents.TOOLTIP_STYLE), true);
++            graphics.tooltip(font, List.of(tooltip), textOffset - textWidth / 2, pY - 15, DefaultTooltipPositioner.INSTANCE, item.get(DataComponents.TOOLTIP_STYLE), 0);
+         }
+ 
+     }
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/core/ModBlocks.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/core/ModBlocks.java
+index 398d9e23..7d452ac8 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/core/ModBlocks.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/core/ModBlocks.java
+@@ -18,7 +18,7 @@ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.BlockGetter;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour.Properties;
+ import net.minecraft.world.level.block.state.BlockState;
+ 
+@@ -202,11 +202,11 @@ public final class ModBlocks
+ 
+     public static final RegistryEntry<BlockKeyButton>
+         KEYBUTTON_DRAWER = BLOCKS.register("keybutton_drawer",
+-        () -> new BlockKeyButton(KeyType.DRAWER, Properties.of().setId(modKey("keybutton_drawer")).sound(SoundType.STONE))),
++        () -> new BlockKeyButton(KeyType.DRAWER, Properties.of().setId(modKey("keybutton_drawer")).sound(BlockSoundSets.STONE))),
+         KEYBUTTON_QUANTIFY = BLOCKS.register("keybutton_quantify",
+-            () -> new BlockKeyButton(KeyType.QUANTIFY, Properties.of().setId(modKey("keybutton_quantify")).sound(SoundType.STONE))),
++            () -> new BlockKeyButton(KeyType.QUANTIFY, Properties.of().setId(modKey("keybutton_quantify")).sound(BlockSoundSets.STONE))),
+         KEYBUTTON_CONCEALMENT = BLOCKS.register("keybutton_concealment",
+-            () -> new BlockKeyButton(KeyType.CONCEALMENT, Properties.of().setId(modKey("keybutton_concealment")).sound(SoundType.STONE)));
++            () -> new BlockKeyButton(KeyType.CONCEALMENT, Properties.of().setId(modKey("keybutton_concealment")).sound(BlockSoundSets.STONE)));
+ 
+     private ModBlocks() {}
+ 
+@@ -343,7 +343,7 @@ public final class ModBlocks
+     }
+ 
+     static Properties getWoodenBlockProperties() {
+-        return Properties.of().sound(SoundType.WOOD).strength(3f, 4f);
++        return Properties.of().sound(BlockSoundSets.WOOD).strength(3f, 4f);
+     }
+ 
+     static Properties getWoodenDrawerBlockProperties() {
+@@ -351,7 +351,7 @@ public final class ModBlocks
+     }
+ 
+     static Properties getStoneBlockProperties() {
+-        return Properties.of().sound(SoundType.STONE).strength(4f, 5f);
++        return Properties.of().sound(BlockSoundSets.STONE).strength(4f, 5f);
+     }
+ 
+     static Properties getStoneDrawerBlockProperties() {
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/ContainerDrawers.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/ContainerDrawers.java
+index a5db2708..aef89ef1 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/ContainerDrawers.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/ContainerDrawers.java
+@@ -85,12 +85,12 @@ public abstract class ContainerDrawers extends AbstractContainerMenu
+         playerSlots = new ArrayList<>();
+         for (int i = 0; i < 3; i++) {
+             for (int j = 0; j < 9; j++)
+-                playerSlots.add(addSlot(new Slot(playerInventory, j + i * 9 + 9, InventoryX + j * 18, InventoryY + i * 18)));
++                playerSlots.add(addSlot(new Slot(playerInventory, j + i * 9 + 9, InventoryX + j * 18, InventoryY + i * 18, Slot.Section.INVENTORY)));
+         }
+ 
+         hotbarSlots = new ArrayList<>();
+         for (int i = 0; i < 9; i++)
+-            hotbarSlots.add(addSlot(new Slot(playerInventory, i, InventoryX + i * 18, HotbarY)));
++            hotbarSlots.add(addSlot(new Slot(playerInventory, i, InventoryX + i * 18, HotbarY, Slot.Section.HOTBAR)));
+ 
+         isRemote = playerInventory.player.level().isClientSide();
+     }
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/ContainerFramingTable.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/ContainerFramingTable.java
+index f924ded5..923f76b2 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/ContainerFramingTable.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/ContainerFramingTable.java
+@@ -67,12 +67,12 @@ public class ContainerFramingTable extends AbstractContainerMenu
+         playerSlots = new ArrayList<>();
+         for (int i = 0; i < 3; i++) {
+             for (int j = 0; j < 9; j++)
+-                playerSlots.add(addSlot(new Slot(playerInventory, j + i * 9 + 9, InventoryX + j * 18, InventoryY + i * 18)));
++                playerSlots.add(addSlot(new Slot(playerInventory, j + i * 9 + 9, InventoryX + j * 18, InventoryY + i * 18, Slot.Section.INVENTORY)));
+         }
+ 
+         hotbarSlots = new ArrayList<>();
+         for (int i = 0; i < 9; i++)
+-            hotbarSlots.add(addSlot(new Slot(playerInventory, i, InventoryX + i * 18, HotbarY)));
++            hotbarSlots.add(addSlot(new Slot(playerInventory, i, InventoryX + i * 18, HotbarY, Slot.Section.HOTBAR)));
+ 
+         slotsChanged(tableInventory);
+     }
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/CraftResultSlot.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/CraftResultSlot.java
+index 14f976cc..25a2c88b 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/CraftResultSlot.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/CraftResultSlot.java
+@@ -18,7 +18,7 @@ public class CraftResultSlot extends Slot
+     private int amountCrafted;
+ 
+     public CraftResultSlot (Player player, Container inputInventory, Container inventory, int[] inputSlots, int slot, int x, int y) {
+-        super(inventory, slot, x, y);
++        super(inventory, slot, x, y, Slot.Section.RESULT);
+ 
+         this.player = player;
+         this.inputSlots = inputSlots;
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/DrawerScreen.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/DrawerScreen.java
+index 076f9b05..7d5e498b 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/DrawerScreen.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/DrawerScreen.java
+@@ -5,7 +5,7 @@ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+ import net.minecraft.client.player.LocalPlayer;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.resources.language.I18n;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+@@ -75,7 +75,7 @@ public class DrawerScreen extends AbstractContainerScreen<ContainerDrawers>
+     }
+ 
+     @Override
+-    protected void extractLabels (GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
++    protected void extractLabels (GuiGraphicsExtractor graphics) {
+         graphics.text(this.font, this.title, 8, 6, 0xFF404040, false);
+         graphics.text(this.font, I18n.get("container.storagedrawers.upgrades"), 8, 75, 0xFF404040, false);
+         graphics.text(this.font, this.inventory.getDisplayName().getString(), 8, this.imageHeight - 96 + 2, 0xFF404040, false);
+@@ -85,19 +85,19 @@ public class DrawerScreen extends AbstractContainerScreen<ContainerDrawers>
+     }
+ 
+     @Override
+-    public void extractBackground (GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+-        super.extractBackground(graphics, mouseX, mouseY, partialTicks);
++    public void extractBackground (GuiGraphicsExtractor graphics) {
++        super.extractBackground(graphics);
+ 
+         int guiX = (width - imageWidth) / 2;
+         int guiY = (height - imageHeight) / 2;
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, background, guiX, guiY, 0, 0, imageWidth, imageHeight, 256, 256);
++        graphics.blit(GuiPipeline.TEXTURED, background, guiX, guiY, 0, 0, imageWidth, imageHeight, 256, 256);
+ 
+         List<Slot> storageSlots = menu.getStorageSlots();
+         for (Slot slot : storageSlots) {
+             if (slot instanceof SlotDrawer sd && sd.getDrawer().isMissing())
+-                graphics.blit(RenderPipelines.GUI_TEXTURED, background, guiX + slot.x, guiY + slot.y, smDisabledX, smMissingY, 16, 16, 256, 256);
++                graphics.blit(GuiPipeline.TEXTURED, background, guiX + slot.x, guiY + slot.y, smDisabledX, smMissingY, 16, 16, 256, 256);
+             else
+-                graphics.blit(RenderPipelines.GUI_TEXTURED, background, guiX + slot.x, guiY + slot.y, smDisabledX, smDisabledY, 16, 16, 256, 256);
++                graphics.blit(GuiPipeline.TEXTURED, background, guiX + slot.x, guiY + slot.y, smDisabledX, smDisabledY, 16, 16, 256, 256);
+         }
+ 
+         List<Slot> upgradeSlots = menu.getUpgradeSlots();
+@@ -107,17 +107,20 @@ public class DrawerScreen extends AbstractContainerScreen<ContainerDrawers>
+                 locked = ucontainer.slotIsLocked(slot.getContainerSlot());
+ 
+             if (locked)
+-                graphics.blit(RenderPipelines.GUI_TEXTURED, background, guiX + slot.x, guiY + slot.y, smDisabledX, smDisabledY, 16, 16, 256, 256);
++                graphics.blit(GuiPipeline.TEXTURED, background, guiX + slot.x, guiY + slot.y, smDisabledX, smDisabledY, 16, 16, 256, 256);
+         }
+     }
+ 
+     @Override
+-    protected void extractSlot (GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY) {
+-        if (!(slot instanceof SlotDrawer)) {
+-            super.extractSlot(graphics, slot, mouseX, mouseY);
+-            return;
++    protected void extractSlots (GuiGraphicsExtractor graphics) {
++        super.extractSlots(graphics);
++        for (Slot slot : menu.getStorageSlots()) {
++            if (slot instanceof SlotDrawer)
++                extractDrawerSlot(graphics, slot);
+         }
++    }
+ 
++    protected void extractDrawerSlot (GuiGraphicsExtractor graphics, Slot slot) {
+         ItemStack item = slot.getItem();
+         if (item.isEmpty())
+             return;
+@@ -135,8 +138,8 @@ public class DrawerScreen extends AbstractContainerScreen<ContainerDrawers>
+         if (stack.isBarVisible()) {
+             int offX = x + 2;
+             int offY = y + 13;
+-            graphics.fill(RenderPipelines.GUI, offX, offY, offX + 13, offY + 2, -16777216);
+-            graphics.fill(RenderPipelines.GUI, offX, offY, offX + stack.getBarWidth(), offY + 1, ARGB.opaque(stack.getBarColor()));
++            graphics.fill(GuiPipeline.DEFAULT, offX, offY, offX + 13, offY + 2, -16777216);
++            graphics.fill(GuiPipeline.DEFAULT, offX, offY, offX + stack.getBarWidth(), offY + 1, ARGB.opaque(stack.getBarColor()));
+         }
+     }
+ 
+@@ -146,7 +149,7 @@ public class DrawerScreen extends AbstractContainerScreen<ContainerDrawers>
+         if (f > 0.0F) {
+             int y1 = y + Mth.floor(16.0F * (1.0F - f));
+             int y2 = y1 + Mth.ceil(16.0F * f);
+-            graphics.fill(RenderPipelines.GUI, x, y1, x + 16, y2, Integer.MAX_VALUE);
++            graphics.fill(GuiPipeline.DEFAULT, x, y1, x + 16, y2, Integer.MAX_VALUE);
+         }
+     }
+ 
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/FramingTableScreen.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/FramingTableScreen.java
+index e47a4235..3d651dff 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/FramingTableScreen.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/FramingTableScreen.java
+@@ -3,7 +3,7 @@ package com.jaquadro.minecraft.storagedrawers.inventory;
+ import com.jaquadro.minecraft.storagedrawers.ModConstants;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+@@ -23,17 +23,17 @@ public class FramingTableScreen extends AbstractContainerScreen<ContainerFraming
+     }
+ 
+     @Override
+-    protected void extractLabels (GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
++    protected void extractLabels (GuiGraphicsExtractor graphics) {
+         graphics.text(this.font, this.title, 8, 6, 0xFF404040, false);
+         graphics.text(this.font, this.inventory.getDisplayName().getString(), 8, this.imageHeight - 96 + 2, 0xFF404040, false);
+     }
+ 
+     @Override
+-    public void extractBackground (GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+-        super.extractBackground(graphics, mouseX, mouseY, partialTicks);
++    public void extractBackground (GuiGraphicsExtractor graphics) {
++        super.extractBackground(graphics);
+ 
+         int guiX = (width - imageWidth) / 2;
+         int guiY = (height - imageHeight) / 2;
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, background, guiX, guiY, 0, 0, imageWidth, imageHeight, 256, 256);
++        graphics.blit(GuiPipeline.TEXTURED, background, guiX, guiY, 0, 0, imageWidth, imageHeight, 256, 256);
+     }
+ }
+\ No newline at end of file
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/RestrictedSlot.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/RestrictedSlot.java
+index 924119bf..5c340f5b 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/RestrictedSlot.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/RestrictedSlot.java
+@@ -8,7 +8,7 @@ import org.jetbrains.annotations.NotNull;
+ public class RestrictedSlot extends Slot
+ {
+     public RestrictedSlot (Container inventory, int slotIndex, int xDisplayPosition, int yDisplayPosition) {
+-        super(inventory, slotIndex, xDisplayPosition, yDisplayPosition);
++        super(inventory, slotIndex, xDisplayPosition, yDisplayPosition, Slot.Section.CONTAINER);
+     }
+ 
+     @Override
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/SlotDrawer.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/SlotDrawer.java
+index 689b5be1..ab6cb1ff 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/SlotDrawer.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/SlotDrawer.java
+@@ -20,7 +20,7 @@ public class SlotDrawer extends Slot
+     private final IDrawer drawer;
+ 
+     public SlotDrawer (ContainerDrawers container, IDrawerGroup drawerGroup, int index, int xPosition, int yPosition) {
+-        super(emptyInventory, index, xPosition, yPosition);
++        super(emptyInventory, index, xPosition, yPosition, Slot.Section.CONTAINER);
+         this.container = container;
+         this.group = drawerGroup;
+         this.drawer = group.getDrawer(index);
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/SlotStorage.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/SlotStorage.java
+index b6f3570d..7a3d2c48 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/SlotStorage.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/SlotStorage.java
+@@ -10,7 +10,7 @@ public class SlotStorage extends Slot
+     private boolean missing = false;
+ 
+     public SlotStorage (Container inventory, int index, int x, int y) {
+-        super(inventory, index, x, y);
++        super(inventory, index, x, y, Slot.Section.CONTAINER);
+     }
+ 
+     public SlotStorage (Container inventory, int index, int x, int y, boolean missing) {
+diff --git a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/SlotUpgrade.java b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/SlotUpgrade.java
+index a0e7c2ad..0988a294 100644
+--- a/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/SlotUpgrade.java
++++ b/common/src/main/java/com/jaquadro/minecraft/storagedrawers/inventory/SlotUpgrade.java
+@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
+ public class SlotUpgrade extends Slot
+ {
+     public SlotUpgrade (Container inventory, int index, int x, int y) {
+-        super(inventory, index, x, y);
++        super(inventory, index, x, y, Slot.Section.CONTAINER);
+     }
+ 
+     @Override
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index a52caf79..2ff66ce4 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.6.0-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/neoforge/build.gradle.kts b/neoforge/build.gradle.kts
+index 17466f17..29cdb0cd 100644
+--- a/neoforge/build.gradle.kts
++++ b/neoforge/build.gradle.kts
+@@ -5,7 +5,7 @@ import net.darkhax.curseforgegradle.TaskPublishCurseForge
+ 
+ plugins {
+     id("modloader-conv")
+-    id("net.neoforged.moddev") version ("2.0.147")
++    id("net.neoforged.moddev") version ("2.0.150")
+     id("com.modrinth.minotaur")
+ }
+ 
+diff --git a/neoforge/src/main/java/com/jaquadro/minecraft/storagedrawers/client/ClientModBusSubscriber.java b/neoforge/src/main/java/com/jaquadro/minecraft/storagedrawers/client/ClientModBusSubscriber.java
+index c11ffee1..21e26ae9 100644
+--- a/neoforge/src/main/java/com/jaquadro/minecraft/storagedrawers/client/ClientModBusSubscriber.java
++++ b/neoforge/src/main/java/com/jaquadro/minecraft/storagedrawers/client/ClientModBusSubscriber.java
+@@ -14,7 +14,10 @@ import com.jaquadro.minecraft.storagedrawers.inventory.DrawerScreen;
+ import com.jaquadro.minecraft.storagedrawers.inventory.FramingTableScreen;
+ import com.jaquadro.minecraft.storagedrawers.inventory.tooltip.DetachedDrawerTooltip;
+ import com.jaquadro.minecraft.storagedrawers.inventory.tooltip.KeyringTooltip;
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.minecraft.client.gui.screens.MenuScreens;
+ import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.neoforged.api.distmarker.Dist;
+@@ -24,9 +27,9 @@ import net.neoforged.fml.ModLoadingContext;
+ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.neoforge.client.event.*;
+-import net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers;
+ import net.neoforged.neoforge.client.gui.ConfigurationScreen;
+ import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ import java.util.function.Function;
+ 
+@@ -34,19 +37,29 @@ import java.util.function.Function;
+ public class ClientModBusSubscriber
+ {
+     @SubscribeEvent
+-    public static void clientSetup(RegisterMenuScreensEvent event) {
+-        event.register(ModContainers.DRAWER_CONTAINER_1.get(), DrawerScreen.Slot1::new);
+-        event.register(ModContainers.DRAWER_CONTAINER_2.get(), DrawerScreen.Slot2::new);
+-        event.register(ModContainers.DRAWER_CONTAINER_4.get(), DrawerScreen.Slot4::new);
+-        event.register(ModContainers.DRAWER_CONTAINER_COMP_2.get(), DrawerScreen.Compacting2::new);
+-        event.register(ModContainers.DRAWER_CONTAINER_COMP_3.get(), DrawerScreen.Compacting3::new);
+-        event.register(ModContainers.FRAMING_TABLE.get(), FramingTableScreen::new);
+-    }
+-
+-    @SubscribeEvent
+-    public static void registerEntityRenderers(RegisterRenderers event) {
+-        ModBlockEntities.DRAWER_TYPES.forEach(ro -> event.registerBlockEntityRenderer(ro.get(), BlockEntityDrawersRenderer::new));
+-        event.registerBlockEntityRenderer(ModBlockEntities.FRAMING_TABLE.get(), BlockEntityFramingRenderer::new);
++    public static void onRegisterClient(RegisterEvent event) {
++        event.register(ClientRegistries.MENU_SCREEN, helper -> {
++            helper.register(BuiltInRegistries.MENU.getKey(ModContainers.DRAWER_CONTAINER_1.get()), (MenuScreens.ScreenConstructor<?, ?>) (MenuScreens.ScreenConstructor<com.jaquadro.minecraft.storagedrawers.inventory.ContainerDrawers, DrawerScreen>) DrawerScreen.Slot1::new);
++            helper.register(BuiltInRegistries.MENU.getKey(ModContainers.DRAWER_CONTAINER_2.get()), (MenuScreens.ScreenConstructor<?, ?>) (MenuScreens.ScreenConstructor<com.jaquadro.minecraft.storagedrawers.inventory.ContainerDrawers, DrawerScreen>) DrawerScreen.Slot2::new);
++            helper.register(BuiltInRegistries.MENU.getKey(ModContainers.DRAWER_CONTAINER_4.get()), (MenuScreens.ScreenConstructor<?, ?>) (MenuScreens.ScreenConstructor<com.jaquadro.minecraft.storagedrawers.inventory.ContainerDrawers, DrawerScreen>) DrawerScreen.Slot4::new);
++            helper.register(BuiltInRegistries.MENU.getKey(ModContainers.DRAWER_CONTAINER_COMP_2.get()), (MenuScreens.ScreenConstructor<?, ?>) (MenuScreens.ScreenConstructor<com.jaquadro.minecraft.storagedrawers.inventory.ContainerDrawers, DrawerScreen>) DrawerScreen.Compacting2::new);
++            helper.register(BuiltInRegistries.MENU.getKey(ModContainers.DRAWER_CONTAINER_COMP_3.get()), (MenuScreens.ScreenConstructor<?, ?>) (MenuScreens.ScreenConstructor<com.jaquadro.minecraft.storagedrawers.inventory.ContainerDrawers, DrawerScreen>) DrawerScreen.Compacting3::new);
++            helper.register(BuiltInRegistries.MENU.getKey(ModContainers.FRAMING_TABLE.get()), (MenuScreens.ScreenConstructor<?, ?>) (MenuScreens.ScreenConstructor<com.jaquadro.minecraft.storagedrawers.inventory.ContainerFramingTable, FramingTableScreen>) FramingTableScreen::new);
++        });
++        event.register(ClientRegistries.BLOCK_ENTITY_RENDERER, helper -> {
++            ModBlockEntities.DRAWER_TYPES.forEach(ro -> helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ro.get()),
++                new net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider<com.jaquadro.minecraft.storagedrawers.block.tile.BlockEntityDrawers, com.jaquadro.minecraft.storagedrawers.client.renderer.state.DrawersRenderState>() {
++                    @Override
++                    public net.minecraft.client.renderer.blockentity.BlockEntityRenderer<com.jaquadro.minecraft.storagedrawers.block.tile.BlockEntityDrawers, com.jaquadro.minecraft.storagedrawers.client.renderer.state.DrawersRenderState> create(Context ctx) {
++                        return new BlockEntityDrawersRenderer(ctx);
++                    }
++                }));
++            helper.register(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlockEntities.FRAMING_TABLE.get()),
++                (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider<com.jaquadro.minecraft.storagedrawers.block.tile.BlockEntityFramingTable, com.jaquadro.minecraft.storagedrawers.client.renderer.state.FramingRenderState>) BlockEntityFramingRenderer::new);
++        });
++        event.register(ClientRegistries.ITEM_MODEL_TYPE, helper -> {
++            helper.register(ModConstants.loc("framed_block"), PlatformDecoratedModel.PlatformDecoratedItemModel.Unbaked.MAP_CODEC);
++        });
+     }
+ 
+     //@OnlyIn(Dist.CLIENT)
+@@ -70,10 +83,7 @@ public class ClientModBusSubscriber
+         DrawerModelGeometry.loadGeometryData();
+     }
+ 
+-    @SubscribeEvent
+-    static void registerItemModels(RegisterItemModelsEvent event) {
+-        event.register(ModConstants.loc("framed_block"), PlatformDecoratedModel.PlatformDecoratedItemModel.Unbaked.MAP_CODEC);
+-    }
++    // registerItemModels moved into onRegisterClient(RegisterEvent)
+ 
+     @SubscribeEvent
+     public static void registerModels(ModelEvent.ModifyBakingResult event) {
+diff --git a/neoforge/src/main/java/com/texelsaurus/minecraft/chameleon/service/NeoforgeContainer.java b/neoforge/src/main/java/com/texelsaurus/minecraft/chameleon/service/NeoforgeContainer.java
+index 1c45de3e..2884b3c6 100644
+--- a/neoforge/src/main/java/com/texelsaurus/minecraft/chameleon/service/NeoforgeContainer.java
++++ b/neoforge/src/main/java/com/texelsaurus/minecraft/chameleon/service/NeoforgeContainer.java
+@@ -3,6 +3,7 @@ package com.texelsaurus.minecraft.chameleon.service;
+ import com.texelsaurus.minecraft.chameleon.inventory.ContainerContent;
+ import com.texelsaurus.minecraft.chameleon.inventory.ContainerContentSerializer;
+ import com.texelsaurus.minecraft.chameleon.inventory.ContentMenuProvider;
++import net.minecraft.network.RegistryFriendlyByteBuf;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.MenuProvider;
+@@ -10,6 +11,7 @@ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.inventory.AbstractContainerMenu;
+ import net.minecraft.world.inventory.MenuType;
++import net.neoforged.neoforge.common.extensions.IMenuProviderExtension;
+ import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
+ import org.jetbrains.annotations.Nullable;
+ 
+@@ -29,15 +31,17 @@ public class NeoforgeContainer implements ChameleonContainer
+ 
+     @Override
+     public <C extends ContainerContent<C>> void openMenu (Player player, ContentMenuProvider<C> menuProvider) {
+-        player.openMenu(new PlatformContainerFactory<>(menuProvider), buf -> {
+-            C content = menuProvider.createContent((ServerPlayer) player);
+-            if (content != null)
+-                content.serializer().to(buf, content);
+-        });
++        player.openMenu(new PlatformContainerFactory<>(menuProvider, (ServerPlayer) player));
+     }
+ 
+-    private record PlatformContainerFactory<T extends ContainerContent<T>> (ContentMenuProvider<T> provider) implements MenuProvider
++    private record PlatformContainerFactory<T extends ContainerContent<T>> (ContentMenuProvider<T> provider, ServerPlayer serverPlayer) implements MenuProvider, IMenuProviderExtension
+     {
++        @Override
++        public void writeClientSideData (AbstractContainerMenu menu, RegistryFriendlyByteBuf buf) {
++            T content = provider.createContent(serverPlayer);
++            if (content != null)
++                content.serializer().to(buf, content);
++        }
+         @Override
+         public Component getDisplayName () {
+             return provider.getDisplayName();
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index 5de909b9..313fe1cb 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -1,26 +1,26 @@
+-pluginManagement {
+-    repositories {
+-        maven("https://maven.neoforged.net/releases")
+-        mavenLocal()
+-        gradlePluginPortal()
+-        maven("https://maven.fabricmc.net/") {
+-            name = "Fabric"
+-        }
+-        maven("https://repo.spongepowered.org/repository/maven-public/") {
+-            name = "Sponge Snapshots"
+-        }
+-        maven("https://raw.githubusercontent.com/Fuzss/modresources/main/maven/") {
+-            name = "Fuzs Mod Resources"
+-        }
+-    }
+-}
+-
+-plugins {
+-    id("org.gradle.toolchains.foojay-resolver-convention") version "0.9.0"
+-}
+-
+-rootProject.name = "StorageDrawers"
+-include("common")
+-include("forge")
+-include("neoforge")
+-include("fabric")
+\ No newline at end of file
++pluginManagement {
++    repositories {
++        maven("https://maven.neoforged.net/releases")
++        mavenLocal()
++        gradlePluginPortal()
++        maven("https://maven.fabricmc.net/") {
++            name = "Fabric"
++        }
++        maven("https://repo.spongepowered.org/repository/maven-public/") {
++            name = "Sponge Snapshots"
++        }
++        maven("https://raw.githubusercontent.com/Fuzss/modresources/main/maven/") {
++            name = "Fuzs Mod Resources"
++        }
++    }
++}
++
++plugins {
++    id("org.gradle.toolchains.foojay-resolver-convention") version "0.9.0"
++}
++
++rootProject.name = "StorageDrawers"
++include("common")
++// include("forge")
++include("neoforge")
++// include("fabric")
+\ No newline at end of file

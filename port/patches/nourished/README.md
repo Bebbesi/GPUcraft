@@ -3,43 +3,29 @@
 - **Upstream**: https://github.com/kgbcupcake/nourished
 - **Branch/Base**: `main` @ `2218a4d` (MC `1.21.1`, NeoForge `21.1.229`, 415 main Java files, 5 test Java files)
 - **License**: `MIT` (verified locally)
-- **Status**: `FAILED_COMPILE_BLOCKED_ON_MARIESLIB` (810 javac errors remaining with `-Xmaxerrs 2000`; patch saved in [`changes.patch.txt`](changes.patch.txt))
+- **Status**: `PORTED_MC_26_4_JAR_READY` (`jar` and `test` pass against `Marieslib` `0.1.2-beta.3` in `mavenLocal()`; `GL_SCAN=0/0/0/0/0 GL11=0` on `nourished-0.2.7-beta.5.jar`, `4,326,249` B)
+- **Patch**: [`changes.patch.txt`](changes.patch.txt) (`198` files, `+1412/-1334`, `512,616` B)
 
-## Dependencies Verified for MC 26.4 / NeoForge `26.4.0.32-beta`
+## Dependencies Wired for MC `26.4` / NeoForge `26.4.0.32-beta`
 
 | Dependency | Version for 26.4 | Status | Notes |
 | --- | --- | --- | --- |
-| `neoforge` | `26.4.0.32-beta` | Ready | Gradle `9.9.4`, ModDevGradle `2.0.150`, Java `25` |
-| `cloth-config-neoforge` | `26.4.173` | Ready | HTTP 200 on `maven.architectury.dev` / `maven.shedaniel.me` |
-| `modonomicon-26.4-neoforge` | `2.28.0` | Ready | HTTP 200 on `dl.cloudsmith.io/public/klikli-dev/mods/maven/` |
-| `jei-26.4-neoforge` | `32.4.0.8` | Ready | HTTP 200 on `maven.blamejared.com` (0 Java imports in `nourished`) |
-| `kubejs-neoforge` | `26.1.2-8.0.9` (latest) | No 26.4 yet | `compileOnly`, 14 files import `dev.latvian.mods.kubejs` |
-| **`marieslib`** (`kgbcupcake/MariesLib`) | `0.1.2-beta.3` (1.21.1 only) | **Hard blocker** | **LGPL-3.0**, public GitHub (`main`/`dev`), **708 Java files** across 7 modules (`marie-core` 334, `marie-editor` 147, `marie-ui` 123, `marie-diagnostics` 45, `marie-commands` 32, `marie-resources` 18, `marie-config` 9); imported by **264 / 415** files in `nourished` |
+| `neoforge` | `26.4.0.32-beta` | Ready | Gradle `9.4.1`, ModDevGradle `2.0.150`, Java `25`, FML `[13,)` |
+| `marieslib` (`kgbcupcake/MariesLib`) | `0.1.2-beta.3` | Ready (`mavenLocal()`) | Ported all 7 modules (`marie-core` .. `marie-diagnostics`) to MC `26.4` |
+| `cloth-config-neoforge` | `26.4.173` | Ready | Migrated `TooltipListEntry.extractRenderState` & `MouseButtonEvent` widgets |
+| `modonomicon-26.4-neoforge` | `2.28.1` | Ready (`OALGO_MODS_DIR`) | Wired against live `2.28.1` jar; migrated `GuiSprite`, `NeoBookProvider`, `ResearchCache`, `TooltipDisplay` |
+| `kubejs-neoforge` / `rhino` | `26.4-8.0.6` / `2101.2.8-local.1797283071` | Ready (`compileOnly`) | Resolved from `OALGO_MODS_DIR`; nutrition KubeJS plugin & event bridge intact |
+| `jei-26.4-neoforge` | `32.4.0.8` | Ready (`compileOnly`) | Resolved from `maven.blamejared.com` |
 
-## Applied Changes (`changes.patch.txt`: 98 files, `+349/-351`)
+## Applied Changes (`changes.patch.txt`: `198` files, `+1412/-1334`)
 
-- `gradle/wrapper/gradle-wrapper.properties`: Gradle `9.5.0` -> `9.9.4` (cached locally).
-- `build.gradle`: ModDevGradle `2.0.141` -> `2.0.150`, Java toolchain `21` -> `25`, removed obsolete `parchment` block, added `content { includeGroup 'dev.marie.MariesLib' }` to `GitHubPackages` Maven repo (fixes `Username must not be null!` when resolving `modonomicon`).
-- `gradle.properties`: MC `26.4`, NeoForge `26.4.0.32-beta`, `loader_version_range=[13,)`, `cloth_config_version=26.4.173`, `modonomicon_version=2.28.0`, `jei_version=32.4.0.8`, `kubejs_version=26.1.2-8.0.9`.
-- `src/main/resources/nourished.mixins.json`: `compatibilityLevel` `JAVA_21` -> `JAVA_25` (only 1 mixin: `FoodDataMixin`).
-- `src/main/resources/META-INF/neoforge.mods.toml`: `cloth_config` versionRange `[15.0.0,)` -> `[26.4.0,)`.
-- `src/main/java/dev/maire/nourished/client/ClientNetworkCallbacks.java`: removed obsolete `bus = EventBusSubscriber.Bus.MOD`.
-- Mechanical migration across **92 Java files (329 hits)**: `net.minecraft.resources.ResourceLocation` -> `net.minecraft.resources.Identifier` (0 remaining refs).
-- Confirmed **0 direct OpenGL/GL11/GL30 calls** (all 4 `org.lwjgl.*` hits are `org.lwjgl.glfw.GLFW` keycodes).
+- **Gradle / Build**: ModDevGradle `2.0.141 -> 2.0.150`, Java `21 -> 25`, removed obsolete `parchment` block and `additionalRuntimeClasspath` (disallowed in MDG 26.4), set `localMariesFrameworkPresent = false` in `settings.gradle` so `nourished` consumes `dev.marie.MariesLib:marieslib:0.1.2-beta.3` from `mavenLocal()`, wired `modonomicon` `2.28.1` and `kubejs`/`rhino` via `OALGO_MODS_DIR` `flatDir`.
+- **Metadata**: Updated `nourished.mixins.json` (`JAVA_21 -> JAVA_25`, 1 mixin: `FoodDataMixin`) and `META-INF/neoforge.mods.toml` (`cloth_config` `[26.4.0,)`, `marieslib` `[0.1.2-beta.3,)`, `modonomicon` `[2.28.1,)`).
+- **MC 26.4 UI, Input & RenderPearl**: Migrated `ResourceLocation` -> `Identifier`, `GuiGraphics` -> `GuiGraphicsExtractor` (`text`, `centeredText`, `outline`, `item`, `setTooltipForNextFrame`, `blit(GuiPipeline.TEXTURED, ...)`, 2D `Matrix3x2fStack`), `Screen` / `AbstractWidget` / `Button` (`extractRenderState`, `extractWidgetRenderState`, `extractContents`, `extractBackground`, `resize(int, int)`), `Minecraft.gui.screen()` / `setScreen` / `toastManager()` / `hud.isHidden()`, `MouseHandler.getScaledXPos`/`getScaledYPos`, `ToastManager`, `TextureResources.from2dImage` + `ExternalTextureProvider` + `IModFile.getContents().openFile(...)` in `DetectedTabState`, `InputConstants.Type.KEYBOARD` & `KeyMapping.Category` (`NourishedKeys`, `HotkeysCategory`), `RenderHudEvent.Post`, lazy `ItemStack` icon creation in `ClientEvents`, `CalorieHistoryBoxPane`, and `ActivityLogBoxPane` (no `ItemStack` in `<clinit>` before `DataComponents` bind), and removed all `RenderSystem` / `RenderTooltipEvent.Color` calls.
+- **Core Nutrition, Commands, Networking, Attachments & Book Datagen**: Replaced `CacheAPI.invalidateAll()` with `ItemScanner.invalidateCache()` in `NourishedContextBuilder`; updated `FoodDataMixin` `@WrapOperation` target to `ServerPlayer#healNaturally(float)`; set `Item.Properties.setId(ResourceKey.create(Registries.ITEM, id))` in `NourishedBookItems`; migrated `ModConfig.Type.COMMON -> LOCAL`, `AttachmentType.serialize(...).fieldOf("value")`, `DataComponents.FOOD`, `BuiltInRegistries.ITEM.getValue(...)`, `ResourceKey.identifier()`, `ItemStack.typeHolder()`, `CompoundTag` `get*Or`, `FriendlyByteBuf` `writeIdentifier`/`readIdentifier`, `ByteBufCodecs.fromCodecTrusted`, `SuggestionContext.suggest` + `SuggestionProviders.serverOnly(...)` (`ServerOnlyCustomSuggestion`), `Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)` (`PermissionProviderCheck`), `net.minecraft.commands.arguments.{StringArgument, IntegerArgument, FloatArgument}` (`SerializableArgument` replacing raw Brigadier `*ArgumentType` in `NourishedDeficiencyCommands` & `NourishedNutrientCommands`), `nourished_modonomicon_guide.json` string ingredients, `AddServerReloadListenersEvent`, `TagsUpdatedEvent.shouldUpdateStaticData()`, `PlaceableFoodHandler` (`level().getServer()`, `server.schedule`), `NourishedGuideJoinHandler` (`getNonEquipmentItems()`, `Prediction.SERVER_ONLY`), `ModonomiconItem.appendHoverText(..., TooltipDisplay, Consumer<Component>, ...)`, `EntryProvider.entryBackground() -> GuiSprite` (30 entry classes), and `NourishedDataGenerators` (`GatherDataEvent.Client`, `NeoBookProvider.of(..., ResearchCache, ...)`).
 
-## Remaining Compile Delta (810 javac errors via `-Xmaxerrs 2000`)
+## Verification
 
-Build probe (`./gradlew.bat compileJava --no-daemon` with JDK 25) resolves all 26.4 deps and compiles `Marieslib` (via `includeBuild('../Marieslib')` against 1.21.1), then fails on `nourished:compileJava` with **810 errors**:
-
-- **`GuiGraphics` -> `GuiGraphicsExtractor`**: 272 symbol errors across 46 files.
-- **`method does not override or implement`**: 173 errors (UI/Screen/Widget/Modonomicon/ClothConfig signature changes).
-- **`MariesLib` 1.21.1 ABI mismatch**: 124 errors (`Identifier` <-> `ResourceLocation`: 100 + 24) — **hard blocker** until `MariesLib` is ported to 26.4.
-- **Modonomicon 2.28.0 / UI changes**: 55 errors (`GuiSprite` vs `Pair<Integer,Integer>`).
-- **GLFW removed (`lwjgl-sdl` in MC 26.4)**: 5 `package org.lwjgl.glfw does not exist`, 30 `KEYSYM`, 26 `GLFW` across 4 files (`NourishedKeys`, `HotkeysCategory`, `NutrientDetailView`, `NutritionalHudScreen`).
-- **`Screen` / `Minecraft` UI API**: `setScreen` (34 + 4), `minecraft.screen` (28), `ToastComponent`/`getToasts()` (36), `keyPressed`/`mouseClicked` signature changes.
-- **Permissions / Gameplay / Tags**: `hasPermission(int)` (38), `CompoundTag.get*` returning `Optional<*>` (35+), `Mth.clamp` (72), `RenderSystem.setShaderColor`/`enableBlend`/`defaultBlendFunc` (44), `getRecipeManager()` (12), `displayClientMessage` (6), `ItemArgument.item()` (6), `MouseHandler.xpos()/ypos()` (12).
-
-## Next Steps
-
-1. Wait for upstream `kgbcupcake/MariesLib` (LGPL-3.0, 708 files) and `kgbcupcake/nourished` (MIT, 415 files) to port to MC 26.x, OR schedule a dedicated multi-session port starting with `MariesLib` (core -> resources -> commands -> config -> ui -> editor -> diagnostics) followed by `nourished`.
-2. Re-enable/update KubeJS integration once KubeJS 26.4 lands on `maven.latvian.dev` (or guard the 14 `compileOnly` files).
+- `jar`: `BUILD SUCCESSFUL` -> `nourished-0.2.7-beta.5.jar` (`4,326,249` B).
+- `test`: `BUILD SUCCESSFUL` (`compileTestJava` + `test` passed).
+- Bytecode GL/GLES/GLFW/`GlStateManager`/`blaze3d/opengl`/`GL11` scan (`scan_gl.py`): `nourished-0.2.7-beta.5.jar: GL_SCAN=0/0/0/0/0 GL11=0`.

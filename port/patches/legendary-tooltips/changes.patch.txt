@@ -1,0 +1,129 @@
+diff --git a/common/build.gradle b/common/build.gradle
+index b3e1c64..5cc0ef4 100644
+--- a/common/build.gradle
++++ b/common/build.gradle
+@@ -14,4 +14,5 @@ dependencies {
+ 	// which get remapped to the correct annotations on each platform.
+ 	// Do NOT use other classes from Fabric Loader.
+ 	implementation "net.fabricmc:fabric-loader:$rootProject.fabricLoaderVersion"
++	compileOnly fileTree(dir: "../libs", include: ["*.jar"])
+ }
+diff --git a/common/src/main/java/com/anthonyhilyard/legendarytooltips/LegendaryTooltips.java b/common/src/main/java/com/anthonyhilyard/legendarytooltips/LegendaryTooltips.java
+index 197c5c4..c7edbad 100644
+--- a/common/src/main/java/com/anthonyhilyard/legendarytooltips/LegendaryTooltips.java
++++ b/common/src/main/java/com/anthonyhilyard/legendarytooltips/LegendaryTooltips.java
+@@ -142,7 +142,7 @@ public class LegendaryTooltips
+ 
+ 							if (tooltipElements.size() > i - 1 && i > 0 &&
+ 								(tooltipElements.get(i - 1).right().isPresent() && tooltipElements.get(i - 1).right().get() == CommonComponents.EMPTY) ||
+-								(tooltipElements.get(i - 1).left().isPresent()  && tooltipElements.get(i - 1).left().get().getString().isEmpty()))
++								(tooltipElements.get(i - 1).left().isPresent()  && tooltipElements.get(i - 1).left().get().getString(Integer.MAX_VALUE).isEmpty()))
+ 							{
+ 								tooltipElements.remove(i - 1);
+ 							}
+@@ -201,10 +201,11 @@ public class LegendaryTooltips
+ 		{
+ 			if (minecraft.gui.screen() instanceof AbstractContainerScreen<?> containerScreen)
+ 			{
+-				if (containerScreen.hoveredSlot != null &&
+-					containerScreen.hoveredSlot.hasItem())
++				var hoveredWidget = containerScreen.getHoveredSlot();
++				if (hoveredWidget != null &&
++					hoveredWidget.slot().hasItem())
+ 				{
+-					ItemStack item = containerScreen.hoveredSlot.getItem();
++					ItemStack item = hoveredWidget.slot().getItem();
+ 					if (lastTooltipItem != item)
+ 					{
+ 						TooltipDecor.resetTimer();
+diff --git a/common/src/main/java/com/anthonyhilyard/legendarytooltips/tooltip/TooltipDecor.java b/common/src/main/java/com/anthonyhilyard/legendarytooltips/tooltip/TooltipDecor.java
+index 8be53ab..5b42c43 100644
+--- a/common/src/main/java/com/anthonyhilyard/legendarytooltips/tooltip/TooltipDecor.java
++++ b/common/src/main/java/com/anthonyhilyard/legendarytooltips/tooltip/TooltipDecor.java
+@@ -43,7 +43,7 @@ public class TooltipDecor
+ 		return textureSizeCache.computeIfAbsent(resource, res -> {
+ 			try
+ 			{
+-				GpuTexture gpuTexture = Minecraft.getInstance().getTextureManager().getTexture(res).getTexture();
++				GpuTexture gpuTexture = Minecraft.getInstance().getTextureManager().getTexture(res).textureView().texture();
+ 				return new TextureDimensions(gpuTexture.getWidth(0), gpuTexture.getHeight(0));
+ 			}
+ 			catch (Exception e){}
+@@ -199,7 +199,7 @@ public class TooltipDecor
+ 			graphics.nextStratum();
+ 			if (shineTimer >= 0.5f && shineTimer <= 2.0f)
+ 			{
+-				float interval = Mth.clamp(shineTimer - 0.5f, 0.0f, 1.0f);
++				float interval = Math.clamp(shineTimer - 0.5f, 0.0f, 1.0f);
+ 				int alpha = (int)(0x99 * interval) << 24;
+ 
+ 				int horizontalMin = x - 3;
+@@ -212,7 +212,7 @@ public class TooltipDecor
+ 
+ 			if (shineTimer <= 1.0f)
+ 			{
+-				float interval = Mth.clamp(shineTimer, 0.0f, 1.0f);
++				float interval = Math.clamp(shineTimer, 0.0f, 1.0f);
+ 				int alpha = (int)(0x55 * interval) << 24;
+ 
+ 				int verticalMin = y - 3 + 1;
+diff --git a/common/src/main/resources/legendarytooltips.accesswidener b/common/src/main/resources/legendarytooltips.accesswidener
+index d5b2514..6a7cdd8 100644
+--- a/common/src/main/resources/legendarytooltips.accesswidener
++++ b/common/src/main/resources/legendarytooltips.accesswidener
+@@ -1,5 +1,5 @@
+ accessWidener	v2 official
+-accessible		field	net/minecraft/client/gui/screens/inventory/AbstractContainerScreen		hoveredSlot			Lnet/minecraft/world/inventory/Slot;
++accessible		method	net/minecraft/client/gui/screens/inventory/AbstractContainerScreen		getHoveredSlot			()Lnet/minecraft/client/gui/components/inventory/SlotWidget;
+ accessible		field	net/minecraft/client/gui/screens/Screen									font				Lnet/minecraft/client/gui/Font;
+ accessible		field	net/minecraft/client/gui/screens/inventory/tooltip/TooltipRenderUtil	BACKGROUND_SPRITE	Lnet/minecraft/resources/Identifier;
+ accessible		field	net/minecraft/client/gui/screens/inventory/tooltip/TooltipRenderUtil	FRAME_SPRITE		Lnet/minecraft/resources/Identifier;
+\ No newline at end of file
+diff --git a/gradle.properties b/gradle.properties
+index ff4e85c..e2013a2 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -8,15 +8,15 @@ name=${rootProject.name}
+ group=com.anthonyhilyard.${name.toLowerCase()}
+ author=anthonyhilyard
+ modVersion=1.6.3
+-enabledPlatforms=fabric,forge,neoforge
++enabledPlatforms=neoforge
+ fabric.loom.disableRemappedVariants=true
+ loom.ignoreDependencyLoomVersionValidation=true
+ 
+ # Minecraft properties
+-minecraftVersion=26.3
++minecraftVersion=26.4
+ 
+ # Dependencies
+ fabricLoaderVersion=0.19.5
+ fabricVersion=0.161.0+26.3
+ forgeVersion=26.3-66.0.2
+-neoforgeVersion=26.3.0.7-beta
++neoforgeVersion=26.4.0.32-beta
+diff --git a/neoforge/build.gradle b/neoforge/build.gradle
+index 6d09987..fcd97c0 100644
+--- a/neoforge/build.gradle
++++ b/neoforge/build.gradle
+@@ -33,6 +33,7 @@ repositories {
+ 
+ dependencies {
+ 	neoForge "net.neoforged:neoforge:$rootProject.neoforgeVersion"
++	compileOnly fileTree(dir: "../libs", include: ["*.jar"])
+ 
+ 	common(project(path: ":common")) { transitive false }
+ 	shadowBundle project(path: ':common', configuration: 'transformProductionNeoForge')
+diff --git a/settings.gradle b/settings.gradle
+index 5729de1..373e49e 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -11,6 +11,6 @@ pluginManagement {
+ rootProject.name = "LegendaryTooltips"
+ 
+ include 'common'
+-include 'fabric'
+-include 'forge'
++// include 'fabric'
++// include 'forge'
+ include 'neoforge'

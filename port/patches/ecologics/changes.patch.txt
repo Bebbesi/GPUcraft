@@ -1,0 +1,460 @@
+diff --git a/build.gradle b/build.gradle
+index 97057663..4915a9c9 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,7 +1,6 @@
+ plugins {
+     id 'java-library'
+     id 'maven-publish'
+-    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' apply false
+     id 'net.neoforged.moddev' version '2.0.150' apply false
+     id 'org.spongepowered.gradle.vanilla' version '0.3.2' apply false
+ }
+@@ -106,33 +105,4 @@ publishing {
+     }
+ }
+ 
+-tasks.register('mergeJars', Jar) {
+-    group = 'build'
+-    description = 'Builds and merges Fabric and NeoForge JARs into a multi-loader JAR that runs on both loaders.'
+-
+-    archiveBaseName = "${mod_name}-NeoFab-${minecraft_version}"
+-    destinationDirectory = layout.buildDirectory.dir("neofab")
+-
+-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+-
+-    def fabricJar = project(':fabric').tasks.named('jar')
+-    def neoForgeJar = project(':neoforge').tasks.named('jar')
+-    dependsOn(fabricJar, neoForgeJar)
+-
+-    from(neoForgeJar.map { zipTree(it.archiveFile) })
+-    from(fabricJar.map { zipTree(it.archiveFile) })
+-
+-    doFirst {
+-        def neoJarFile = neoForgeJar.get().archiveFile.get().asFile
+-        if (neoJarFile.exists()) {
+-            java.util.jar.JarFile jar = new java.util.jar.JarFile(neoJarFile)
+-            def neoManifest = jar.manifest
+-            if (neoManifest != null) {
+-                neoManifest.mainAttributes.each { key, value ->
+-                    manifest.attributes((key.toString()): value.toString())
+-                }
+-            }
+-            jar.close()
+-        }
+-    }
+-}
++// NeoForge-only build (Fabric module excluded under Gradle 9.4.1)
+diff --git a/common/build.gradle b/common/build.gradle
+index b184142e..edbcdc58 100644
+--- a/common/build.gradle
++++ b/common/build.gradle
+@@ -12,6 +12,11 @@ minecraft {
+     }
+ }
+ 
++repositories {
++    maven { url = "https://libraries.minecraft.net/" }
++    mavenCentral()
++}
++
+ dependencies {
+     compileOnly group: 'org.spongepowered', name: 'mixin', version: '0.8.5'
+     // fabric and neoforge both bundle mixinextras, so it is safe to use it in common
+diff --git a/common/src/main/java/samebutdifferent/ecologics/block/interaction/GlassBottleSyrupDispenseItemBehaviour.java b/common/src/main/java/samebutdifferent/ecologics/block/interaction/GlassBottleSyrupDispenseItemBehaviour.java
+index d7fdcf69..495c4c56 100644
+--- a/common/src/main/java/samebutdifferent/ecologics/block/interaction/GlassBottleSyrupDispenseItemBehaviour.java
++++ b/common/src/main/java/samebutdifferent/ecologics/block/interaction/GlassBottleSyrupDispenseItemBehaviour.java
+@@ -44,6 +44,6 @@ public class GlassBottleSyrupDispenseItemBehaviour implements DispenseBehavior
+                 return this.takeLiquid(blockSource, stack, new ItemStack(ModItems.MAPLE_SYRUP_BOTTLE));
+             }
+         }
+-        return GlassBottleSyrupDispenseItemBehaviour.INSTANCE.execute(blockSource, stack);
++        return DispenseBehavior.DispenseResult.failure();
+     }
+ }
+diff --git a/common/src/main/java/samebutdifferent/ecologics/block/interaction/MapleSapBucketDispenseItemBehaviour.java b/common/src/main/java/samebutdifferent/ecologics/block/interaction/MapleSapBucketDispenseItemBehaviour.java
+index 7e20f857..1b6dac7c 100644
+--- a/common/src/main/java/samebutdifferent/ecologics/block/interaction/MapleSapBucketDispenseItemBehaviour.java
++++ b/common/src/main/java/samebutdifferent/ecologics/block/interaction/MapleSapBucketDispenseItemBehaviour.java
+@@ -38,7 +38,7 @@ public class MapleSapBucketDispenseItemBehaviour implements DispenseBehavior
+             level.setBlockAndUpdate(pos, ModBlocks.MAPLE_SAP_CAULDRON.defaultBlockState().setValue(MapleSapCauldronBlock.LEVEL, 3));
+             return this.emptyLiquid(blockSource, stack, new ItemStack(Items.BUCKET));
+         }
+-        return DispenseBehavior.DispenseResult.success(stack);
++        return DispenseBehavior.DispenseResult.failure();
+     }
+ 
+ 
+diff --git a/common/src/main/java/samebutdifferent/ecologics/registry/ModItems.java b/common/src/main/java/samebutdifferent/ecologics/registry/ModItems.java
+index 711b4781..90dc9d5c 100644
+--- a/common/src/main/java/samebutdifferent/ecologics/registry/ModItems.java
++++ b/common/src/main/java/samebutdifferent/ecologics/registry/ModItems.java
+@@ -68,7 +68,7 @@ public class ModItems
+     public static final Item SANDCASTLE = registerItem("sandcastle", SandcastleBlockItem::new, new Item.Properties().stacksTo(16).useBlockDescriptionPrefix());
+     public static final Item COCONUT = registerItem("coconut", properties -> new CoconutBlockItem(ModBlocks.COCONUT, properties), new Item.Properties().useBlockDescriptionPrefix());
+     public static final Item MUSIC_DISC_COCONUT = registerItem("music_disc_coconut", Item::new, new Item.Properties().stacksTo(1).rarity(Rarity.RARE).jukeboxPlayable(ModJukeboxSongs.COCONUT));
+-    public static final Item MAPLE_SAP_BUCKET = registerItem("maple_sap_bucket", Item::new, new Item.Properties().stacksTo(1));
++    public static final Item MAPLE_SAP_BUCKET = registerItem("maple_sap_bucket", Item::new, new Item.Properties().stacksTo(1).dispensed(ResourceKey.create(Registries.DISPENSE_BEHAVIOR, Identifier.fromNamespaceAndPath(Ecologics.MOD_ID, "maple_sap_bucket"))));
+ 
+     // Food
+     public static final Item COCONUT_SLICE = registerItem("coconut_slice", CoconutSliceItem::new, new Item.Properties().food(ModFoods.COCONUT_SLICE).compostable(ContextIntProviders.COMPOSTABLE_LOW));
+diff --git a/gradle.properties b/gradle.properties
+index 3de252a8..714701c7 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,7 +1,7 @@
+ ## Ecologics Build Properties
+ 
+ # Project
+-version=2.8.0
++version=2.8.1
+ group=samebutdifferent
+ java_version=25
+ 
+@@ -23,7 +23,7 @@ cloth_fabric_version=26.4.162
+ modmenu_version=22.0.0-rc.1
+ 
+ # NeoForge, see https://projects.neoforged.net/neoforged/neoforge for new versions
+-neoforge_version=26.4.0.16-beta
++neoforge_version=26.4.0.32-beta
+ neoforge_loader_version_range=[4,)
+ 
+ # Gradle
+diff --git a/neoforge/build.gradle b/neoforge/build.gradle
+index 6793eff0..d2212f89 100644
+--- a/neoforge/build.gradle
++++ b/neoforge/build.gradle
+@@ -43,12 +43,17 @@ neoForge {
+ }
+ 
+ repositories {
++    mavenLocal()
+     maven { url "https://cursemaven.com" } 
++    flatDir {
++        dirs rootProject.file("../../port-26-jars")
++    }
+ }
+ 
+ dependencies {
+     implementation project(":common")
+-    // implementation "curse.maven:farmers-delight-26-neo-ver-1699768:9236189"
++    implementation "vectorwing.farmersdelight:farmers-delight:26.4-1.3.0"
++    compileOnly name: "rusticdelight-neoforge-26.4-1.7.1"
+ }
+ 
+ TaskCollection.metaClass.excludingNeoTasks = { ->
+diff --git a/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/EcologicsNeoForge.java b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/EcologicsNeoForge.java
+index e0907d68..57794b2f 100644
+--- a/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/EcologicsNeoForge.java
++++ b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/EcologicsNeoForge.java
+@@ -37,9 +37,12 @@ import net.minecraft.world.level.levelgen.Heightmap;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.ModContainer;
++import net.neoforged.fml.ModList;
+ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.fml.common.Mod;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
++import net.neoforged.neoforge.capabilities.Capabilities;
++import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+ import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+ import net.neoforged.neoforge.event.RegisterCauldronInteractionEvent;
+ import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+@@ -48,14 +51,20 @@ import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent.Operatio
+ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+ import net.neoforged.neoforge.event.level.block.CropGrowEvent;
+ import net.neoforged.neoforge.registries.RegisterEvent;
++import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
+ import oshi.util.tuples.Quartet;
+ import samebutdifferent.ecologics.Ecologics;
+ import samebutdifferent.ecologics.block.FloweringAzaleaLogBlock;
+ import samebutdifferent.ecologics.block.PotBlock;
++import samebutdifferent.ecologics.block.interaction.BucketSpileDispenseItemBehaviour;
++import samebutdifferent.ecologics.block.interaction.GlassBottleSyrupDispenseItemBehaviour;
++import samebutdifferent.ecologics.block.interaction.MapleSapBucketDispenseItemBehaviour;
+ import samebutdifferent.ecologics.block.interaction.MapleSapCauldronInteraction;
+ import samebutdifferent.ecologics.config.ConfigCommon;
+ import samebutdifferent.ecologics.entity.Penguin;
+ import samebutdifferent.ecologics.entity.data.CamelChestDataHelper;
++import samebutdifferent.ecologics.neoforge.integration.farmersdelight.FarmersDelightCompat;
++import samebutdifferent.ecologics.neoforge.integration.rusticdelight.RusticDelightCompat;
+ import samebutdifferent.ecologics.neoforge.registry.CamelChestDataHelperNeoForge;
+ import samebutdifferent.ecologics.neoforge.registry.ModDataAttachments;
+ import samebutdifferent.ecologics.neoforge.registry.ModGlobalLootModifiers;
+@@ -89,6 +98,17 @@ public class EcologicsNeoForge
+         bus.addListener(this::registerSpawnPlacements);
+         bus.addListener(this::setup);
+         bus.addListener(this::assignItemsToTab);
++        bus.addListener(this::registerCapabilities);
++    }
++
++    private void registerCapabilities(RegisterCapabilitiesEvent event) {
++        if (Ecologics.farmersDelight instanceof FarmersDelightCompat fdCompat) {
++            event.registerBlockEntity(
++                Capabilities.Item.BLOCK,
++                fdCompat.CABINET_BLOCK_ENTITY,
++                (blockEntity, _) -> VanillaContainerWrapper.of(blockEntity)
++            );
++        }
+     }
+ 
+     public void registerEntityAttributes(EntityAttributeCreationEvent event) {
+@@ -106,9 +126,12 @@ public class EcologicsNeoForge
+     }
+ 
+     private void registerModContent(RegisterEvent event) {
+-        /*if (ModList.get().isLoaded("farmersdelight") && Ecologics.farmersDelight == null) {
++        if (ModList.get().isLoaded("farmersdelight") && Ecologics.farmersDelight == null) {
+             Ecologics.farmersDelight = new FarmersDelightCompat();
+-        }*/
++        }
++        if (ModList.get().isLoaded("rusticdelight") && Ecologics.rusticDelight == null) {
++            Ecologics.rusticDelight = new RusticDelightCompat();
++        }
+         event.register(Registries.SOUND_EVENT, _ -> { ModSoundEvents.init(); });
+         event.register(Registries.BLOCK, _ -> { 
+             ModBlocks.init();
+@@ -137,12 +160,20 @@ public class EcologicsNeoForge
+         event.register(Registries.MOB_EFFECT, _ -> { ModMobEffects.init(); });
+         event.register(Registries.POTION, _ -> { ModPotions.init(); });
+         event.register(Registries.PARTICLE_TYPE, _ -> { ModParticleTypes.init(); });
++        event.register(Registries.DISPENSE_BEHAVIOR_TYPE, helper -> {
++            helper.register(Identifier.fromNamespaceAndPath(Ecologics.MOD_ID, "fill_maple_sap_cauldron"), MapleSapBucketDispenseItemBehaviour.MAP_CODEC);
++            helper.register(Identifier.fromNamespaceAndPath(Ecologics.MOD_ID, "place_bucket_on_spile"), BucketSpileDispenseItemBehaviour.MAP_CODEC);
++            helper.register(Identifier.fromNamespaceAndPath(Ecologics.MOD_ID, "fill_bottle_syrup"), GlassBottleSyrupDispenseItemBehaviour.MAP_CODEC);
++        });
+         event.register(Registries.CREATIVE_MODE_TAB, helper -> {
+             helper.register(ModCreativeModeTabContents.ECOLOGICS_TAB.identifier(), CreativeModeTab.builder().title(Component.translatable("itemGroup.ecologics.tab")).withTabsBefore(CreativeModeTabs.SPAWN_EGGS).icon(() -> { return new ItemStack(ModBlocks.COCONUT_LOG); }).build());
+             ModCreativeModeTabContents.populateTabDatabase();
+-            /*if (Ecologics.farmersDelight != null) {
++            if (Ecologics.farmersDelight != null) {
+                 Ecologics.farmersDelight.registerCreativeTabContent();
+-            }*/
++            }
++            if (Ecologics.rusticDelight != null) {
++                Ecologics.rusticDelight.registerCreativeTabContent();
++            }
+         });
+     }
+ 
+diff --git a/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/datagen/ModDataGen.java b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/datagen/ModDataGen.java
+index 15ce7d1b..fb8ec59e 100644
+--- a/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/datagen/ModDataGen.java
++++ b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/datagen/ModDataGen.java
+@@ -1,10 +1,5 @@
+ package samebutdifferent.ecologics.neoforge.datagen;
+ 
+-import java.util.concurrent.CompletableFuture;
+-
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.data.DataGenerator;
+-import net.minecraft.data.PackOutput;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.neoforge.data.event.GatherDataEvent;
+@@ -15,10 +10,6 @@ public class ModDataGen
+ {
+     @SubscribeEvent
+     public static void gatherData(GatherDataEvent.Client event) {
+-        DataGenerator generator = event.getGenerator();
+-        PackOutput packOutput = generator.getPackOutput();
+-        CompletableFuture<HolderLookup.Provider> lookupProvider = event.getReloadableLookupProvider();
+-
+-        generator.addProvider(true, new ModDataMapProvider(packOutput, lookupProvider));
++        event.addProvider(ModDataMapProvider::new);
+     }
+ }
+diff --git a/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/farmersdelight/FarmersDelightCompat.java b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/farmersdelight/FarmersDelightCompat.java
+new file mode 100644
+index 00000000..56468d20
+--- /dev/null
++++ b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/farmersdelight/FarmersDelightCompat.java
+@@ -0,0 +1,51 @@
++package samebutdifferent.ecologics.neoforge.integration.farmersdelight;
++
++import java.util.Set;
++
++import net.minecraft.world.item.Item;
++import net.minecraft.world.level.block.Block;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.entity.BlockEntityType;
++import samebutdifferent.ecologics.registry.ModBlockEntityTypes;
++import samebutdifferent.ecologics.registry.ModBlocks;
++import samebutdifferent.ecologics.registry.ModCompat;
++import samebutdifferent.ecologics.registry.ModConsumables;
++import samebutdifferent.ecologics.registry.ModCreativeModeTabContents;
++import samebutdifferent.ecologics.registry.ModFoods;
++import samebutdifferent.ecologics.registry.ModItems;
++
++public class FarmersDelightCompat implements ModCompat
++{
++    public final BlockEntityType<ModCabinetBlockEntity> CABINET_BLOCK_ENTITY;
++
++    public final Item MAPLE_PIE_SLICE;
++
++    public final Block AZALEA_CABINET;
++    public final Block FLOWERING_AZALEA_CABINET;
++    public final Block COCONUT_CABINET;
++    public final Block MAPLE_CABINET;
++    public final Block WALNUT_CABINET;
++
++    public FarmersDelightCompat() {
++        MAPLE_PIE_SLICE = ModItems.registerItem("maple_pie_slice", Item::new, new Item.Properties().food(ModFoods.MAPLE_PIE_SLICE, ModConsumables.MAPLE_PIE_SLICE));
++        ModBlocks.MAPLE_PIE = ModBlocks.registerBlock("maple_pie", properties -> new MaplePieBlock(properties, () -> MAPLE_PIE_SLICE), Block.Properties.ofFullCopy(Blocks.CAKE), null);
++
++        AZALEA_CABINET = ModBlocks.registerBlock("azalea_cabinet", properties -> new ModCabinetBlock(properties), Block.Properties.ofFullCopy(Blocks.BARREL), ModBlocks.DEFAULT_BLOCK_ITEM_PROPERTIES);
++        FLOWERING_AZALEA_CABINET = ModBlocks.registerBlock("flowering_azalea_cabinet", properties -> new ModCabinetBlock(properties), Block.Properties.ofFullCopy(Blocks.BARREL), ModBlocks.DEFAULT_BLOCK_ITEM_PROPERTIES);
++        COCONUT_CABINET = ModBlocks.registerBlock("coconut_cabinet", properties -> new ModCabinetBlock(properties), Block.Properties.ofFullCopy(Blocks.BARREL), ModBlocks.DEFAULT_BLOCK_ITEM_PROPERTIES);
++        MAPLE_CABINET = ModBlocks.registerBlock("maple_cabinet", properties -> new ModCabinetBlock(properties), Block.Properties.ofFullCopy(Blocks.BARREL), ModBlocks.DEFAULT_BLOCK_ITEM_PROPERTIES);
++        WALNUT_CABINET = ModBlocks.registerBlock("walnut_cabinet", properties -> new ModCabinetBlock(properties), Block.Properties.ofFullCopy(Blocks.BARREL), ModBlocks.DEFAULT_BLOCK_ITEM_PROPERTIES);
++
++        CABINET_BLOCK_ENTITY = ModBlockEntityTypes.registerBlockEntityType("cabinet", new BlockEntityType<>(ModCabinetBlockEntity::new, Set.of(AZALEA_CABINET, FLOWERING_AZALEA_CABINET, COCONUT_CABINET, MAPLE_CABINET, WALNUT_CABINET)));
++    }
++
++    @Override
++    public void registerCreativeTabContent() {
++        ModCreativeModeTabContents.addToList(MAPLE_PIE_SLICE);
++        ModCreativeModeTabContents.addToList(AZALEA_CABINET);
++        ModCreativeModeTabContents.addToList(FLOWERING_AZALEA_CABINET);
++        ModCreativeModeTabContents.addToList(COCONUT_CABINET);
++        ModCreativeModeTabContents.addToList(MAPLE_CABINET);
++        ModCreativeModeTabContents.addToList(WALNUT_CABINET);
++    }
++}
+diff --git a/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/farmersdelight/MaplePieBlock.java b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/farmersdelight/MaplePieBlock.java
+new file mode 100644
+index 00000000..ad0649dc
+--- /dev/null
++++ b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/farmersdelight/MaplePieBlock.java
+@@ -0,0 +1,23 @@
++package samebutdifferent.ecologics.neoforge.integration.farmersdelight;
++
++import java.util.function.Supplier;
++
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.item.Item;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.level.LevelReader;
++import net.minecraft.world.level.block.state.BlockState;
++import samebutdifferent.ecologics.registry.ModItems;
++import vectorwing.farmersdelight.common.block.PieBlock;
++
++public class MaplePieBlock extends PieBlock
++{
++    public MaplePieBlock(Properties properties, Supplier<Item> pieSlice) {
++        super(properties, pieSlice);
++    }
++
++    @Override
++    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean bool) {
++        return ModItems.MAPLE_PIE.getDefaultInstance();
++    }
++}
+diff --git a/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/farmersdelight/ModCabinetBlock.java b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/farmersdelight/ModCabinetBlock.java
+new file mode 100644
+index 00000000..8193c642
+--- /dev/null
++++ b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/farmersdelight/ModCabinetBlock.java
+@@ -0,0 +1,18 @@
++package samebutdifferent.ecologics.neoforge.integration.farmersdelight;
++
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.block.entity.BlockEntity;
++import net.minecraft.world.level.block.state.BlockState;
++import vectorwing.farmersdelight.common.block.CabinetBlock;
++
++public class ModCabinetBlock extends CabinetBlock
++{
++    public ModCabinetBlock(Properties properties) {
++        super(properties);
++    }
++
++    @Override
++    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
++        return new ModCabinetBlockEntity(pos, state);
++    }
++}
+diff --git a/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/farmersdelight/ModCabinetBlockEntity.java b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/farmersdelight/ModCabinetBlockEntity.java
+new file mode 100644
+index 00000000..4eee0c13
+--- /dev/null
++++ b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/farmersdelight/ModCabinetBlockEntity.java
+@@ -0,0 +1,24 @@
++package samebutdifferent.ecologics.neoforge.integration.farmersdelight;
++
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.block.entity.BlockEntityType;
++import net.minecraft.world.level.block.state.BlockState;
++import samebutdifferent.ecologics.Ecologics;
++import vectorwing.farmersdelight.common.block.entity.CabinetBlockEntity;
++
++public class ModCabinetBlockEntity extends CabinetBlockEntity
++{
++    public ModCabinetBlockEntity(BlockPos pos, BlockState state) {
++        super(pos, state);
++    }
++
++    @Override
++    public BlockEntityType<?> getType() {
++        return ((FarmersDelightCompat) Ecologics.farmersDelight).CABINET_BLOCK_ENTITY;
++    }
++
++    @Override
++    public boolean isValidBlockState(BlockState state) {
++        return this.getType().isValid(state);
++    }
++}
+diff --git a/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/rusticdelight/RusticDelightCompat.java b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/rusticdelight/RusticDelightCompat.java
+new file mode 100644
+index 00000000..8de37473
+--- /dev/null
++++ b/neoforge/src/main/java/samebutdifferent/ecologics/neoforge/integration/rusticdelight/RusticDelightCompat.java
+@@ -0,0 +1,36 @@
++package samebutdifferent.ecologics.neoforge.integration.rusticdelight;
++
++import com.phantomwing.rusticdelight.block.custom.PancakeBlock;
++
++import net.minecraft.world.item.Item;
++import net.minecraft.world.level.block.Block;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
++import net.minecraft.world.level.block.state.BlockBehaviour;
++import samebutdifferent.ecologics.registry.ModBlocks;
++import samebutdifferent.ecologics.registry.ModCompat;
++import samebutdifferent.ecologics.registry.ModCreativeModeTabContents;
++import samebutdifferent.ecologics.registry.ModFoods;
++import samebutdifferent.ecologics.registry.ModItems;
++
++public class RusticDelightCompat implements ModCompat
++{
++    public final Item MAPLE_PANCAKE;
++    public final Block MAPLE_PANCAKES;
++
++    public RusticDelightCompat() {
++        MAPLE_PANCAKE = ModItems.registerItem("maple_pancake", Item::new, new Item.Properties().food(ModFoods.MAPLE_PANCAKE));
++        MAPLE_PANCAKES = ModBlocks.registerBlock(
++            "maple_pancakes",
++            properties -> new PancakeBlock(() -> MAPLE_PANCAKE, properties),
++            BlockBehaviour.Properties.ofFullCopy(Blocks.CAKE).sound(BlockSoundSets.WOOD),
++            ModBlocks.DEFAULT_BLOCK_ITEM_PROPERTIES
++        );
++    }
++
++    @Override
++    public void registerCreativeTabContent() {
++        ModCreativeModeTabContents.addToList(MAPLE_PANCAKE);
++        ModCreativeModeTabContents.addToList(MAPLE_PANCAKES);
++    }
++}
+diff --git a/settings.gradle b/settings.gradle
+index dd97f245..e301c026 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -16,5 +16,4 @@ plugins {
+ // This should match the folder name of the project, or else IDEA may complain (see https://youtrack.jetbrains.com/issue/IDEA-317606)
+ rootProject.name = "Ecologics"
+ include("common")
+-include("fabric")
+ include("neoforge")
+\ No newline at end of file

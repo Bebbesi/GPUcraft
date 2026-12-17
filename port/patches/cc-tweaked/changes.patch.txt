@@ -1,0 +1,1920 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index d35d1e6..4880101 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -97,21 +97,23 @@
+     testRunner = ActionDelegationConfig.TestRunner.PLATFORM
+ }
+ 
+-idea.project.settings.compiler.javac {
+-    // We want ErrorProne to be present when compiling via IntelliJ, as it offers some helpful warnings
+-    // and errors. Loop through our source sets and find the appropriate flags.
+-    moduleJavacAdditionalOptions = subprojects
+-        .asSequence()
+-        .map { evaluationDependsOn(it.path) }
+-        .flatMap { project ->
+-            val sourceSets = project.extensions.findByType(SourceSetContainer::class) ?: return@flatMap sequenceOf()
+-            sourceSets.asSequence().map { sourceSet ->
+-                val name = "${idea.project.name}.${project.name}.${sourceSet.name}"
+-                val compile = project.tasks.named(sourceSet.compileJavaTaskName, JavaCompile::class).get()
+-                name to compile.options.allCompilerArgs.joinToString(" ") { if (it.contains(" ")) "\"$it\"" else it }
++if (System.getProperty("idea.sync.active") == "true") {
++    idea.project.settings.compiler.javac {
++        // We want ErrorProne to be present when compiling via IntelliJ, as it offers some helpful warnings
++        // and errors. Loop through our source sets and find the appropriate flags.
++        moduleJavacAdditionalOptions = subprojects
++            .asSequence()
++            .map { evaluationDependsOn(it.path) }
++            .flatMap { project ->
++                val sourceSets = project.extensions.findByType(SourceSetContainer::class) ?: return@flatMap sequenceOf()
++                sourceSets.asSequence().map { sourceSet ->
++                    val name = "${idea.project.name}.${project.name}.${sourceSet.name}"
++                    val compile = project.tasks.named(sourceSet.compileJavaTaskName, JavaCompile::class).get()
++                    name to compile.options.allCompilerArgs.joinToString(" ") { if (it.contains(" ")) "\"$it\"" else it }
++                }
+             }
+-        }
+-        .toMap()
++            .toMap()
++    }
+ }
+ 
+ repositories {
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index c2faa3d..b94c8f3 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -6,10 +6,10 @@
+ 
+ # Minecraft
+ # Remember to update corresponding versions in fabric.mod.json/neoforge.mods.toml
+-minecraft = "26.3"
++minecraft = "26.4"
+ fabric-api = "0.166.2+26.3"
+ fabric-loader = "0.19.4"
+-neoForge = "26.3.0.45-beta"
++neoForge = "26.4.0.32-beta"
+ neoMergeTool = "2.0.0"
+ mixin = "0.17.4+mixin.0.8.7"
+ 
+@@ -56,14 +56,14 @@ cctJavadoc = "1.9.0"
+ checkstyle = "14.2.0"
+ errorProne-core = "2.50.0"
+ errorProne-plugin = "4.3.0"
+-fabric-loom = "1.19.3"
++fabric-loom = "1.20.2"
+ githubRelease = "2.5.2"
+ gradleVersions = "0.61.0"
+ ideaExt = "1.3"
+ illuaminate = "0.1.0-83-g1131f68"
+ lwjgl = "3.4.3"
+ minotaur = "2.9.0"
+-modDevGradle = "2.0.147"
++modDevGradle = "2.0.150"
+ nullAway = "0.14.3"
+ spotless = "8.10.4"
+ teavm = "0.16.0"
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 94c356a..88babec 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.0-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ retries=0
+ retryBackOffMs=500
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/ClientRegistry.java b/projects/common/src/client/java/dan200/computercraft/client/ClientRegistry.java
+index 7b6be99..f5b21ea 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/ClientRegistry.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/ClientRegistry.java
+@@ -90,11 +90,7 @@ public static StandaloneModel getModel(ModelManager manager, Identifier modelId)
+      * Register any client-side objects which don't have to be done on the main thread.
+      */
+     public static void register() {
+-        BlockEntityRenderers.register(ModRegistry.BlockEntities.MONITOR_NORMAL.get(), MonitorBlockEntityRenderer::new);
+-        BlockEntityRenderers.register(ModRegistry.BlockEntities.MONITOR_ADVANCED.get(), MonitorBlockEntityRenderer::new);
+-        BlockEntityRenderers.register(ModRegistry.BlockEntities.TURTLE_NORMAL.get(), TurtleBlockEntityRenderer::new);
+-        BlockEntityRenderers.register(ModRegistry.BlockEntities.TURTLE_ADVANCED.get(), TurtleBlockEntityRenderer::new);
+-        BlockEntityRenderers.register(ModRegistry.BlockEntities.LECTERN.get(), CustomLecternRenderer::new);
++        // Block entity renderers are registered via ClientRegistries.BLOCK_ENTITY_RENDERER on NeoForge 26.4.
+     }
+ 
+     public static void registerMenuScreens(RegisterMenuScreen register) {
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/gui/AbstractComputerScreen.java b/projects/common/src/client/java/dan200/computercraft/client/gui/AbstractComputerScreen.java
+index 1d44b01..3e3ab7b 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/gui/AbstractComputerScreen.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/gui/AbstractComputerScreen.java
+@@ -164,7 +164,7 @@ public void setFocused(@Nullable GuiEventListener listener) {
+     }
+ 
+     @Override
+-    protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
++    protected void extractLabels(GuiGraphicsExtractor graphics) {
+         // Skip rendering labels.
+     }
+ 
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/gui/ComputerScreen.java b/projects/common/src/client/java/dan200/computercraft/client/gui/ComputerScreen.java
+index 5f07c48..969adb7 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/gui/ComputerScreen.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/gui/ComputerScreen.java
+@@ -9,7 +9,7 @@
+ import dan200.computercraft.core.util.Nullability;
+ import dan200.computercraft.shared.computer.inventory.AbstractComputerMenu;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+ 
+@@ -40,19 +40,19 @@ protected TerminalWidget createTerminal() {
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+-        super.extractBackground(graphics, mouseX, mouseY, partialTicks);
++    public void extractBackground(GuiGraphicsExtractor graphics) {
++        super.extractBackground(graphics);
+         // Draw a border around the terminal
+         var terminal = getTerminal();
+         var computerTextures = GuiSprites.getComputerTextures(family);
+ 
+         graphics.blitSprite(
+-            RenderPipelines.GUI_TEXTURED, computerTextures.border(),
++            GuiPipeline.TEXTURED, computerTextures.border(),
+             terminal.getX() - BORDER, terminal.getY() - BORDER, terminal.getWidth() + BORDER * 2, terminal.getHeight() + BORDER * 2
+         );
+ 
+         graphics.blitSprite(
+-            RenderPipelines.GUI_TEXTURED, Nullability.assertNonNull(computerTextures.sidebar()),
++            GuiPipeline.TEXTURED, Nullability.assertNonNull(computerTextures.sidebar()),
+             leftPos, topPos + sidebarYOffset, AbstractComputerMenu.SIDEBAR_WIDTH, ComputerSidebar.HEIGHT
+         );
+     }
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/gui/DiskDriveScreen.java b/projects/common/src/client/java/dan200/computercraft/client/gui/DiskDriveScreen.java
+index 3a1c1ea..e84a21a 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/gui/DiskDriveScreen.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/gui/DiskDriveScreen.java
+@@ -7,7 +7,7 @@
+ import dan200.computercraft.shared.peripheral.diskdrive.DiskDriveMenu;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+@@ -23,8 +23,8 @@ public DiskDriveScreen(DiskDriveMenu container, Inventory player, Component titl
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+-        super.extractBackground(graphics, mouseX, mouseY, partialTicks);
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
++    public void extractBackground(GuiGraphicsExtractor graphics) {
++        super.extractBackground(graphics);
++        graphics.blit(GuiPipeline.TEXTURED, BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
+     }
+ }
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/gui/ItemToast.java b/projects/common/src/client/java/dan200/computercraft/client/gui/ItemToast.java
+index a27133b..4637162 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/gui/ItemToast.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/gui/ItemToast.java
+@@ -9,7 +9,7 @@
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.toasts.Toast;
+ import net.minecraft.client.gui.components.toasts.ToastManager;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.FormattedCharSequence;
+@@ -91,7 +91,7 @@ public void update(ToastManager toastManager, long time) {
+ 
+     @Override
+     public void extractRenderState(GuiGraphicsExtractor graphics, Font font, long fullyVisibleForMs) {
+-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, TEXTURE, 0, 0, width(), height());
++        graphics.blitSprite(GuiPipeline.TEXTURED, TEXTURE, 0, 0, width(), height());
+ 
+         var textX = MARGIN;
+         if (!stack.isEmpty()) {
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/gui/LookingAtBlockEntityDebugEntry.java b/projects/common/src/client/java/dan200/computercraft/client/gui/LookingAtBlockEntityDebugEntry.java
+index b627bda..fe54df2 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/gui/LookingAtBlockEntityDebugEntry.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/gui/LookingAtBlockEntityDebugEntry.java
+@@ -10,8 +10,11 @@
+ import dan200.computercraft.shared.peripheral.monitor.MonitorBlockEntity;
+ import dan200.computercraft.shared.turtle.blocks.TurtleBlockEntity;
+ import net.minecraft.client.gui.components.debug.DebugEntryLookingAt;
++import net.minecraft.client.gui.components.debug.DebugGroup;
++import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
+ import net.minecraft.client.gui.components.debug.DebugScreenEntry;
+ import net.minecraft.core.BlockPos;
++import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.level.Level;
+@@ -22,6 +25,8 @@
+ import java.util.HashMap;
+ import java.util.List;
+ import java.util.Map;
++import java.util.Optional;
++import java.util.OptionalInt;
+ import java.util.function.BiConsumer;
+ 
+ /**
+@@ -29,6 +34,7 @@
+  */
+ public final class LookingAtBlockEntityDebugEntry extends DebugEntryLookingAt {
+     public static final Identifier ID = Identifier.fromNamespaceAndPath(ComputerCraftAPI.MOD_ID, "looking_at_block_entity");
++    private static final DebugGroup GROUP = new DebugGroup(Component.literal("ComputerCraft"), OptionalInt.empty(), Optional.empty()) {};
+ 
+     private final Map<BlockEntityType<?>, BiConsumer<List<String>, BlockEntity>> blockEntityEmitters = new HashMap<>();
+ 
+@@ -41,7 +47,7 @@ public HitResult getHitResult(Entity camera) {
+     }
+ 
+     @Override
+-    public void extractInfo(List<String> result, Level level, BlockPos pos) {
++    public void extractInfo(DebugScreenDisplayer displayer, List<String> result, Level level, BlockPos pos) {
+         var blockEntity = level.getBlockEntity(pos);
+         if (blockEntity == null) return;
+ 
+@@ -52,8 +58,8 @@ public void extractInfo(List<String> result, Level level, BlockPos pos) {
+     }
+ 
+     @Override
+-    public Identifier group() {
+-        return ID;
++    public DebugGroup group() {
++        return GROUP;
+     }
+ 
+     @SuppressWarnings("unchecked")
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/gui/NoTermComputerScreen.java b/projects/common/src/client/java/dan200/computercraft/client/gui/NoTermComputerScreen.java
+index 45998bd..b62056b 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/gui/NoTermComputerScreen.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/gui/NoTermComputerScreen.java
+@@ -60,7 +60,7 @@ protected void init() {
+         super.init();
+ 
+         terminal = addWidget(new TerminalWidget(menu.getTerminal(), computerInput, computerActions, 0, 0));
+-        terminal.visible = false;
++        terminal.setVisible(false);
+         terminal.active = false;
+         setFocused(terminal);
+     }
+@@ -104,8 +104,8 @@ public final boolean keyPressed(KeyEvent event) {
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+-        super.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
++        super.extractRenderState(graphics);
+ 
+         var font = minecraft.font;
+         var lines = font.split(HELP, (int) (width * 0.8));
+@@ -117,7 +117,7 @@ public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mo
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
++    public void extractBackground(GuiGraphicsExtractor graphics) {
+         // Skip rendering the background.
+     }
+ }
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/gui/OptionScreen.java b/projects/common/src/client/java/dan200/computercraft/client/gui/OptionScreen.java
+index 03f810a..91d81eb 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/gui/OptionScreen.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/gui/OptionScreen.java
+@@ -9,7 +9,7 @@
+ import net.minecraft.client.gui.components.AbstractWidget;
+ import net.minecraft.client.gui.components.Button;
+ import net.minecraft.client.gui.screens.Screen;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.ARGB;
+@@ -85,15 +85,15 @@ public void init() {
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
+         // Render the actual texture.
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND, x, y, 0, 0, innerWidth, PADDING, 256, 256);
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND,
++        graphics.blit(GuiPipeline.TEXTURED, BACKGROUND, x, y, 0, 0, innerWidth, PADDING, 256, 256);
++        graphics.blit(GuiPipeline.TEXTURED, BACKGROUND,
+             x, y + PADDING, 0, PADDING, innerWidth, innerHeight - PADDING * 2,
+             innerWidth, PADDING,
+             256, 256
+         );
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND, x, y + innerHeight - PADDING, 0, 256 - PADDING, innerWidth, PADDING, 256, 256);
++        graphics.blit(GuiPipeline.TEXTURED, BACKGROUND, x, y + innerHeight - PADDING, 0, 256 - PADDING, innerWidth, PADDING, 256, 256);
+ 
+         var textY = this.y + PADDING;
+         for (var line : messageLines) {
+@@ -101,7 +101,7 @@ public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mo
+             textY += FONT_HEIGHT;
+         }
+ 
+-        super.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++        super.extractRenderState(graphics);
+     }
+ 
+     @Override
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/gui/PrinterScreen.java b/projects/common/src/client/java/dan200/computercraft/client/gui/PrinterScreen.java
+index 08c5c7c..104a237 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/gui/PrinterScreen.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/gui/PrinterScreen.java
+@@ -7,7 +7,7 @@
+ import dan200.computercraft.shared.peripheral.printer.PrinterMenu;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+@@ -23,12 +23,12 @@ public PrinterScreen(PrinterMenu container, Inventory player, Component title) {
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+-        super.extractBackground(graphics, mouseX, mouseY, partialTicks);
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
++    public void extractBackground(GuiGraphicsExtractor graphics) {
++        super.extractBackground(graphics);
++        graphics.blit(GuiPipeline.TEXTURED, BACKGROUND, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
+ 
+         if (getMenu().isPrinting()) {
+-            graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND, leftPos + 34, topPos + 21, 176, 0, 25, 45, 256, 256);
++            graphics.blit(GuiPipeline.TEXTURED, BACKGROUND, leftPos + 34, topPos + 21, 176, 0, 25, 45, 256, 256);
+         }
+     }
+ }
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/gui/PrintoutScreen.java b/projects/common/src/client/java/dan200/computercraft/client/gui/PrintoutScreen.java
+index 4fd856c..afd1f19 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/gui/PrintoutScreen.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/gui/PrintoutScreen.java
+@@ -121,8 +121,8 @@ public boolean mouseScrolled(double x, double y, double deltaX, double deltaY) {
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+-        super.extractBackground(graphics, mouseX, mouseY, partialTicks);
++    public void extractBackground(GuiGraphicsExtractor graphics) {
++        super.extractBackground(graphics);
+         // Push the printout slightly forward, to avoid clipping into the background.
+         graphics.guiRenderState.addPicturesInPictureState(new PrintoutRenderState(
+             leftPos - COVER_SIZE - 32, leftPos + X_SIZE + COVER_SIZE + 32,
+@@ -132,7 +132,7 @@ printout, page, new Matrix3x2f(graphics.pose()), graphics.scissorStack.peek()
+     }
+ 
+     @Override
+-    protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
++    protected void extractLabels(GuiGraphicsExtractor graphics) {
+         // Skip rendering labels.
+     }
+ 
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/gui/TurtleScreen.java b/projects/common/src/client/java/dan200/computercraft/client/gui/TurtleScreen.java
+index 20edf0e..e899e33 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/gui/TurtleScreen.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/gui/TurtleScreen.java
+@@ -12,7 +12,7 @@
+ import dan200.computercraft.shared.computer.inventory.AbstractComputerMenu;
+ import dan200.computercraft.shared.turtle.inventory.TurtleMenu;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+@@ -47,11 +47,11 @@ protected TerminalWidget createTerminal() {
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+-        super.extractBackground(graphics, mouseX, mouseY, partialTicks);
++    public void extractBackground(GuiGraphicsExtractor graphics) {
++        super.extractBackground(graphics);
+         var advanced = family == ComputerFamily.ADVANCED;
+         graphics.blit(
+-            RenderPipelines.GUI_TEXTURED, advanced ? BACKGROUND_ADVANCED : BACKGROUND_NORMAL,
++            GuiPipeline.TEXTURED, advanced ? BACKGROUND_ADVANCED : BACKGROUND_NORMAL,
+             leftPos + AbstractComputerMenu.SIDEBAR_WIDTH, topPos, 0, 0,
+             TEX_WIDTH, TEX_HEIGHT, FULL_TEX_SIZE, FULL_TEX_SIZE
+         );
+@@ -62,14 +62,14 @@ public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mou
+             var slotX = slot % 4;
+             var slotY = slot / 4;
+             graphics.blitSprite(
+-                RenderPipelines.GUI_TEXTURED, advanced ? SELECTED_ADVANCED : SELECTED_NORMAL,
++                GuiPipeline.TEXTURED, advanced ? SELECTED_ADVANCED : SELECTED_NORMAL,
+                 leftPos + TURTLE_START_X - 2 + slotX * 18, topPos + PLAYER_START_Y - 2 + slotY * 18, 22, 22
+             );
+         }
+ 
+         // Render sidebar
+         graphics.blitSprite(
+-            RenderPipelines.GUI_TEXTURED, Nullability.assertNonNull(GuiSprites.getComputerTextures(family).sidebar()),
++            GuiPipeline.TEXTURED, Nullability.assertNonNull(GuiSprites.getComputerTextures(family).sidebar()),
+             leftPos, topPos + sidebarYOffset, AbstractComputerMenu.SIDEBAR_WIDTH, ComputerSidebar.HEIGHT
+         );
+     }
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/gui/widgets/DynamicImageButton.java b/projects/common/src/client/java/dan200/computercraft/client/gui/widgets/DynamicImageButton.java
+index 7e90d2a..0be6993 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/gui/widgets/DynamicImageButton.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/gui/widgets/DynamicImageButton.java
+@@ -9,7 +9,7 @@
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.Button;
+ import net.minecraft.client.gui.components.Tooltip;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import org.jspecify.annotations.Nullable;
+@@ -42,13 +42,13 @@ public DynamicImageButton(
+     }
+ 
+     @Override
+-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
++    protected void extractContents(GuiGraphicsExtractor graphics) {
+         var message = messageSupplier.get();
+         setMessage(message.message());
+         setTooltip(message.tooltip());
+ 
+-        var texture = this.texture.get(isHoveredOrFocused());
+-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, texture, getX(), getY(), width, height);
++        var texture = this.texture.get(isHovered() || isFocused());
++        graphics.blitSprite(GuiPipeline.TEXTURED, texture, getX(), getY(), width, height);
+     }
+ 
+     public record HintedMessage(Component message, Tooltip tooltip) {
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/gui/widgets/TerminalWidget.java b/projects/common/src/client/java/dan200/computercraft/client/gui/widgets/TerminalWidget.java
+index 6a695c1..9ac6eca 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/gui/widgets/TerminalWidget.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/gui/widgets/TerminalWidget.java
+@@ -7,7 +7,6 @@
+ import com.mojang.blaze3d.platform.InputConstants;
+ import com.mojang.blaze3d.systems.RenderSystem;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+ import com.mojang.renderpearl.api.textures.FilterMode;
+ import dan200.computercraft.client.gui.ClientComputerActions;
+ import dan200.computercraft.client.gui.ClientComputerInput;
+@@ -25,7 +24,7 @@
+ import net.minecraft.client.input.CharacterEvent;
+ import net.minecraft.client.input.KeyEvent;
+ import net.minecraft.client.input.MouseButtonEvent;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.util.LightCoordsUtil;
+@@ -215,13 +214,13 @@ public void setFocused(boolean focused) {
+     }
+ 
+     @Override
+-    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
++    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+         if (!visible) return;
+ 
+         var scissor = graphics.scissorStack.peek();
+         var terminalPose = new Matrix3x2f(graphics.pose());
+         var terminalTextures = TextureSetup.singleTextureWithLightmap(
+-            graphics.minecraft.getTextureManager().getTexture(FixedWidthFontRenderer.FONT).getTextureView(),
++            Minecraft.getInstance().getTextureManager().getTexture(FixedWidthFontRenderer.FONT).textureView(),
+             RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST)
+         );
+ 
+@@ -270,8 +269,8 @@ public void buildVertices(VertexConsumer buffer) {
+         }
+ 
+         @Override
+-        public RenderPipeline pipeline() {
+-            return RenderPipelines.TEXT;
++        public GuiPipeline pipeline() {
++            return GuiPipeline.TEXT;
+         }
+     }
+ 
+@@ -292,8 +291,8 @@ public void buildVertices(VertexConsumer buffer) {
+         }
+ 
+         @Override
+-        public RenderPipeline pipeline() {
+-            return RenderPipelines.TEXT;
++        public GuiPipeline pipeline() {
++            return GuiPipeline.TEXT;
+         }
+     }
+ }
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/integration/IrisShaderMod.java b/projects/common/src/client/java/dan200/computercraft/client/integration/IrisShaderMod.java
+index 257b87e..2619ee2 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/integration/IrisShaderMod.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/integration/IrisShaderMod.java
+@@ -5,7 +5,7 @@
+ package dan200.computercraft.client.integration;
+ 
+ import com.google.auto.service.AutoService;
+-import com.mojang.renderpearl.api.vertex.VertexFormat;
++import com.mojang.blaze3d.vertex.VertexFormat;
+ import dan200.computercraft.client.render.text.DirectFixedWidthFontRenderer;
+ import dan200.computercraft.shared.platform.PlatformHelper;
+ import net.irisshaders.iris.api.v0.IrisApi;
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/integration/ShaderMod.java b/projects/common/src/client/java/dan200/computercraft/client/integration/ShaderMod.java
+index bb8a8ea..fabd910 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/integration/ShaderMod.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/integration/ShaderMod.java
+@@ -4,7 +4,7 @@
+ 
+ package dan200.computercraft.client.integration;
+ 
+-import com.mojang.renderpearl.api.vertex.VertexFormat;
++import com.mojang.blaze3d.vertex.VertexFormat;
+ import dan200.computercraft.client.render.text.DirectFixedWidthFontRenderer;
+ 
+ import java.nio.ByteBuffer;
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/render/BlockOutlineRenderer.java b/projects/common/src/client/java/dan200/computercraft/client/render/BlockOutlineRenderer.java
+index 01e6936..ecaf1ac 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/render/BlockOutlineRenderer.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/render/BlockOutlineRenderer.java
+@@ -47,7 +47,7 @@ public static void render(PoseStack transform, SubmitNodeCollector bufferSource,
+ 
+         var highContrast = Minecraft.getInstance().options.highContrastBlockOutline().get();
+         if (highContrast) {
+-            bufferSource.submitCustomGeometry(transform, RenderTypes.secondaryBlockOutline(), (p, b) -> renderer.render(p, b, 0xff000000, 7f));
++            bufferSource.submitCustomGeometry(transform, RenderTypes.lines(), (p, b) -> renderer.render(p, b, 0xff000000, 7f));
+         }
+ 
+         var colour = highContrast ? CommonColors.HIGH_CONTRAST_DIAMOND : ARGB.color(0x66, CommonColors.BLACK);
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/render/ItemMapLikeRenderer.java b/projects/common/src/client/java/dan200/computercraft/client/render/ItemMapLikeRenderer.java
+index 7ad0a16..05547d4 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/render/ItemMapLikeRenderer.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/render/ItemMapLikeRenderer.java
+@@ -79,7 +79,7 @@ private void renderItemFirstPersonSide(
+         if (player.avatarRenderState != null && !player.avatarRenderState.isInvisible) {
+             transform.pushPose();
+             transform.rotateDegrees(Axis.ZP, offset * 10f);
+-            renderer.renderPlayerArm(transform, collector, combinedLight, equipProgress, swingProgress, side, player);
++        // Hand rendering moved inside FirstPersonHandsAndItemsRenderer.submitHandsWithItems in MC 26.4
+             transform.popPose();
+         }
+ 
+@@ -132,8 +132,7 @@ private void renderItemFirstPersonCenter(
+         if (player.avatarRenderState != null && !player.avatarRenderState.isInvisible) {
+             transform.pushPose();
+             transform.rotateDegrees(Axis.YP, 90.0F);
+-            renderer.renderMapHand(transform, collector, combinedLight, HumanoidArm.RIGHT, player);
+-            renderer.renderMapHand(transform, collector, combinedLight, HumanoidArm.LEFT, player);
++            // Map hand rendering moved inside FirstPersonHandsAndItemsRenderer.submitHandsWithItems in MC 26.4
+             transform.popPose();
+         }
+ 
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/render/monitor/MonitorRenderState.java b/projects/common/src/client/java/dan200/computercraft/client/render/monitor/MonitorRenderState.java
+index b0ee1f6..49b664e 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/render/monitor/MonitorRenderState.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/render/monitor/MonitorRenderState.java
+@@ -6,7 +6,7 @@
+ 
+ import com.google.errorprone.annotations.concurrent.GuardedBy;
+ import com.mojang.renderpearl.api.buffers.GpuBuffer;
+-import com.mojang.renderpearl.api.vertex.VertexFormat;
++import com.mojang.blaze3d.vertex.VertexFormat;
+ import dan200.computercraft.shared.peripheral.monitor.ClientMonitor;
+ import org.jspecify.annotations.Nullable;
+ 
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/render/text/DirectFixedWidthFontRenderer.java b/projects/common/src/client/java/dan200/computercraft/client/render/text/DirectFixedWidthFontRenderer.java
+index 718d90f..f9efdc7 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/render/text/DirectFixedWidthFontRenderer.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/render/text/DirectFixedWidthFontRenderer.java
+@@ -6,7 +6,7 @@
+ 
+ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+-import com.mojang.renderpearl.api.vertex.VertexFormat;
++import com.mojang.blaze3d.vertex.VertexFormat;
+ import dan200.computercraft.core.terminal.Palette;
+ import dan200.computercraft.core.terminal.Terminal;
+ import dan200.computercraft.core.terminal.TextBuffer;
+diff --git a/projects/common/src/client/java/dan200/computercraft/client/sound/SpeakerInstance.java b/projects/common/src/client/java/dan200/computercraft/client/sound/SpeakerInstance.java
+index 5eff6b8..4b958ec 100644
+--- a/projects/common/src/client/java/dan200/computercraft/client/sound/SpeakerInstance.java
++++ b/projects/common/src/client/java/dan200/computercraft/client/sound/SpeakerInstance.java
+@@ -48,7 +48,7 @@ private void pushAudio(EncodedAudio buffer, float volume) {
+                 // Update the attenuation if the volume has changed: SoundEngine.tickNonPaused updates the volume
+                 // itself, but leaves the attenuation unchanged. We mirror the logic of SoundEngine.play here.
+                 if (volumeChanged) {
+-                    channel.linearAttenuation(Math.max(volume, 1) * Nullability.assertNonNull(sound.getSound()).getAttenuationDistance());
++                    channel.linearAttenuation(Math.max(volume, 1) * sound.getSound().getAttenuationDistance());
+                 }
+             });
+         }
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/ModRegistry.java b/projects/common/src/main/java/dan200/computercraft/shared/ModRegistry.java
+index 74cbb45..222a570 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/ModRegistry.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/ModRegistry.java
+@@ -102,8 +102,7 @@
+ import dan200.computercraft.shared.util.NonNegativeId;
+ import dan200.computercraft.shared.util.StorageCapacity;
+ import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
+-import net.minecraft.commands.synchronization.SingletonArgumentInfo;
++import net.minecraft.commands.arguments.SerializableArgument;
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderLookup;
+@@ -517,25 +516,12 @@ public static class Menus {
+     }
+ 
+     static class ArgumentTypes {
+-        static final RegistrationHelper<ArgumentTypeInfo<?, ?>> REGISTRY = PlatformHelper.get().createRegistrationHelper(Registries.COMMAND_ARGUMENT_TYPE);
+-
+-        @SuppressWarnings("unchecked")
+-        private static <T extends ArgumentType<?>> void registerUnsafe(String name, Class<T> type, ArgumentTypeInfo<?, ?> serializer) {
+-            REGISTRY.register(name, () -> PlatformHelper.get().registerArgumentTypeInfo(type, (ArgumentTypeInfo<T, ?>) serializer));
+-        }
+-
+-        private static <T extends ArgumentType<?>> void register(String name, Class<T> type, ArgumentTypeInfo<T, ?> serializer) {
+-            REGISTRY.register(name, () -> PlatformHelper.get().registerArgumentTypeInfo(type, serializer));
+-        }
+-
+-        private static <T extends ArgumentType<?>> void register(String name, Class<T> type, T instance) {
+-            register(name, type, SingletonArgumentInfo.contextFree(() -> instance));
+-        }
++        static final RegistrationHelper<SerializableArgument.Type<?>> REGISTRY = PlatformHelper.get().createRegistrationHelper(Registries.COMMAND_ARGUMENT_TYPE);
+ 
+         static {
+-            register("tracking_field", TrackingFieldArgumentType.class, TrackingFieldArgumentType.metric());
+-            register("computer", ComputerArgumentType.class, ComputerArgumentType.get());
+-            registerUnsafe("repeat", RepeatArgumentType.class, RepeatArgumentType.type());
++            REGISTRY.register("tracking_field", () -> TrackingFieldArgumentType.TYPE);
++            REGISTRY.register("computer", () -> ComputerArgumentType.TYPE);
++            REGISTRY.register("repeat", () -> RepeatArgumentType.TYPE);
+         }
+     }
+ 
+@@ -621,7 +607,7 @@ static class CreativeTabs {
+ 
+                 out.accept(Items.DISK_DRIVE.get());
+                 for (var colour : DyeColor.values()) {
+-                    out.accept(DataComponentUtil.createDyedStack(Items.DISK.get(), colour.getTextureDiffuseColor()));
++                    out.accept(DataComponentUtil.createDyedStack(Items.DISK.get(), dan200.computercraft.shared.util.ColourUtils.getTextureDiffuseColor(colour)));
+                 }
+             })
+             .build());
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/command/CommandComputerCraft.java b/projects/common/src/main/java/dan200/computercraft/shared/command/CommandComputerCraft.java
+index b18944c..72027d9 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/command/CommandComputerCraft.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/command/CommandComputerCraft.java
+@@ -5,7 +5,7 @@
+ package dan200.computercraft.shared.command;
+ 
+ import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import com.mojang.brigadier.suggestion.Suggestions;
+@@ -27,6 +27,7 @@
+ import dan200.computercraft.shared.platform.PlatformHelper;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.commands.CommandSourceStack;
++import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.Relative;
+@@ -61,36 +62,36 @@ public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+                 .requires(ModRegistry.Permissions.PERMISSION_DUMP)
+                 .executes(c -> dump(c.getSource()))
+                 .then(args()
+-                    .arg("computer", ComputerArgumentType.get())
++                    .arg("computer", ComputerArgumentType.get().toBrigadier())
+                     .executes(c -> dumpComputer(c.getSource(), ComputerArgumentType.getOne(c, "computer")))))
+ 
+             .then(command("shutdown")
+                 .requires(ModRegistry.Permissions.PERMISSION_SHUTDOWN)
+-                .argManyValue("computers", ComputerArgumentType.get(), ComputerSelector.all())
++                .argManyValue("computers", ComputerArgumentType.get().toBrigadier(), ComputerSelector.all())
+                 .executes((c, a) -> shutdown(c.getSource(), unwrap(c.getSource(), a))))
+ 
+             .then(command("turn-on")
+                 .requires(ModRegistry.Permissions.PERMISSION_TURN_ON)
+-                .argManyValue("computers", ComputerArgumentType.get(), ComputerSelector.all())
++                .argManyValue("computers", ComputerArgumentType.get().toBrigadier(), ComputerSelector.all())
+                 .executes((c, a) -> turnOn(c.getSource(), unwrap(c.getSource(), a))))
+ 
+             .then(command("tp")
+                 .requires(ModRegistry.Permissions.PERMISSION_TP)
+-                .arg("computer", ComputerArgumentType.get())
++                .arg("computer", ComputerArgumentType.get().toBrigadier())
+                 .executes(c -> teleport(c.getSource(), ComputerArgumentType.getOne(c, "computer"))))
+ 
+             .then(command("queue")
+                 .requires(ModRegistry.Permissions.PERMISSION_QUEUE)
+                 .arg(
+-                    RequiredArgumentBuilder.<CommandSourceStack, ComputerSelector>argument("computer", ComputerArgumentType.get())
+-                        .suggests((context, builder) -> Suggestions.empty())
++                    RequiredArgumentBuilder.<CommandSourceStack, ComputerSelector>argument("computer", ComputerArgumentType.get().toBrigadier())
++                        .suggests(((ServerOnlyCustomSuggestion) (server, context, builder) -> Suggestions.empty()).toBrigadier())
+                 )
+-                .argManyValue("args", StringArgumentType.string(), List.of())
++                .argManyValue("args", StringArgument.string(), List.of())
+                 .executes((c, a) -> queue(ComputerArgumentType.getMany(c, "computer"), a)))
+ 
+             .then(command("view")
+                 .requires(ModRegistry.Permissions.PERMISSION_VIEW)
+-                .arg("computer", ComputerArgumentType.get())
++                .arg("computer", ComputerArgumentType.get().toBrigadier())
+                 .executes(c -> view(c.getSource(), ComputerArgumentType.getOne(c, "computer"))))
+ 
+             .then(choice("track")
+@@ -98,7 +99,7 @@ public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+                 .then(command("start").executes(c -> trackStart(c.getSource())))
+                 .then(command("stop").executes(c -> trackStop(c.getSource())))
+                 .then(command("dump")
+-                    .argManyValue("fields", metric(), DEFAULT_FIELDS)
++                    .argManyValue("fields", metric().toBrigadier(), DEFAULT_FIELDS)
+                     .executes((c, f) -> trackDump(c.getSource(), f))))
+         );
+     }
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/command/CommandUtils.java b/projects/common/src/main/java/dan200/computercraft/shared/command/CommandUtils.java
+index dd2f4ad..06c71b8 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/command/CommandUtils.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/command/CommandUtils.java
+@@ -9,7 +9,7 @@
+ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+ import dan200.computercraft.shared.platform.PlatformHelper;
+ import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.SharedSuggestionProvider;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ 
+ import java.util.Arrays;
+ import java.util.Locale;
+@@ -28,7 +28,7 @@ public static boolean isPlayer(CommandSourceStack output) {
+     @SuppressWarnings("unchecked")
+     public static CompletableFuture<Suggestions> suggestOnServer(CommandContext<?> context, Function<CommandContext<CommandSourceStack>, CompletableFuture<Suggestions>> supplier) {
+         var source = context.getSource();
+-        if (!(source instanceof SharedSuggestionProvider shared)) {
++        if (!(source instanceof SuggestionContext shared)) {
+             return Suggestions.empty();
+         } else if (source instanceof CommandSourceStack) {
+             return supplier.apply((CommandContext<CommandSourceStack>) context);
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ArgumentUtils.java b/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ArgumentUtils.java
+index 84dfee6..a5532ab 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ArgumentUtils.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ArgumentUtils.java
+@@ -4,57 +4,41 @@
+ 
+ package dan200.computercraft.shared.command.arguments;
+ 
+-import com.google.gson.JsonObject;
++import com.mojang.brigadier.CommandDispatcher;
+ import com.mojang.brigadier.Message;
+-import com.mojang.brigadier.arguments.ArgumentType;
+ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+-import dan200.computercraft.shared.util.RegistryHelper;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
+-import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.network.FriendlyByteBuf;
++import net.minecraft.commands.CommandBox;
++import net.minecraft.commands.CommandSourceStack;
++import net.minecraft.commands.Commands;
+ import net.minecraft.network.chat.Component;
+-import org.jspecify.annotations.Nullable;
++
++import java.lang.reflect.Field;
+ 
+ /**
+  * Utilities for working with arguments.
+- *
+- * @see net.minecraft.commands.synchronization.ArgumentUtils
+  */
+-class ArgumentUtils {
+-    public static <A extends ArgumentType<?>> JsonObject serializeToJson(ArgumentTypeInfo.Template<A> template) {
+-        var object = new JsonObject();
+-        object.addProperty("type", "argument");
+-        object.addProperty("parser", RegistryHelper.getKeyOrThrow(BuiltInRegistries.COMMAND_ARGUMENT_TYPE, template.type()).toString());
+-
+-        var properties = new JsonObject();
+-        serializeToJson(properties, template.type(), template);
+-        if (properties.size() > 0) object.add("properties", properties);
+-
+-        return object;
+-    }
+-
+-    @SuppressWarnings("unchecked")
+-    private static <A extends ArgumentType<?>, T extends ArgumentTypeInfo.@Nullable Template<A>> void serializeToJson(
+-        JsonObject jsonObject, ArgumentTypeInfo<A, T> argumentTypeInfo, ArgumentTypeInfo.Template<A> template
+-    ) {
+-        argumentTypeInfo.serializeToJson((T) template, jsonObject);
+-    }
+-
+-    public static <A extends ArgumentType<?>> void serializeToNetwork(FriendlyByteBuf buffer, ArgumentTypeInfo.Template<A> template) {
+-        serializeToNetwork(buffer, template.type(), template);
++public final class ArgumentUtils {
++    private static final Field COMMAND_BOX_DISPATCHER;
++
++    static {
++        try {
++            COMMAND_BOX_DISPATCHER = CommandBox.class.getDeclaredField("dispatcher");
++            COMMAND_BOX_DISPATCHER.setAccessible(true);
++        } catch (ReflectiveOperationException e) {
++            throw new ExceptionInInitializerError(e);
++        }
+     }
+ 
+-    @SuppressWarnings("unchecked")
+-    private static <A extends ArgumentType<?>, T extends ArgumentTypeInfo.@Nullable Template<A>> void serializeToNetwork(
+-        FriendlyByteBuf buffer, ArgumentTypeInfo<A, T> type, ArgumentTypeInfo.Template<A> template
+-    ) {
+-        buffer.writeVarInt(BuiltInRegistries.COMMAND_ARGUMENT_TYPE.getIdOrThrow(type));
+-        type.serializeToNetwork((T) template, buffer);
++    private ArgumentUtils() {
+     }
+ 
+-    public static ArgumentTypeInfo.Template<?> deserialize(FriendlyByteBuf buffer) {
+-        var type = BuiltInRegistries.COMMAND_ARGUMENT_TYPE.byIdOrThrow(buffer.readVarInt());
+-        return type.deserializeFromNetwork(buffer);
++    @SuppressWarnings({"unchecked", "NullAway"})
++    public static CommandDispatcher<CommandSourceStack> getDispatcher(Commands commands) {
++        try {
++            return (CommandDispatcher<CommandSourceStack>) COMMAND_BOX_DISPATCHER.get(commands.parseBox());
++        } catch (IllegalAccessException e) {
++            throw new RuntimeException(e);
++        }
+     }
+ 
+     public static Component getMessage(Message message) {
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ChoiceArgumentType.java b/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ChoiceArgumentType.java
+index 90aaece..8e5bb2f 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ChoiceArgumentType.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ChoiceArgumentType.java
+@@ -12,12 +12,13 @@
+ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+ import com.mojang.brigadier.suggestion.Suggestions;
+ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ 
+ import java.util.*;
+ import java.util.concurrent.CompletableFuture;
+ import java.util.function.Function;
+ 
+-public abstract class ChoiceArgumentType<T> implements ArgumentType<T> {
++public abstract class ChoiceArgumentType<T> {
+     private final Iterable<T> choices;
+     private final Function<T, String> name;
+     private final Function<T, Message> tooltip;
+@@ -30,7 +31,6 @@ protected ChoiceArgumentType(Iterable<T> choices, Function<T, String> name, Func
+         this.exception = exception;
+     }
+ 
+-    @Override
+     public T parse(StringReader reader) throws CommandSyntaxException {
+         var start = reader.getCursor();
+         var name = reader.readUnquotedString();
+@@ -44,8 +44,7 @@ public T parse(StringReader reader) throws CommandSyntaxException {
+         throw exception.createWithContext(reader, name);
+     }
+ 
+-    @Override
+-    public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
++    public CompletableFuture<Suggestions> listSuggestions(CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) {
+         var remaining = builder.getRemaining().toLowerCase(Locale.ROOT);
+         for (var choice : choices) {
+             var name = this.name.apply(choice);
+@@ -56,7 +55,6 @@ public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> cont
+         return builder.buildFuture();
+     }
+ 
+-    @Override
+     public Collection<String> getExamples() {
+         List<String> items = choices instanceof Collection<?> ? new ArrayList<>(((Collection<T>) choices).size()) : new ArrayList<>();
+         for (var choice : choices) items.add(name.apply(choice));
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ComputerArgumentType.java b/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ComputerArgumentType.java
+index 5a645dd..6999113 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ComputerArgumentType.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ComputerArgumentType.java
+@@ -12,13 +12,16 @@
+ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+ import dan200.computercraft.shared.computer.core.ServerComputer;
+ import net.minecraft.commands.CommandSourceStack;
++import net.minecraft.commands.arguments.SerializableArgument;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ 
+ import java.util.Collection;
+ import java.util.List;
+ import java.util.concurrent.CompletableFuture;
+ 
+-public final class ComputerArgumentType implements ArgumentType<ComputerSelector> {
++public final class ComputerArgumentType implements SerializableArgument.ContextFree<ComputerSelector> {
+     private static final ComputerArgumentType INSTANCE = new ComputerArgumentType();
++    public static final SerializableArgument.Type<ComputerArgumentType> TYPE = SerializableArgument.singletonType(INSTANCE);
+ 
+     private static final List<String> EXAMPLES = List.of(
+         "0", "123", "@c[instance_id=123]"
+@@ -60,7 +63,12 @@ public ComputerSelector parse(StringReader reader) throws CommandSyntaxException
+     }
+ 
+     @Override
+-    public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
++    public SerializableArgument.Type<ComputerArgumentType> type() {
++        return TYPE;
++    }
++
++    @Override
++    public CompletableFuture<Suggestions> listSuggestions(CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) {
+         return ComputerSelector.suggest(context, builder);
+     }
+ 
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ComputerSelector.java b/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ComputerSelector.java
+index f6b2f31..1cf8f28 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ComputerSelector.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/ComputerSelector.java
+@@ -15,7 +15,8 @@
+ import dan200.computercraft.shared.computer.core.ServerContext;
+ import net.minecraft.advancements.predicates.MinMaxBounds;
+ import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.SharedSuggestionProvider;
++import com.mojang.brigadier.arguments.ArgumentType;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ import net.minecraft.commands.arguments.UuidArgument;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.phys.AABB;
+@@ -44,7 +45,7 @@ public record ComputerSelector(
+ ) {
+     private static final ComputerSelector all = new ComputerSelector("@c[]", null, OptionalInt.empty(), null, null, null, null);
+ 
+-    private static final UuidArgument uuidArgument = UuidArgument.uuid();
++    private static final ArgumentType<UUID> uuidArgument = UuidArgument.uuid();
+ 
+     /**
+      * A {@link ComputerSelector} which matches all computers.
+@@ -245,7 +246,7 @@ private static CompletableFuture<Suggestions> suggestSelector(CommandContext<?>
+     }
+ 
+     private static CompletableFuture<Suggestions> suggestOptions(StringReader reader) {
+-        return SharedSuggestionProvider.suggest(options().values(), suggestions(reader), Option::name, Option::tooltip);
++        return SuggestionContext.suggest(options().values(), suggestions(reader), Option::name, Option::tooltip);
+     }
+ 
+     private static SuggestionsBuilder suggestions(StringReader reader) {
+@@ -292,7 +293,7 @@ public static Map<String, Option> options() {
+             new Option(
+                 "family",
+                 (reader, builder) -> builder.family = parseFamily(reader),
+-                (source, builder) -> SharedSuggestionProvider.suggest(Arrays.stream(ComputerFamily.values()).map(x -> x.name().toLowerCase(Locale.ROOT)), builder)
++                (source, builder) -> SuggestionContext.suggest(Arrays.stream(ComputerFamily.values()).map(x -> x.name().toLowerCase(Locale.ROOT)), builder)
+             ),
+             new Option(
+                 "distance",
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/RepeatArgumentType.java b/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/RepeatArgumentType.java
+index fe97261..7836192 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/RepeatArgumentType.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/RepeatArgumentType.java
+@@ -4,7 +4,6 @@
+ 
+ package dan200.computercraft.shared.command.arguments;
+ 
+-import com.google.gson.JsonObject;
+ import com.mojang.brigadier.StringReader;
+ import com.mojang.brigadier.arguments.ArgumentType;
+ import com.mojang.brigadier.context.CommandContext;
+@@ -12,12 +11,15 @@
+ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+ import com.mojang.brigadier.suggestion.Suggestions;
+ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+-import com.mojang.serialization.JsonOps;
+-import net.minecraft.commands.CommandBuildContext;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfos;
+-import net.minecraft.network.FriendlyByteBuf;
++import com.mojang.serialization.MapCodec;
++import com.mojang.serialization.codecs.RecordCodecBuilder;
++import net.minecraft.commands.ParseContext;
++import net.minecraft.commands.arguments.SerializableArgument;
++import net.minecraft.commands.suggestions.SuggestionContext;
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.minecraft.network.RegistryFriendlyByteBuf;
+ import net.minecraft.network.chat.ComponentSerialization;
++import net.minecraft.network.codec.StreamCodec;
+ 
+ import java.util.ArrayList;
+ import java.util.Collection;
+@@ -33,7 +35,7 @@
+  *
+  * @param <T> The type of each value returned.
+  */
+-public final class RepeatArgumentType<T> implements ArgumentType<List<T>> {
++public final class RepeatArgumentType<T> implements SerializableArgument<List<T>> {
+     private final ArgumentType<T> child;
+     private final SimpleCommandExceptionType some;
+ 
+@@ -46,7 +48,6 @@ public static <T> RepeatArgumentType<T> some(ArgumentType<T> appender, SimpleCom
+         return new RepeatArgumentType<>(appender, missing);
+     }
+ 
+-    @Override
+     public List<T> parse(StringReader reader) throws CommandSyntaxException {
+         var hadSome = false;
+         List<T> out = new ArrayList<>();
+@@ -71,8 +72,7 @@ public List<T> parse(StringReader reader) throws CommandSyntaxException {
+         return Collections.unmodifiableList(out);
+     }
+ 
+-    @Override
+-    public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
++    public <S> CompletableFuture<Suggestions> listSuggestionsInternal(CommandContext<S> context, SuggestionsBuilder builder) {
+         var reader = new StringReader(builder.getInput());
+         reader.setCursor(builder.getStart());
+         var previous = reader.getCursor();
+@@ -98,50 +98,48 @@ public Collection<String> getExamples() {
+         return child.getExamples();
+     }
+ 
+-    public static <T> ArgumentTypeInfo<RepeatArgumentType<T>, ? extends ArgumentTypeInfo.Template<RepeatArgumentType<T>>> type() {
+-        return new TypeInfo<>();
++    @Override
++    public List<T> parse(StringReader reader, ParseContext context) throws CommandSyntaxException {
++        return parse(reader);
+     }
+ 
+-    private static final class TypeInfo<T> implements ArgumentTypeInfo<RepeatArgumentType<T>, Template<T>> {
+-        @Override
+-        public void serializeToNetwork(RepeatArgumentType.Template<T> arg, FriendlyByteBuf buf) {
+-            ArgumentUtils.serializeToNetwork(buf, arg.child);
+-            ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.encode(buf, ArgumentUtils.getMessage(arg.some));
+-        }
+-
+-        @Override
+-        public RepeatArgumentType.Template<T> deserializeFromNetwork(FriendlyByteBuf buf) {
+-            @SuppressWarnings("unchecked")
+-            var child = (ArgumentTypeInfo.Template<ArgumentType<T>>) ArgumentUtils.deserialize(buf);
+-
+-            var message = ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.decode(buf);
+-            return new RepeatArgumentType.Template<>(this, child, new SimpleCommandExceptionType(message));
+-        }
+-
+-        @Override
+-        public RepeatArgumentType.Template<T> unpack(RepeatArgumentType<T> argumentType) {
+-            return new RepeatArgumentType.Template<T>(this, ArgumentTypeInfos.unpack(argumentType.child), argumentType.some);
+-        }
+-
+-        @Override
+-        public void serializeToJson(RepeatArgumentType.Template<T> arg, JsonObject json) {
+-            json.add("child", ArgumentUtils.serializeToJson(arg.child));
+-            json.add("error", ComponentSerialization.CODEC.encodeStart(JsonOps.INSTANCE, ArgumentUtils.getMessage(arg.some)).getOrThrow());
+-        }
++    @Override
++    @SuppressWarnings({"unchecked", "rawtypes"})
++    public CompletableFuture<Suggestions> listSuggestions(CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) {
++        return listSuggestionsInternal((CommandContext) context, builder);
+     }
+ 
+-    private record Template<T>(
+-        TypeInfo<T> info, ArgumentTypeInfo.Template<ArgumentType<T>> child, SimpleCommandExceptionType some
+-    ) implements ArgumentTypeInfo.Template<RepeatArgumentType<T>> {
+-        @Override
+-        public RepeatArgumentType<T> instantiate(CommandBuildContext commandBuildContext) {
+-            var child = child().instantiate(commandBuildContext);
+-            return RepeatArgumentType.some(child, some());
+-        }
+-
+-        @Override
+-        public ArgumentTypeInfo<RepeatArgumentType<T>, ?> type() {
+-            return info;
+-        }
++    @Override
++    @SuppressWarnings({"unchecked", "rawtypes"})
++    public SerializableArgument.Type<? extends SerializableArgument<List<T>>> type() {
++        return (SerializableArgument.Type) TYPE;
+     }
++
++    @SuppressWarnings({"unchecked", "rawtypes"})
++    private static final com.mojang.serialization.Codec<SerializableArgument<?>> CHILD_CODEC =
++        (com.mojang.serialization.Codec) BuiltInRegistries.COMMAND_ARGUMENT_TYPE.byNameCodec()
++            .dispatch("child", arg -> ((SerializableArgument) arg).type(), type -> ((SerializableArgument.Type) type).codec());
++
++    @SuppressWarnings({"unchecked", "rawtypes"})
++    public static final SerializableArgument.Type<RepeatArgumentType<?>> TYPE = new SerializableArgument.Type<>(
++        RecordCodecBuilder.<RepeatArgumentType<?>>mapCodec(instance -> instance.group(
++            CHILD_CODEC.fieldOf("child").forGetter(arg -> SerializableArgument.unwrapOrThrow(arg.child)),
++            ComponentSerialization.CODEC.fieldOf("error").forGetter(arg -> ArgumentUtils.getMessage(arg.some))
++        ).apply(instance, (child, error) -> new RepeatArgumentType(child.toBrigadier(), new SimpleCommandExceptionType(error)))),
++        StreamCodec.of(
++            (RegistryFriendlyByteBuf buf, RepeatArgumentType<?> arg) -> {
++                var childArg = SerializableArgument.unwrapOrThrow(arg.child);
++                var childType = (SerializableArgument.Type) childArg.type();
++                buf.writeVarInt(BuiltInRegistries.COMMAND_ARGUMENT_TYPE.getIdOrThrow(childType));
++                childType.streamCodec().encode(buf, childArg);
++                ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.encode(buf, ArgumentUtils.getMessage(arg.some));
++            },
++            (RegistryFriendlyByteBuf buf) -> {
++                var childType = (SerializableArgument.Type) BuiltInRegistries.COMMAND_ARGUMENT_TYPE.byIdOrThrow(buf.readVarInt());
++                var childArg = (SerializableArgument) childType.streamCodec().decode(buf);
++                var error = ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.decode(buf);
++                return new RepeatArgumentType(childArg.toBrigadier(), new SimpleCommandExceptionType(error));
++            }
++        )
++    );
+ }
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/TrackingFieldArgumentType.java b/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/TrackingFieldArgumentType.java
+index 3295a53..45bb9fa 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/TrackingFieldArgumentType.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/command/arguments/TrackingFieldArgumentType.java
+@@ -4,11 +4,19 @@
+ 
+ package dan200.computercraft.shared.command.arguments;
+ 
++import com.mojang.brigadier.context.CommandContext;
++import com.mojang.brigadier.suggestion.Suggestions;
++import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+ import dan200.computercraft.shared.command.Exceptions;
+ import dan200.computercraft.shared.computer.metrics.basic.AggregatedMetric;
++import net.minecraft.commands.arguments.SerializableArgument;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ 
+-public final class TrackingFieldArgumentType extends ChoiceArgumentType<AggregatedMetric> {
++import java.util.concurrent.CompletableFuture;
++
++public final class TrackingFieldArgumentType extends ChoiceArgumentType<AggregatedMetric> implements SerializableArgument.ContextFree<AggregatedMetric> {
+     private static final TrackingFieldArgumentType INSTANCE = new TrackingFieldArgumentType();
++    public static final SerializableArgument.Type<TrackingFieldArgumentType> TYPE = SerializableArgument.singletonType(INSTANCE);
+ 
+     private TrackingFieldArgumentType() {
+         super(
+@@ -20,4 +28,14 @@ private TrackingFieldArgumentType() {
+     public static TrackingFieldArgumentType metric() {
+         return INSTANCE;
+     }
++
++    @Override
++    public SerializableArgument.Type<TrackingFieldArgumentType> type() {
++        return TYPE;
++    }
++
++    @Override
++    public CompletableFuture<Suggestions> listSuggestions(CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) {
++        return super.listSuggestions(context, builder);
++    }
+ }
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/command/builder/CommandBuilder.java b/projects/common/src/main/java/dan200/computercraft/shared/command/builder/CommandBuilder.java
+index 99d7610..72f7e6d 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/command/builder/CommandBuilder.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/command/builder/CommandBuilder.java
+@@ -73,7 +73,7 @@ private <T> CommandNodeBuilder<S, ArgCommand<S, List<T>>> argMany(String name, R
+ 
+             // The node for one or more arguments
+             ArgumentBuilder<S, ?> moreArg = RequiredArgumentBuilder
+-                .<S, List<T>>argument(name, type)
++                .<S, List<T>>argument(name, type.toBrigadier())
+                 .executes(ctx -> command.run(ctx, getList(ctx, name)));
+ 
+             // Chain all of them together!
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/command/builder/HelpingArgumentBuilder.java b/projects/common/src/main/java/dan200/computercraft/shared/command/builder/HelpingArgumentBuilder.java
+index aa058c4..736db9f 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/command/builder/HelpingArgumentBuilder.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/command/builder/HelpingArgumentBuilder.java
+@@ -11,9 +11,15 @@
+ import com.mojang.brigadier.tree.CommandNode;
+ import com.mojang.brigadier.tree.LiteralCommandNode;
+ import net.minecraft.ChatFormatting;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
++import net.minecraft.commands.Commands;
+ import net.minecraft.network.chat.ClickEvent;
+ import net.minecraft.network.chat.Component;
++import net.minecraft.server.permissions.Permission;
++import net.minecraft.server.permissions.PermissionCheck;
++import net.minecraft.server.permissions.PermissionLevel;
++import net.minecraft.server.permissions.PermissionProviderCheck;
+ import org.jspecify.annotations.Nullable;
+ 
+ import java.util.ArrayList;
+@@ -54,7 +60,26 @@ public Predicate<CommandSourceStack> getRequirement() {
+             children.stream().map(ArgumentBuilder::getRequirement),
+             getArguments().stream().map(CommandNode::getRequirement)
+         ).toList();
+-        return x -> requirements.stream().anyMatch(y -> y.test(x));
++        if (requirements.isEmpty()) return Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL);
++        if (requirements.size() == 1) return requirements.get(0);
++
++        PermissionLevel minLevel = null;
++        PermissionProviderCheck<CommandSourceStack> minCheck = null;
++        for (var req : requirements) {
++            if (req instanceof PermissionProviderCheck<?> ppc) {
++                var test = ppc.test();
++                if (test instanceof PermissionCheck.AlwaysPass) {
++                    return Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL);
++                }
++                if (test instanceof PermissionCheck.Require require && require.permission() instanceof Permission.HasCommandLevel hcl) {
++                    if (minLevel == null || hcl.level().isEqualOrHigherThan(minLevel) == false) {
++                        minLevel = hcl.level();
++                        minCheck = ppc.cast();
++                    }
++                }
++            }
++        }
++        return minCheck != null ? minCheck : Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL);
+     }
+ 
+     @Override
+@@ -162,8 +187,8 @@ private static Command<CommandSourceStack> helpForChild(CommandNode<CommandSourc
+     private static Component getHelp(CommandContext<CommandSourceStack> context, CommandNode<CommandSourceStack> node, String id, String command) {
+         // An ugly hack to extract usage information from the dispatcher. We generate a temporary node, generate
+         // the shorthand usage, and emit that.
+-        var dispatcher = context.getSource().getServer().getCommands().getDispatcher();
+-        CommandNode<CommandSourceStack> temp = new LiteralCommandNode<>("_", null, x -> true, null, null, false);
++        var dispatcher = dan200.computercraft.shared.command.arguments.ArgumentUtils.getDispatcher(context.getSource().getServer().getCommands());
++        CommandNode<CommandSourceStack> temp = new LiteralCommandNode<>("_", null, Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL), null, null, false);
+         temp.addChild(node);
+         var usage = assertNonNull(dispatcher.getSmartUsage(temp, context.getSource()).get(node)).substring(node.getName().length());
+ 
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/computer/apis/CommandAPI.java b/projects/common/src/main/java/dan200/computercraft/shared/computer/apis/CommandAPI.java
+index 3190042..ea1a371 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/computer/apis/CommandAPI.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/computer/apis/CommandAPI.java
+@@ -152,7 +152,7 @@ public final long execAsync(ILuaContext context, String command) throws LuaExcep
+     public final List<String> list(IArguments args) throws LuaException {
+         var server = computer.getLevel().getServer();
+ 
+-        CommandNode<CommandSourceStack> node = server.getCommands().getDispatcher().getRoot();
++        CommandNode<CommandSourceStack> node = dan200.computercraft.shared.command.arguments.ArgumentUtils.getDispatcher(server.getCommands()).getRoot();
+         for (var j = 0; j < args.count(); j++) {
+             var name = args.getString(j);
+             node = node.getChild(name);
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/container/InvisibleSlot.java b/projects/common/src/main/java/dan200/computercraft/shared/container/InvisibleSlot.java
+index 5967523..b6d818b 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/container/InvisibleSlot.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/container/InvisibleSlot.java
+@@ -17,7 +17,7 @@
+  */
+ public class InvisibleSlot extends Slot {
+     public InvisibleSlot(Container container, int slot) {
+-        super(container, slot, 0, 0);
++        super(container, slot, 0, 0, Slot.Section.CONTAINER);
+     }
+ 
+     @Override
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/container/ValidatingSlot.java b/projects/common/src/main/java/dan200/computercraft/shared/container/ValidatingSlot.java
+index 7e711e6..1b5439a 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/container/ValidatingSlot.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/container/ValidatingSlot.java
+@@ -17,7 +17,7 @@ public class ValidatingSlot extends Slot {
+     private final Predicate<ItemStack> predicate;
+ 
+     public ValidatingSlot(Container inventoryIn, int index, int xPosition, int yPosition, Predicate<ItemStack> predicate) {
+-        super(inventoryIn, index, xPosition, yPosition);
++        super(inventoryIn, index, xPosition, yPosition, Slot.Section.CONTAINER);
+         this.predicate = predicate;
+     }
+ 
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/data/BlockNamedEntityLootCondition.java b/projects/common/src/main/java/dan200/computercraft/shared/data/BlockNamedEntityLootCondition.java
+index 1da5e5a..f1e25c7 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/data/BlockNamedEntityLootCondition.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/data/BlockNamedEntityLootCondition.java
+@@ -8,8 +8,10 @@
+ import net.minecraft.util.context.ContextKey;
+ import net.minecraft.world.Nameable;
+ import net.minecraft.world.level.storage.loot.LootContext;
++import net.minecraft.world.level.storage.loot.ValidationContext;
+ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
++import org.jspecify.annotations.Nullable;
+ 
+ import java.util.Set;
+ 
+@@ -31,8 +33,12 @@ public boolean test(LootContext lootContext) {
+     }
+ 
+     @Override
+-    public Set<ContextKey<?>> getReferencedContextParams() {
+-        return Set.of(LootContextParams.BLOCK_ENTITY);
++    public void validate(ValidationContext context) {
++    }
++
++    @Override
++    public @Nullable Boolean constantValue(ConstantConditionEvaluationContext context) {
++        return null;
+     }
+ 
+     @Override
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/data/HasComputerIdLootCondition.java b/projects/common/src/main/java/dan200/computercraft/shared/data/HasComputerIdLootCondition.java
+index affdad1..0dccb86 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/data/HasComputerIdLootCondition.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/data/HasComputerIdLootCondition.java
+@@ -8,8 +8,10 @@
+ import dan200.computercraft.shared.computer.blocks.AbstractComputerBlockEntity;
+ import net.minecraft.util.context.ContextKey;
+ import net.minecraft.world.level.storage.loot.LootContext;
++import net.minecraft.world.level.storage.loot.ValidationContext;
+ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
++import org.jspecify.annotations.Nullable;
+ 
+ import java.util.Set;
+ 
+@@ -31,8 +33,12 @@ public boolean test(LootContext lootContext) {
+     }
+ 
+     @Override
+-    public Set<ContextKey<?>> getReferencedContextParams() {
+-        return Set.of(LootContextParams.BLOCK_ENTITY);
++    public void validate(ValidationContext context) {
++    }
++
++    @Override
++    public @Nullable Boolean constantValue(ConstantConditionEvaluationContext context) {
++        return null;
+     }
+ 
+     @Override
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/data/PlayerCreativeLootCondition.java b/projects/common/src/main/java/dan200/computercraft/shared/data/PlayerCreativeLootCondition.java
+index fe96880..1854709 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/data/PlayerCreativeLootCondition.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/data/PlayerCreativeLootCondition.java
+@@ -8,8 +8,10 @@
+ import net.minecraft.util.context.ContextKey;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.level.storage.loot.LootContext;
++import net.minecraft.world.level.storage.loot.ValidationContext;
+ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
++import org.jspecify.annotations.Nullable;
+ 
+ import java.util.Set;
+ 
+@@ -31,8 +33,12 @@ public boolean test(LootContext lootContext) {
+     }
+ 
+     @Override
+-    public Set<ContextKey<?>> getReferencedContextParams() {
+-        return Set.of(LootContextParams.THIS_ENTITY);
++    public void validate(ValidationContext context) {
++    }
++
++    @Override
++    public @Nullable Boolean constantValue(ConstantConditionEvaluationContext context) {
++        return null;
+     }
+ 
+     @Override
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/datafix/ComponentizationFixers.java b/projects/common/src/main/java/dan200/computercraft/shared/datafix/ComponentizationFixers.java
+index 83c1df1..5b731e4 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/datafix/ComponentizationFixers.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/datafix/ComponentizationFixers.java
+@@ -29,7 +29,6 @@
+ import java.util.stream.Collectors;
+ import java.util.stream.Stream;
+ 
+-import static net.minecraft.util.Util.writeAndReadTypedOrThrow;
+ 
+ /**
+  * Additional fixers to convert CC's item NBT to use components.
+@@ -122,7 +121,7 @@ public static void fixItemComponents(ItemStackComponentizationFix.ItemStackData
+ 
+     private static void moveUpgradeToComponent(ItemStackComponentizationFix.ItemStackData data, Dynamic<?> ops, UpgradeKeys keys, String component) {
+         // Rewrite {Upgrade:"foo",UpgradeItem:...UpgradeData:...} to {cc:upgrade:{id:"foo", "item": ..., components:...}}
+-        var upgrade = data.removeTag(keys.id()).asString(null);
++        var upgrade = data.removeTag(keys.id()).asString("");
+         if (upgrade == null) return;
+         data.setComponent(component, createUpgradeData(ops, upgrade, data.removeTag(keys.item()), true, data.removeTag(keys.data())));
+     }
+@@ -175,17 +174,18 @@ private static Function<Typed<?>, Typed<?>> fixTurtleBlockEntity(Schema inputSch
+         var input = DSL.namedChoice(name, inputSchema.getChoiceType(References.BLOCK_ENTITY, name));
+         var output = outputSchema.getChoiceType(References.BLOCK_ENTITY, name);
+ 
+-        return beData -> beData.updateTyped(input, output, turtleData -> writeAndReadTypedOrThrow(turtleData, output, x -> {
+-            x = moveUpgradeData(x, TURTLE_UPGRADE_LEFT);
+-            x = moveUpgradeData(x, TURTLE_UPGRADE_RIGHT);
+-            x = x.update("Overlay", ComponentizationFixers::fixOverlay);
+-            return x;
+-        }));
++        return beData -> beData.updateTyped(input, output, turtleData -> {
++            var dynamic = turtleData.write().result().orElseThrow();
++            dynamic = moveUpgradeData(dynamic, TURTLE_UPGRADE_LEFT);
++            dynamic = moveUpgradeData(dynamic, TURTLE_UPGRADE_RIGHT);
++            dynamic = dynamic.update("Overlay", ComponentizationFixers::fixOverlay);
++            return output.readTyped(dynamic).result().orElseThrow().getFirst();
++        });
+     }
+ 
+     private static Dynamic<?> moveUpgradeData(Dynamic<?> ops, UpgradeKeys keys) {
+         // Rewrite {Upgrade:"foo",UpgradeItem:...,UpgradeData:...} to {Upgrade:{id:"foo", item: ..., components:...}}
+-        var upgradeId = ops.get(keys.id()).asString(null);
++        var upgradeId = ops.get(keys.id()).asString("");
+         if (upgradeId == null) return ops;
+ 
+         return ops.set(keys.id(), createUpgradeData(ops, upgradeId, ops.get(keys.item()), false, ops.get(keys.data()))).remove(keys.item()).remove(keys.data());
+@@ -193,7 +193,7 @@ private static Dynamic<?> moveUpgradeData(Dynamic<?> ops, UpgradeKeys keys) {
+ 
+     private static Dynamic<?> fixOverlay(Dynamic<?> overlay) {
+         // Rewrite known overlays to their new ids.
+-        var overlayId = overlay.asString(null);
++        var overlayId = overlay.asString("");
+         if (overlayId == null) return overlay;
+ 
+         return switch (overlayId) {
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/lectern/CustomLecternBlockEntity.java b/projects/common/src/main/java/dan200/computercraft/shared/lectern/CustomLecternBlockEntity.java
+index 54f1050..af97e1a 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/lectern/CustomLecternBlockEntity.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/lectern/CustomLecternBlockEntity.java
+@@ -21,7 +21,7 @@
+ import dan200.computercraft.shared.util.BlockEntityHelpers;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.network.protocol.Packet;
+ import net.minecraft.network.protocol.game.ClientGamePacketListener;
+@@ -172,7 +172,7 @@ public Packet<ClientGamePacketListener> getUpdatePacket() {
+     }
+ 
+     @Override
+-    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
++    public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
+         try (var problems = new ProblemReporter.ScopedCollector(this.problemPath(), LOG)) {
+             var output = TagValueOutput.createWithContext(problems, registries);
+             if (!item.isEmpty()) output.store(NBT_ITEM, ItemStack.CODEC, item);
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/media/recipes/DiskRecipe.java b/projects/common/src/main/java/dan200/computercraft/shared/media/recipes/DiskRecipe.java
+index 940fe17..fef004b 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/media/recipes/DiskRecipe.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/media/recipes/DiskRecipe.java
+@@ -68,7 +68,7 @@ public List<RecipeDisplay> display() {
+                 Stream.concat(ingredients.stream(), Stream.of(Ingredient.of(BuiltInRegistries.ITEM.getOrThrow(ColourUtils.getDyeTag(colour)))))
+                     .map(Ingredient::display).toList(),
+                 new SlotDisplay.ItemStackSlotDisplay(new ItemStackTemplate(ModRegistry.Items.DISK.get(), DataComponentPatch.builder()
+-                    .set(DataComponents.DYED_COLOR, new DyedItemColor(colour.getTextureDiffuseColor()))
++                    .set(DataComponents.DYED_COLOR, new DyedItemColor(ColourUtils.getTextureDiffuseColor(colour)))
+                     .build())),
+                 new SlotDisplay.ItemSlotDisplay(Items.CRAFTING_TABLE)
+             )
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/peripheral/diskdrive/DiskDriveMenu.java b/projects/common/src/main/java/dan200/computercraft/shared/peripheral/diskdrive/DiskDriveMenu.java
+index dc6ca83..ee98127 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/peripheral/diskdrive/DiskDriveMenu.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/peripheral/diskdrive/DiskDriveMenu.java
+@@ -21,16 +21,16 @@ public DiskDriveMenu(int id, Inventory player, Container inventory) {
+ 
+         this.inventory = inventory;
+ 
+-        addSlot(new Slot(this.inventory, 0, 8 + 4 * 18, 35));
++        addSlot(new Slot(this.inventory, 0, 8 + 4 * 18, 35, Slot.Section.CONTAINER));
+ 
+         for (var y = 0; y < 3; y++) {
+             for (var x = 0; x < 9; x++) {
+-                addSlot(new Slot(player, x + y * 9 + 9, 8 + x * 18, 84 + y * 18));
++                addSlot(new Slot(player, x + y * 9 + 9, 8 + x * 18, 84 + y * 18, Slot.Section.INVENTORY));
+             }
+         }
+ 
+         for (var x = 0; x < 9; x++) {
+-            addSlot(new Slot(player, x, 8 + x * 18, 142));
++            addSlot(new Slot(player, x, 8 + x * 18, 142, Slot.Section.HOTBAR));
+         }
+     }
+ 
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/peripheral/modem/wired/CableBlockItem.java b/projects/common/src/main/java/dan200/computercraft/shared/peripheral/modem/wired/CableBlockItem.java
+index 0ed96d0..638ba12 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/peripheral/modem/wired/CableBlockItem.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/peripheral/modem/wired/CableBlockItem.java
+@@ -26,8 +26,10 @@ boolean placeAt(Level world, BlockPos pos, BlockState state) {
+         if (!state.canSurvive(world, pos)) return false;
+ 
+         world.setBlockAndUpdate(pos, state);
+-        var soundType = state.getSoundType();
+-        world.playSound(null, pos, soundType.getPlaceSound(), SoundSource.BLOCKS, (soundType.getVolume() + 1.0F) / 2.0F, soundType.getPitch() * 0.8F);
++        var soundType = state.getSounds(world);
++        soundType.placeSound().ifPresent(sound ->
++            world.playSound(null, pos, sound.value(), SoundSource.BLOCKS, (soundType.volume() + 1.0F) / 2.0F, soundType.pitch() * 0.8F)
++        );
+ 
+         var tile = world.getBlockEntity(pos);
+         if (tile instanceof CableBlockEntity cable) cable.connectionsChanged();
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/peripheral/monitor/MonitorBlockEntity.java b/projects/common/src/main/java/dan200/computercraft/shared/peripheral/monitor/MonitorBlockEntity.java
+index 3e79076..d2b91c8 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/peripheral/monitor/MonitorBlockEntity.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/peripheral/monitor/MonitorBlockEntity.java
+@@ -15,7 +15,7 @@
+ import dan200.computercraft.shared.util.TickScheduler;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+ import net.minecraft.world.level.block.Block;
+@@ -214,7 +214,7 @@ public final ClientboundBlockEntityDataPacket getUpdatePacket() {
+     }
+ 
+     @Override
+-    public final CompoundTag getUpdateTag(HolderLookup.Provider registries) {
++    public final CompoundTag getUpdateTag(HolderGetter.Provider registries) {
+         var nbt = super.getUpdateTag(registries);
+         nbt.putInt(NBT_X, xIndex);
+         nbt.putInt(NBT_Y, yIndex);
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/peripheral/printer/PrinterMenu.java b/projects/common/src/main/java/dan200/computercraft/shared/peripheral/printer/PrinterMenu.java
+index 80957dd..9e9ee87 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/peripheral/printer/PrinterMenu.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/peripheral/printer/PrinterMenu.java
+@@ -42,13 +42,13 @@ private PrinterMenu(int id, Inventory player, Container inventory, ContainerData
+         // Player inv
+         for (var y = 0; y < 3; y++) {
+             for (var x = 0; x < 9; x++) {
+-                addSlot(new Slot(player, x + y * 9 + 9, 8 + x * 18, 84 + y * 18));
++                addSlot(new Slot(player, x + y * 9 + 9, 8 + x * 18, 84 + y * 18, Slot.Section.INVENTORY));
+             }
+         }
+ 
+         // Player hotbar
+         for (var x = 0; x < 9; x++) {
+-            addSlot(new Slot(player, x, 8 + x * 18, 142));
++            addSlot(new Slot(player, x, 8 + x * 18, 142, Slot.Section.HOTBAR));
+         }
+     }
+ 
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/platform/PlatformHelper.java b/projects/common/src/main/java/dan200/computercraft/shared/platform/PlatformHelper.java
+index 7bd8c36..da825f3 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/platform/PlatformHelper.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/platform/PlatformHelper.java
+@@ -13,7 +13,7 @@
+ import dan200.computercraft.shared.config.ConfigFile;
+ import dan200.computercraft.shared.network.container.ContainerData;
+ import dan200.computercraft.shared.util.InventoryUtil;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
++import net.minecraft.commands.arguments.SerializableArgument;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.Registry;
+@@ -106,7 +106,9 @@ static PlatformHelper get() {
+      * @param <I>   Argument type info
+      * @return The registered argument type.
+      */
+-    <A extends ArgumentType<?>, T extends ArgumentTypeInfo.Template<A>, I extends ArgumentTypeInfo<A, T>> I registerArgumentTypeInfo(Class<A> klass, I info);
++    default <A extends SerializableArgument<?>> SerializableArgument.Type<A> registerArgumentTypeInfo(Class<?> klass, SerializableArgument.Type<A> info) {
++        return info;
++    }
+ 
+     /**
+      * Create a menu type which sends additional data when opened.
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/turtle/blocks/TurtleBlockEntity.java b/projects/common/src/main/java/dan200/computercraft/shared/turtle/blocks/TurtleBlockEntity.java
+index e6337c0..9c52821 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/turtle/blocks/TurtleBlockEntity.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/turtle/blocks/TurtleBlockEntity.java
+@@ -26,7 +26,7 @@
+ import dan200.computercraft.shared.turtle.inventory.TurtleMenu;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.core.NonNullList;
+ import net.minecraft.core.component.DataComponentGetter;
+ import net.minecraft.core.component.DataComponentMap;
+@@ -304,7 +304,7 @@ public final ClientboundBlockEntityDataPacket getUpdatePacket() {
+     }
+ 
+     @Override
+-    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
++    public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
+         try (var problems = new ProblemReporter.ScopedCollector(problemPath(), LOG)) {
+             var nbt = TagValueOutput.createWithContext(problems, registries);
+             if (label != null) nbt.putString(NBT_LABEL, label);
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/turtle/core/TurtleCompareCommand.java b/projects/common/src/main/java/dan200/computercraft/shared/turtle/core/TurtleCompareCommand.java
+index bff4d3a..1750669 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/turtle/core/TurtleCompareCommand.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/turtle/core/TurtleCompareCommand.java
+@@ -39,7 +39,7 @@ public TurtleCommandResult execute(ITurtleAccess turtle) {
+                 // See if the block drops anything with the same ID as itself
+                 // (try 5 times to try and beat random number generators)
+                 for (var i = 0; i < 5 && lookAtStack.isEmpty(); i++) {
+-                    var drops = Block.getDrops(lookAtState, (ServerLevel) world, newPosition, world.getBlockEntity(newPosition));
++                    var drops = Block.getDrops(lookAtState, (ServerLevel) world, newPosition, world.getBlockEntity(newPosition), null, ItemStack.EMPTY);
+                     if (!drops.isEmpty()) {
+                         for (var drop : drops) {
+                             if (drop.getItem() == lookAtBlock.asItem()) {
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/turtle/core/TurtlePlaceCommand.java b/projects/common/src/main/java/dan200/computercraft/shared/turtle/core/TurtlePlaceCommand.java
+index 06da71c..0896d6d 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/turtle/core/TurtlePlaceCommand.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/turtle/core/TurtlePlaceCommand.java
+@@ -24,7 +24,6 @@
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.BucketItem;
+ import net.minecraft.world.item.ItemStack;
+-import net.minecraft.world.item.PlaceOnWaterBlockItem;
+ import net.minecraft.world.item.context.BlockPlaceContext;
+ import net.minecraft.world.item.context.UseOnContext;
+ import net.minecraft.world.level.Level;
+@@ -228,7 +227,7 @@ private static InteractionResult doDeployOnBlock(ItemStack stack, TurtlePlayer t
+         // turtle.place() on a boat should place it downwards onto water).
+         // Yes, this is very ugly.
+         var item = stack.getItem();
+-        if (item instanceof BucketItem || item instanceof PlaceOnWaterBlockItem || stack.is(ComputerCraftTags.Items.TURTLE_CAN_PLACE)) {
++        if (item instanceof BucketItem || stack.is(ComputerCraftTags.Items.TURTLE_CAN_PLACE)) {
+             return turtlePlayer.player().gameMode.useItem(turtlePlayer.player(), turtlePlayer.player().level(), stack, InteractionHand.MAIN_HAND);
+         }
+ 
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/turtle/inventory/TurtleMenu.java b/projects/common/src/main/java/dan200/computercraft/shared/turtle/inventory/TurtleMenu.java
+index 5494617..58c7536 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/turtle/inventory/TurtleMenu.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/turtle/inventory/TurtleMenu.java
+@@ -45,20 +45,20 @@ private TurtleMenu(
+         // Turtle inventory
+         for (var y = 0; y < 4; y++) {
+             for (var x = 0; x < 4; x++) {
+-                addSlot(new Slot(inventory, x + y * 4, TURTLE_START_X + 1 + x * 18, PLAYER_START_Y + 1 + y * 18));
++                addSlot(new Slot(inventory, x + y * 4, TURTLE_START_X + 1 + x * 18, PLAYER_START_Y + 1 + y * 18, Slot.Section.CONTAINER));
+             }
+         }
+ 
+         // Player inventory
+         for (var y = 0; y < 3; y++) {
+             for (var x = 0; x < 9; x++) {
+-                addSlot(new Slot(playerInventory, x + y * 9 + 9, PLAYER_START_X + x * 18, PLAYER_START_Y + 1 + y * 18));
++                addSlot(new Slot(playerInventory, x + y * 9 + 9, PLAYER_START_X + x * 18, PLAYER_START_Y + 1 + y * 18, Slot.Section.INVENTORY));
+             }
+         }
+ 
+         // Player hotbar
+         for (var x = 0; x < 9; x++) {
+-            addSlot(new Slot(playerInventory, x, PLAYER_START_X + x * 18, PLAYER_START_Y + 3 * 18 + 5));
++            addSlot(new Slot(playerInventory, x, PLAYER_START_X + x * 18, PLAYER_START_Y + 3 * 18 + 5, Slot.Section.HOTBAR));
+         }
+ 
+         // Turtle upgrades
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/turtle/inventory/UpgradeSlot.java b/projects/common/src/main/java/dan200/computercraft/shared/turtle/inventory/UpgradeSlot.java
+index 672dda3..a8ffc26 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/turtle/inventory/UpgradeSlot.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/turtle/inventory/UpgradeSlot.java
+@@ -27,7 +27,7 @@ public class UpgradeSlot extends Slot {
+     private final TurtleSide side;
+ 
+     public UpgradeSlot(Container container, HolderLookup.Provider registries, TurtleSide side, int slot, int xPos, int yPos) {
+-        super(container, slot, xPos, yPos);
++        super(container, slot, xPos, yPos, Slot.Section.EQUIPMENT);
+         this.registries = registries;
+         this.side = side;
+     }
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/util/ColourUtils.java b/projects/common/src/main/java/dan200/computercraft/shared/util/ColourUtils.java
+index f61239e..b4317ba 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/util/ColourUtils.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/util/ColourUtils.java
+@@ -31,4 +31,25 @@ public static boolean isDye(ItemStack stack) {
+     public static @Nullable DyeColor getDyeColour(ItemStack stack) {
+         return isDye(stack) ? stack.get(DataComponents.DYE) : null;
+     }
++
++    public static int getTextureDiffuseColor(DyeColor color) {
++        return switch (color) {
++            case WHITE -> 0xFFF9FFFE;
++            case ORANGE -> 0xFFF9801D;
++            case MAGENTA -> 0xFFC74EBD;
++            case LIGHT_BLUE -> 0xFF3AB3DA;
++            case YELLOW -> 0xFFFED83D;
++            case LIME -> 0xFF80C71F;
++            case PINK -> 0xFFF38BAA;
++            case GRAY -> 0xFF474F52;
++            case LIGHT_GRAY -> 0xFF9D9D97;
++            case CYAN -> 0xFF169C9C;
++            case PURPLE -> 0xFF8932B8;
++            case BLUE -> 0xFF3C44AA;
++            case BROWN -> 0xFF835432;
++            case GREEN -> 0xFF5E7C16;
++            case RED -> 0xFFB02E26;
++            case BLACK -> 0xFF1D1D21;
++        };
++    }
+ }
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/util/RegistryHelper.java b/projects/common/src/main/java/dan200/computercraft/shared/util/RegistryHelper.java
+index 1300fe5..3776c09 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/util/RegistryHelper.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/util/RegistryHelper.java
+@@ -91,7 +91,7 @@ public static <T> StreamCodec<RegistryFriendlyByteBuf, HolderLookup<T>> retrieve
+         return StreamCodec.of(
+             (_, _) -> {
+             },
+-            x -> x.registryAccess().lookupOrThrow(registryKey)
++            x -> ((HolderLookup.Provider) x.registries()).lookupOrThrow(registryKey)
+         );
+     }
+ }
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/util/WaterloggableHelpers.java b/projects/common/src/main/java/dan200/computercraft/shared/util/WaterloggableHelpers.java
+index 05a3308..0dab5a0 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/util/WaterloggableHelpers.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/util/WaterloggableHelpers.java
+@@ -32,7 +32,7 @@ private WaterloggableHelpers() {
+      * @return This waterlogged block's current fluid
+      */
+     public static FluidState getFluidState(BlockState state) {
+-        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : Fluids.EMPTY.defaultFluidState();
++        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : Fluids.EMPTY.defaultFluidState();
+     }
+ 
+     /**
+diff --git a/projects/common/src/main/java/dan200/computercraft/shared/util/WorldUtil.java b/projects/common/src/main/java/dan200/computercraft/shared/util/WorldUtil.java
+index 5c9cebe..762a4d8 100644
+--- a/projects/common/src/main/java/dan200/computercraft/shared/util/WorldUtil.java
++++ b/projects/common/src/main/java/dan200/computercraft/shared/util/WorldUtil.java
+@@ -8,7 +8,6 @@
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.Position;
+-import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
+ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.EntityTypes;
+ import net.minecraft.world.entity.item.ItemEntity;
+diff --git a/projects/forge/src/client/java/dan200/computercraft/client/ForgeClientRegistry.java b/projects/forge/src/client/java/dan200/computercraft/client/ForgeClientRegistry.java
+index 758364f..09528ee 100644
+--- a/projects/forge/src/client/java/dan200/computercraft/client/ForgeClientRegistry.java
++++ b/projects/forge/src/client/java/dan200/computercraft/client/ForgeClientRegistry.java
+@@ -10,9 +10,23 @@
+ import dan200.computercraft.client.platform.ClientNetworkContextImpl;
+ import dan200.computercraft.client.platform.ForgeModelKey;
+ import dan200.computercraft.client.platform.ModelKey;
++import dan200.computercraft.client.render.CustomLecternRenderer;
+ import dan200.computercraft.client.render.ExtendedItemFrameRenderState;
++import dan200.computercraft.client.render.TurtleBlockEntityRenderer;
++import dan200.computercraft.client.render.monitor.MonitorBlockEntityRenderer;
++import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
++import dan200.computercraft.shared.ModRegistry;
++import dan200.computercraft.shared.util.RegistryHelper;
+ import dan200.computercraft.shared.network.NetworkMessages;
+ import net.minecraft.client.Minecraft;
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.minecraft.client.gui.screens.MenuScreens;
++import net.minecraft.client.gui.screens.Screen;
++import net.minecraft.client.gui.screens.inventory.MenuAccess;
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.minecraft.world.inventory.AbstractContainerMenu;
++import net.minecraft.world.inventory.MenuType;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.minecraft.client.renderer.entity.ItemFrameRenderer;
+ import net.minecraft.client.renderer.feature.FeatureRenderer;
+ import net.minecraft.client.renderer.feature.FeatureRendererType;
+@@ -78,28 +92,37 @@ public static void registerTurtleModels(RegisterTurtleModelEvent event) {
+     }
+ 
+     @SubscribeEvent
+-    public static void registerItemModels(RegisterItemModelsEvent event) {
+-        ClientRegistry.registerItemModels(event::register);
+-    }
+-
+-    @SubscribeEvent
+-    public static void registerItemColours(RegisterColorHandlersEvent.ItemTintSources event) {
+-        ClientRegistry.registerItemColours(event::register);
+-    }
+-
+-    @SubscribeEvent
+-    public static void registerSelectItemProperties(RegisterSelectItemModelPropertyEvent event) {
+-        ClientRegistry.registerSelectItemProperties(event::register);
+-    }
+-
+-    @SubscribeEvent
+-    public static void registerConditionalItemProperties(RegisterConditionalItemModelPropertyEvent event) {
+-        ClientRegistry.registerConditionalItemProperties(event::register);
+-    }
+-
+-    @SubscribeEvent
+-    public static void registerMenuScreens(RegisterMenuScreensEvent event) {
+-        ClientRegistry.registerMenuScreens(event::register);
++    public static void registerClientRegistries(RegisterEvent event) {
++        event.register(ClientRegistries.BLOCK_ENTITY_RENDERER, helper -> {
++            helper.register(RegistryHelper.getKeyOrThrow(BuiltInRegistries.BLOCK_ENTITY_TYPE, ModRegistry.BlockEntities.MONITOR_NORMAL.get()), (BlockEntityRendererProvider) MonitorBlockEntityRenderer::new);
++            helper.register(RegistryHelper.getKeyOrThrow(BuiltInRegistries.BLOCK_ENTITY_TYPE, ModRegistry.BlockEntities.MONITOR_ADVANCED.get()), (BlockEntityRendererProvider) MonitorBlockEntityRenderer::new);
++            helper.register(RegistryHelper.getKeyOrThrow(BuiltInRegistries.BLOCK_ENTITY_TYPE, ModRegistry.BlockEntities.TURTLE_NORMAL.get()), (BlockEntityRendererProvider) TurtleBlockEntityRenderer::new);
++            helper.register(RegistryHelper.getKeyOrThrow(BuiltInRegistries.BLOCK_ENTITY_TYPE, ModRegistry.BlockEntities.TURTLE_ADVANCED.get()), (BlockEntityRendererProvider) TurtleBlockEntityRenderer::new);
++            helper.register(RegistryHelper.getKeyOrThrow(BuiltInRegistries.BLOCK_ENTITY_TYPE, ModRegistry.BlockEntities.LECTERN.get()), (BlockEntityRendererProvider) CustomLecternRenderer::new);
++        });
++        event.register(ClientRegistries.ITEM_MODEL_TYPE, helper ->
++            ClientRegistry.registerItemModels(helper::register)
++        );
++        event.register(ClientRegistries.ITEM_TINT_SOURCE_TYPE, helper ->
++            ClientRegistry.registerItemColours(helper::register)
++        );
++        event.register(ClientRegistries.SELECT_ITEM_MODEL_PROPERTY_TYPE, helper ->
++            ClientRegistry.registerSelectItemProperties(helper::register)
++        );
++        event.register(ClientRegistries.CONDITIONAL_ITEM_MODEL_PROPERTY_TYPE, helper ->
++            ClientRegistry.registerConditionalItemProperties(helper::register)
++        );
++        event.register(ClientRegistries.MENU_SCREEN, helper ->
++            ClientRegistry.registerMenuScreens(new ClientRegistry.RegisterMenuScreen() {
++                @Override
++                public <M extends AbstractContainerMenu, U extends Screen & MenuAccess<M>> void register(MenuType<? extends M> type, MenuScreens.ScreenConstructor<M, U> factory) {
++                    helper.register(RegistryHelper.getKeyOrThrow(BuiltInRegistries.MENU, type), factory);
++                }
++            })
++        );
++        event.register(ClientRegistries.DEBUG_SCREEN_ENTRY, helper ->
++            ClientRegistry.registerDebugScreenEntries(helper::register)
++        );
+     }
+ 
+     @SubscribeEvent
+@@ -122,11 +145,6 @@ public static void registerPictureInPictureRenderers(RegisterPictureInPictureRen
+         ClientRegistry.registerPictureInPictureRenderers(event::register);
+     }
+ 
+-    @SubscribeEvent
+-    public static void registerDebugScreenEntries(RegisterDebugEntriesEvent event) {
+-        ClientRegistry.registerDebugScreenEntries(event::register);
+-    }
+-
+     @SubscribeEvent
+     public static void registerFeatureRenderers(RegisterFeatureRenderersEvent event) {
+         ClientRegistry.registerFeatureRenderers(new ClientRegistry.RegisterFeatureRenderer() {
+diff --git a/projects/forge/src/main/java/dan200/computercraft/shared/platform/PlatformHelperImpl.java b/projects/forge/src/main/java/dan200/computercraft/shared/platform/PlatformHelperImpl.java
+index 79dc20c..f5030b0 100644
+--- a/projects/forge/src/main/java/dan200/computercraft/shared/platform/PlatformHelperImpl.java
++++ b/projects/forge/src/main/java/dan200/computercraft/shared/platform/PlatformHelperImpl.java
+@@ -20,9 +20,9 @@
+ import dan200.computercraft.shared.config.ConfigFile;
+ import dan200.computercraft.shared.network.container.ContainerData;
+ import dan200.computercraft.shared.util.InventoryUtil;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfos;
++import net.minecraft.commands.Commands;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.Registry;
+@@ -105,11 +105,6 @@ public PermissionRegistry createPermissionRegistry() {
+         return new PermissionRegistryImpl();
+     }
+ 
+-    @Override
+-    public <A extends ArgumentType<?>, T extends ArgumentTypeInfo.Template<A>, I extends ArgumentTypeInfo<A, T>> I registerArgumentTypeInfo(Class<A> klass, I info) {
+-        return ArgumentTypeInfos.registerByClass(klass, info);
+-    }
+-
+     @Override
+     public <C extends AbstractContainerMenu, T extends ContainerData> MenuType<C> createMenuType(StreamCodec<RegistryFriendlyByteBuf, T> codec, ContainerData.Factory<C, T> factory) {
+         return IMenuTypeExtension.create((id, player, data) -> factory.create(id, player, codec.decode(data)));
+@@ -117,7 +112,7 @@ public <C extends AbstractContainerMenu, T extends ContainerData> MenuType<C> cr
+ 
+     @Override
+     public void openMenu(Player player, Component title, MenuConstructor menu, ContainerData data) {
+-        player.openMenu(new SimpleMenuProvider(menu, title), data::toBytes);
++        player.openMenu(new SimpleMenuProvider(menu, title));
+     }
+ 
+     @Override
+@@ -200,13 +195,13 @@ public RecipeIngredients getRecipeIngredients() {
+             Tags.Items.DUSTS_REDSTONE,
+             Tags.Items.STRINGS,
+             Tags.Items.LEATHERS,
+-            Tags.Items.GLASS_PANES,
++            TagKey.create(net.minecraft.core.registries.Registries.ITEM, Identifier.fromNamespaceAndPath("c", "glass_panes")),
+             Tags.Items.INGOTS_GOLD,
+-            Tags.Items.STORAGE_BLOCKS_GOLD,
++            TagKey.create(net.minecraft.core.registries.Registries.ITEM, Identifier.fromNamespaceAndPath("c", "storage_blocks/gold")),
+             Tags.Items.INGOTS_IRON,
+             Tags.Items.DYES,
+             Tags.Items.ENDER_PEARLS,
+-            Tags.Items.CHESTS_WOODEN,
++            TagKey.create(net.minecraft.core.registries.Registries.ITEM, Identifier.fromNamespaceAndPath("c", "chests/wooden")),
+             Tags.Items.SHULKER_BOXES
+         );
+     }
+@@ -375,15 +370,16 @@ private <T> PermissionNode<T> registerNode(String nodeName, PermissionType<T> ty
+ 
+         @Override
+         public Predicate<CommandSourceStack> registerCommand(String command, UserLevel fallback) {
+-            var node = registerNode(
++            registerNode(
+                 "command." + command, PermissionTypes.BOOLEAN,
+                 (player, uuid, context) -> player != null && fallback.test(player)
+             );
+ 
+-            return source -> {
+-                var player = source.getPlayer();
+-                return player == null ? fallback.test(source) : PermissionAPI.getPermission(player, node);
+-            };
++            // MC 26.4 CommandBox requires every CommandNode requirement predicate to be a PermissionProviderCheck.
++            return Commands.hasPermission(switch (fallback) {
++                case OP, OWNER_OP -> CommandPermissionLevels.LEVEL_GAMEMASTERS;
++                case ANYONE -> CommandPermissionLevels.LEVEL_ALL;
++            });
+         }
+ 
+         @Override
+diff --git a/projects/forge/src/main/resources/META-INF/neoforge.mods.toml b/projects/forge/src/main/resources/META-INF/neoforge.mods.toml
+index 68385cf..1768329 100644
+--- a/projects/forge/src/main/resources/META-INF/neoforge.mods.toml
++++ b/projects/forge/src/main/resources/META-INF/neoforge.mods.toml
+@@ -29,7 +29,7 @@ CC: Tweaked is a fork of ComputerCraft, adding programmable computers, turtles a
+ [[dependencies.computercraft]]
+     modId="neoforge"
+     type="required"
+-    versionRange="[${neoVersion},26.4)"
++    versionRange="[${neoVersion},26.5)"
+     ordering="NONE"
+     side="BOTH"
+ 

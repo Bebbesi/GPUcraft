@@ -1,0 +1,759 @@
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/command/EndIslandCommand.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/command/EndIslandCommand.java
+index 38b64b9..17b4c7d 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/command/EndIslandCommand.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/command/EndIslandCommand.java
+@@ -1,24 +1,24 @@
+ package com.yungnickyoung.minecraft.betterendisland.command;
+ 
+ import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.BoolArgumentType;
+ import com.yungnickyoung.minecraft.betterendisland.world.IBetterDragonFight;
+ import net.minecraft.commands.CommandBuildContext;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.commands.arguments.BooleanArgument;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.server.level.ServerLevel;
+-import net.minecraft.server.permissions.Permissions;
+ import net.minecraft.world.level.Level;
+ 
+ public class EndIslandCommand {
+     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext ctx, Commands.CommandSelection selection) {
+         dispatcher.register(Commands.literal("end_island")
+-                .requires((source) -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
++                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                 .then(Commands.literal("reset")
+                         .executes(context -> executeReset(context.getSource(), false))
+-                        .then(Commands.argument("forceNewPortalPos", BoolArgumentType.bool())
+-                                .executes(context -> executeReset(context.getSource(), BoolArgumentType.getBool(context, "forceNewPortalPos")))))
++                        .then(Commands.argument("forceNewPortalPos", BooleanArgument.bool())
++                                .executes(context -> executeReset(context.getSource(), BooleanArgument.getBool(context, "forceNewPortalPos")))))
+         );
+     }
+ 
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EndGatewayFeatureMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EndGatewayFeatureMixin.java
+index 7859ea6..33b5798 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EndGatewayFeatureMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EndGatewayFeatureMixin.java
+@@ -2,9 +2,11 @@ package com.yungnickyoung.minecraft.betterendisland.mixin;
+ 
+ import com.yungnickyoung.minecraft.betterendisland.BetterEndIslandCommon;
+ import com.yungnickyoung.minecraft.betterendisland.world.feature.BetterEndGatewayFeature;
++import net.minecraft.core.BlockPos;
++import net.minecraft.util.RandomSource;
++import net.minecraft.world.level.WorldGenLevel;
++import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.feature.EndGatewayFeature;
+-import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
+-import net.minecraft.world.level.levelgen.feature.configurations.EndGatewayConfiguration;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+@@ -13,8 +15,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ @Mixin(EndGatewayFeature.class)
+ public abstract class EndGatewayFeatureMixin {
+     @Inject(method = "place", at = @At("HEAD"), cancellable = true)
+-    private void betterendisland_placeEndGateway(FeaturePlaceContext<EndGatewayConfiguration> ctx, CallbackInfoReturnable<Boolean> cir) {
++    private void betterendisland_placeEndGateway(WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos origin, CallbackInfoReturnable<Boolean> cir) {
+         if (BetterEndIslandCommon.CONFIG.useVanillaEndGateways) return;
+-        cir.setReturnValue(BetterEndGatewayFeature.place(ctx));
++        cir.setReturnValue(BetterEndGatewayFeature.place((EndGatewayFeature) (Object) this, level, random, origin));
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EndSpikeFeatureMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EndSpikeFeatureMixin.java
+index 948d7b2..7e55502 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EndSpikeFeatureMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EndSpikeFeatureMixin.java
+@@ -6,8 +6,6 @@ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.ServerLevelAccessor;
+ import net.minecraft.world.level.WorldGenLevel;
+ import net.minecraft.world.level.levelgen.feature.EndSpikeFeature;
+-import net.minecraft.world.level.levelgen.feature.configurations.EndSpikeConfiguration;
+-import net.minecraft.world.level.levelgen.feature.configurations.SpikeConfiguration;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+@@ -24,8 +22,8 @@ public abstract class EndSpikeFeatureMixin {
+     }
+ 
+     @Inject(method = "placeSpike", at = @At("HEAD"), cancellable = true)
+-    private void betterendisland_placeSpike(ServerLevelAccessor level, RandomSource random, EndSpikeConfiguration config, EndSpikeFeature.EndSpike spike, CallbackInfo ci) {
+-        BetterSpikeFeature.placeSpike(level, random, config, spike, level instanceof WorldGenRegion);
++    private void betterendisland_placeSpike(ServerLevelAccessor level, RandomSource random, EndSpikeFeature.EndSpike spike, CallbackInfo ci) {
++        BetterSpikeFeature.placeSpike(level, random, (EndSpikeFeature) (Object) this, spike, level instanceof WorldGenRegion);
+         ci.cancel();
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EnderDragonFightMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EnderDragonFightMixin.java
+index 164967c..e80884f 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EnderDragonFightMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EnderDragonFightMixin.java
+@@ -40,7 +40,6 @@ import net.minecraft.world.level.levelgen.feature.EndPlatformFeature;
+ import net.minecraft.world.level.levelgen.feature.EndPodiumFeature;
+ import net.minecraft.world.level.levelgen.feature.EndSpikeFeature;
+ import net.minecraft.world.level.levelgen.feature.SpikeFeature;
+-import net.minecraft.world.level.levelgen.feature.configurations.FeatureConfiguration;
+ import net.minecraft.world.level.saveddata.SavedData;
+ import org.jspecify.annotations.Nullable;
+ import org.spongepowered.asm.mixin.Final;
+@@ -277,11 +276,11 @@ public abstract class EnderDragonFightMixin extends SavedData implements IBetter
+             // Spawn the central tower
+             BetterEndPodiumFeature endPodiumFeature = new BetterEndPodiumFeature(true, false, false);
+             BlockPos spawnPos = this.exitPortalLocation.below(MINIMUM_PORTAL_Y);
+-            endPodiumFeature.place(FeatureConfiguration.NONE, this.level, this.level.getChunkSource().getGenerator(), RandomSource.create(), spawnPos);
++            endPodiumFeature.place(this.level, this.level.getChunkSource().getGenerator(), RandomSource.create(), spawnPos);
+         } else {
+             // Spawn the vanilla podium
+             EndPodiumFeature endPodiumFeature = new EndPodiumFeature(false);
+-            if (endPodiumFeature.place(FeatureConfiguration.NONE, this.level, this.level.getChunkSource().getGenerator(), RandomSource.create(), this.exitPortalLocation)) {
++            if (endPodiumFeature.place(this.level, this.level.getChunkSource().getGenerator(), RandomSource.create(), this.exitPortalLocation)) {
+                 int $$2 = Mth.positiveCeilDiv(4, 16);
+                 this.level.getChunkSource().chunkMap.waitForLightBeforeSending(ChunkPos.containing(this.exitPortalLocation), $$2);
+             }
+@@ -466,7 +465,7 @@ public abstract class EnderDragonFightMixin extends SavedData implements IBetter
+                 .map((e) -> e.getEntity(this.level, EndCrystal.class))
+                 .filter(Objects::nonNull)
+                 .forEach(crystal -> {
+-                    crystal.setInvulnerable(false);
++                    crystal.setPermanentlyInvulnerable(false);
+                     crystal.setBeamTarget(null);
+                 });
+     }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EndergeticExpansionMixins.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EndergeticExpansionMixins.java
+index 5697991..02f7716 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EndergeticExpansionMixins.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/EndergeticExpansionMixins.java
+@@ -43,8 +43,8 @@ public abstract class EndergeticExpansionMixins extends Level {
+     @Shadow
+     public abstract SavedDataStorage getDataStorage();
+ 
+-    protected EndergeticExpansionMixins(WritableLevelData $$0, ResourceKey<Level> $$1, RegistryAccess $$2, Holder<DimensionType> $$3, boolean $$4, boolean $$5, long $$6, int $$7) {
+-        super($$0, $$1, $$2, $$3, $$4, $$5, $$6, $$7);
++    protected EndergeticExpansionMixins(WritableLevelData $$0, ResourceKey<Level> $$1, RegistryAccess $$2, Holder<DimensionType> $$3, boolean $$4, int $$5) {
++        super($$0, $$1, $$2, $$3, $$4, $$5);
+     }
+ 
+     /**
+@@ -57,8 +57,6 @@ public abstract class EndergeticExpansionMixins extends Level {
+                                                             final ServerLevelData levelData,
+                                                             final ResourceKey<Level> dimension,
+                                                             final LevelStem levelStem,
+-                                                            final boolean isDebug,
+-                                                            final long biomeZoomSeed,
+                                                             final List<CustomSpawner> customSpawners,
+                                                             final boolean tickTime,
+                                                             CallbackInfo ci) {
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/ServerLevelMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/ServerLevelMixin.java
+index 1530f1a..81938b4 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/ServerLevelMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/mixin/ServerLevelMixin.java
+@@ -39,8 +39,8 @@ import java.util.function.BooleanSupplier;
+ 
+ @Mixin(ServerLevel.class)
+ public abstract class ServerLevelMixin extends Level {
+-    protected ServerLevelMixin(WritableLevelData $$0, ResourceKey<Level> $$1, RegistryAccess $$2, Holder<DimensionType> $$3, boolean $$4, boolean $$5, long $$6, int $$7) {
+-        super($$0, $$1, $$2, $$3, $$4, $$5, $$6, $$7);
++    protected ServerLevelMixin(WritableLevelData $$0, ResourceKey<Level> $$1, RegistryAccess $$2, Holder<DimensionType> $$3, boolean $$4, int $$5) {
++        super($$0, $$1, $$2, $$3, $$4, $$5);
+     }
+ 
+     @Shadow
+@@ -59,7 +59,7 @@ public abstract class ServerLevelMixin extends Level {
+     public abstract SavedDataStorage getDataStorage();
+ 
+     @Inject(method = "<init>", at = @At("RETURN"))
+-    private void betterendisland_attachExtraData1(MinecraftServer server, Executor executor, LevelStorageSource.LevelStorageAccess levelStorage, ServerLevelData levelData, ResourceKey<Level> dimension, LevelStem levelStem, boolean isDebug, long biomeZoomSeed, List<CustomSpawner> customSpawners, boolean tickTime, CallbackInfo ci) {
++    private void betterendisland_attachExtraData1(MinecraftServer server, Executor executor, LevelStorageSource.LevelStorageAccess levelStorage, ServerLevelData levelData, ResourceKey<Level> dimension, LevelStem levelStem, List<CustomSpawner> customSpawners, boolean tickTime, CallbackInfo ci) {
+         if (this.dragonFight != null) {
+             WorldGenSettings worldGenSettings = server.getWorldGenSettings();
+             WorldOptions options = worldGenSettings.options();
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/module/StructureProcessorTypeModule.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/module/StructureProcessorTypeModule.java
+index 5cc9472..218b039 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/module/StructureProcessorTypeModule.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/module/StructureProcessorTypeModule.java
+@@ -5,16 +5,17 @@ import com.yungnickyoung.minecraft.betterendisland.world.processor.BlockReplaceP
+ import com.yungnickyoung.minecraft.betterendisland.world.processor.DragonEggProcessor;
+ import com.yungnickyoung.minecraft.betterendisland.world.processor.ObsidianProcessor;
+ import com.yungnickyoung.minecraft.yungsapi.api.autoregister.AutoRegister;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
++import com.mojang.serialization.MapCodec;
++import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+ 
+ @AutoRegister(BetterEndIslandCommon.MOD_ID)
+ public class StructureProcessorTypeModule {
+     @AutoRegister("block_replace_processor")
+-    public static StructureProcessorType<BlockReplaceProcessor> BLOCK_REPLACE_PROCESSOR = () -> BlockReplaceProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> BLOCK_REPLACE_PROCESSOR = BlockReplaceProcessor.CODEC;
+ 
+     @AutoRegister("obsidian_processor")
+-    public static StructureProcessorType<ObsidianProcessor> OBSIDIAN_PROCESSOR = () -> ObsidianProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> OBSIDIAN_PROCESSOR = ObsidianProcessor.CODEC;
+ 
+     @AutoRegister("dragon_egg_processor")
+-    public static StructureProcessorType<DragonEggProcessor> DRAGON_EGG_PROCESSOR = () -> DragonEggProcessor.CODEC;
++    public static MapCodec<? extends StructureProcessor> DRAGON_EGG_PROCESSOR = DragonEggProcessor.CODEC;
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/BetterDragonRespawnStage.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/BetterDragonRespawnStage.java
+index 310b0fd..b1fa245 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/BetterDragonRespawnStage.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/BetterDragonRespawnStage.java
+@@ -7,7 +7,7 @@ import com.google.common.collect.Range;
+ import com.yungnickyoung.minecraft.betterendisland.BetterEndIslandCommon;
+ import com.yungnickyoung.minecraft.betterendisland.mixin.accessor.EnderDragonFightAccessor;
+ import com.yungnickyoung.minecraft.betterendisland.world.util.ExitPortalUtils;
+-import net.minecraft.advancements.CriteriaTriggers;
++import net.minecraft.advancements.triggers.CriteriaTriggers;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.particles.ParticleTypes;
+ import net.minecraft.server.level.ServerLevel;
+@@ -24,7 +24,6 @@ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.dimension.end.EnderDragonFight;
+ import net.minecraft.world.level.levelgen.feature.EndSpikeFeature;
+ import net.minecraft.world.level.levelgen.feature.Feature;
+-import net.minecraft.world.level.levelgen.feature.configurations.EndSpikeConfiguration;
+ import org.jetbrains.annotations.NotNull;
+ 
+ import javax.annotation.Nullable;
+@@ -101,8 +100,8 @@ public enum BetterDragonRespawnStage implements StringRepresentable {
+                         }
+ 
+                         // Place new spike
+-                        EndSpikeConfiguration spikeConfig = new EndSpikeConfiguration(true, ImmutableList.of(spike), new BlockPos(0, 128, 0));
+-                        Feature.END_SPIKE.place(spikeConfig, serverLevel, serverLevel.getChunkSource().getGenerator(), RandomSource.create(), new BlockPos(spike.getCenterX(), 45, spike.getCenterZ()));
++                        EndSpikeFeature spikeFeature = new EndSpikeFeature(ImmutableList.of(spike), true, java.util.Optional.of(new BlockPos(0, 128, 0)));
++                        spikeFeature.place(serverLevel, serverLevel.getChunkSource().getGenerator(), RandomSource.create(), new BlockPos(spike.getCenterX(), 45, spike.getCenterZ()));
+                     }
+                 } else if (isFirstTickForSpike) {
+                     ((IBetterDragonFight) dragonFight).advanceRespawnStage(SUMMONING_DRAGON);
+@@ -173,7 +172,7 @@ public enum BetterDragonRespawnStage implements StringRepresentable {
+             }
+ 
+             // Update obsidian -> crying obsidian on all existing gateways
+-            int dragonKills = Mth.clamp(dragonFight.getNumTimesDragonKilled(), 0, 10);
++            int dragonKills = Math.clamp(dragonFight.getNumTimesDragonKilled(), 0, 10);
+             float cryingChance = Mth.lerp(dragonKills / 10f, 0f, 0.5f);
+             List<Integer> existingGateways = new ArrayList<>(ContiguousSet.create(Range.closedOpen(0, 20), DiscreteDomain.integers()));
+             existingGateways.removeAll(((EnderDragonFightAccessor) dragonFight).getGateways());
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterEndGatewayFeature.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterEndGatewayFeature.java
+index e809ad5..e593b28 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterEndGatewayFeature.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterEndGatewayFeature.java
+@@ -14,8 +14,7 @@ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.Rotation;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity;
+-import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
+-import net.minecraft.world.level.levelgen.feature.configurations.EndGatewayConfiguration;
++import net.minecraft.world.level.levelgen.feature.EndGatewayFeature;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+@@ -33,27 +32,23 @@ public class BetterEndGatewayFeature {
+             new DragonEggProcessor()
+     );
+ 
+-    public static boolean place(FeaturePlaceContext<EndGatewayConfiguration> ctx) {
+-        BlockPos origin = ctx.origin();
+-        WorldGenLevel level = ctx.level();
+-        EndGatewayConfiguration config = ctx.config();
+-
++    public static boolean place(EndGatewayFeature config, WorldGenLevel level, RandomSource random, BlockPos origin) {
+         int numberTimesDragonKilled = 0;
+         if (level instanceof ServerLevel serverLevel && serverLevel.getDragonFight() != null) {
+             numberTimesDragonKilled = ((IBetterDragonFight) serverLevel.getDragonFight()).getNumTimesDragonKilled();
+         }
+ 
+         Identifier template = Identifier.fromNamespaceAndPath(BetterEndIslandCommon.MOD_ID, "gateway");
+-        boolean placed = placeTemplate(level, ctx.random(), origin, template, numberTimesDragonKilled);
++        boolean placed = placeTemplate(level, random, origin, template, numberTimesDragonKilled);
+ 
+-        BlockPos portalPos = new BlockPos(origin);
++        BlockPos portalPos = origin.immutable();
+         level.setBlock(portalPos, Blocks.END_GATEWAY.defaultBlockState(), 3);
+ 
+         // Configure block entity for gateway
+-        config.getExit().ifPresent(exitPos -> {
++        config.exit().ifPresent(exitPos -> {
+             BlockEntity blockentity = level.getBlockEntity(portalPos);
+             if (blockentity instanceof TheEndGatewayBlockEntity theendgatewayblockentity) {
+-                theendgatewayblockentity.setExitPosition(exitPos, config.isExitExact());
++                theendgatewayblockentity.setExitPosition(exitPos, config.exact());
+                 blockentity.setChanged();
+             }
+         });
+@@ -62,7 +57,7 @@ public class BetterEndGatewayFeature {
+     }
+ 
+     private static boolean placeTemplate(ServerLevelAccessor level, RandomSource randomSource, BlockPos centerPos, Identifier id, int numberTimesDragonKilled) {
+-        Optional<StructureTemplate> templateOptional = level.getLevel().getStructureManager().get(id);
++        Optional<StructureTemplate> templateOptional = level.getLevel().getStructureTemplateManager().get(id);
+         if (templateOptional.isEmpty()) { // Unsuccessful creation. Name is probably invalid.
+             BetterEndIslandCommon.LOGGER.warn("Failed to create invalid feature {}", id);
+             return false;
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterEndPodiumFeature.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterEndPodiumFeature.java
+index 564055e..c54fede 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterEndPodiumFeature.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterEndPodiumFeature.java
+@@ -1,5 +1,6 @@
+ package com.yungnickyoung.minecraft.betterendisland.world.feature;
+ 
++import com.mojang.serialization.MapCodec;
+ import com.yungnickyoung.minecraft.betterendisland.BetterEndIslandCommon;
+ import com.yungnickyoung.minecraft.betterendisland.world.IBetterDragonFight;
+ import com.yungnickyoung.minecraft.betterendisland.world.processor.BlockReplaceProcessor;
+@@ -16,9 +17,8 @@ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.ServerLevelAccessor;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.Rotation;
++import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.feature.Feature;
+-import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
+-import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+@@ -30,22 +30,22 @@ import java.util.Optional;
+ /**
+  * A replacement of vanilla's EndPodiumFeature that uses a customized structure template.
+  */
+-public class BetterEndPodiumFeature extends Feature<NoneFeatureConfiguration> {
++public class BetterEndPodiumFeature implements Feature {
+     private static final List<StructureProcessor> PROCESSORS = List.of(
+             new BlockReplaceProcessor(
+-                    Blocks.GRAY_CONCRETE.defaultBlockState(),
++                    Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.GRAY).defaultBlockState(),
+                     new BlockStateRandomizer(Blocks.BEDROCK.defaultBlockState()),
+                     false, false, false, false),
+             new DragonEggProcessor()
+     );
+ 
+     private static final StructureProcessor ACTIVE_PORTAL_PROCESSOR = new BlockReplaceProcessor(
+-            Blocks.RED_CONCRETE.defaultBlockState(),
++            Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState(),
+             new BlockStateRandomizer(Blocks.END_PORTAL.defaultBlockState()),
+             false, false, false, false);
+ 
+     private static final StructureProcessor INACTIVE_PORTAL_PROCESSOR = new BlockReplaceProcessor(
+-            Blocks.RED_CONCRETE.defaultBlockState(),
++            Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState(),
+             new BlockStateRandomizer(Blocks.AIR.defaultBlockState()),
+             false, false, false, false);
+ 
+@@ -54,16 +54,18 @@ public class BetterEndPodiumFeature extends Feature<NoneFeatureConfiguration> {
+     private final boolean isActive;
+ 
+     public BetterEndPodiumFeature(boolean isInitialSpawn, boolean isBottomOnly, boolean isActive) {
+-        super(NoneFeatureConfiguration.CODEC);
+         this.isInitialSpawn = isInitialSpawn;
+         this.isBottomOnly = isBottomOnly;
+         this.isActive = isActive;
+     }
+ 
+-    public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> ctx) {
+-        ServerLevelAccessor level = ctx.level();
+-        RandomSource randomSource = ctx.random();
+-        BlockPos pos = ctx.origin();
++    @Override
++    public MapCodec<? extends Feature> codec() {
++        return null;
++    }
++
++    @Override
++    public boolean place(net.minecraft.world.level.WorldGenLevel level, ChunkGenerator generator, RandomSource randomSource, BlockPos pos) {
+ 
+         int numberTimesDragonKilled = 0;
+         if (level instanceof ServerLevel serverLevel && serverLevel.getDragonFight() != null) {
+@@ -81,7 +83,7 @@ public class BetterEndPodiumFeature extends Feature<NoneFeatureConfiguration> {
+                 BlockPos crystalPos = centerPos.relative(direction, 8);
+                 EndCrystal crystal = new EndCrystal((Level) level, crystalPos.getX() + 0.5D, crystalPos.getY(), crystalPos.getZ() + 0.5D);
+                 crystal.setShowBottom(false);
+-                crystal.setInvulnerable(true); // Prevent player destroying crystals, which would result in a soft lock
++                crystal.setPermanentlyInvulnerable(true); // Prevent player destroying crystals, which would result in a soft lock
+                 level.addFreshEntity(crystal);
+             }
+         }
+@@ -99,7 +101,7 @@ public class BetterEndPodiumFeature extends Feature<NoneFeatureConfiguration> {
+     }
+ 
+     private boolean placeTemplate(ServerLevelAccessor level, RandomSource randomSource, BlockPos centerPos, Rotation rotation, Identifier id, int numberTimesDragonKilled) {
+-        Optional<StructureTemplate> templateOptional = level.getLevel().getStructureManager().get(id);
++        Optional<StructureTemplate> templateOptional = level.getLevel().getStructureTemplateManager().get(id);
+         if (templateOptional.isEmpty()) { // Unsuccessful creation. Name is probably invalid.
+             BetterEndIslandCommon.LOGGER.warn("Failed to create invalid feature {}", id);
+             return false;
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterEndSpawnPlatformFeature.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterEndSpawnPlatformFeature.java
+index 866a661..2b4ecc9 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterEndSpawnPlatformFeature.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterEndSpawnPlatformFeature.java
+@@ -37,7 +37,7 @@ public class BetterEndSpawnPlatformFeature {
+ 
+     private static boolean placeTemplate(ServerLevelAccessor level, RandomSource randomSource, BlockPos centerPos,
+                                          Identifier id, int numberTimesDragonKilled, boolean destroyBlocks) {
+-        Optional<StructureTemplate> templateOptional = level.getLevel().getStructureManager().get(id);
++        Optional<StructureTemplate> templateOptional = level.getLevel().getStructureTemplateManager().get(id);
+         if (templateOptional.isEmpty()) { // Unsuccessful creation. Name is probably invalid.
+             BetterEndIslandCommon.LOGGER.warn("Failed to create invalid feature {}", id);
+             return false;
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterSpikeFeature.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterSpikeFeature.java
+index c2bba80..315e55d 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterSpikeFeature.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/feature/BetterSpikeFeature.java
+@@ -17,7 +17,7 @@ import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.entity.EntitySpawnReason;
+-import net.minecraft.world.entity.EntityType;
++import net.minecraft.world.entity.EntityTypes;
+ import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+ import net.minecraft.world.level.ServerLevelAccessor;
+ import net.minecraft.world.level.WorldGenLevel;
+@@ -25,7 +25,6 @@ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.Rotation;
+ import net.minecraft.world.level.levelgen.feature.EndSpikeFeature;
+-import net.minecraft.world.level.levelgen.feature.configurations.EndSpikeConfiguration;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+@@ -47,18 +46,18 @@ public class BetterSpikeFeature {
+ 
+     private static final List<StructureProcessor> PROCESSORS = List.of(
+             new BlockReplaceProcessor(
+-                    Blocks.ORANGE_TERRACOTTA.defaultBlockState(),
++                    Blocks.DYED_TERRACOTTA.pick(net.minecraft.world.item.DyeColor.ORANGE).defaultBlockState(),
+                     new BlockStateRandomizer(Blocks.OBSIDIAN.defaultBlockState())
+                             .addBlock(Blocks.CRYING_OBSIDIAN.defaultBlockState(), 0.3f),
+                     false, false, false, false),
+             new BlockReplaceProcessor(
+-                    Blocks.MAGENTA_TERRACOTTA.defaultBlockState(),
++                    Blocks.DYED_TERRACOTTA.pick(net.minecraft.world.item.DyeColor.MAGENTA).defaultBlockState(),
+                     new BlockStateRandomizer(Blocks.AIR.defaultBlockState())
+                             .addBlock(Blocks.CRYING_OBSIDIAN.defaultBlockState(), 0.1f)
+                             .addBlock(Blocks.OBSIDIAN.defaultBlockState(), 0.1f),
+                     false, false, false, false),
+             new BlockReplaceProcessor(
+-                    Blocks.PURPLE_CONCRETE.defaultBlockState(),
++                    Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.PURPLE).defaultBlockState(),
+                     new BlockStateRandomizer(Blocks.OBSIDIAN.defaultBlockState()),
+                     false, false, false, false),
+             new DragonEggProcessor()
+@@ -70,7 +69,7 @@ public class BetterSpikeFeature {
+         return SPIKE_CACHE.getUnchecked(seed);
+     }
+ 
+-    public static void placeSpike(ServerLevelAccessor level, RandomSource randomSource, EndSpikeConfiguration config, EndSpikeFeature.EndSpike spike, boolean isInitialSpawn) {
++    public static void placeSpike(ServerLevelAccessor level, RandomSource randomSource, EndSpikeFeature config, EndSpikeFeature.EndSpike spike, boolean isInitialSpawn) {
+         // Choose templates based on spike and config.
+         // First template ID is the top part, second is the bottom part.
+         Pair<Identifier, Identifier> templates = chooseTemplates(spike, isInitialSpawn, randomSource.nextFloat() < 0.2f);
+@@ -103,10 +102,10 @@ public class BetterSpikeFeature {
+ 
+         // If not initial spawn, spawn crystal and bedrock below it
+         if (!isInitialSpawn) {
+-            EndCrystal endCrystal = EntityType.END_CRYSTAL.create(level.getLevel(), EntitySpawnReason.STRUCTURE);
++            EndCrystal endCrystal = EntityTypes.END_CRYSTAL.create(level.getLevel(), EntitySpawnReason.STRUCTURE);
+             if (endCrystal != null) {
+-                endCrystal.setBeamTarget(config.getCrystalBeamTarget());
+-                endCrystal.setInvulnerable(config.isCrystalInvulnerable());
++                endCrystal.setBeamTarget(config.crystalBeamTarget().orElse(null));
++                endCrystal.setPermanentlyInvulnerable(config.crystalInvulnerable());
+                 int crystalY = topY + ((IEndSpike) spike).getCrystalYOffset();
+                 endCrystal.snapTo((double) spike.getCenterX() + 0.5D, crystalY, (double) spike.getCenterZ() + 0.5D, randomSource.nextFloat() * 360.0F, 0.0F);
+                 level.addFreshEntity(endCrystal);
+@@ -130,7 +129,7 @@ public class BetterSpikeFeature {
+     }
+ 
+     private static boolean placeTemplate(ServerLevelAccessor level, RandomSource randomSource, BlockPos centerPos, Rotation rotation, Identifier id, int numberTimesDragonKilled) {
+-        Optional<StructureTemplate> templateOptional = level.getLevel().getStructureManager().get(id);
++        Optional<StructureTemplate> templateOptional = level.getLevel().getStructureTemplateManager().get(id);
+         if (templateOptional.isEmpty()) { // Unsuccessful creation. Name is probably invalid.
+             BetterEndIslandCommon.LOGGER.warn("Failed to create invalid feature {}", id);
+             return false;
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/processor/BlockReplaceProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/processor/BlockReplaceProcessor.java
+index 9d01194..51ec713 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/processor/BlockReplaceProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/processor/BlockReplaceProcessor.java
+@@ -22,7 +22,6 @@ import net.minecraft.world.level.block.state.properties.Half;
+ import net.minecraft.world.level.block.state.properties.SlabType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ import net.minecraft.world.level.material.FlowingFluid;
+ import net.minecraft.world.level.material.Fluids;
+@@ -32,7 +31,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+ 
+ 
+ @NullMarked
+-public class BlockReplaceProcessor extends StructureProcessor {
++public class BlockReplaceProcessor implements StructureProcessor {
+     public static final MapCodec<BlockReplaceProcessor> CODEC = RecordCodecBuilder.mapCodec(instance -> instance
+             .group(
+                     BlockState.CODEC.fieldOf("target_block").forGetter(config -> config.targetBlock),
+@@ -68,7 +67,7 @@ public class BlockReplaceProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().is(this.targetBlock.getBlock())) {
+@@ -144,7 +143,7 @@ public class BlockReplaceProcessor extends StructureProcessor {
+     }
+ 
+     @Override
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.BLOCK_REPLACE_PROCESSOR;
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/processor/DragonEggProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/processor/DragonEggProcessor.java
+index c5bf677..14a2e2b 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/processor/DragonEggProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/processor/DragonEggProcessor.java
+@@ -8,7 +8,6 @@ import net.minecraft.world.level.LevelReader;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ import org.jspecify.annotations.NullMarked;
+ 
+@@ -18,7 +17,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  * Avoids overwriting the dragon egg.
+  */
+ @NullMarked
+-public class DragonEggProcessor extends StructureProcessor {
++public class DragonEggProcessor implements StructureProcessor {
+     public static final DragonEggProcessor INSTANCE = new DragonEggProcessor();
+     public static final MapCodec<DragonEggProcessor> CODEC = MapCodec.unit(() -> INSTANCE);
+ 
+@@ -26,7 +25,7 @@ public class DragonEggProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (levelReader.getBlockState(blockInfoGlobal.pos()).is(Blocks.DRAGON_EGG)) {
+@@ -36,7 +35,7 @@ public class DragonEggProcessor extends StructureProcessor {
+     }
+ 
+     @Override
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.DRAGON_EGG_PROCESSOR;
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/processor/ObsidianProcessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/processor/ObsidianProcessor.java
+index e02b721..710a018 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/processor/ObsidianProcessor.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/processor/ObsidianProcessor.java
+@@ -13,7 +13,6 @@ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+ import org.jspecify.annotations.NullMarked;
+ 
+@@ -24,7 +23,7 @@ import javax.annotation.ParametersAreNonnullByDefault;
+  */
+ 
+ @NullMarked
+-public class ObsidianProcessor extends StructureProcessor {
++public class ObsidianProcessor implements StructureProcessor {
+     public static final MapCodec<ObsidianProcessor> CODEC = RecordCodecBuilder.mapCodec(instance -> instance
+             .group(
+                     ExtraCodecs.NON_NEGATIVE_INT.fieldOf("number_times_dragon_killed").forGetter(config -> config.numberTimesDragonKilled))
+@@ -40,13 +39,13 @@ public class ObsidianProcessor extends StructureProcessor {
+     public StructureTemplate.StructureBlockInfo processBlock(LevelReader levelReader,
+                                                              BlockPos jigsawPiecePos,
+                                                              BlockPos jigsawPieceBottomCenterPos,
+-                                                             StructureTemplate.StructureBlockInfo blockInfoLocal,
++                                                             BlockPos blockInfoLocal,
+                                                              StructureTemplate.StructureBlockInfo blockInfoGlobal,
+                                                              StructurePlaceSettings structurePlacementData) {
+         if (blockInfoGlobal.state().is(Blocks.OBSIDIAN)) {
+             RandomSource random = structurePlacementData.getRandom(blockInfoGlobal.pos());
+             BlockState outputState = Blocks.OBSIDIAN.defaultBlockState();
+-            int dragonKills = Mth.clamp(this.numberTimesDragonKilled, 0, 10);
++            int dragonKills = Math.clamp(this.numberTimesDragonKilled, 0, 10);
+             float cryingChance = Mth.lerp(dragonKills / 10f, 0f, 0.5f);
+             if (random.nextFloat() < cryingChance) {
+                 outputState = Blocks.CRYING_OBSIDIAN.defaultBlockState();
+@@ -56,7 +55,8 @@ public class ObsidianProcessor extends StructureProcessor {
+         return blockInfoGlobal;
+     }
+ 
+-    protected StructureProcessorType<?> getType() {
+-        return StructureProcessorTypeModule.OBSIDIAN_PROCESSOR;
++    @Override
++    public MapCodec<? extends StructureProcessor> codec() {
++        return CODEC;
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/util/EndSpikeUtils.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/util/EndSpikeUtils.java
+index 48f613b..02cc1f6 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/util/EndSpikeUtils.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/util/EndSpikeUtils.java
+@@ -14,9 +14,7 @@ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.dimension.DimensionType;
+ import net.minecraft.world.level.levelgen.feature.EndSpikeFeature;
+-import net.minecraft.world.level.levelgen.feature.SpikeFeature;
+-import net.minecraft.world.level.levelgen.feature.configurations.EndSpikeConfiguration;
+-import net.minecraft.world.level.levelgen.feature.configurations.SpikeConfiguration;
++import java.util.Optional;
+ import net.minecraft.world.phys.AABB;
+ 
+ import java.util.List;
+@@ -41,7 +39,7 @@ public class EndSpikeUtils {
+             }
+ 
+             // Place new spike
+-            EndSpikeConfiguration spikeConfig = new EndSpikeConfiguration(true, ImmutableList.of(spike), null);
++            EndSpikeFeature spikeConfig = new EndSpikeFeature(ImmutableList.of(spike), true, Optional.empty());
+             BetterSpikeFeature.placeSpike(serverLevel, RandomSource.create(), spikeConfig, spike, true);
+         });
+     }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/util/ExitPortalUtils.java b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/util/ExitPortalUtils.java
+index 9474133..3146d28 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/util/ExitPortalUtils.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/betterendisland/world/util/ExitPortalUtils.java
+@@ -13,7 +13,6 @@ import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.levelgen.feature.EndPodiumFeature;
+-import net.minecraft.world.level.levelgen.feature.configurations.FeatureConfiguration;
+ 
+ public class ExitPortalUtils {
+     /**
+@@ -40,7 +39,7 @@ public class ExitPortalUtils {
+             // Spawn the central tower
+             BetterEndPodiumFeature endPodiumFeature = new BetterEndPodiumFeature(dragonFight.isFirstExitPortalSpawn(), isBottomOnly, isActive);
+             BlockPos spawnPos = fightAccessor.getPortalLocation().below(5);
+-            endPodiumFeature.place(FeatureConfiguration.NONE, serverLevel, serverLevel.getChunkSource().getGenerator(), RandomSource.create(), spawnPos);
++            endPodiumFeature.place(serverLevel, serverLevel.getChunkSource().getGenerator(), RandomSource.create(), spawnPos);
+         } else {
+             // Spawn the vanilla podium
+             EndPodiumFeature endPodiumFeature = new EndPodiumFeature(isActive);
+@@ -51,7 +50,7 @@ public class ExitPortalUtils {
+                 spawnPos = spawnPos.above(4);
+             }
+ 
+-            if (endPodiumFeature.place(FeatureConfiguration.NONE, serverLevel, serverLevel.getChunkSource().getGenerator(), RandomSource.create(), spawnPos)) {
++            if (endPodiumFeature.place(serverLevel, serverLevel.getChunkSource().getGenerator(), RandomSource.create(), spawnPos)) {
+                 int $$2 = Mth.positiveCeilDiv(4, 16);
+                 serverLevel.getChunkSource().chunkMap.waitForLightBeforeSending(ChunkPos.containing(spawnPos), $$2);
+             }
+@@ -63,7 +62,7 @@ public class ExitPortalUtils {
+                     BlockPos crystalPos = centerPos.relative(direction, 3);
+                     EndCrystal crystal = new EndCrystal(serverLevel, crystalPos.getX() + 0.5D, crystalPos.getY(), crystalPos.getZ() + 0.5D);
+                     crystal.setShowBottom(false);
+-                    crystal.setInvulnerable(true); // Prevent player destroying crystals, which would result in a soft lock
++                    crystal.setPermanentlyInvulnerable(true); // Prevent player destroying crystals, which would result in a soft lock
+                     serverLevel.addFreshEntity(crystal);
+                 }
+             }
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterendisland/module/ConfigModuleNeoForge.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterendisland/module/ConfigModuleNeoForge.java
+index 0ea248b..90d3579 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterendisland/module/ConfigModuleNeoForge.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/betterendisland/module/ConfigModuleNeoForge.java
+@@ -11,7 +11,7 @@ import net.neoforged.neoforge.event.level.LevelEvent;
+ 
+ public class ConfigModuleNeoForge {
+     public static void init(ModContainer container) {
+-        container.registerConfig(ModConfig.Type.COMMON, BEIConfigNeoForge.SPEC, "betterendisland-neoforge-1_21.toml");
++        container.registerConfig(ModConfig.Type.LOCAL, BEIConfigNeoForge.SPEC, "betterendisland-neoforge-1_21.toml");
+         NeoForge.EVENT_BUS.addListener(ConfigModuleNeoForge::onWorldLoad);
+         BetterEndIslandNeoForge.loadingContextEventBus.addListener(ConfigModuleNeoForge::onConfigChange);
+     }
+diff --git a/build.gradle b/build.gradle
+index 4f020ce..eb00eb2 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,7 +2,7 @@ plugins {
+     // see https://fabricmc.net/develop/ for new versions
+     id 'net.fabricmc.fabric-loom' version '1.15.5' apply false
+     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+-    id 'net.neoforged.moddev' version '2.0.141' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
+     id 'net.darkhax.curseforgegradle' version "${cursegradle_version}" apply false // curseforge publishing
+     id "com.modrinth.minotaur" version "2.+" apply false // modrinth publishing
+ }
+@@ -21,9 +21,9 @@ subprojects {
+     }
+ }
+ 
+-task publishCurseForge(dependsOn: [':Fabric:publishCurseForgeFabric', ':NeoForge:publishCurseForgeNeoForge']) {
++task publishCurseForge(dependsOn: [':NeoForge:publishCurseForgeNeoForge']) {
+ }
+-task publishModrinth(dependsOn: [':Fabric:modrinth', ':NeoForge:modrinth']) {
++task publishModrinth(dependsOn: [':NeoForge:modrinth']) {
+ }
+ task publishCurseAndModrinth(dependsOn: ['publishCurseForge', 'publishModrinth']) {
+ }
+\ No newline at end of file
+diff --git a/gradle.properties b/gradle.properties
+index a0761b2..3815ffd 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -11,23 +11,23 @@ mod_description=A complete redesign of the End island, making the Ender Dragon f
+ mod_credits=Thanks so much to all my patrons!
+ license=LGPLv3
+ maven_group=com.yungnickyoung.minecraft.betterendisland
+-mc_version=26.1.2
+-mc_version_range=[26.1,)
+-mc_version_range_fabric=>=26.1
++mc_version=26.4
++mc_version_range=[26.4,)
++mc_version_range_fabric=>=26.4
+ ## This is the version of minecraft that the 'common' project uses, you can find a list of all versions here
+ ## https://projects.neoforged.net/neoforged/neoform
+-mc_version_neo_form=26.1.2-1
++mc_version_neo_form=26.4-1
+ 
+ # CurseForge/Modrinth Publishing
+ cursegradle_version=1.1.24
+-compatible_versions=26.1.1,26.1.2
++compatible_versions=26.4
+ curseforge_project_id_fabric=901350
+ curseforge_project_id_neoforge=901344
+ modrinth_project_id=2BwBOmBQ
+ debug_publish=true
+ 
+ # Common
+-yungsapi_version=6.1.1
++yungsapi_version=6.1.3
+ 
+ # Fabric
+ fabric_version=0.150.0
+@@ -36,9 +36,9 @@ clothconfig_version_fabric=26.1.154
+ modmenu_version_fabric=18.0.0-beta.1
+ 
+ # NeoForge
+-neoforge_version=26.1.2.75
+-neoforge_version_range=[26.1.2.75,)
+-neoforge_loader_version_range=[4,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4.0.32-beta,)
++neoforge_loader_version_range=[13,)
+ 
+ # Credentials for publishing. Gets overwritten with global gradle.properties.
+ # Hands off, pal. This is for YUNG only.
+diff --git a/settings.gradle b/settings.gradle
+index e2514fc..c81d38c 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -21,4 +21,4 @@ plugins {
+ }
+ 
+ rootProject.name = 'betterendisland'
+-include("Common", "Fabric", "NeoForge")
++include("Common", "NeoForge")
