@@ -2,6 +2,46 @@
 
 This Windows launcher starts the prepared Minecraft **26.4 / NeoForge 26.4.0.32-beta** client in `../_client`. It uses the modpack files already in this project; it does not download the pack.
 
+## Installer for players
+
+```powershell
+dotnet publish launcher/OalgoCraft.Launcher.csproj -c Release -r win-x64 -o _build/installer
+```
+
+makes `_build/installer/OalgoCraft.Launcher.exe`, one self-contained exe (no .NET needed on the player's PC) that is
+also its own installer. Rename it `OalgoCraft-Setup.exe` and send it to players. Opened from anywhere, it asks
+**Install OalgoCraft Launcher on this PC?**, then, for that Windows user only and without administrator rights:
+
+* copies itself to `%LOCALAPPDATA%\Programs\OalgoCraft\OalgoCraft Launcher.exe`;
+* adds **OalgoCraft** shortcuts to the Desktop and the Start menu;
+* adds an entry in Settings → Apps → Installed apps, whose **Uninstall** removes the launcher, its shortcuts and saved
+  sign-ins, and asks before deleting the downloaded game (worlds included).
+
+Opening a newer setup exe replaces the installed launcher.
+
+**Launcher updates.** Attach `OalgoCraft-Setup.exe` to each GitHub release next to `modpack.zip`. When the installed
+launcher opens, it compares its own SHA-256 with the one GitHub publishes for that file; if they differ it asks
+**Update now?**, downloads the exe, checks it against that hash, closes, and the new exe copies itself into place and
+starts. Only the hash is downloaded until the player says yes; a release without the exe, or GitHub being unreachable,
+just skips the check. A developer build never updates itself. A release whose exe is older than the installed launcher
+still counts as different, so always attach the newest build. The exe is not code-signed, so Windows SmartScreen shows
+"Windows protected your PC" the first time: **More info** → **Run anyway**.
+
+**Nothing is downloaded when the launcher opens.** The first **Play** (or **Repair files**) downloads into
+`%LOCALAPPDATA%\OalgoCraft`, about 3 GB, each file checked against its publisher's hash:
+
+1. Java 25 (Eclipse Temurin JRE from Adoptium), only if the PC has no Java 25 or newer; kept in `_client\runtime`.
+2. Minecraft 26.4 and its libraries and assets from Mojang (assets are copied from the official launcher's
+   `.minecraft` instead when it already has them).
+3. NeoForge 26.4.0.32-beta, set up by NeoForge's own installer (pinned by SHA-256).
+
+The versions come from `scripts/platform.json` (built into the launcher for players); changing them there and
+rebuilding the setup exe moves every player to them on their next Play.
+4. The pack: `modpack.zip` from the latest GitHub release and the mods from R2 (see **Pack updates** below).
+
+Later starts skip steps 1-3. A developer's copy (the launcher run inside this project, beside `_client`) uses that
+`_client` as before.
+
 ## Start it
 
 Run `Start OalgoCraft Launcher.bat` from the project folder. If a compiled launcher is present, the batch file opens it. Otherwise it builds and runs the WPF app with the .NET 8 SDK. The compiled launcher needs the .NET 8 Desktop Runtime.
@@ -12,14 +52,49 @@ Sign-in uses the Minecraft Java title client on Microsoft's consumer endpoints (
 
 The launcher starts Minecraft with `-Xms1G` and the `-Xmx` chosen on the memory slider (8 GB by default). 8 GB is enough to join a server; singleplayer needs 10 GB ([INSTALL.md](../documentation/INSTALL.md)). Minecraft uses about 2 GB of RAM more than the heap.
 
+## Access (whitelist)
+
+The launcher opens only for an **OalgoCraft account on the whitelist**. At start it asks for a username and password
+(**Log in**, or **Create an account**; no email). It then asks the OalgoCraft access server
+(`https://access.setupr.xyz:6767`, see [whitelistserver/README.md](../whitelistserver/README.md)) whether that account
+is on the list:
+
+* on the list: the normal launcher opens;
+* not on the list: it stays locked and says *You don't have access to this modpack yet*. **Check again** asks the
+  server again without a restart;
+* server unreachable: it stays locked, with **Try again**.
+
+The server is asked again before **Play** and **Repair files**, so a player you remove is locked out straight away.
+When the admin switches **Play** off in the panel, Play is grayed out under the admin's notice; the launcher asks
+again every minute and enables Play as soon as it is switched back on.
+The login token is kept with Windows DPAPI in `%APPDATA%\OalgoCraftLauncher\access.json`; **Log out** (bottom right)
+removes it. Debug builds can point at a test server with the `OALGOCRAFT_ACCESS_URL` environment variable; release
+builds always use the real server.
+
 ## Accounts
 
 The launcher stores one active account. Sign out before choosing another account. Offline login creates a local player name and works in singleplayer or on servers configured for offline accounts. It does not authenticate ownership or allow access to online-mode servers.
 
 ## Pack files
 
-The launcher points Minecraft at `_client/game`; that client already contains 413 mod jars and links its `config`, `defaultconfigs`, and `kubejs` folders to the project. **Repair** restores missing or size-mismatched mod jars from the local `mods` folder and checks the installed client. **Files** opens the game directory.
+The launcher points Minecraft at `_client/game`. **Files** opens that folder.
 
-## Future pack downloads
+## Pack updates
 
-The launcher is currently wired to the local client folders. A future release can replace the fixed local paths with a versioned GitHub download and update flow.
+Each time the launcher opens (once access is confirmed) and before **Play**, it brings the pack up to date:
+
+1. **`modpack.zip` from the latest GitHub release** of `Bebbesi/oalgocraft` (Releases → the newest one that is not a
+   pre-release). It is unpacked into `_client/game`, so it holds the game folder's contents: `config/`,
+   `defaultconfigs/`, `kubejs/`, `resourcepacks/`, and so on. A zip with one folder that holds all of that is fine too.
+   It is downloaded again only when a newer release is published; files the previous release had and the new one does
+   not are removed.
+2. **The `.jar` files in the Cloudflare R2 bucket** (`mod`), into `_client/game/mods` (made if missing). The access
+   server lists them and signs a 15-minute download link for each, for whitelisted players only, so the launcher holds
+   no R2 key and a player taken off the whitelist cannot download them. Only new or changed jars are downloaded; jars
+   removed from the bucket are removed from `mods`.
+
+**Repair files** downloads both again and writes them over what is there. The launcher records what it installed in
+`_client/game/.oalgocraft-install.json` and only ever removes files listed there: a player's own extra mods and settings
+stay. Folders that are links (a developer's copy links `kubejs` and `defaultconfigs` to this repository) are skipped.
+
+No release yet, or GitHub not answering: the launcher says so and keeps the installed pack.

@@ -1,0 +1,408 @@
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text.Json;
+
+namespace OalgoCraft.Launcher.Services;
+
+/// <summary>What one pack update did, in words for the status line.</summary>
+public sealed record PackSyncResult(string Summary, string? Warning);
+
+/// <summary>
+/// Keeps the game folder in step with two sources:
+/// <list type="number">
+/// <item>modpack.zip from the latest GitHub release of Bebbesi/oalgocraft, unpacked into the game folder
+/// (_client/game): config/, defaultconfigs/, kubejs/, resourcepacks/ and so on. A zip that holds one folder with all
+/// of that inside is unpacked from inside that folder.</item>
+/// <item>the .jar files in the Cloudflare R2 bucket, put in the game folder's mods/. The access server lists them
+/// and signs a 15-minute download link for each, for whitelisted players only; the launcher holds no R2 key.</item>
+/// </list>
+/// What it installed is written to _client/game/.oalgocraft-install.json, so later updates download only what
+/// changed and remove only files they installed themselves. A player's own mods are never touched.
+/// </summary>
+public sealed class PackSyncService : IDisposable
+{
+    private const string Repository = "Bebbesi/oalgocraft";
+    private const string AssetName = "modpack.zip";
+    private const string ManifestName = ".oalgocraft-install.json";
+
+    private static readonly HashSet<string> GameFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "config", "defaultconfigs", "kubejs", "resourcepacks", "shaderpacks", "mods", "global_packs", "datapacks"
+    };
+
+    private readonly LauncherPaths _paths;
+    private readonly HttpClient _http;
+
+    public PackSyncService(LauncherPaths paths) : this(paths, new SocketsHttpHandler
+    {
+        ConnectTimeout = TimeSpan.FromSeconds(10),
+        AllowAutoRedirect = true, // GitHub release downloads redirect to its file host
+        AutomaticDecompression = DecompressionMethods.None
+    })
+    {
+    }
+
+    /// <summary>With a given handler, for tests.</summary>
+    public PackSyncService(LauncherPaths paths, HttpMessageHandler handler)
+    {
+        _paths = paths;
+        _http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(30) };
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("OalgoCraftLauncher/1.0"); // GitHub refuses requests without one
+    }
+
+    private string GameDirectory => _paths.GameDirectory;
+    private string ModsDirectory => Path.Combine(GameDirectory, "mods");
+    private string ManifestPath => Path.Combine(GameDirectory, ManifestName);
+    private string DownloadDirectory => Path.Combine(_paths.ClientRoot, ".downloads");
+
+    /// <summary>
+    /// Brings the pack up to date. With <paramref name="reinstall"/> (Repair) both the release and every mod are
+    /// downloaded again and written over what is there. Throws AccessDeniedException when the server says no.
+    /// </summary>
+    public async Task<PackSyncResult> SyncAsync(AccessService access, bool reinstall, IProgress<string> progress,
+        CancellationToken ct)
+    {
+        Directory.CreateDirectory(GameDirectory);
+        var manifest = LoadManifest();
+        var warnings = new List<string>();
+        var done = new List<string>();
+
+        // 1. modpack.zip from the latest GitHub release
+        progress.Report("Checking for a new pack version…");
+        var release = await GetLatestReleaseAsync(manifest, reinstall, warnings, ct);
+        if (release is not null && (reinstall || release.Tag != manifest.ReleaseTag || release.AssetId != manifest.ReleaseAssetId))
+        {
+            var files = await InstallReleaseAsync(release, manifest, progress, ct);
+            done.Add($"pack {release.Tag} installed ({files} files)");
+        }
+
+        // 2. mods from Cloudflare R2, through the access server
+        progress.Report("Checking the mod list…");
+        IReadOnlyList<RemoteMod>? mods = null;
+        try
+        {
+            mods = await access.GetModFilesAsync(ct);
+        }
+        catch (AccessUnavailableException exception) when (!reinstall)
+        {
+            warnings.Add("Could not check for new mods: " + exception.Message);
+        }
+
+        if (mods is not null)
+        {
+            var (downloaded, removed) = await SyncModsAsync(mods, manifest, reinstall, progress, ct);
+            if (downloaded > 0)
+                done.Add($"{downloaded} mod{(downloaded == 1 ? "" : "s")} downloaded");
+            if (removed > 0)
+                done.Add($"{removed} old mod{(removed == 1 ? "" : "s")} removed");
+        }
+
+        TryDeleteDirectory(DownloadDirectory);
+        var summary = done.Count == 0
+            ? (reinstall ? "Pack reinstalled." : "The pack is up to date.")
+            : char.ToUpperInvariant(done[0][0]) + string.Join(", ", done)[1..] + ".";
+        return new PackSyncResult(summary, warnings.Count == 0 ? null : string.Join(" ", warnings));
+    }
+
+    // ------------------------------------------------------------------ GitHub release
+
+    private sealed record Release(string Tag, long AssetId, long Size, Uri Url);
+
+    private async Task<Release?> GetLatestReleaseAsync(InstallManifest manifest, bool reinstall, List<string> warnings,
+        CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repository}/releases/latest");
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+
+        string problem;
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(20));
+            using var response = await _http.SendAsync(request, cts.Token);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                warnings.Add("No modpack release has been published on GitHub yet.");
+                return null;
+            }
+            if (response.IsSuccessStatusCode)
+            {
+                using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cts.Token));
+                var root = document.RootElement;
+                var tag = root.GetProperty("tag_name").GetString() ?? "";
+                foreach (var asset in root.GetProperty("assets").EnumerateArray())
+                {
+                    if (!string.Equals(asset.GetProperty("name").GetString(), AssetName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var url = new Uri(asset.GetProperty("browser_download_url").GetString()!);
+                    if (url.Scheme != Uri.UriSchemeHttps || !url.Host.EndsWith("github.com", StringComparison.OrdinalIgnoreCase))
+                        break;
+                    return new Release(tag, asset.GetProperty("id").GetInt64(), asset.GetProperty("size").GetInt64(), url);
+                }
+                warnings.Add($"The latest release ({tag}) has no {AssetName}.");
+                return null;
+            }
+            problem = response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests
+                ? "GitHub is limiting requests from this connection for a while"
+                : $"GitHub answered {(int)response.StatusCode}";
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            problem = "GitHub could not be reached";
+        }
+
+        if (reinstall || manifest.ReleaseTag is null)
+            throw new InvalidOperationException($"The pack could not be downloaded: {problem}. Try again in a few minutes.");
+        warnings.Add($"Could not check for a new pack version ({problem}); using {manifest.ReleaseTag}.");
+        return null;
+    }
+
+    private async Task<int> InstallReleaseAsync(Release release, InstallManifest manifest, IProgress<string> progress,
+        CancellationToken ct)
+    {
+        Directory.CreateDirectory(DownloadDirectory);
+        var zipPath = Path.Combine(DownloadDirectory, AssetName);
+        await DownloadAsync(release.Url, zipPath, release.Size, $"Downloading pack {release.Tag}", progress, ct);
+
+        progress.Report($"Unpacking pack {release.Tag}…");
+        var installed = await Task.Run(() => Unpack(zipPath, ct), ct);
+
+        // Files the previous release put there and this one no longer has.
+        var managedMods = manifest.Mods.Keys.Select(name => "mods/" + name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var old in manifest.ReleaseFiles.Except(installed, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!managedMods.Contains(old) && !InLinkedFolder(GameDirectory, old))
+                TryDeleteFile(SafePath(GameDirectory, old));
+        }
+
+        manifest.ReleaseTag = release.Tag;
+        manifest.ReleaseAssetId = release.AssetId;
+        manifest.ReleaseFiles = installed;
+        SaveManifest(manifest);
+        TryDeleteFile(zipPath);
+        return installed.Count;
+    }
+
+    private List<string> Unpack(string zipPath, CancellationToken ct)
+    {
+        using var zip = ZipFile.OpenRead(zipPath);
+        var names = zip.Entries.Select(e => e.FullName.Replace('\\', '/').TrimStart('/'))
+            .Where(n => n.Length > 0).ToList();
+
+        // modpack.zip may hold the game folder's contents directly, or one folder with them inside.
+        var prefix = "";
+        var tops = names.Select(n => n.Split('/')[0]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (tops.Count == 1 && !GameFolders.Contains(tops[0]) && names.Any(n => n.Contains('/')))
+            prefix = tops[0] + "/";
+
+        var installed = new List<string>();
+        var gameRoot = Path.GetFullPath(GameDirectory);
+        foreach (var entry in zip.Entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            var name = entry.FullName.Replace('\\', '/').TrimStart('/');
+            if (prefix.Length > 0)
+            {
+                if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                name = name[prefix.Length..];
+            }
+            if (name.Length == 0 || name.EndsWith('/') ||
+                string.Equals(name, ManifestName, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var destination = SafePath(gameRoot, name)
+                ?? throw new InvalidDataException($"{AssetName} contains an unsafe path: {entry.FullName}");
+            if (InLinkedFolder(gameRoot, name))
+                continue; // a developer's copy links kubejs/ etc. to the repository: never write through that link
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            entry.ExtractToFile(destination, overwrite: true);
+            installed.Add(name);
+        }
+        return installed;
+    }
+
+    // ------------------------------------------------------------------ R2 mods
+
+    private async Task<(int Downloaded, int Removed)> SyncModsAsync(IReadOnlyList<RemoteMod> mods,
+        InstallManifest manifest, bool reinstall, IProgress<string> progress, CancellationToken ct)
+    {
+        Directory.CreateDirectory(ModsDirectory);
+        var wanted = mods.Where(m => IsPlainJarName(m.Name)).ToList();
+        var toFetch = wanted.Where(m =>
+        {
+            var path = Path.Combine(ModsDirectory, m.Name);
+            return reinstall || !manifest.Mods.TryGetValue(m.Name, out var etag) || etag != m.ETag ||
+                   !File.Exists(path) || new FileInfo(path).Length != m.Size;
+        }).ToList();
+
+        var downloaded = 0;
+        foreach (var mod in toFetch)
+        {
+            await DownloadAsync(mod.Url, Path.Combine(ModsDirectory, mod.Name), mod.Size,
+                $"Downloading mods {downloaded + 1}/{toFetch.Count}: {mod.Name}", progress, ct);
+            manifest.Mods[mod.Name] = mod.ETag;
+            SaveManifest(manifest);
+            downloaded++;
+        }
+
+        // Mods the bucket no longer has: remove the copies this launcher put there.
+        var names = wanted.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var removed = 0;
+        foreach (var gone in manifest.Mods.Keys.Where(n => !names.Contains(n)).ToList())
+        {
+            if (IsPlainJarName(gone) && TryDeleteFile(Path.Combine(ModsDirectory, gone)))
+                removed++;
+            manifest.Mods.Remove(gone);
+        }
+        SaveManifest(manifest);
+        return (downloaded, removed);
+    }
+
+    private static bool IsPlainJarName(string name) =>
+        name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase) && name == Path.GetFileName(name) &&
+        !name.Contains("..") && !name.StartsWith('.') && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+
+    // ------------------------------------------------------------------ downloads
+
+    /// <summary>Downloads to a .part file beside the target, checks the size, then moves it into place.</summary>
+    private async Task DownloadAsync(Uri url, string destination, long expectedSize, string label,
+        IProgress<string> progress, CancellationToken ct)
+    {
+        var part = destination + ".part";
+        try
+        {
+            using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException(
+                    $"{Path.GetFileName(destination)} could not be downloaded ({(int)response.StatusCode}).");
+            await using (var source = await response.Content.ReadAsStreamAsync(ct))
+            await using (var target = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true))
+            {
+                var buffer = new byte[1 << 16];
+                long total = 0, lastReport = -1;
+                int read;
+                progress.Report(label + "…");
+                while ((read = await source.ReadAsync(buffer, ct)) > 0)
+                {
+                    await target.WriteAsync(buffer.AsMemory(0, read), ct);
+                    total += read;
+                    if (expectedSize > 4 << 20 && total - lastReport >= 1 << 20)
+                    {
+                        lastReport = total;
+                        progress.Report($"{label}… {Math.Min(100, total * 100 / expectedSize)}%");
+                    }
+                }
+                if (expectedSize > 0 && total != expectedSize)
+                    throw new InvalidDataException(
+                        $"{Path.GetFileName(destination)} arrived incomplete ({total} of {expectedSize} bytes). Try again.");
+            }
+            File.Move(part, destination, overwrite: true);
+        }
+        catch (HttpRequestException exception)
+        {
+            throw new InvalidOperationException(
+                $"{Path.GetFileName(destination)} could not be downloaded. Check your internet connection.", exception);
+        }
+        finally
+        {
+            TryDeleteFile(part);
+        }
+    }
+
+    // ------------------------------------------------------------------ install record
+
+    private sealed class InstallManifest
+    {
+        public string? ReleaseTag { get; set; }
+        public long ReleaseAssetId { get; set; }
+        public List<string> ReleaseFiles { get; set; } = [];
+        public Dictionary<string, string> Mods { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private InstallManifest LoadManifest()
+    {
+        try
+        {
+            if (File.Exists(ManifestPath))
+            {
+                var manifest = JsonSerializer.Deserialize<InstallManifest>(File.ReadAllText(ManifestPath));
+                if (manifest is not null)
+                {
+                    manifest.Mods = new Dictionary<string, string>(manifest.Mods ?? [], StringComparer.OrdinalIgnoreCase);
+                    manifest.ReleaseFiles ??= [];
+                    return manifest;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or IOException)
+        {
+        }
+        return new InstallManifest();
+    }
+
+    private void SaveManifest(InstallManifest manifest)
+    {
+        var temporary = ManifestPath + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temporary, ManifestPath, overwrite: true);
+    }
+
+    // ------------------------------------------------------------------ files
+
+    /// <summary>The full path of <paramref name="relative"/> inside <paramref name="root"/>, or null if it would leave it.</summary>
+    private static string? SafePath(string root, string relative)
+    {
+        var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var full = Path.GetFullPath(Path.Combine(fullRoot, relative));
+        return full.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase) ? full : null;
+    }
+
+    /// <summary>True when a folder on the way from <paramref name="root"/> to the file is a link (junction or symlink).</summary>
+    private static bool InLinkedFolder(string root, string relative)
+    {
+        var path = Path.GetFullPath(root);
+        var parts = relative.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i < parts.Length - 1; i++)
+        {
+            path = Path.Combine(path, parts[i]);
+            var folder = new DirectoryInfo(path);
+            if (folder.Exists && folder.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool TryDeleteFile(string? path)
+    {
+        try
+        {
+            if (path is null || !File.Exists(path))
+                return false;
+            File.Delete(path);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path) && !Directory.EnumerateFileSystemEntries(path).Any())
+                Directory.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    public void Dispose() => _http.Dispose();
+}

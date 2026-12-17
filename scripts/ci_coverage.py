@@ -462,6 +462,7 @@ RULES = [
     ("*.snbt", check_snbt),
     ("*.toml", check_toml),
     ("*.ini", check_ini),
+    ("*.service", check_ini),  # systemd units are INI files
     ("*.properties", check_properties),
     ("*.lang", check_lang),
     ("*.cfg", check_forge_cfg),

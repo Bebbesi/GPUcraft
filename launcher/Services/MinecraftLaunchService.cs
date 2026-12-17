@@ -50,9 +50,6 @@ public sealed class MinecraftLaunchService
         return modCount == 0 ? "LOCAL PACK READY  ·  NO MODS" : $"LOCAL PACK READY  ·  {modCount} MODS";
     }
 
-    public Task<int> RepairPackAsync(CancellationToken cancellationToken = default) =>
-        Task.Run(() => RepairPack(cancellationToken), cancellationToken);
-
     public Process StartGame(GameSession session)
     {
         var startInfo = CreateStartInfo(session);
@@ -208,7 +205,7 @@ public sealed class MinecraftLaunchService
         return paths;
     }
 
-    private static bool RulesAllow(JsonElement item)
+    internal static bool RulesAllow(JsonElement item)
     {
         if (!item.TryGetProperty("rules", out var rules) || rules.ValueKind != JsonValueKind.Array)
             return true;
@@ -321,50 +318,6 @@ public sealed class MinecraftLaunchService
         startInfo.ArgumentList.Add((argument.GetString() ?? "").Replace("${path}", configurationPath, StringComparison.Ordinal));
     }
 
-    private int RepairPack(CancellationToken cancellationToken)
-    {
-        var copied = 0;
-        copied += CopyMissingFiles(Path.Combine(Paths.ProjectRoot, "mods"), Path.Combine(Paths.GameDirectory, "mods"),
-            onlyJarFiles: true, cancellationToken);
-
-        foreach (var directoryName in new[] { "config", "defaultconfigs", "kubejs", "resourcepacks" })
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var source = Path.Combine(Paths.ProjectRoot, directoryName);
-            var destination = Path.Combine(Paths.GameDirectory, directoryName);
-            if (!Directory.Exists(source) || Directory.Exists(destination))
-                continue;
-            copied += CopyMissingFiles(source, destination, onlyJarFiles: false, cancellationToken);
-        }
-
-        _ = VerifyPack();
-        return copied;
-    }
-
-    private static int CopyMissingFiles(string sourceDirectory, string destinationDirectory,
-        bool onlyJarFiles, CancellationToken cancellationToken)
-    {
-        if (!Directory.Exists(sourceDirectory))
-            return 0;
-
-        Directory.CreateDirectory(destinationDirectory);
-        var copied = 0;
-        var searchPattern = onlyJarFiles ? "*.jar" : "*";
-        foreach (var sourcePath in Directory.EnumerateFiles(sourceDirectory, searchPattern, SearchOption.AllDirectories))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var relativePath = Path.GetRelativePath(sourceDirectory, sourcePath);
-            var destinationPath = Path.Combine(destinationDirectory, relativePath);
-            if (File.Exists(destinationPath) && new FileInfo(sourcePath).Length == new FileInfo(destinationPath).Length)
-                continue;
-
-            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-            File.Copy(sourcePath, destinationPath, overwrite: true);
-            copied++;
-        }
-        return copied;
-    }
-
     // The pack ships no copy of Minecraft's assets (sounds, languages, ~1.2 GB). Minecraft exits at once if --assetsDir
     // does not exist, so use the first folder that holds the index this version needs: the pack's own _client/assets,
     // then the official launcher's, then the one NeoForge's Gradle dev runs download.
@@ -388,9 +341,13 @@ public sealed class MinecraftLaunchService
             "neoformruntime", "assets");
     }
 
+    private string FindJavaExecutable(int minimumMajor) =>
+        JavaLocator.Find(Paths)
+        ?? throw new FileNotFoundException($"Java {minimumMajor} or newer was not found. Press Repair files to download it.");
+
     // JAVA_HOME, then PATH, then the JDKs installed in the usual folders: the first that is at least the Java the
     // Minecraft version needs. JAVA_HOME often still points at an older Java the previous Minecraft version used.
-    internal static string FindJavaExecutable(int minimumMajor)
+    internal static string FindInstalledJava(int minimumMajor)
     {
         var candidates = new List<string>();
         var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
@@ -539,6 +496,10 @@ public sealed record PackPlatform(string Minecraft, string NeoForge, int JavaMaj
 public sealed class LauncherPaths
 {
     public string ProjectRoot { get; }
+
+    /// <summary>True for a developer's checkout (the launcher runs inside the project, beside its _client).</summary>
+    public bool IsDeveloperCopy { get; }
+
     public PackPlatform Platform { get; }
     public string ProfileId => $"neoforge-{Platform.NeoForge}";
     public string ClientRoot => Path.Combine(ProjectRoot, "_client");
@@ -562,22 +523,37 @@ public sealed class LauncherPaths
         }
     }
 
-    private LauncherPaths(string projectRoot)
+    /// <summary>Minecraft and NeoForge are installed (the pack itself may still be missing).</summary>
+    public bool IsGameInstalled => File.Exists(NeoForgeVersionJson) && File.Exists(MinecraftVersionJson);
+
+    /// <summary>Where an installed launcher keeps the game: %LOCALAPPDATA%\OalgoCraft.</summary>
+    public static string DataRoot => SelfInstaller.TestRoot is { } test
+        ? Path.Combine(test, "Data")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OalgoCraft");
+
+    private LauncherPaths(string projectRoot, bool developerCopy)
     {
         ProjectRoot = projectRoot;
+        IsDeveloperCopy = developerCopy;
         Platform = PackPlatform.Load(projectRoot);
     }
 
+    /// <summary>
+    /// A developer's checkout when the launcher runs inside one (a _client/game and scripts/platform.json above it);
+    /// otherwise the data folder, where the first Play downloads the game.
+    /// </summary>
     public static LauncherPaths FindProjectRoot()
     {
-        // The project folder: the first one above the launcher with the pack's client folder and scripts/platform.json.
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        if (!SelfInstaller.IsRunningInstalled && SelfInstaller.TestRoot is null)
         {
-            if (Directory.Exists(Path.Combine(directory.FullName, "_client", "game")) &&
-                File.Exists(Path.Combine(directory.FullName, "scripts", "platform.json")))
-                return new LauncherPaths(directory.FullName);
+            // The project folder: the first one above the launcher with the pack's client folder and scripts/platform.json.
+            for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            {
+                if (Directory.Exists(Path.Combine(directory.FullName, "_client", "game")) &&
+                    File.Exists(Path.Combine(directory.FullName, "scripts", "platform.json")))
+                    return new LauncherPaths(directory.FullName, developerCopy: true);
+            }
         }
-
-        throw new DirectoryNotFoundException("The OalgoCraft client could not be found beside the launcher. Keep the launcher in the project folder.");
+        return new LauncherPaths(DataRoot, developerCopy: false);
     }
 }

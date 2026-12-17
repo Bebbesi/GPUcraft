@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using OalgoCraft.Launcher.Models;
 using OalgoCraft.Launcher.Services;
 
@@ -11,13 +13,24 @@ namespace OalgoCraft.Launcher;
 
 public partial class MainWindow : Window
 {
+    private static readonly Regex UsernamePattern = new("^[A-Za-z0-9_]{3,16}$", RegexOptions.Compiled);
+
     private readonly MicrosoftAuthService _authService = new();
+    private readonly AccessService _access = new();
+    private bool _accessGranted;
+    private bool _registerMode;
+    private bool _gateBusy;
     private readonly MinecraftLaunchService _launchService;
+    private readonly PackSyncService _packSync;
+    private readonly ClientSetupService _setup;
+    private readonly LauncherUpdater _updater = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Storyboard _progressAnimation;
     private LauncherAccount? _account;
     private Process? _gameProcess;
     private bool _busy;
+    private string? _playClosed; // the admin's notice while Play is switched off on the server; null when Play is on
+    private readonly DispatcherTimer _playRecheck = new() { Interval = TimeSpan.FromMinutes(1) };
     private bool _panoramaRunning;
     private string _readyText = "";
 
@@ -33,10 +46,14 @@ public partial class MainWindow : Window
         _progressAnimation = BuildProgressAnimation();
 
         _launchService = new MinecraftLaunchService();
+        _packSync = new PackSyncService(_launchService.Paths);
+        _setup = new ClientSetupService(_launchService.Paths);
         try
         {
-            AgeStrip.ItemsSource = AgeJourneyMap.Load(
-                Path.Combine(_launchService.Paths.ProjectRoot, "config", "oalgocraft", "ages.json"));
+            var ages = Path.Combine(_launchService.Paths.ProjectRoot, "config", "oalgocraft", "ages.json");
+            if (!File.Exists(ages)) // an installed launcher: the pack's config is in the game folder
+                ages = Path.Combine(_launchService.Paths.GameDirectory, "config", "oalgocraft", "ages.json");
+            AgeStrip.ItemsSource = AgeJourneyMap.Load(ages);
         }
         catch
         {
@@ -56,7 +73,262 @@ public partial class MainWindow : Window
         Panorama.SizeChanged += (_, _) => LayoutPanorama();
         StateChanged += (_, _) => OnWindowStateChanged();
         Loaded += (_, _) => SetPanoramaRunning(true);
+        Loaded += async (_, _) => await CheckAccessAsync();
+        Loaded += async (_, _) => await CheckLauncherUpdateAsync();
+        LauncherUpdater.CleanUp();
         Closed += (_, _) => SetPanoramaRunning(false);
+        Closed += (_, _) => _access.Dispose();
+        Closed += (_, _) => _packSync.Dispose();
+        Closed += (_, _) => _setup.Dispose();
+        Closed += (_, _) => _updater.Dispose();
+        Closed += (_, _) => _playRecheck.Stop();
+        _playRecheck.Tick += async (_, _) => await RecheckPlayAsync();
+        PlayNotice.SizeChanged += (_, _) => PlaceMenu();
+    }
+
+    // ------------------------------------------------------------------ access gate
+    // The launcher opens only for an OalgoCraft account on the server's whitelist. The server is asked at start
+    // and again before Play and Repair, so a removed player is locked out at once. No answer means locked.
+
+    private enum Gate { Checking, SignIn, Locked, Offline, Open }
+
+    private void ShowGate(Gate gate)
+    {
+        _accessGranted = gate == Gate.Open;
+        var open = _accessGranted ? Visibility.Visible : Visibility.Collapsed;
+        MenuGrid.Visibility = open;
+        AccountPanel.Visibility = open;
+        LauncherAccountLine.Visibility = open;
+        AccessGate.Visibility = _accessGranted ? Visibility.Collapsed : Visibility.Visible;
+        GateChecking.Visibility = gate == Gate.Checking ? Visibility.Visible : Visibility.Collapsed;
+        GateSignIn.Visibility = gate == Gate.SignIn ? Visibility.Visible : Visibility.Collapsed;
+        GateLocked.Visibility = gate == Gate.Locked ? Visibility.Visible : Visibility.Collapsed;
+        GateOffline.Visibility = gate == Gate.Offline ? Visibility.Visible : Visibility.Collapsed;
+
+        PlayButton.IsDefault = _accessGranted;
+        GateSubmitButton.IsDefault = gate == Gate.SignIn;
+        GateRecheckButton.IsDefault = gate == Gate.Locked;
+        GateRetryButton.IsDefault = gate == Gate.Offline;
+        GateOfflineLogout.Visibility = _access.HasSavedLogin ? Visibility.Visible : Visibility.Collapsed;
+
+        if (_accessGranted)
+            LauncherAccountText.Text = $"OalgoCraft account: {_access.SavedUser}";
+        ShowPlayNotice();
+        if (gate == Gate.SignIn)
+            Dispatcher.BeginInvoke(() => (GateUserBox.Text.Length == 0 ? (Control)GateUserBox : GatePassBox).Focus(),
+                DispatcherPriority.Input);
+        UpdateButtons();
+    }
+
+    private async Task CheckAccessAsync()
+    {
+        if (!_access.HasSavedLogin)
+        {
+            ShowSignIn(register: false);
+            return;
+        }
+
+        ShowGate(Gate.Checking);
+        await AskServerAsync();
+    }
+
+    /// <summary>Asks the server now. True only when it answers that this account has access.</summary>
+    private async Task<bool> AskServerAsync()
+    {
+        try
+        {
+            var state = await _access.CheckAsync();
+            ApplyAccess(state);
+            return state.HasAccess;
+        }
+        catch (AccessDeniedException exception) when (exception.LoginExpired)
+        {
+            ShowSignIn(register: false, exception.Message, error: true);
+        }
+        catch (Exception exception)
+        {
+            GateOfflineText.Text = exception.Message;
+            ShowGate(Gate.Offline);
+        }
+        return false;
+    }
+
+    private void ApplyAccess(AccessState state)
+    {
+        _playClosed = state.HasAccess && !state.PlayEnabled ? state.PlayMessage : null;
+        if (state.HasAccess)
+        {
+            ShowGate(Gate.Open);
+            return;
+        }
+
+        GateLockedName.Text = state.User;
+        ShowGate(Gate.Locked);
+    }
+
+    private void ShowSignIn(bool register, string? message = null, bool error = false)
+    {
+        _registerMode = register;
+        GateSignInEyebrow.Text = register ? "NEW PLAYER" : "OALGOCRAFT ACCOUNT";
+        GateSignInTitle.Text = register ? "Create an account" : "Log in";
+        GateSignInBody.Text = register
+            ? "Pick a username and a password. Then ask the server owner to add your username to the player list."
+            : "OalgoCraft is invite-only. Log in with your OalgoCraft account to open the launcher.";
+        GateSubmitButton.Content = register ? "Create account" : "Log in";
+        GateSwitchButton.Content = register ? "I have an account. Log in" : "New here? Create an account";
+        GateConfirmPanel.Visibility = register ? Visibility.Visible : Visibility.Collapsed;
+        GatePassBox.Clear();
+        GateConfirmBox.Clear();
+        ShowGateHint(message ?? (register ? "Username: 3 to 16 letters, numbers or underscores. Password: 8 characters or more." : ""),
+            error);
+        ShowGate(Gate.SignIn);
+    }
+
+    private void ShowGateHint(string text, bool error, Border? field = null)
+    {
+        GateHint.Text = text;
+        GateHint.Foreground = (Brush)FindResource(error ? "Danger" : "Muted");
+        foreach (var frame in new[] { GateUserFrame, GatePassFrame, GateConfirmFrame })
+            frame.BorderBrush = (Brush)FindResource(frame == field ? "Danger" : "Edge");
+    }
+
+    private async void GateSubmitButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gateBusy)
+            return;
+
+        var username = GateUserBox.Text.Trim();
+        var password = GatePassBox.Password;
+        if (!UsernamePattern.IsMatch(username))
+        {
+            ShowGateHint("Use 3 to 16 letters, numbers or underscores for the username, with no spaces.", true, GateUserFrame);
+            GateUserBox.Focus();
+            return;
+        }
+        if (password.Length == 0 || (_registerMode && password.Length < 8))
+        {
+            ShowGateHint(_registerMode ? "Use a password of 8 characters or more." : "Enter your password.", true, GatePassFrame);
+            GatePassBox.Focus();
+            return;
+        }
+        if (_registerMode && password != GateConfirmBox.Password)
+        {
+            ShowGateHint("The two passwords are different.", true, GateConfirmFrame);
+            GateConfirmBox.Focus();
+            return;
+        }
+
+        SetGateBusy(true);
+        ShowGateHint(_registerMode ? "Creating your account…" : "Logging in…", false);
+        try
+        {
+            var state = _registerMode
+                ? await _access.RegisterAsync(username, password)
+                : await _access.LoginAsync(username, password);
+            GatePassBox.Clear();
+            GateConfirmBox.Clear();
+            ApplyAccess(state);
+        }
+        catch (Exception exception)
+        {
+            ShowGateHint(exception.Message, true);
+        }
+        finally
+        {
+            SetGateBusy(false);
+        }
+    }
+
+    private void SetGateBusy(bool busy)
+    {
+        _gateBusy = busy;
+        GateUserBox.IsEnabled = !busy;
+        GatePassBox.IsEnabled = !busy;
+        GateConfirmBox.IsEnabled = !busy;
+        GateSubmitButton.IsEnabled = !busy;
+        GateSwitchButton.IsEnabled = !busy;
+        GateRecheckButton.IsEnabled = !busy;
+        GateRetryButton.IsEnabled = !busy;
+        ShowProgress(busy);
+    }
+
+    private void GateSwitchButton_Click(object sender, RoutedEventArgs e) => ShowSignIn(!_registerMode);
+
+    private async void GateRecheckButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gateBusy)
+            return;
+        SetGateBusy(true);
+        ShowGate(Gate.Checking);
+        try
+        {
+            await AskServerAsync();
+        }
+        finally
+        {
+            SetGateBusy(false);
+        }
+    }
+
+    private async void GateLogoutButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_gateBusy || _busy || _gameProcess is not null)
+            return;
+        await _access.LogoutAsync();
+        GateUserBox.Clear();
+        ShowSignIn(register: false);
+    }
+
+    // ------------------------------------------------------------------ Play switched off in the panel
+    // The admin can turn Play off on the server. Play is then grayed out under the admin's notice; the launcher asks
+    // again every minute (and before any Play), and lights Play up again as soon as the admin switches it back on.
+
+    private void ShowPlayNotice()
+    {
+        var closed = _accessGranted && _playClosed is not null;
+        PlayNotice.Visibility = closed ? Visibility.Visible : Visibility.Collapsed;
+        PlayNoticeText.Text = _playClosed ?? "";
+        PlayButton.ToolTip = closed ? "Play is switched off on the OalgoCraft server." : null;
+        ToolTipService.SetShowOnDisabled(PlayButton, true);
+        if (closed)
+            _playRecheck.Start();
+        else
+            _playRecheck.Stop();
+        PlaceMenu();
+    }
+
+    private void PlaceMenu()
+    {
+        // The notice sits above the logo: push the title and menu down by its height while it shows.
+        var top = PlayNotice.Visibility == Visibility.Visible ? PlayNotice.Margin.Top + PlayNotice.ActualHeight + 10 : 34;
+        MenuGrid.Margin = new Thickness(0, Math.Max(34, top), 0, 0);
+    }
+
+    private async Task RecheckPlayAsync()
+    {
+        if (_busy || _gameProcess is not null || !_accessGranted)
+            return;
+        try
+        {
+            ApplyAccess(await _access.CheckAsync());
+        }
+        catch (AccessDeniedException exception) when (exception.LoginExpired)
+        {
+            ShowSignIn(register: false, exception.Message, error: true);
+        }
+        catch (Exception)
+        {
+            // A missed check changes nothing; Play stays off until the server answers that it is on.
+        }
+    }
+
+    /// <summary>Before anything that uses the pack: ask the server again. Locks the launcher if the answer is no.</summary>
+    private async Task<bool> ConfirmAccessAsync()
+    {
+        if (!_accessGranted)
+            return false;
+        SetStatus("Checking your access…");
+        return await AskServerAsync();
     }
 
     // ------------------------------------------------------------------ panorama
@@ -196,13 +468,31 @@ public partial class MainWindow : Window
 
     private async void PlayButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || _gameProcess is not null)
+        if (_busy || _gameProcess is not null || !_accessGranted)
             return;
+
+        SetBusy(true);
+        var allowed = await ConfirmAccessAsync();
+        SetBusy(false);
+        if (!allowed)
+            return;
+        if (_playClosed is not null)
+        {
+            SetStatus("");
+            return; // switched off since the last check: the notice now says so
+        }
+
         if (_account is null && !ShowLogin())
             return;
         var account = _account!;
 
+        // Everything is downloaded here, after Play, never when the launcher opens.
         SetBusy(true);
+        if (!await UpdatePackAsync(reinstall: false))
+        {
+            SetBusy(false);
+            return;
+        }
         try
         {
             GameSession session;
@@ -256,24 +546,18 @@ public partial class MainWindow : Window
 
     private async void RepairButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy)
+        if (_busy || !_accessGranted)
             return;
 
         SetBusy(true);
-        SetStatus("Checking pack files…");
+        if (!await ConfirmAccessAsync())
+        {
+            SetBusy(false);
+            return;
+        }
         try
         {
-            var copied = await _launchService.RepairPackAsync();
-            CheckPack();
-            SetStatus(copied == 0
-                ? "Every pack file is in place. Nothing needed repair."
-                : $"Restored {copied} missing or damaged file{(copied == 1 ? "" : "s")}.");
-        }
-        catch (Exception exception)
-        {
-            SetStatus("Some pack files need attention.", error: true);
-            MessageBox.Show(this, exception.Message, "Could not repair pack files",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            await UpdatePackAsync(reinstall: true);
         }
         finally
         {
@@ -281,10 +565,85 @@ public partial class MainWindow : Window
         }
     }
 
-    private void FilesButton_Click(object sender, RoutedEventArgs e)
+    // ------------------------------------------------------------------ launcher self-update
+    // An installed launcher compares itself with OalgoCraft-Setup.exe in the latest GitHub release (by SHA-256) and,
+    // when they differ, offers to update; it downloads only after the player says yes.
+
+    private async Task CheckLauncherUpdateAsync()
     {
+        var update = await _updater.CheckAsync(CancellationToken.None);
+        if (update is null || _busy || _gameProcess is not null)
+            return;
+        if (MessageBox.Show(this,
+                "A new version of the OalgoCraft Launcher is available. Update now?\n\n" +
+                "It takes about a minute; the launcher then restarts by itself.",
+                "Launcher update", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes)
+            return;
+
+        SetBusy(true);
         try
         {
+            await _updater.ApplyAsync(update, new Progress<string>(text => SetStatus(text)), CancellationToken.None);
+            Close(); // the new launcher has started
+        }
+        catch (Exception exception)
+        {
+            SetStatus("The launcher could not update itself.", error: true);
+            MessageBox.Show(this, exception.Message, "Launcher update", MessageBoxButton.OK, MessageBoxImage.Error);
+            SetBusy(false);
+        }
+    }
+
+    // ------------------------------------------------------------------ downloads
+    // Only after Play or Repair files: on a new PC, Java, Minecraft, NeoForge and the game assets first; then
+    // modpack.zip from the latest GitHub release and the mod jars from R2 (links signed by the access server).
+
+    /// <summary>Updates (or, for Repair, reinstalls) the game and the pack. False when it failed or access was taken away.</summary>
+    private async Task<bool> UpdatePackAsync(bool reinstall)
+    {
+        var progress = new Progress<string>(text => SetStatus(text));
+        try
+        {
+            await _setup.EnsureAsync(verify: reinstall, progress, CancellationToken.None);
+            var result = await _packSync.SyncAsync(_access, reinstall, progress, CancellationToken.None);
+            CheckPack();
+            if (result.Warning is null)
+            {
+                SetStatus(result.Summary);
+            }
+            else
+            {
+                SetStatus(result.Summary + " " + result.Warning, error: true);
+                StatusText.ToolTip = result.Warning;
+            }
+            return true;
+        }
+        catch (AccessDeniedException exception) when (exception.LoginExpired)
+        {
+            ShowSignIn(register: false, exception.Message, error: true);
+        }
+        catch (AccessDeniedException)
+        {
+            GateLockedName.Text = _access.SavedUser ?? "";
+            ShowGate(Gate.Locked);
+        }
+        catch (Exception exception)
+        {
+            CheckPack();
+            SetStatus(reinstall ? "The pack could not be reinstalled." : "The pack could not be updated.", error: true);
+            MessageBox.Show(this, exception.Message, reinstall ? "Could not repair the pack" : "Could not update the pack",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        return false;
+    }
+
+    private void FilesButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_accessGranted)
+            return;
+        try
+        {
+            Directory.CreateDirectory(_launchService.Paths.GameDirectory); // before the first Play it does not exist yet
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_launchService.Paths.GameDirectory}\"")
             {
                 UseShellExecute = true
@@ -334,6 +693,13 @@ public partial class MainWindow : Window
     private void CheckPack()
     {
         VersionText.Text = $"Minecraft {_launchService.Paths.MinecraftVersion} · NeoForge {_launchService.Paths.Platform.NeoForge}";
+        if (!_launchService.Paths.IsGameInstalled)
+        {
+            PackText.Text = "not installed yet";
+            _readyText = "Press Play to download OalgoCraft (about 3 GB, the first time only).";
+            SetStatus(_readyText);
+            return;
+        }
         try
         {
             _launchService.VerifyPack();
@@ -368,10 +734,13 @@ public partial class MainWindow : Window
     private void UpdateButtons()
     {
         var idle = !_busy && _gameProcess is null;
-        PlayButton.IsEnabled = idle;
-        RepairButton.IsEnabled = idle;
-        MemorySlider.IsEnabled = idle;
-        AccountActionButton.IsEnabled = idle;
+        var open = idle && _accessGranted;
+        PlayButton.IsEnabled = open && _playClosed is null;
+        RepairButton.IsEnabled = open;
+        FilesButton.IsEnabled = _accessGranted;
+        MemorySlider.IsEnabled = open;
+        AccountActionButton.IsEnabled = open;
+        LauncherLogoutButton.IsEnabled = idle;
     }
 
     private void ShowProgress(bool show)
