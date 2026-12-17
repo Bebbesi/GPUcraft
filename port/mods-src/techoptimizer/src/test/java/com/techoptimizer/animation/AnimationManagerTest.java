@@ -1,0 +1,71 @@
+package com.techoptimizer.animation;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.techoptimizer.api.LodLevel;
+import net.minecraft.core.BlockPos;
+import org.junit.jupiter.api.Test;
+
+class AnimationManagerTest {
+
+    @Test
+    void lod0AlwaysAnimatesAndLod2SuspendedThrottle() {
+        AnimationManager manager = new AnimationManager(10);
+        BlockPos pos = new BlockPos(12, 64, -8);
+
+        for (long tick = 0; tick < 10; tick++) {
+            assertTrue(manager.shouldAnimate(pos, LodLevel.LOD0, tick));
+            assertFalse(manager.shouldAnimate(pos, LodLevel.LOD2, tick));
+            assertFalse(manager.shouldAnimate(pos, LodLevel.SUSPENDED, tick));
+        }
+
+        // LOD1 animates on half of the ticks (interval = 2)
+        int lod1ActiveCount = 0;
+        for (long tick = 0; tick < 10; tick++) {
+            if (manager.shouldAnimate(pos, LodLevel.LOD1, tick)) {
+                lod1ActiveCount++;
+            }
+        }
+        assertEquals(5, lod1ActiveCount, "LOD1 should animate every 2 ticks");
+    }
+
+    @Test
+    void smoothResyncBlendsWithoutSnappingWhenApproaching() {
+        AnimationManager manager = new AnimationManager(10);
+        BlockPos pos = new BlockPos(4, 70, 4);
+
+        // Start at LOD0 with partialTick 0.25
+        float initial = manager.getInterpolatedPartialTick(pos, LodLevel.LOD0, 0L, 0.25f);
+        assertEquals(0.25f, initial, 1e-4f);
+
+        // Move away to LOD2 -> freezes at 0.25
+        float frozen = manager.getInterpolatedPartialTick(pos, LodLevel.LOD2, 5L, 0.90f);
+        assertEquals(0.25f, frozen, 1e-4f);
+
+        // Approach back to LOD0 when rawPartialTick is 0.85 -> starts resyncing from 0.25
+        float atStart = manager.getInterpolatedPartialTick(pos, LodLevel.LOD0, 10L, 0.85f);
+        assertEquals(0.25f, atStart, 1e-4f, "At resync start (t=0), value should not snap");
+        assertTrue(manager.getState(pos).isResyncing());
+
+        // Midpoint of resync (t=0.5 -> smoothstep = 0.5 -> midpoint between 0.25 and 0.85 = 0.55)
+        float atMid = manager.getInterpolatedPartialTick(pos, LodLevel.LOD0, 15L, 0.85f);
+        assertEquals(0.55f, atMid, 1e-4f, "Mid-resync should smoothly interpolate");
+
+        // End of resync (10 ticks elapsed) -> fully synced to 0.85
+        float atEnd = manager.getInterpolatedPartialTick(pos, LodLevel.LOD0, 20L, 0.85f);
+        assertEquals(0.85f, atEnd, 1e-4f);
+        assertFalse(manager.getState(pos).isResyncing());
+    }
+
+    @Test
+    void interpolatedPhaseAdvancesContinuously() {
+        AnimationManager manager = new AnimationManager(10);
+        BlockPos pos = new BlockPos(0, 64, 0);
+
+        float p1 = manager.getInterpolatedPhase(pos, LodLevel.LOD0, 10L, 0.0f, 0.1f);
+        float p2 = manager.getInterpolatedPhase(pos, LodLevel.LOD0, 10L, 0.5f, 0.1f);
+        assertTrue(p2 > p1, "Phase should advance smoothly with partialTick");
+    }
+}

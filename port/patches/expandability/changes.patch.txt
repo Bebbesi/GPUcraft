@@ -1,0 +1,640 @@
+diff --git a/build.gradle b/build.gradle
+--- /dev/null
++++ b/build.gradle
+@@ -0,0 +1,62 @@
++plugins {
++    id 'java-library'
++    id 'maven-publish'
++    id 'net.neoforged.moddev' version '2.0.150'
++}
++
++version = project.version
++group = project.group
++
++base {
++    archivesName = 'expandability-neoforge'
++}
++
++java {
++    toolchain.languageVersion = JavaLanguageVersion.of(25)
++    withSourcesJar()
++}
++
++neoForge {
++    version = neoforge_version
++    mods {
++        expandability {
++            sourceSet sourceSets.main
++        }
++    }
++}
++
++repositories {
++    mavenCentral()
++    maven { url = uri('https://repo.spongepowered.org/repository/maven-public') }
++}
++
++dependencies {
++    compileOnly 'org.jetbrains:annotations:26.0.2'
++}
++
++tasks.withType(JavaCompile).configureEach {
++    options.encoding = 'UTF-8'
++}
++
++processResources {
++    filesMatching('META-INF/neoforge.mods.toml') {
++        expand version: project.version
++    }
++}
++
++publishing {
++    publications {
++        mavenJava(MavenPublication) {
++            groupId = 'be.florens'
++            artifactId = 'expandability-neoforge'
++            version = project.version
++            from components.java
++        }
++    }
++    repositories {
++        maven {
++            name = 'localRepo'
++            url = uri(layout.buildDirectory.dir('repo'))
++        }
++    }
++}
+diff --git a/gradle.properties b/gradle.properties
+--- /dev/null
++++ b/gradle.properties
+@@ -0,0 +1,5 @@
++version=16.0.0
++group=be.florens
++neoforge_version=26.4.0.32-beta
++org.gradle.jvmargs=-Xmx1536m
++org.gradle.daemon=false
+diff --git a/settings.gradle b/settings.gradle
+--- /dev/null
++++ b/settings.gradle
+@@ -0,0 +1,13 @@
++pluginManagement {
++    repositories {
++        gradlePluginPortal()
++        maven { url = uri('https://maven.neoforged.net/releases') }
++        mavenCentral()
++    }
++}
++
++plugins {
++    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
++}
++
++rootProject.name = 'expandability-neoforge'
+diff --git a/src/main/java/be/florens/expandability/EventDispatcher.java b/src/main/java/be/florens/expandability/EventDispatcher.java
+--- a/src/main/java/be/florens/expandability/EventDispatcher.java
++++ b/src/main/java/be/florens/expandability/EventDispatcher.java
+@@ -1,7 +1,7 @@
+ package be.florens.expandability;
+ 
+ import be.florens.expandability.api.EventResult;
+-import dev.architectury.injectables.annotations.ExpectPlatform;
++import be.florens.expandability.neoforge.EventDispatcherImpl;
+ import net.minecraft.world.entity.Avatar;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.level.material.FluidState;
+@@ -9,15 +9,13 @@
+ 
+ public class EventDispatcher {
+ 
+-    @ExpectPlatform
+     @ApiStatus.Internal
+     public static EventResult onPlayerSwim(Avatar player) {
+-        throw new IllegalStateException();
++        return EventDispatcherImpl.onPlayerSwim(player);
+     }
+ 
+-    @ExpectPlatform
+     @ApiStatus.Internal
+     public static boolean onLivingFluidCollision(LivingEntity entity, FluidState fluidState) {
+-        throw new IllegalStateException();
++        return EventDispatcherImpl.onLivingFluidCollision(entity, fluidState);
+     }
+ }
+diff --git a/src/main/java/be/florens/expandability/mixin/forge/swimming/EntityMixin.java b/src/main/java/be/florens/expandability/mixin/forge/swimming/EntityMixin.java
+--- a/src/main/java/be/florens/expandability/mixin/forge/swimming/EntityMixin.java
++++ /dev/null
+@@ -1,52 +0,0 @@
+-package be.florens.expandability.mixin.forge.swimming;
+-
+-import be.florens.expandability.Util;
+-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+-import net.minecraft.world.entity.Entity;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.injection.At;
+-
+-@Mixin(Entity.class)
+-public class EntityMixin {
+-
+-    /**
+-     * Same as the common module mixin targeting the isInWater() call in the same method,
+-     * NeoForge patches an {@code && !isInAnyFluid()} onto the !isInWater() check
+-     */
+-    @ModifyExpressionValue(
+-            method = "canSpawnSprintParticle",
+-            require = 1,
+-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/EntityFluidInteraction;isInAnyFluid()Z")
+-    )
+-    private boolean setInWater(boolean original) {
+-        return Util.shouldPlayerSwim(this, original);
+-    }
+-
+-    /**
+-     * Same as the common module mixin targeting the isInWater() call in the same methods,
+-     * NeoForge patches an {@code || isInFluidMatching(...)} onto the isInWater() checks
+-     */
+-    @ModifyExpressionValue(
+-            method = {
+-                    "updateSwimming",
+-                    "isVisuallyCrawling"
+-            },
+-            require = 1,
+-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/EntityFluidInteraction;isInFluidMatching(Lnet/minecraft/world/entity/Entity;Lnet/neoforged/neoforge/fluids/InFluidPredicate;)Z")
+-    )
+-    private boolean setInFluidMatching(boolean original) {
+-        return Util.shouldPlayerSwim(this, original);
+-    }
+-
+-    /**
+-     * NeoForge patch replaces the vanilla isUnderWater & FluidState::is(TagKey) calls with an IEntityExtension::canStartSwimming call
+-     */
+-    @ModifyExpressionValue(
+-            method = "updateSwimming",
+-            require = 1,
+-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;canStartSwimming()Z")
+-    )
+-    private boolean setCanStartSwimming(boolean original) {
+-        return Util.shouldPlayerSwim(this, original);
+-    }
+-}
+diff --git a/src/main/java/be/florens/expandability/mixin/forge/swimming/LivingEntityMixin.java b/src/main/java/be/florens/expandability/mixin/forge/swimming/LivingEntityMixin.java
+--- a/src/main/java/be/florens/expandability/mixin/forge/swimming/LivingEntityMixin.java
++++ b/src/main/java/be/florens/expandability/mixin/forge/swimming/LivingEntityMixin.java
+@@ -1,17 +1,10 @@
+ package be.florens.expandability.mixin.forge.swimming;
+ 
+-import be.florens.expandability.EventDispatcher;
+ import be.florens.expandability.Util;
+-import be.florens.expandability.api.EventResult;
+-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+-import net.minecraft.world.entity.Avatar;
+ import net.minecraft.world.entity.Entity;
+-import net.minecraft.world.entity.EntityFluidInteraction;
+ import net.minecraft.world.entity.LivingEntity;
+-import net.neoforged.neoforge.common.NeoForgeMod;
+-import net.neoforged.neoforge.fluids.FluidType;
+ import net.neoforged.neoforge.fluids.InFluidPredicate;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+@@ -19,58 +12,12 @@
+ @Mixin(LivingEntity.class)
+ public abstract class LivingEntityMixin {
+ 
+-    /**
+-     * See also: common module mixin targeting the getFluidHeight calls in the same method
+-     */
+-    @ModifyExpressionValue(
+-            method = "aiStep",
+-            require = 1,
+-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getFluidTypeHeight(Lnet/neoforged/neoforge/fluids/FluidType;)D")
+-    )
+-    private double setFluidHeight(double original) {
+-        if ((Object) this instanceof Avatar player) {
+-            EventResult shouldSwim = EventDispatcher.onPlayerSwim(player);
+-            return Util.processEventResult(shouldSwim, 1D, 0D, original);
+-        }
+-
+-        return original;
+-    }
+-
+-    @ModifyExpressionValue(
+-            method = "aiStep",
+-            require = 1,
+-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/EntityFluidInteraction;getMaxHeightFluidType()Lnet/neoforged/neoforge/fluids/FluidType;")
+-    )
+-    private FluidType setMaxHeightFluidType(FluidType original) {
+-        if ((Object) this instanceof Avatar player) {
+-            EventResult shouldSwim = EventDispatcher.onPlayerSwim(player);
+-            return Util.processEventResult(shouldSwim, NeoForgeMod.WATER_TYPE.value(), NeoForgeMod.EMPTY_TYPE.value(), original);
+-        }
+-
+-        return original;
+-    }
+-
+-    /**
+-     * See also: common module mixins targeting the isInWater/isInLava checks in the same method
+-     */
+-    @ModifyExpressionValue(
+-            method = "shouldTravelInFluid",
+-            require = 1,
+-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isInFluidType(Lnet/minecraft/world/level/material/FluidState;)Z")
+-    )
+-    private boolean setInFluidType(boolean original) {
+-        return Util.shouldPlayerSwim(this, original);
+-    }
+-
+-    /**
+-     * See also: common module mixin targeting the isInWater check in the same method
+-     */
+     @WrapOperation(
+             method = "travelInFluid",
+             require = 1,
+-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/EntityFluidInteraction;isInFluidMatching(Lnet/minecraft/world/entity/Entity;Lnet/neoforged/neoforge/fluids/InFluidPredicate;)Z")
++            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isInFluidMatching(Lnet/minecraft/world/entity/Entity;Lnet/neoforged/neoforge/fluids/InFluidPredicate;)Z")
+     )
+-    private boolean modifyIsInFluidMatching(EntityFluidInteraction instance, Entity entity, InFluidPredicate<?> inFluidPredicate, Operation<Boolean> original) {
++    private boolean modifyIsInFluidMatching(LivingEntity instance, Entity entity, InFluidPredicate<Entity> inFluidPredicate, Operation<Boolean> original) {
+         if (Util.shouldPlayerSwim(this, true)) {
+             return original.call(instance, entity, inFluidPredicate);
+         }
+diff --git a/src/main/java/be/florens/expandability/mixin/forge/swimming/client/LivingEntityRendererMixin.java b/src/main/java/be/florens/expandability/mixin/forge/swimming/client/LivingEntityRendererMixin.java
+--- a/src/main/java/be/florens/expandability/mixin/forge/swimming/client/LivingEntityRendererMixin.java
++++ /dev/null
+@@ -1,25 +0,0 @@
+-package be.florens.expandability.mixin.forge.swimming.client;
+-
+-import be.florens.expandability.Util;
+-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+-import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+-import net.minecraft.world.entity.LivingEntity;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.injection.At;
+-
+-@Mixin(LivingEntityRenderer.class)
+-public abstract class LivingEntityRendererMixin {
+-
+-    /**
+-     * Same as the common module mixin targeting the isInWater() call in the same method,
+-     * NeoForge patches an {@code || isInFluidMatching(...)} onto the isInWater() check
+-     */
+-    @ModifyExpressionValue(
+-            method = "extractRenderState(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;F)V",
+-            require = 0, // rendering only
+-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/EntityFluidInteraction;isInFluidMatching(Lnet/minecraft/world/entity/Entity;Lnet/neoforged/neoforge/fluids/InFluidPredicate;)Z")
+-    )
+-    private boolean setInFluidMatching(boolean original, LivingEntity entity) {
+-        return Util.shouldPlayerSwim(entity, original);
+-    }
+-}
+diff --git a/src/main/java/be/florens/expandability/mixin/forge/swimming/client/LocalPlayerMixin.java b/src/main/java/be/florens/expandability/mixin/forge/swimming/client/LocalPlayerMixin.java
+--- a/src/main/java/be/florens/expandability/mixin/forge/swimming/client/LocalPlayerMixin.java
++++ /dev/null
+@@ -1,24 +0,0 @@
+-package be.florens.expandability.mixin.forge.swimming.client;
+-
+-import be.florens.expandability.Util;
+-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+-import net.minecraft.client.player.LocalPlayer;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.injection.At;
+-
+-@Mixin(LocalPlayer.class)
+-public abstract class LocalPlayerMixin {
+-
+-    /**
+-     * Same as the common module mixin targeting the isInWater() call in the same method,
+-     * NeoForge patches an {@code || isInFluidMatching(...)} onto the isInWater() check
+-     */
+-    @ModifyExpressionValue(
+-            method = "shouldStopSwimSprinting",
+-            require = 1,
+-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/EntityFluidInteraction;isInFluidMatching(Lnet/minecraft/world/entity/Entity;Lnet/neoforged/neoforge/fluids/InFluidPredicate;)Z")
+-    )
+-    private boolean setInFluidMatching(boolean original) {
+-        return Util.shouldPlayerSwim(this, original);
+-    }
+-}
+diff --git a/src/main/java/be/florens/expandability/mixin/swimming/EntityMixin.java b/src/main/java/be/florens/expandability/mixin/swimming/EntityMixin.java
+--- a/src/main/java/be/florens/expandability/mixin/swimming/EntityMixin.java
++++ b/src/main/java/be/florens/expandability/mixin/swimming/EntityMixin.java
+@@ -10,7 +10,6 @@
+ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.state.BlockState;
+-import org.objectweb.asm.Opcodes;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ 
+@@ -20,12 +19,27 @@
+ 	@ModifyExpressionValue(
+ 			method = {
+ 					"updateSwimming",
+-					"isVisuallyCrawling",
+-					"canSpawnSprintParticle",
+-					"applyMovementEmissionAndPlaySound",
+-					"checkFallDamage"
++					"isVisuallyCrawling"
+ 			},
+-			require = 5,
++			require = 2,
++			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isInSwimmableLiquid()Z")
++	)
++	private boolean setInSwimmableLiquid(boolean original) {
++		return Util.shouldPlayerSwim(this, original);
++	}
++
++	@ModifyExpressionValue(
++			method = "canSpawnSprintParticle",
++			require = 1,
++			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isInLiquid()Z")
++	)
++	private boolean setInLiquidForSprintParticle(boolean original) {
++		return Util.shouldPlayerSwim(this, original);
++	}
++
++	@ModifyExpressionValue(
++			method = "applyMovementEmissionAndPlaySound",
++			require = 1,
+ 			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isInWater()Z")
+ 	)
+ 	private boolean setInWater(boolean original) {
+@@ -33,21 +47,27 @@
+ 	}
+ 
+ 	@ModifyExpressionValue(
+-			method = "canSpawnSprintParticle",
++			method = "updateSwimming",
+ 			require = 1,
+-			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isInLava()Z")
++			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isEyeInFluid(Lnet/minecraft/tags/TagKey;)Z")
+ 	)
+-	private boolean setInLava(boolean original) {
++	private boolean setCanStartSwimming(boolean original) {
+ 		return Util.shouldPlayerSwim(this, original);
+ 	}
+ 
+-	@WrapWithCondition(
+-			method = "baseTick",
++	/**
++	 * Adjust fall distance dampening when entering/falling through fluid based on PlayerSwimEvent
++	 */
++	@ModifyExpressionValue(
++			method = "updateFallDistanceAndCheckFallDamage",
+ 			require = 1,
+-			at = @At(value = "FIELD", opcode = Opcodes.PUTFIELD, target = "Lnet/minecraft/world/entity/Entity;fallDistance:D")
++			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/EntityFluidInteraction;getFallDistanceMultiplier()F")
+ 	)
+-	private boolean shouldReduceFallDamageInLava(Entity instance, double value) {
+-		return Util.shouldPlayerSwim(this, true);
++	private float modifyFallDistanceMultiplier(float original) {
++		if ((Object) this instanceof Avatar player) {
++			return Util.processEventResult(EventDispatcher.onPlayerSwim(player), 0.0F, 1.0F, original);
++		}
++		return original;
+ 	}
+ 
+ 	/**
+@@ -63,22 +83,7 @@
+ 			// Repeat the isInWater check, so we don't cancel vanilla swimming sounds
+ 			return !player.isInWater() && EventDispatcher.onPlayerSwim(player) == EventResult.SUCCESS;
+ 		}
+-        return true;
+-	}
+-
+-	/**
+-	 * Take fall damage when in water with water physics disabled
+-	 */
+-	@WrapWithCondition(
+-			method = {
+-					"move",
+-					"updateFluidInteraction"
+-			},
+-			require = 2,
+-			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;resetFallDistance()V")
+-	)
+-	private boolean shouldResetFallDistance(Entity entity) {
+-		return Util.shouldPlayerSwim(this, true);
++		return true;
+ 	}
+ 
+ 	/**
+diff --git a/src/main/java/be/florens/expandability/mixin/swimming/FallLocationMixin.java b/src/main/java/be/florens/expandability/mixin/swimming/FallLocationMixin.java
+--- a/src/main/java/be/florens/expandability/mixin/swimming/FallLocationMixin.java
++++ b/src/main/java/be/florens/expandability/mixin/swimming/FallLocationMixin.java
+@@ -2,17 +2,15 @@
+ 
+ import be.florens.expandability.Util;
+ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+-import net.minecraft.world.damagesource.FallLocation;
++import net.minecraft.world.damagesource.FellFromLocation;
+ import net.minecraft.world.entity.LivingEntity;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ 
+-@Mixin(FallLocation.class)
++@Mixin(FellFromLocation.class)
+ public abstract class FallLocationMixin {
+ 
+-    // TODO: set mixin.debug.countInjections to true in runs using build.gradle (expect = 1)
+-    // Require 0 because this is extremely unimportant, mixin is allowed to fail
+-    @ModifyExpressionValue(method = "getCurrentFallLocation", require = 0, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isInWater()Z"))
++    @ModifyExpressionValue(method = "getCurrentFellFromLocation", require = 0, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isInWater()Z"))
+     private static boolean setInWater(boolean original, LivingEntity mob) {
+         return Util.shouldPlayerSwim(mob, original);
+     }
+diff --git a/src/main/java/be/florens/expandability/mixin/swimming/LivingEntityMixin.java b/src/main/java/be/florens/expandability/mixin/swimming/LivingEntityMixin.java
+--- a/src/main/java/be/florens/expandability/mixin/swimming/LivingEntityMixin.java
++++ b/src/main/java/be/florens/expandability/mixin/swimming/LivingEntityMixin.java
+@@ -4,15 +4,21 @@
+ import be.florens.expandability.Util;
+ import be.florens.expandability.api.EventResult;
+ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
++import net.minecraft.core.Holder;
+ import net.minecraft.world.entity.Avatar;
+ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.level.Level;
++import net.minecraft.world.level.material.Fluid;
++import net.minecraft.world.level.material.Fluids;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++
++import java.util.Collections;
++import java.util.List;
+ 
+ @Mixin(LivingEntity.class)
+ public abstract class LivingEntityMixin extends Entity {
+@@ -23,29 +29,33 @@
+ 
+ 	@ModifyExpressionValue(
+ 			method = "aiStep",
+-			require = 2,
+-			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getFluidHeight(Lnet/minecraft/tags/TagKey;)D")
++			require = 1,
++			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/EntityFluidInteraction;getFluidsToJumpIn(D)Ljava/util/List;")
+ 	)
+-	private double setFluidHeight(double original) {
++	private List<Holder<Fluid>> modifyFluidsToJumpIn(List<Holder<Fluid>> original) {
+ 		if ((Object) this instanceof Avatar player) {
+ 			EventResult shouldSwim = EventDispatcher.onPlayerSwim(player);
+-			return Util.processEventResult(shouldSwim, 1D, 0D, original);
++			if (shouldSwim == EventResult.SUCCESS) {
++				return original.isEmpty() ? List.of(Fluids.WATER.builtInRegistryHolder()) : original;
++			}
++			if (shouldSwim == EventResult.FAIL) {
++				return Collections.emptyList();
++			}
+ 		}
+ 
+ 		return original;
+ 	}
+ 
+ 	@ModifyExpressionValue(
+-			method = {
+-					"travelInFluid",
+-					"aiStep",
+-					"checkFallDamage"
+-			},
+-			require = 3,
+-			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isInWater()Z")
++			method = "travelInFluid",
++			require = 1,
++			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isInLava()Z")
+ 	)
+-	private boolean setInWater(boolean original) {
+-		return Util.shouldPlayerSwim(this, original);
++	private boolean setInLavaForTravel(boolean original) {
++		if ((Object) this instanceof Avatar player && EventDispatcher.onPlayerSwim(player) == EventResult.SUCCESS) {
++			return false;
++		}
++		return original;
+ 	}
+ 
+ 	@ModifyExpressionValue(
+@@ -53,15 +63,6 @@
+ 			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isInLiquid()Z")
+ 	)
+ 	private boolean setInLiquid(boolean original) {
+-		return Util.shouldPlayerSwim(this, original);
+-	}
+-
+-	@ModifyExpressionValue(
+-			method = "aiStep",
+-			require = 2,
+-			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isInLava()Z")
+-	)
+-	private boolean setInLava(boolean original) {
+ 		return Util.shouldPlayerSwim(this, original);
+ 	}
+ 
+diff --git a/src/main/java/be/florens/expandability/mixin/swimming/client/LivingEntityRendererMixin.java b/src/main/java/be/florens/expandability/mixin/swimming/client/LivingEntityRendererMixin.java
+--- a/src/main/java/be/florens/expandability/mixin/swimming/client/LivingEntityRendererMixin.java
++++ b/src/main/java/be/florens/expandability/mixin/swimming/client/LivingEntityRendererMixin.java
+@@ -13,7 +13,7 @@
+ 	@ModifyExpressionValue(
+ 			method = "extractRenderState(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;F)V",
+ 			require = 0, // rendering only
+-			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isInWater()Z")
++			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isInSwimmableLiquid()Z")
+ 	)
+ 	private boolean setInWater(boolean original, LivingEntity entity) {
+ 		return Util.shouldPlayerSwim(entity, original);
+diff --git a/src/main/java/be/florens/expandability/mixin/swimming/client/LocalPlayerMixin.java b/src/main/java/be/florens/expandability/mixin/swimming/client/LocalPlayerMixin.java
+--- a/src/main/java/be/florens/expandability/mixin/swimming/client/LocalPlayerMixin.java
++++ b/src/main/java/be/florens/expandability/mixin/swimming/client/LocalPlayerMixin.java
+@@ -1,6 +1,5 @@
+ package be.florens.expandability.mixin.swimming.client;
+ 
+-import be.florens.expandability.EventDispatcher;
+ import be.florens.expandability.Util;
+ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+ import net.minecraft.client.player.LocalPlayer;
+@@ -13,7 +12,7 @@
+ 	@ModifyExpressionValue(
+ 			method = {"aiStep", "shouldStopSwimSprinting"},
+ 			require = 2,
+-			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isInWater()Z")
++			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isInSwimmableLiquid()Z")
+ 	)
+ 	private boolean setInWater(boolean original) {
+ 		return Util.shouldPlayerSwim(this, original);
+@@ -22,7 +21,7 @@
+ 	@ModifyExpressionValue(
+ 			method = "canStartSprinting",
+ 			require = 2,
+-			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isUnderWater()Z")
++			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isEyeInFluid(Lnet/minecraft/tags/TagKey;)Z")
+ 	)
+ 	private boolean setUnderWater(boolean original) {
+ 		return Util.shouldPlayerSwim(this, original);
+@@ -31,10 +30,9 @@
+ 	@ModifyExpressionValue(
+ 			method = "isSprintingPossible",
+ 			require = 1,
+-			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isInShallowWater()Z")
++			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isInShallowLiquid()Z")
+ 	)
+ 	private boolean setInShallowWater(boolean original) {
+-		LocalPlayer self = ((LocalPlayer) (Object) this);
+-		return Util.processEventResult(EventDispatcher.onPlayerSwim(self), false, false, original);
+-    }
++		return Util.shouldPlayerSwim(this, original);
++	}
+ }
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -21,13 +21,13 @@
+ [[dependencies.expandability]]
+ modId = "neoforge"
+ type = "required"
+-versionRange = "[26.3.0.26-beta,)"
++versionRange = "[26.4.0.32-beta,)"
+ ordering = "NONE"
+ side = "BOTH"
+ 
+ [[dependencies.expandability]]
+ modId = "minecraft"
+ type = "required"
+-versionRange = "[26.3,26.4)"
++versionRange = "[26.4,26.5)"
+ ordering = "NONE"
+ side = "BOTH"
+diff --git a/src/main/resources/expandability-common.mixins.json b/src/main/resources/expandability-common.mixins.json
+--- a/src/main/resources/expandability-common.mixins.json
++++ b/src/main/resources/expandability-common.mixins.json
+@@ -1,7 +1,7 @@
+ {
+   "required": true,
+   "package": "be.florens.expandability.mixin",
+-  "compatibilityLevel": "JAVA_17",
++  "compatibilityLevel": "JAVA_25",
+   "mixins": [
+     "fluidcollision.BlockStateBaseMixin",
+     "swimming.BubbleColumnBlockMixin",
+diff --git a/src/main/resources/expandability.mixins.json b/src/main/resources/expandability.mixins.json
+--- a/src/main/resources/expandability.mixins.json
++++ b/src/main/resources/expandability.mixins.json
+@@ -1,17 +1,12 @@
+ {
+   "required": true,
+   "package": "be.florens.expandability.mixin.forge",
+-  "compatibilityLevel": "JAVA_17",
++  "compatibilityLevel": "JAVA_25",
+   "mixins": [
+-    "swimming.EntityMixin",
+     "swimming.LivingEntityMixin"
+-  ],
+-  "client": [
+-    "swimming.client.LivingEntityRendererMixin",
+-    "swimming.client.LocalPlayerMixin"
+   ],
+   "injectors": {
+     "defaultRequire": 1
+   },
+   "minVersion": "0.8"
+-}+}

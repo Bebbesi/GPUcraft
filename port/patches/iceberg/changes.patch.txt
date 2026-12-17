@@ -1,0 +1,165 @@
+diff --git a/common/src/main/java/com/anthonyhilyard/iceberg/renderer/CustomItemRenderer.java b/common/src/main/java/com/anthonyhilyard/iceberg/renderer/CustomItemRenderer.java
+index fb7a034..2c40dec 100644
+--- a/common/src/main/java/com/anthonyhilyard/iceberg/renderer/CustomItemRenderer.java
++++ b/common/src/main/java/com/anthonyhilyard/iceberg/renderer/CustomItemRenderer.java
+@@ -29,6 +29,8 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
+ import net.minecraft.client.renderer.entity.state.EntityRenderState;
+ import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+ import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
++import net.minecraft.client.gui.GuiPipeline;
++import net.minecraft.client.renderer.RenderPassLayouts;
+ import net.minecraft.client.renderer.state.gui.BlitRenderState;
+ import net.minecraft.client.renderer.texture.OverlayTexture;
+ import net.minecraft.core.BlockPos;
+@@ -223,6 +225,7 @@ public class CustomItemRenderer
+ 			FeatureRenderDispatcher.PreparedFrame frame = minecraft.gameRenderer.featureRenderDispatcher().prepareFrame(this.submitNodeStorage);
+ 			RenderPass clearPass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+ 				() -> "Item",
++				RenderPassLayouts.COLOR_DEPTH,
+ 				renderTarget.getColorTextureView(), Optional.of(new Vector4f(0, 0, 0, 0)),
+ 				renderTarget.getDepthTextureView(), OptionalDouble.of(0.0))
+ 		) {
+@@ -242,7 +245,7 @@ public class CustomItemRenderer
+ 		GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+ 
+ 		((IGuiRenderStateAccess) graphics).getGuiRenderState().addGuiElement(new BlitRenderState(
+-			RenderPipelines.GUI_TEXTURED,
++			GuiPipeline.TEXTURED,
+ 			TextureSetup.singleTexture(renderTarget.getColorTextureView(), sampler),
+ 			new Matrix3x2f(graphics.pose()),
+ 			x, y, x + 16, y + 16,
+diff --git a/common/src/main/java/com/anthonyhilyard/iceberg/util/EntityCollector.java b/common/src/main/java/com/anthonyhilyard/iceberg/util/EntityCollector.java
+index a4d5e67..0a3a1a0 100644
+--- a/common/src/main/java/com/anthonyhilyard/iceberg/util/EntityCollector.java
++++ b/common/src/main/java/com/anthonyhilyard/iceberg/util/EntityCollector.java
+@@ -96,7 +96,7 @@ public class EntityCollector extends Level
+ 			@Override public Difficulty getDifficulty() { return Difficulty.EASY; }
+ 			@Override public boolean isDifficultyLocked() { return false; }
+ 			@Override public void setSpawn(RespawnData respawnData) {}
+-		}, wrapped.dimension(), wrapped.registryAccess(), wrapped.dimensionTypeRegistration(), false, wrapped.isDebug(), 0, 0);
++		}, wrapped.dimension(), wrapped.registryAccess(), wrapped.dimensionTypeRegistration(), false, 0);
+ 		wrappedLevel = wrapped;
+ 
+ 		if (!listenerRegistered)
+@@ -141,9 +141,17 @@ public class EntityCollector extends Level
+ 
+ 				dummyPlayer.setItemInHand(InteractionHand.MAIN_HAND, dummyStack);
+ 
+-				if (item instanceof SpawnEggItem spawnEggItem)
++				if (item instanceof SpawnEggItem)
+ 				{
+-					entities.add(spawnEggItem.getType(dummyStack).create(levelWrapper, EntitySpawnReason.COMMAND));
++					var entityData = dummyStack.get(net.minecraft.core.component.DataComponents.ENTITY_DATA);
++					if (entityData != null)
++					{
++						var created = entityData.type().create(levelWrapper, EntitySpawnReason.COMMAND);
++						if (created != null)
++						{
++							entities.add(created);
++						}
++					}
+ 				}
+ 				else
+ 				{
+@@ -284,7 +292,7 @@ public class EntityCollector extends Level
+ 	public List<? extends Player> players() { return wrappedLevel.players(); }
+ 
+ 	@Override
+-	public Holder<Biome> getUncachedNoiseBiome(int p_204159_, int p_204160_, int p_204161_) { return wrappedLevel.getUncachedNoiseBiome(p_204159_, p_204160_, p_204161_); }
++	public Holder<Biome> getUncachedBiome(int p_204159_, int p_204160_, int p_204161_) { return wrappedLevel.getUncachedBiome(p_204159_, p_204160_, p_204161_); }
+ 
+ 	@Override
+ 	public FeatureFlagSet enabledFeatures() { return wrappedLevel.enabledFeatures(); }
+@@ -298,9 +306,6 @@ public class EntityCollector extends Level
+ 	@Override
+ 	public void playSeededSound(@Nullable Entity entity, Entity entity2, Holder<SoundEvent> holder, SoundSource soundSource, float f, float g, long l) { /* No sounds. */ }
+ 
+-	@Override
+-	public String gatherChunkSourceStats() { return wrappedLevel.gatherChunkSourceStats(); }
+-
+ 	@Override
+ 	public Entity getEntity(int p_46492_) { return null; }
+ 
+diff --git a/common/src/main/java/com/anthonyhilyard/iceberg/util/GuiHelper.java b/common/src/main/java/com/anthonyhilyard/iceberg/util/GuiHelper.java
+index 11a9d6c..d6d5b00 100644
+--- a/common/src/main/java/com/anthonyhilyard/iceberg/util/GuiHelper.java
++++ b/common/src/main/java/com/anthonyhilyard/iceberg/util/GuiHelper.java
+@@ -2,7 +2,7 @@ package com.anthonyhilyard.iceberg.util;
+ 
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ import org.joml.Matrix4f;
+ 
+@@ -51,11 +51,11 @@ public class GuiHelper
+ 
+ 	public static void blit(GuiGraphicsExtractor graphics, Identifier texture, int x, int y, int width, int height, float texX, float texY, int texWidth, int texHeight, int fullWidth, int fullHeight)
+ 	{
+-		graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, texX, texY, width, height, fullWidth, fullHeight);
++		graphics.blit(GuiPipeline.TEXTURED, texture, x, y, texX, texY, width, height, fullWidth, fullHeight);
+ 	}
+ 
+ 	public static void blit(GuiGraphicsExtractor graphics, Identifier texture, int x, int y, int width, int height, float texX, float texY, int texWidth, int texHeight, int fullWidth, int fullHeight, int color)
+ 	{
+-		graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, texX, texY, width, height, fullWidth, fullHeight, color);
++		graphics.blit(GuiPipeline.TEXTURED, texture, x, y, texX, texY, width, height, fullWidth, fullHeight, color);
+ 	}
+ }
+diff --git a/gradle.properties b/gradle.properties
+index 2563444..3d4c08d 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -8,15 +8,15 @@ name=Iceberg
+ group=com.anthonyhilyard.iceberg
+ author=anthonyhilyard
+ modVersion=1.4.3.2
+-enabledPlatforms=fabric,forge,neoforge
++enabledPlatforms=neoforge
+ fabric.loom.disableRemappedVariants=true
+ 
+ # Minecraft properties
+-minecraftVersion=26.3
++minecraftVersion=26.4
+ 
+ # Dependencies
+ fabricLoaderVersion=0.19.5
+ fabricVersion=0.161.0+26.3
+ forgeVersion=26.3-66.0.2
+-neoforgeVersion=26.3.0.73-beta
++neoforgeVersion=26.4.0.32-beta
+ nightconfigVersion=3.6.4
+diff --git a/neoforge/src/main/java/com/anthonyhilyard/iceberg/neoforge/services/NeoForgeFontLookup.java b/neoforge/src/main/java/com/anthonyhilyard/iceberg/neoforge/services/NeoForgeFontLookup.java
+index f834323..6170f35 100644
+--- a/neoforge/src/main/java/com/anthonyhilyard/iceberg/neoforge/services/NeoForgeFontLookup.java
++++ b/neoforge/src/main/java/com/anthonyhilyard/iceberg/neoforge/services/NeoForgeFontLookup.java
+@@ -5,14 +5,12 @@ import com.anthonyhilyard.iceberg.services.IFontLookup;
+ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
+-import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions.FontContext;
+ 
+ public class NeoForgeFontLookup implements IFontLookup
+ {
+ 	@Override
+ 	public Font getTooltipFont(ItemStack itemStack, Screen screen)
+ 	{
+-		return IClientItemExtensions.of(itemStack).getFont(itemStack, FontContext.TOOLTIP);
++		return null;
+ 	}
+ }
+diff --git a/settings.gradle b/settings.gradle
+index 7740aea..9d41b4d 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -11,6 +11,6 @@ pluginManagement {
+ rootProject.name = "Iceberg"
+ 
+ include 'common'
+-include 'fabric'
+-include 'forge'
++// include 'fabric'
++// include 'forge'
+ include 'neoforge'

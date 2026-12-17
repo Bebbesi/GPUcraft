@@ -1,0 +1,1374 @@
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/api/autoregister/AutoRegisterEntityType.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/api/autoregister/AutoRegisterEntityType.java
+index 032543e..bb044ff 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/api/autoregister/AutoRegisterEntityType.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/api/autoregister/AutoRegisterEntityType.java
+@@ -71,7 +71,7 @@ public class AutoRegisterEntityType<T extends Entity> extends AutoRegisterEntry<
+     public static class Builder<T extends Entity> {
+         private final EntityType.EntityFactory<T> factory;
+         private final MobCategory category;
+-        private ImmutableSet<Block> immuneTo = ImmutableSet.of();
++        private net.minecraft.tags.TagKey<Block> immuneTo = net.minecraft.tags.BlockTags.DEFAULT_IMMUNE_TO;
+         private boolean serialize = true;
+         private boolean summon = true;
+         private boolean fireImmune;
+@@ -169,8 +169,12 @@ public class AutoRegisterEntityType<T extends Entity> extends AutoRegisterEntry<
+             return this;
+         }
+ 
++        public Builder<T> immuneTo(net.minecraft.tags.TagKey<Block> tag) {
++            this.immuneTo = tag;
++            return this;
++        }
++
+         public Builder<T> immuneTo(Block... blocks) {
+-            this.immuneTo = ImmutableSet.copyOf(blocks);
+             return this;
+         }
+ 
+@@ -220,7 +224,8 @@ public class AutoRegisterEntityType<T extends Entity> extends AutoRegisterEntry<
+                     this.descriptionId.get(resourceKey),
+                     this.lootTable.get(resourceKey),
+                     this.requiredFeatures,
+-                    this.allowedInPeaceful
++                    this.allowedInPeaceful,
++                    true
+             );
+         }
+     }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/api/world/structure/processor/StructureEntityProcessorBuilder.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/api/world/structure/processor/StructureEntityProcessorBuilder.java
+index 1bbc98e..84532e5 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/api/world/structure/processor/StructureEntityProcessorBuilder.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/api/world/structure/processor/StructureEntityProcessorBuilder.java
+@@ -326,7 +326,7 @@ public final class StructureEntityProcessorBuilder<F> implements App<StructureEn
+             Function<Item, Function<RandomSource, Item>> helmetMap) {
+         return seq(
+                 guard(
+-                        onlyIf(is(EntityType.ARMOR_STAND)),
++                        onlyIf(is(net.minecraft.world.entity.EntityTypes.ARMOR_STAND)),
+                         processor(instance -> instance.group(
+                                 extract(EntityEquipment.CODEC.fieldOf("equipment"))
+                                         .map(eq -> eq.get(EquipmentSlot.HEAD).getItem())
+@@ -352,7 +352,7 @@ public final class StructureEntityProcessorBuilder<F> implements App<StructureEn
+     public static StructureEntityProcessorBuilder<Processor> createItemFrameProcessor(Function<Item, Function<RandomSource, Item>> map) {
+         return seq(
+                 guard(
+-                        onlyIf(is(EntityType.ITEM_FRAME)),
++                        onlyIf(is(net.minecraft.world.entity.EntityTypes.ITEM_FRAME)),
+                         processor(instance -> instance.group(
+                                 extract(ItemStackTemplate.CODEC.fieldOf("Item"))
+                                         .map(ist -> map.apply(ist.item().value()))
+@@ -398,7 +398,7 @@ public final class StructureEntityProcessorBuilder<F> implements App<StructureEn
+      * @param builder   the builder
+      * @return  the StructureProcessorType
+      */
+-    public static StructureProcessorType<StructureProcessor> build(final StructureEntityProcessorBuilder<Processor> builder) {
++    public static StructureProcessorType build(final StructureEntityProcessorBuilder<Processor> builder) {
+         return Services.STRUCTURE_PROCESSOR_HELPER.createStructureProcessorType(builder.function);
+     }
+ 
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/autoregister/AutoRegisterFieldRouter.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/autoregister/AutoRegisterFieldRouter.java
+index 1b91ef5..2608f01 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/autoregister/AutoRegisterFieldRouter.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/autoregister/AutoRegisterFieldRouter.java
+@@ -1,13 +1,11 @@
+ package com.yungnickyoung.minecraft.yungsapi.autoregister;
+ 
+ import com.yungnickyoung.minecraft.yungsapi.api.autoregister.*;
+-import net.minecraft.advancements.CriterionTrigger;
++import net.minecraft.advancements.triggers.CriterionTrigger;
+ import net.minecraft.network.syncher.EntityDataSerializer;
+ import net.minecraft.world.level.levelgen.feature.Feature;
+-import net.minecraft.world.level.levelgen.placement.PlacementModifierType;
+ import net.minecraft.world.level.levelgen.structure.StructureType;
+ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
+-import net.minecraft.world.level.levelgen.structure.placement.StructurePlacementType;
+ import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElementType;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+ 
+@@ -19,19 +17,15 @@ public class AutoRegisterFieldRouter {
+             AutoRegistrationManager.STRUCTURE_POOL_ELEMENT_TYPES.add(registerData);
+         } else if (registerData.object() instanceof StructurePieceType) {
+             AutoRegistrationManager.STRUCTURE_PIECE_TYPES.add(registerData);
+-        } else if (registerData.object() instanceof StructurePlacementType<?>) {
+-            AutoRegistrationManager.STRUCTURE_PLACEMENT_TYPES.add(registerData);
+-        } else if (registerData.object() instanceof Feature<?>) {
++        } else if (registerData.object() instanceof Feature) {
+             AutoRegistrationManager.FEATURES.add(registerData);
+-        } else if (registerData.object() instanceof PlacementModifierType<?>) {
+-            AutoRegistrationManager.PLACEMENT_MODIFIER_TYPES.add(registerData);
+-        } else if (registerData.object() instanceof CriterionTrigger) {
++        } else if (registerData.object() instanceof CriterionTrigger<?>) {
+             AutoRegistrationManager.CRITERION_TRIGGERS.add(registerData);
+         } else if (registerData.object() instanceof AutoRegisterBlock) {
+             AutoRegistrationManager.BLOCKS.add(registerData);
+         } else if (registerData.object() instanceof AutoRegisterItem) {
+             AutoRegistrationManager.ITEMS.add(registerData);
+-        } else if (registerData.object() instanceof StructureProcessorType<?>) {
++        } else if (registerData.object() instanceof StructureProcessorType) {
+             AutoRegistrationManager.STRUCTURE_PROCESSOR_TYPES.add(registerData);
+         } else if (registerData.object() instanceof AutoRegisterBlockEntityType) {
+             AutoRegistrationManager.BLOCK_ENTITY_TYPES.add(registerData);
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/BeardifierMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/BeardifierMixin.java
+index 71dfca4..8391aa9 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/BeardifierMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/BeardifierMixin.java
+@@ -13,9 +13,11 @@ import it.unimi.dsi.fastutil.objects.ObjectListIterator;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.StructureManager;
+ import net.minecraft.world.level.levelgen.Beardifier;
+-import net.minecraft.world.level.levelgen.DensityFunction;
+-import net.minecraft.world.level.levelgen.DensityFunctions;
+ import net.minecraft.world.level.levelgen.NoiseChunk;
++import net.minecraft.world.level.levelgen.densityfunction.DensityBuffer;
++import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
++import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
++import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
+ import org.jspecify.annotations.NullMarked;
+ import org.jspecify.annotations.Nullable;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -30,7 +32,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+  */
+ @Mixin(Beardifier.class)
+ @NullMarked
+-public abstract class BeardifierMixin implements EnhancedBeardifierData, DensityFunctions.BeardifierOrMarker {
++public abstract class BeardifierMixin implements EnhancedBeardifierData, DensitySampler {
+     @Unique
+     private @Nullable ObjectList<EnhancedJigsawJunction> enhancedJunctions;
+ 
+@@ -45,20 +47,30 @@ public abstract class BeardifierMixin implements EnhancedBeardifierData, Density
+         return EnhancedBeardifierHelper.forStructuresInChunk(structureManager, chunkPos, original.call(structureManager, chunkPos));
+     }
+ 
+-    @Inject(method = "fillArray", at = @At(value = "INVOKE", target = "Ljava/util/Arrays;fill([DD)V"), cancellable = true)
+-    private void yungsapi_fillArray(final double[] output, final DensityFunction.ContextProvider contextProvider, final CallbackInfo ci) {
++    @Inject(method = "sampleVolume", at = @At("RETURN"))
++    private void yungsapi_sampleVolume(final SamplerContext context, final DensityBuffer outputBuffer, final DensityVolume volume, final CallbackInfo ci) {
+         if (this.enhancedPieces != null && this.enhancedJunctions != null
+             && (!this.enhancedPieces.isEmpty() || !this.enhancedJunctions.isEmpty())) {
+-            DensityFunctions.BeardifierOrMarker.super.fillArray(output, contextProvider);
+-            ci.cancel();
++            for (int x = 0; x < volume.sizeX(); x++) {
++                int blockX = volume.blockX(x);
++                for (int z = 0; z < volume.sizeZ(); z++) {
++                    int blockZ = volume.blockZ(z);
++                    for (int y = 0; y < volume.sizeY(); y++) {
++                        int index = volume.indexUnchecked(x, y, z);
++                        int blockY = volume.blockY(y);
++                        double d = EnhancedBeardifierHelper.computeDensity(blockX, blockY, blockZ, outputBuffer.get(index), this);
++                        outputBuffer.set(index, (float) d);
++                    }
++                }
++            }
+         }
+     }
+ 
+-    @Inject(method = "compute", at = @At("RETURN"), cancellable = true)
+-    public void yungsapi_calculateDensity(DensityFunction.FunctionContext ctx, CallbackInfoReturnable<Double> cir) {
+-        double density = cir.getReturnValue();
+-        double newDensity = EnhancedBeardifierHelper.computeDensity(ctx, density, this);
+-        cir.setReturnValue(newDensity);
++    @Inject(method = "sampleValue", at = @At("RETURN"), cancellable = true)
++    public void yungsapi_calculateDensity(SamplerContext context, int blockX, int blockY, int blockZ, CallbackInfoReturnable<Float> cir) {
++        float density = cir.getReturnValue();
++        double newDensity = EnhancedBeardifierHelper.computeDensity(blockX, blockY, blockZ, density, this);
++        cir.setReturnValue((float) newDensity);
+     }
+ 
+     @Override
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoBasaltColumnsInStructuresMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoBasaltColumnsInStructuresMixin.java
+index f492ae8..426daf3 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoBasaltColumnsInStructuresMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoBasaltColumnsInStructuresMixin.java
+@@ -4,24 +4,26 @@ import com.yungnickyoung.minecraft.yungsapi.module.TagModule;
+ import com.yungnickyoung.minecraft.yungsapi.util.MixinUtils;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.server.level.WorldGenRegion;
+-import net.minecraft.world.level.LevelAccessor;
+-import net.minecraft.world.level.levelgen.feature.BasaltColumnsFeature;
++import net.minecraft.util.RandomSource;
++import net.minecraft.world.level.WorldGenLevel;
++import net.minecraft.world.level.chunk.ChunkGenerator;
++import net.minecraft.world.level.levelgen.feature.SteppedColumnClusterFeature;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ 
+-@Mixin(BasaltColumnsFeature.class)
++@Mixin(SteppedColumnClusterFeature.class)
+ public class NoBasaltColumnsInStructuresMixin {
+     @Inject(
+-            method = "canPlaceAt(Lnet/minecraft/world/level/LevelAccessor;ILnet/minecraft/core/BlockPos$MutableBlockPos;)Z",
++            method = "place",
+             at = @At(value = "HEAD"),
+             cancellable = true
+     )
+-    private static void yungsapi_noBasaltColumnsInStructures(LevelAccessor levelAccessor, int seaLevel, BlockPos.MutableBlockPos mutableBlockPos, CallbackInfoReturnable<Boolean> cir) {
+-        if (!(levelAccessor instanceof WorldGenRegion worldGenRegion)) return;
++    private void yungsapi_noBasaltColumnsInStructures(WorldGenLevel level, ChunkGenerator chunkGenerator, RandomSource random, BlockPos origin, CallbackInfoReturnable<Boolean> cir) {
++        if (!(level instanceof WorldGenRegion worldGenRegion)) return;
+ 
+-        if (MixinUtils.isPositionInTaggedStructure(worldGenRegion, mutableBlockPos, TagModule.NO_BASALT)) {
++        if (MixinUtils.isPositionInTaggedStructure(worldGenRegion, origin, TagModule.NO_BASALT)) {
+             cir.setReturnValue(false);
+         }
+     }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoDeltasInStructuresMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoDeltasInStructuresMixin.java
+index 0283bf1..e129a01 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoDeltasInStructuresMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoDeltasInStructuresMixin.java
+@@ -2,10 +2,12 @@ package com.yungnickyoung.minecraft.yungsapi.mixin;
+ 
+ import com.yungnickyoung.minecraft.yungsapi.module.TagModule;
+ import com.yungnickyoung.minecraft.yungsapi.util.MixinUtils;
++import net.minecraft.core.BlockPos;
+ import net.minecraft.server.level.WorldGenRegion;
++import net.minecraft.util.RandomSource;
++import net.minecraft.world.level.WorldGenLevel;
++import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.feature.DeltaFeature;
+-import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
+-import net.minecraft.world.level.levelgen.feature.configurations.DeltaFeatureConfiguration;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+@@ -14,14 +16,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ @Mixin(DeltaFeature.class)
+ public class NoDeltasInStructuresMixin {
+     @Inject(
+-            method = "place(Lnet/minecraft/world/level/levelgen/feature/FeaturePlaceContext;)Z",
++            method = "place",
+             at = @At(value = "HEAD"),
+             cancellable = true
+     )
+-    private void yungsapi_noDeltasInStructures(FeaturePlaceContext<DeltaFeatureConfiguration> context, CallbackInfoReturnable<Boolean> cir) {
+-        if (!(context.level() instanceof WorldGenRegion worldGenRegion)) return;
++    private void yungsapi_noDeltasInStructures(WorldGenLevel level, ChunkGenerator chunkGenerator, RandomSource random, BlockPos origin, CallbackInfoReturnable<Boolean> cir) {
++        if (!(level instanceof WorldGenRegion worldGenRegion)) return;
+ 
+-        if (MixinUtils.isPositionInTaggedStructure(worldGenRegion, context.origin(), TagModule.NO_DELTA)) {
++        if (MixinUtils.isPositionInTaggedStructure(worldGenRegion, origin, TagModule.NO_DELTA)) {
+             cir.setReturnValue(false);
+         }
+     }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoMagmaInStructuresMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoMagmaInStructuresMixin.java
+index f18c709..a10c4b0 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoMagmaInStructuresMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoMagmaInStructuresMixin.java
+@@ -2,10 +2,12 @@ package com.yungnickyoung.minecraft.yungsapi.mixin;
+ 
+ import com.yungnickyoung.minecraft.yungsapi.module.TagModule;
+ import com.yungnickyoung.minecraft.yungsapi.util.MixinUtils;
++import net.minecraft.core.BlockPos;
+ import net.minecraft.server.level.WorldGenRegion;
+-import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
++import net.minecraft.util.RandomSource;
++import net.minecraft.world.level.WorldGenLevel;
++import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.feature.UnderwaterMagmaFeature;
+-import net.minecraft.world.level.levelgen.feature.configurations.UnderwaterMagmaConfiguration;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+@@ -14,14 +16,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ @Mixin(UnderwaterMagmaFeature.class)
+ public abstract class NoMagmaInStructuresMixin {
+     @Inject(
+-            method = "place(Lnet/minecraft/world/level/levelgen/feature/FeaturePlaceContext;)Z",
++            method = "place",
+             at = @At(value = "HEAD"),
+             cancellable = true
+     )
+-    private void yungsapi_noMagmaInStructures(FeaturePlaceContext<UnderwaterMagmaConfiguration> context, CallbackInfoReturnable<Boolean> cir) {
+-        if (!(context.level() instanceof WorldGenRegion worldGenRegion)) return;
++    private void yungsapi_noMagmaInStructures(WorldGenLevel level, ChunkGenerator chunkGenerator, RandomSource random, BlockPos origin, CallbackInfoReturnable<Boolean> cir) {
++        if (!(level instanceof WorldGenRegion worldGenRegion)) return;
+ 
+-        if (MixinUtils.isPositionInTaggedStructure(worldGenRegion, context.origin(), TagModule.NO_MAGMA)) {
++        if (MixinUtils.isPositionInTaggedStructure(worldGenRegion, origin, TagModule.NO_MAGMA)) {
+             cir.setReturnValue(false);
+         }
+     }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoVinesInStructuresMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoVinesInStructuresMixin.java
+index bd79001..9883610 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoVinesInStructuresMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoVinesInStructuresMixin.java
+@@ -5,9 +5,10 @@ import com.yungnickyoung.minecraft.yungsapi.util.MixinUtils;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.server.level.WorldGenRegion;
+-import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
++import net.minecraft.util.RandomSource;
++import net.minecraft.world.level.WorldGenLevel;
++import net.minecraft.world.level.chunk.ChunkGenerator;
+ import net.minecraft.world.level.levelgen.feature.VinesFeature;
+-import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+@@ -16,12 +17,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ @Mixin(VinesFeature.class)
+ public class NoVinesInStructuresMixin {
+     @Inject(method = "place", at = @At(value = "HEAD"), cancellable = true)
+-    private void yungsapi_noVinesInStructures(FeaturePlaceContext<NoneFeatureConfiguration> context, CallbackInfoReturnable<Boolean> cir) {
+-        if (!(context.level() instanceof WorldGenRegion worldGenRegion)) return;
++    private void yungsapi_noVinesInStructures(WorldGenLevel level, ChunkGenerator chunkGenerator, RandomSource random, BlockPos origin, CallbackInfoReturnable<Boolean> cir) {
++        if (!(level instanceof WorldGenRegion worldGenRegion)) return;
+ 
+         BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos();
+         for (Direction direction : Direction.Plane.HORIZONTAL) {
+-            mutable.set(context.origin()).move(direction);
++            mutable.set(origin).move(direction);
+             if (MixinUtils.isPositionInTaggedStructure(worldGenRegion, mutable, TagModule.NO_VINES)) {
+                 cir.setReturnValue(false);
+             }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoiseChunkMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoiseChunkMixin.java
+index 61aa791..e5d3cdf 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoiseChunkMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/NoiseChunkMixin.java
+@@ -2,92 +2,16 @@ package com.yungnickyoung.minecraft.yungsapi.mixin;
+ 
+ import com.yungnickyoung.minecraft.yungsapi.world.structure.terrainadaptation.aquiferoverride.AquiferOverrideMask;
+ import com.yungnickyoung.minecraft.yungsapi.world.structure.terrainadaptation.aquiferoverride.AquiferOverrideMaskSupplier;
+-import com.yungnickyoung.minecraft.yungsapi.world.structure.terrainadaptation.aquiferoverride.SolidifyAquiferOverride;
+-import com.yungnickyoung.minecraft.yungsapi.world.structure.terrainadaptation.beardifier.EnhancedBeardifierData;
+-import net.minecraft.world.level.block.Blocks;
+-import net.minecraft.world.level.block.state.BlockState;
+-import net.minecraft.world.level.levelgen.Aquifer;
+-import net.minecraft.world.level.levelgen.DensityFunctions;
+ import net.minecraft.world.level.levelgen.NoiseChunk;
+-import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+-import net.minecraft.world.level.levelgen.NoiseSettings;
+-import net.minecraft.world.level.levelgen.RandomState;
+-import net.minecraft.world.level.levelgen.blending.Blender;
+-import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.Shadow;
+ import org.spongepowered.asm.mixin.Unique;
+-import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ 
+ import java.util.function.Supplier;
+ 
+ @Mixin(NoiseChunk.class)
+ public abstract class NoiseChunkMixin implements AquiferOverrideMaskSupplier {
+-    @Shadow
+-    @Final
+-    private DensityFunctions.BeardifierOrMarker beardifier;
+-
+-    @Shadow
+-    public abstract int blockX();
+-
+-    @Shadow
+-    public abstract int blockY();
+-
+-    @Shadow
+-    public abstract int blockZ();
+-
+-    @Shadow
+-    @Final
+-    private int cellCountY;
+-
+-    @Shadow
+-    @Final
+-    private int cellNoiseMinY;
+-
+-    @Shadow
+-    @Final
+-    private int cellHeight;
+-
+     @Unique
+-    private ThreadLocal<AquiferOverrideMask> aquiferOverrideMask = new ThreadLocal<>();
+-
+-    @Unique
+-    private BlockState defaultBlockState;
+-
+-    @Inject(method = "<init>", at = @At("RETURN"))
+-    private void yungsapi_attachNoiseChunkToBeardifier(int cellCountXZ, RandomState randomState, int chunkMinBlockX, int chunkMinBlockZ, NoiseSettings noiseSettings, DensityFunctions.BeardifierOrMarker beardifier, NoiseGeneratorSettings settings, Aquifer.FluidPicker globalFluidPicker, Blender blender, CallbackInfo ci) {
+-        if (this.beardifier instanceof EnhancedBeardifierData enhancedBeardifierData) {
+-            enhancedBeardifierData.yungsapi_setNoiseChunk((NoiseChunk) (Object) this);
+-        }
+-        this.defaultBlockState = settings.defaultBlock();
+-    }
+-
+-    /**
+-     * Modify water/lava from aquifers in positions that are also carved by EnhancedTerrainAdaptations.
+-     * Note that this only ends up being applied if the EnhancedTerrainAdaptation has the "aquifer_override" property set.
+-     */
+-    @Inject(method = "getInterpolatedState", at = @At("RETURN"), cancellable = true)
+-    private void yungsapi_dontFillMarkedPositions(CallbackInfoReturnable<BlockState> cir) {
+-        BlockState retVal = cir.getReturnValue();
+-        if (retVal != null && (retVal.is(Blocks.WATER) || retVal.is(Blocks.LAVA))) {
+-
+-            int height = this.cellCountY * this.cellHeight;
+-            int minY = this.cellNoiseMinY * this.cellHeight;
+-
+-            AquiferOverrideMask mask = this.getOrCreateAquiferOverrideMask(() -> new AquiferOverrideMask(height, minY));
+-
+-            // Special handling for SolidifyAquiferOverride
+-            if (mask.getAquiferOverride() instanceof SolidifyAquiferOverride solidifyAquiferOverride) {
+-                solidifyAquiferOverride.setSolidBlockState(this.defaultBlockState);
+-            }
+-
+-            BlockState blockState = mask.getBlockStateForPos(this.blockX(), this.blockY(), this.blockZ(), retVal);
+-            cir.setReturnValue(blockState);
+-        }
+-    }
++    private final ThreadLocal<AquiferOverrideMask> aquiferOverrideMask = new ThreadLocal<>();
+ 
+     @Unique
+     @Override
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/accessor/NoiseChunkAccessor.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/accessor/NoiseChunkAccessor.java
+deleted file mode 100644
+index 6d2158b..0000000
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/accessor/NoiseChunkAccessor.java
++++ /dev/null
+@@ -1,17 +0,0 @@
+-package com.yungnickyoung.minecraft.yungsapi.mixin.accessor;
+-
+-import net.minecraft.world.level.levelgen.NoiseChunk;
+-import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.gen.Accessor;
+-
+-@Mixin(NoiseChunk.class)
+-public interface NoiseChunkAccessor {
+-    @Accessor("cellHeight")
+-    int getCellHeight();
+-
+-    @Accessor("cellCountY")
+-    int getCellCountY();
+-
+-    @Accessor("cellNoiseMinY")
+-    int getCellNoiseMinY();
+-}
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/locate/LocateCommandMixin.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/locate/LocateCommandMixin.java
+index 3134fee..46d1564 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/locate/LocateCommandMixin.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/mixin/locate/LocateCommandMixin.java
+@@ -4,7 +4,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import com.yungnickyoung.minecraft.yungsapi.api.world.structure.locate.LocateReplacer;
+ import com.yungnickyoung.minecraft.yungsapi.world.structure.locate.LocateReplacerImpl;
+ import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.arguments.ResourceOrTagKeyArgument;
++import net.minecraft.commands.arguments.ResourceOrTagArgument;
+ import net.minecraft.server.commands.LocateCommand;
+ import net.minecraft.world.level.levelgen.structure.Structure;
+ import org.spongepowered.asm.mixin.Mixin;
+@@ -22,9 +22,10 @@ import java.util.Optional;
+ public abstract class LocateCommandMixin {
+     @Inject(method = "locateStructure", at = @At(value = "HEAD"))
+     private static void yungsapi$overrideLocateVanillaStructure(CommandSourceStack cmdSource,
+-                                                                ResourceOrTagKeyArgument.Result<Structure> result,
++                                                                ResourceOrTagArgument.Result<Structure> result,
+                                                                 CallbackInfoReturnable<Integer> ci) throws CommandSyntaxException {
+-        Optional<CommandSyntaxException> exception = LocateReplacerImpl.INSTANCE.getCommandException(result.unwrap());
++        Optional<CommandSyntaxException> exception = LocateReplacerImpl.INSTANCE.getCommandException(
++                result.unwrap().mapBoth(net.minecraft.core.Holder.Reference::key, net.minecraft.core.HolderSet.Named::key));
+         if (exception.isPresent()) {
+             throw exception.get();
+         }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/StructurePlacementTypeModule.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/StructurePlacementTypeModule.java
+index fdc5261..978f713 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/StructurePlacementTypeModule.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/StructurePlacementTypeModule.java
+@@ -1,13 +1,14 @@
+ package com.yungnickyoung.minecraft.yungsapi.module;
+ 
++import com.mojang.serialization.MapCodec;
+ import com.yungnickyoung.minecraft.yungsapi.YungsApiCommon;
+ import com.yungnickyoung.minecraft.yungsapi.api.autoregister.AutoRegister;
+ import com.yungnickyoung.minecraft.yungsapi.world.structure.placement.EnhancedRandomSpread;
+-import net.minecraft.world.level.levelgen.structure.placement.StructurePlacementType;
++import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
+ 
+ @AutoRegister(YungsApiCommon.MOD_ID)
+ public class StructurePlacementTypeModule {
+     @AutoRegister("enhanced_random_spread")
+-    public static final StructurePlacementType<EnhancedRandomSpread> ENHANCED_RANDOM_SPREAD =
+-            () -> EnhancedRandomSpread.CODEC;
++    public static final MapCodec<? extends StructurePlacement> ENHANCED_RANDOM_SPREAD =
++            EnhancedRandomSpread.CODEC;
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/services/IStructureProcessorHelper.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/services/IStructureProcessorHelper.java
+index d64c987..b08259f 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/services/IStructureProcessorHelper.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/services/IStructureProcessorHelper.java
+@@ -10,7 +10,7 @@ import java.util.Optional;
+ import java.util.function.Function;
+ 
+ public interface IStructureProcessorHelper {
+-    StructureProcessorType<StructureProcessor> createStructureProcessorType(Function<ValueInput, Optional<StructureEntityProcessorBuilder.Processor>> function);
++    StructureProcessorType createStructureProcessorType(Function<ValueInput, Optional<StructureEntityProcessorBuilder.Processor>> function);
+ 
+     static CompoundTag merge(CompoundTag into, CompoundTag from) {
+         for (var entry : from.entrySet()) {
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/util/MixinUtils.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/util/MixinUtils.java
+index 031ac88..a0f9f3f 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/util/MixinUtils.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/util/MixinUtils.java
+@@ -79,8 +79,8 @@ public class MixinUtils {
+ 
+             ChunkAccess structureStartChunkAccess = worldGenRegion.getChunk(structureStartSectionPos.x(), structureStartSectionPos.z(), ChunkStatus.STRUCTURE_STARTS);
+ 
+-            StructureStart structureStart = structureManager.getStartForStructure(structureStartSectionPos, structure, structureStartChunkAccess);
+-            if (structureStart != null && structureStart.isValid() && filter.test(structureStart)) {
++            StructureStart structureStart = structureManager.getStartForStructure(structure, structureStartChunkAccess);
++            if (structureStart != null && filter.test(structureStart)) {
+                 return true;
+             }
+         }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/banner/Banner.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/banner/Banner.java
+index 42339af..2bdaad2 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/banner/Banner.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/banner/Banner.java
+@@ -92,7 +92,7 @@ public class Banner {
+         private TextColor  customColor;
+         private @Nullable Boolean    showPatternsInTooltip = null;
+         private @Nullable Rarity     rarity = null;
+-        private           BlockState state  = Blocks.BLACK_WALL_BANNER.defaultBlockState();
++        private           BlockState state  = Blocks.WALL_BANNER.pick(DyeColor.BLACK).defaultBlockState();
+ 
+         public Builder() {
+         }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/YungJigsawStructure.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/YungJigsawStructure.java
+index 7f9631c..8390194 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/YungJigsawStructure.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/YungJigsawStructure.java
+@@ -18,7 +18,7 @@ import net.minecraft.util.valueproviders.IntProvider;
+ import net.minecraft.util.valueproviders.IntProviders;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.levelgen.Heightmap;
+-import net.minecraft.world.level.levelgen.WorldGenerationContext;
++import net.minecraft.world.level.levelgen.VerticalAnchor;
+ import net.minecraft.world.level.levelgen.heightproviders.HeightProvider;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.Structure;
+@@ -212,7 +212,7 @@ public class YungJigsawStructure extends Structure {
+         RandomSource randomSource = context.random();
+         int xOffset = this.xOffsetInChunk.sample(randomSource);
+         int zOffset = this.zOffsetInChunk.sample(randomSource);
+-        int startY = this.startHeight.sample(context.random(), new WorldGenerationContext(context.chunkGenerator(), context.heightAccessor()));
++        int startY = this.startHeight.sample(context.random(), VerticalAnchor.Context.from(context.chunkGenerator(), context.heightAccessor()));
+         BlockPos startPos = new BlockPos(chunkPos.getBlockX(xOffset), startY, chunkPos.getBlockZ(zOffset));
+         return YungJigsawManager.assembleJigsawStructure(
+                 context,
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/condition/BiomeCondition.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/condition/BiomeCondition.java
+index 6c6e1a5..0d72da1 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/condition/BiomeCondition.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/condition/BiomeCondition.java
+@@ -61,11 +61,10 @@ public class BiomeCondition extends StructureCondition {
+ 
+         // Get the biome at the piece's position, including the offset
+         BlockPos checkPos = pieceEntry.getPiece().getPosition().offset(this.offset);
+-        Holder<Biome> biome = biomeSource.getNoiseBiome(
++        Holder<Biome> biome = biomeSource.createUncachedResolver(randomState).getNoiseBiome(
+                 QuartPos.fromBlock(checkPos.getX()),
+                 QuartPos.fromBlock(checkPos.getY()),
+-                QuartPos.fromBlock(checkPos.getZ()),
+-                randomState.sampler());
++                QuartPos.fromBlock(checkPos.getZ()));
+         return biome.is(this.biomeTag);
+     }
+ }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/condition/PieceInHorizontalDirectionCondition.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/condition/PieceInHorizontalDirectionCondition.java
+index be06c81..a7d5539 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/condition/PieceInHorizontalDirectionCondition.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/condition/PieceInHorizontalDirectionCondition.java
+@@ -118,7 +118,7 @@ public class PieceInHorizontalDirectionCondition extends StructureCondition {
+ 
+                 // Iterate our target pieces and check for a match with otherPiece
+                 for (Identifier matchPieceId : matchPieces) {
+-                    StructureTemplate structureTemplate = templateManager.getOrCreate(matchPieceId);
++                    StructureTemplate structureTemplate = templateManager.getOrEmpty(matchPieceId);
+                     if (otherStructureTemplate == structureTemplate || matchPieceId.equals(ALL)) {
+                         // This is one of the pieces we're searching for, so we test its bounding box
+                         if (otherPiece.getBoundingBox().intersects(searchBox) && !otherPiece.getBoundingBox().intersects(piece.getBoundingBox())) {
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/condition/PieceInRangeCondition.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/condition/PieceInRangeCondition.java
+index c0f65d8..4ade960 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/condition/PieceInRangeCondition.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/condition/PieceInRangeCondition.java
+@@ -93,7 +93,7 @@ public class PieceInRangeCondition extends StructureCondition {
+ 
+                 // Iterate our target pieces and check for a match with otherPiece
+                 for (Identifier matchPieceId : matchPieces) {
+-                    StructureTemplate structureTemplate = templateManager.getOrCreate(matchPieceId);
++                    StructureTemplate structureTemplate = templateManager.getOrEmpty(matchPieceId);
+                     if (otherStructureTemplate == structureTemplate || matchPieceId.equals(ALL)) {
+                         // This is one of the pieces we're searching for, so we test its bounding box.
+                         // It must intersect the search box, but not be within the current piece's bounding box.
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/exclusion/EnhancedExclusionZone.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/exclusion/EnhancedExclusionZone.java
+index 1299605..4a1f837 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/exclusion/EnhancedExclusionZone.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/exclusion/EnhancedExclusionZone.java
+@@ -4,11 +4,11 @@ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderSet;
+-import net.minecraft.core.RegistryCodecs;
+ import net.minecraft.core.registries.Registries;
++import net.minecraft.core.registries.codec.RegistryCodecs;
+ import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
+ import net.minecraft.world.level.levelgen.structure.StructureSet;
+-import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement.ExclusionZone;
++import net.minecraft.world.level.levelgen.structure.placement.AbstractSpreadingStructurePlacement.ExclusionZone;
+ 
+ /**
+  * Enhanced version of vanilla's {@link ExclusionZone} that allows for specifying multiple structure sets to avoid.
+@@ -16,7 +16,7 @@ import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement
+ public class EnhancedExclusionZone {
+     public static final Codec<EnhancedExclusionZone> CODEC = RecordCodecBuilder.create(builder -> builder
+             .group(
+-                    RegistryCodecs.homogeneousList(Registries.STRUCTURE_SET, StructureSet.DIRECT_CODEC)
++                    RegistryCodecs.holderSet(Registries.STRUCTURE_SET, StructureSet.DIRECT_CODEC)
+                             .fieldOf("other_set")
+                             .forGetter(zone -> zone.otherSet),
+                     Codec.intRange(1, 16)
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/JigsawManager.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/JigsawManager.java
+index c651c5a..152ae18 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/JigsawManager.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/JigsawManager.java
+@@ -55,8 +55,8 @@ public class JigsawManager {
+ 
+     ) {
+         // Extract data from context
+-        RegistryAccess registryAccess = generationContext.registryAccess();
+-        Registry<StructureTemplatePool> registry = registryAccess.lookupOrThrow(Registries.TEMPLATE_POOL);
++        net.minecraft.core.HolderGetter.Provider registryAccess = generationContext.registryAccess();
++        net.minecraft.core.HolderGetter<StructureTemplatePool> registry = registryAccess.lookupOrThrow(Registries.TEMPLATE_POOL);
+         ChunkGenerator chunkGenerator = generationContext.chunkGenerator();
+         StructureTemplateManager structureManager = generationContext.structureTemplateManager();
+         LevelHeightAccessor levelHeightAccessor = generationContext.heightAccessor();
+@@ -266,7 +266,7 @@ public class JigsawManager {
+             List<StructureTemplate.JigsawBlockInfo> shuffledJigsawBlocks = structurePoolElement.getShuffledJigsawBlocks(structureTemplateManager, startPos, rotation, rand);
+             for (StructureTemplate.JigsawBlockInfo jigsawBlockInfo : shuffledJigsawBlocks) {
+                 if (name.equals(jigsawBlockInfo.name())) {
+-                    return Optional.of(jigsawBlockInfo.info().pos());
++                    return Optional.of(jigsawBlockInfo.pos());
+                 }
+             }
+         } catch (ConcurrentModificationException e) {
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/assembler/JigsawStructureAssembler.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/assembler/JigsawStructureAssembler.java
+index ae11111..d8c0651 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/assembler/JigsawStructureAssembler.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/assembler/JigsawStructureAssembler.java
+@@ -17,7 +17,7 @@ import net.minecraft.util.Util;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.Holder;
+-import net.minecraft.core.Registry;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.data.worldgen.Pools;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.resources.Identifier;
+@@ -198,7 +198,7 @@ public class JigsawStructureAssembler {
+         if (pieceEntry.getDeadendPool().isPresent() && !generatedAtLeastOneChildPiece && pieceJigsawBlocks.size() > 1) {
+             // Get deadend pool from id
+             Identifier deadendPoolId = pieceEntry.getDeadendPool().get();
+-            Optional<StructureTemplatePool> deadendPool = this.settings.poolRegistry.getOptional(deadendPoolId);
++            Optional<StructureTemplatePool> deadendPool = this.settings.poolRegistry.get(ResourceKey.create(net.minecraft.core.registries.Registries.TEMPLATE_POOL, deadendPoolId)).map(Holder::value);
+             if (deadendPool.isEmpty()) {
+                 YungsApiCommon.LOGGER.error("Unable to find deadend pool {} for element {}", deadendPoolId, piece.getElement());
+                 return;
+@@ -244,8 +244,8 @@ public class JigsawStructureAssembler {
+         MutableObject<BoxOctree> pieceOctree = pieceEntry.getBoxOctree();
+ 
+         // Gather jigsaw block information
+-        Direction direction = JigsawBlock.getFrontFacing(jigsawBlockInfo.info().state());
+-        BlockPos jigsawBlockTargetPos = jigsawBlockInfo.info().pos().relative(direction);
++        Direction direction = JigsawBlock.getFrontFacing(jigsawBlockInfo.state());
++        BlockPos jigsawBlockTargetPos = jigsawBlockInfo.pos().relative(direction);
+ 
+         // Adjustments for if the target block position is inside the current piece
+         boolean isTargetInsideCurrentPiece = pieceBoundingBox.isInside(jigsawBlockTargetPos);
+@@ -261,7 +261,7 @@ public class JigsawStructureAssembler {
+                 jigsawBlockInfo,
+                 jigsawBlockTargetPos,
+                 pieceBoundingBox.minY(),
+-                jigsawBlockInfo.info().pos(),
++                jigsawBlockInfo.pos(),
+                 pieceOctree,
+                 pieceEntry,
+                 pieceEntry.getDepth());
+@@ -398,7 +398,7 @@ public class JigsawStructureAssembler {
+                 int candidateHeightAdjustments = 0;
+                 if (this.settings.useExpansionHack && tempCandidateBoundingBox.getYSpan() <= 16) {
+                     candidateHeightAdjustments = candidateJigsawBlocks.stream().mapToInt((pieceCandidateJigsawBlock) -> {
+-                        if (!tempCandidateBoundingBox.isInside(pieceCandidateJigsawBlock.info().pos().relative(JigsawBlock.getFrontFacing(pieceCandidateJigsawBlock.info().state())))) {
++                        if (!tempCandidateBoundingBox.isInside(pieceCandidateJigsawBlock.pos().relative(JigsawBlock.getFrontFacing(pieceCandidateJigsawBlock.state())))) {
+                             return 0;
+                         }
+ 
+@@ -415,7 +415,7 @@ public class JigsawStructureAssembler {
+                 for (StructureTemplate.JigsawBlockInfo candidateJigsawBlock : candidateJigsawBlocks) {
+                     if (!JigsawBlock.canAttach(context.jigsawBlock, candidateJigsawBlock)) continue;
+ 
+-                    BlockPos candidateJigsawBlockPos = candidateJigsawBlock.info().pos();
++                    BlockPos candidateJigsawBlockPos = candidateJigsawBlock.pos();
+                     BlockPos candidateJigsawBlockRelativePos = context.jigsawBlockTargetPos.subtract(candidateJigsawBlockPos);
+ 
+                     // Get the rotated bounding box for the piece, offset by the relative position difference
+@@ -428,7 +428,7 @@ public class JigsawStructureAssembler {
+                     // Determine how much the candidate jigsaw block is off in the y direction.
+                     // This will be needed to offset the candidate piece so that the jigsaw blocks line up properly.
+                     int candidateJigsawBlockRelativeY = candidateJigsawBlockPos.getY();
+-                    int candidateJigsawYOffsetNeeded = jigsawBlockRelativeY - candidateJigsawBlockRelativeY + JigsawBlock.getFrontFacing(context.jigsawBlock.info().state()).getStepY();
++                    int candidateJigsawYOffsetNeeded = jigsawBlockRelativeY - candidateJigsawBlockRelativeY + JigsawBlock.getFrontFacing(context.jigsawBlock.state()).getStepY();
+ 
+                     // Determine how much we need to offset the candidate piece itself in order to have the jigsaw blocks aligned.
+                     // Depends on if the placement of both pieces is rigid or not
+@@ -639,7 +639,7 @@ public class JigsawStructureAssembler {
+         /**
+          * StructureTemplatePool registry
+          **/
+-        private Registry<StructureTemplatePool> poolRegistry;
++        private HolderGetter<StructureTemplatePool> poolRegistry;
+ 
+         /**
+          * The maximum piece depth allowed for this structure
+@@ -698,7 +698,7 @@ public class JigsawStructureAssembler {
+         public Settings() {
+         }
+ 
+-        public Settings poolRegistry(Registry<StructureTemplatePool> poolRegistry) {
++        public Settings poolRegistry(HolderGetter<StructureTemplatePool> poolRegistry) {
+             this.poolRegistry = poolRegistry;
+             return this;
+         }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountFeaturePoolElement.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountFeaturePoolElement.java
+index 67daa12..c1a1a4e 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountFeaturePoolElement.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountFeaturePoolElement.java
+@@ -30,7 +30,7 @@ public class MaxCountFeaturePoolElement extends FeaturePoolElement implements IM
+     protected final String name;
+ 
+     public MaxCountFeaturePoolElement(Holder<PlacedFeature> feature, StructureTemplatePool.Projection projection, String name, int maxCount) {
+-        super(feature, projection);
++        super(feature, projection, java.util.Optional.empty());
+         this.maxCount = maxCount;
+         this.name = name;
+     }
+@@ -50,6 +50,6 @@ public class MaxCountFeaturePoolElement extends FeaturePoolElement implements IM
+     }
+ 
+     public String toString() {
+-        return "MaxCountFeature[" + this.name + "][" + BuiltInRegistries.FEATURE.getKey((((FeaturePoolElementAccessor)this).getFeature().value()).feature().value().feature()) + "][" + this.maxCount + "]";
++        return "MaxCountFeature[" + this.name + "][" + BuiltInRegistries.FEATURE_TYPE.getKey((((FeaturePoolElementAccessor)this).getFeature().value()).feature().value().codec()) + "][" + this.maxCount + "]";
+     }
+ }
+\ No newline at end of file
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountLegacySinglePoolElement.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountLegacySinglePoolElement.java
+index 3f9a582..4dc7729 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountLegacySinglePoolElement.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountLegacySinglePoolElement.java
+@@ -40,7 +40,7 @@ public class MaxCountLegacySinglePoolElement extends LegacySinglePoolElement imp
+                                            StructureTemplatePool.Projection projection,
+                                            Optional<LiquidSettings> liquidSettings,
+                                            String name, int maxCount) {
+-        super(identifier, processors, projection, liquidSettings);
++        super(identifier, processors, projection, liquidSettings, Optional.empty());
+         this.maxCount = maxCount;
+         this.name = name;
+     }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountListPoolElement.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountListPoolElement.java
+index 3c07748..b80c840 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountListPoolElement.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountListPoolElement.java
+@@ -31,7 +31,7 @@ public class MaxCountListPoolElement extends ListPoolElement implements IMaxCoun
+     protected final String name;
+ 
+     public MaxCountListPoolElement(List<StructurePoolElement> elements, StructureTemplatePool.Projection projection, String name, int maxCount) {
+-        super(elements, projection);
++        super(elements, projection, java.util.Optional.empty());
+         this.maxCount = maxCount;
+         this.name = name;
+     }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountSinglePoolElement.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountSinglePoolElement.java
+index 82715c8..e6b5184 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountSinglePoolElement.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/MaxCountSinglePoolElement.java
+@@ -40,7 +40,7 @@ public class MaxCountSinglePoolElement extends SinglePoolElement implements IMax
+                                      StructureTemplatePool.Projection projection,
+                                      Optional<LiquidSettings> liquidSettings,
+                                      String name, int maxCount) {
+-        super(identifier, processors, projection, liquidSettings);
++        super(identifier, processors, projection, liquidSettings, Optional.empty());
+         this.maxCount = maxCount;
+         this.name = name;
+     }
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/YungJigsawFeatureElement.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/YungJigsawFeatureElement.java
+index a60cd6e..2b6b6bb 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/YungJigsawFeatureElement.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/YungJigsawFeatureElement.java
+@@ -87,7 +87,7 @@ public class YungJigsawFeatureElement extends YungJigsawPoolElement {
+             Rotation rotation,
+             RandomSource randomSource
+     ) {
+-        return List.of(StructureTemplate.JigsawBlockInfo.of(
++        return List.of(StructureTemplate.JigsawBlockInfo.parse(
+                 new StructureTemplate.StructureBlockInfo(
+                         blockPos,
+                         Blocks.JIGSAW.defaultBlockState().setValue(JigsawBlock.ORIENTATION, FrontAndTop.fromFrontAndTop(Direction.DOWN, Direction.SOUTH)),
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/YungJigsawPoolElement.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/YungJigsawPoolElement.java
+index fcb17b6..8ecc245 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/YungJigsawPoolElement.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/YungJigsawPoolElement.java
+@@ -91,7 +91,7 @@ public abstract class YungJigsawPoolElement extends StructurePoolElement {
+             StructureCondition condition,
+             Optional<EnhancedTerrainAdaptation> enhancedTerrainAdaptation
+     ) {
+-        super(projection);
++        super(projection, Optional.empty());
+         this.name = name;
+         this.maxCount = maxCount;
+         this.minRequiredDepth = minRequiredDepth;
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/YungJigsawSinglePoolElement.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/YungJigsawSinglePoolElement.java
+index fd81612..d0e3bed 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/YungJigsawSinglePoolElement.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/jigsaw/element/YungJigsawSinglePoolElement.java
+@@ -186,7 +186,7 @@ public class YungJigsawSinglePoolElement extends YungJigsawPoolElement {
+     }
+ 
+     public StructureTemplate getTemplate(StructureTemplateManager structureTemplateManager) {
+-        return this.template.map(structureTemplateManager::getOrCreate, Function.identity());
++        return this.template.map(structureTemplateManager::getOrEmpty, Function.identity());
+     }
+ 
+     public StructurePoolElementType<?> getType() {
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/locate/LocateReplacerDataPackResources.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/locate/LocateReplacerDataPackResources.java
+index e10eeff..b82510e 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/locate/LocateReplacerDataPackResources.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/locate/LocateReplacerDataPackResources.java
+@@ -6,6 +6,7 @@ import net.minecraft.SharedConstants;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.server.packs.*;
++import net.minecraft.server.packs.metadata.MetadataSectionType;
+ import net.minecraft.server.packs.metadata.pack.PackMetadataSection;
+ import net.minecraft.server.packs.repository.Pack;
+ import net.minecraft.server.packs.repository.PackSource;
+@@ -17,16 +18,18 @@ import net.minecraft.util.Util;
+ import org.jspecify.annotations.Nullable;
+ 
+ import java.io.ByteArrayInputStream;
++import java.io.IOException;
+ import java.io.InputStream;
+ import java.nio.charset.StandardCharsets;
+ import java.util.*;
+ import java.util.function.Consumer;
++import java.util.stream.Stream;
+ 
+ /**
+  * A runtime datapack which adds structures replaced with {@link com.yungnickyoung.minecraft.yungsapi.api.world.structure.locate.LocateReplacer}
+  * to the {@code c:hidden_from_locator_selection} tag, so that they don't show up in menus for mods such as Explorer's Compass.
+  */
+-public class LocateReplacerDataPackResources extends AbstractPackResources {
++public class LocateReplacerDataPackResources implements PackResources {
+     private static final Identifier TAG_LOCATION = Identifier.fromNamespaceAndPath("c", "tags/worldgen/structure/hidden_from_locator_selection.json");
+     private static final String[] TAG_FULL_PATH = Util.make(new ArrayList<String>(), s -> {
+         s.add("data");
+@@ -41,8 +44,24 @@ public class LocateReplacerDataPackResources extends AbstractPackResources {
+             PackSource.BUILT_IN,
+             Optional.empty());
+ 
++    private final PackLocationInfo locationInfo;
++
+     protected LocateReplacerDataPackResources() {
+-        super(LOCATION_INFO);
++        this.locationInfo = LOCATION_INFO;
++    }
++
++    @Override
++    public PackLocationInfo location() {
++        return this.locationInfo;
++    }
++
++    @Override
++    @SuppressWarnings("unchecked")
++    public <T> @Nullable T getMetadataSection(MetadataSectionType<T> metadataSerializer) throws IOException {
++        if (metadataSerializer == PackMetadataSection.SERVER_TYPE) {
++            return (T) METADATA;
++        }
++        return null;
+     }
+ 
+     private TagFile makeTagFile() {
+@@ -122,13 +141,13 @@ public class LocateReplacerDataPackResources extends AbstractPackResources {
+             var packResources = new LocateReplacerDataPackResources();
+             var pack = Pack.readMetaAndCreate(packResources.location(), new Pack.ResourcesSupplier() {
+                 @Override
+-                public PackResources openPrimary(PackLocationInfo packLocationInfo) {
++                public PackMetadataResources openMetadata(PackLocationInfo packLocationInfo) {
+                     return packResources;
+                 }
+ 
+                 @Override
+-                public PackResources openFull(PackLocationInfo packLocationInfo, Pack.Metadata metadata) {
+-                    return packResources;
++                public Stream<PackResources> openResources(PackLocationInfo packLocationInfo, Pack.Metadata metadata) {
++                    return Stream.of(packResources);
+                 }
+             }, PackType.SERVER_DATA, new PackSelectionConfig(true, Pack.Position.TOP, true));
+             if (pack != null) {
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/placement/EnhancedRandomSpread.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/placement/EnhancedRandomSpread.java
+index 6452a16..c869afc 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/placement/EnhancedRandomSpread.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/placement/EnhancedRandomSpread.java
+@@ -4,29 +4,30 @@ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.DataResult;
+ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+-import com.yungnickyoung.minecraft.yungsapi.module.StructurePlacementTypeModule;
+ import com.yungnickyoung.minecraft.yungsapi.world.structure.exclusion.EnhancedExclusionZone;
+ import net.minecraft.core.Vec3i;
+ import net.minecraft.util.ExtraCodecs;
++import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
+-import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
++import net.minecraft.world.level.levelgen.LegacyRandomSource;
++import net.minecraft.world.level.levelgen.WorldgenRandom;
++import net.minecraft.world.level.levelgen.structure.placement.AbstractSpreadingStructurePlacement;
+ import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadType;
+-import net.minecraft.world.level.levelgen.structure.placement.StructurePlacementType;
+ 
+ import java.util.Optional;
+ 
+-public class EnhancedRandomSpread extends RandomSpreadStructurePlacement {
++public class EnhancedRandomSpread extends AbstractSpreadingStructurePlacement {
+     public static final MapCodec<EnhancedRandomSpread> CODEC = RecordCodecBuilder.<EnhancedRandomSpread>mapCodec(builder -> builder
+                     .group(
+-                            Vec3i.offsetCodec(16).optionalFieldOf("locate_offset", Vec3i.ZERO).forGetter(placement -> placement.locateOffset()),
+-                            FrequencyReductionMethod.CODEC.optionalFieldOf("frequency_reduction_method", FrequencyReductionMethod.DEFAULT).forGetter(placement -> placement.frequencyReductionMethod()),
+-                            Codec.floatRange(0.0F, 1.0F).optionalFieldOf("frequency", 1.0F).forGetter(placement -> placement.frequency()),
+-                            ExtraCodecs.NON_NEGATIVE_INT.fieldOf("salt").forGetter(placement -> placement.salt()),
+-                            ExclusionZone.CODEC.optionalFieldOf("exclusion_zone").forGetter(placement -> placement.exclusionZone()),
++                            Vec3i.offsetCodec(16).optionalFieldOf("locate_offset", Vec3i.ZERO).forGetter(EnhancedRandomSpread::locateOffset),
++                            FrequencyReductionMethod.CODEC.optionalFieldOf("frequency_reduction_method", FrequencyReductionMethod.DEFAULT).forGetter(EnhancedRandomSpread::frequencyReductionMethod),
++                            Codec.floatRange(0.0F, 1.0F).optionalFieldOf("frequency", 1.0F).forGetter(EnhancedRandomSpread::frequency),
++                            ExtraCodecs.NON_NEGATIVE_INT.fieldOf("salt").forGetter(EnhancedRandomSpread::salt),
++                            ExclusionZone.CODEC.optionalFieldOf("exclusion_zone").forGetter(EnhancedRandomSpread::exclusionZone),
+                             EnhancedExclusionZone.CODEC.optionalFieldOf("enhanced_exclusion_zone").forGetter(placement -> placement.enhancedExclusionZone),
+-                            ExtraCodecs.NON_NEGATIVE_INT.fieldOf("spacing").forGetter(RandomSpreadStructurePlacement::spacing),
+-                            ExtraCodecs.NON_NEGATIVE_INT.fieldOf("separation").forGetter(RandomSpreadStructurePlacement::separation),
+-                            RandomSpreadType.CODEC.optionalFieldOf("spread_type", RandomSpreadType.LINEAR).forGetter(RandomSpreadStructurePlacement::spreadType))
++                            ExtraCodecs.NON_NEGATIVE_INT.fieldOf("spacing").forGetter(EnhancedRandomSpread::spacing),
++                            ExtraCodecs.NON_NEGATIVE_INT.fieldOf("separation").forGetter(EnhancedRandomSpread::separation),
++                            RandomSpreadType.CODEC.optionalFieldOf("spread_type", RandomSpreadType.LINEAR).forGetter(EnhancedRandomSpread::spreadType))
+                     .apply(builder, builder.stable(EnhancedRandomSpread::new)))
+             .validate(EnhancedRandomSpread::validateSpacing);
+ 
+@@ -37,6 +38,9 @@ public class EnhancedRandomSpread extends RandomSpreadStructurePlacement {
+     }
+ 
+     private final Optional<EnhancedExclusionZone> enhancedExclusionZone;
++    private final int spacing;
++    private final int separation;
++    private final RandomSpreadType spreadType;
+ 
+     public EnhancedRandomSpread(Vec3i locateOffset,
+                                 FrequencyReductionMethod frequencyReductionMethod,
+@@ -47,13 +51,45 @@ public class EnhancedRandomSpread extends RandomSpreadStructurePlacement {
+                                 Integer spacing,
+                                 Integer separation,
+                                 RandomSpreadType randomSpreadType) {
+-        super(locateOffset, frequencyReductionMethod, frequency, salt, exclusionZone, spacing, separation, randomSpreadType);
++        super(locateOffset, frequencyReductionMethod, frequency, salt, exclusionZone);
+         this.enhancedExclusionZone = enhancedExclusionZone;
++        this.spacing = spacing;
++        this.separation = separation;
++        this.spreadType = randomSpreadType;
++    }
++
++    public int spacing() {
++        return this.spacing;
++    }
++
++    public int separation() {
++        return this.separation;
++    }
++
++    public RandomSpreadType spreadType() {
++        return this.spreadType;
++    }
++
++    public ChunkPos getPotentialStructureChunk(long seed, int sourceX, int sourceZ) {
++        int spacedGridX = Math.floorDiv(sourceX, this.spacing);
++        int spacedGridZ = Math.floorDiv(sourceZ, this.spacing);
++        WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
++        random.setLargeFeatureWithSalt(seed, spacedGridX, spacedGridZ, this.salt());
++        int limit = this.spacing - this.separation;
++        int spreadX = this.spreadType.evaluate(random, limit);
++        int spreadZ = this.spreadType.evaluate(random, limit);
++        return new ChunkPos(spacedGridX * this.spacing + spreadX, spacedGridZ * this.spacing + spreadZ);
++    }
++
++    @Override
++    protected boolean isPlacementChunk(ChunkGeneratorStructureState state, int sourceX, int sourceZ) {
++        ChunkPos chunkPos = this.getPotentialStructureChunk(state.getLevelSeed(), sourceX, sourceZ);
++        return chunkPos.x() == sourceX && chunkPos.z() == sourceZ;
+     }
+ 
+     @Override
+-    public StructurePlacementType<?> type() {
+-        return StructurePlacementTypeModule.ENHANCED_RANDOM_SPREAD;
++    public MapCodec<EnhancedRandomSpread> codec() {
++        return CODEC;
+     }
+ 
+     @Override
+diff --git a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/terrainadaptation/beardifier/EnhancedBeardifierHelper.java b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/terrainadaptation/beardifier/EnhancedBeardifierHelper.java
+index 70e830b..6525bd7 100644
+--- a/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/terrainadaptation/beardifier/EnhancedBeardifierHelper.java
++++ b/Common/src/main/java/com/yungnickyoung/minecraft/yungsapi/world/structure/terrainadaptation/beardifier/EnhancedBeardifierHelper.java
+@@ -2,7 +2,6 @@ package com.yungnickyoung.minecraft.yungsapi.world.structure.terrainadaptation.b
+ 
+ import com.yungnickyoung.minecraft.yungsapi.mixin.BeardifierMixin;
+ import com.yungnickyoung.minecraft.yungsapi.mixin.accessor.BeardifierAccessor;
+-import com.yungnickyoung.minecraft.yungsapi.mixin.accessor.NoiseChunkAccessor;
+ import com.yungnickyoung.minecraft.yungsapi.world.structure.YungJigsawStructure;
+ import com.yungnickyoung.minecraft.yungsapi.world.structure.jigsaw.element.YungJigsawPoolElement;
+ import com.yungnickyoung.minecraft.yungsapi.world.structure.terrainadaptation.adaptations.EnhancedTerrainAdaptation;
+@@ -18,8 +17,8 @@ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.StructureManager;
+ import net.minecraft.world.level.block.Rotation;
+ import net.minecraft.world.level.levelgen.Beardifier;
+-import net.minecraft.world.level.levelgen.DensityFunction;
+ import net.minecraft.world.level.levelgen.NoiseChunk;
++import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
+ import net.minecraft.world.level.levelgen.structure.BoundingBox;
+ import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
+ import net.minecraft.world.level.levelgen.structure.StructurePiece;
+@@ -45,7 +44,7 @@ public class EnhancedBeardifierHelper {
+         ObjectList<EnhancedJigsawJunction> enhancedJunctionList = new ObjectArrayList<>(10);
+         int chunkMinBlockX = chunkPos.getMinBlockX();
+         int chunkMinBlockZ = chunkPos.getMinBlockZ();
+-        List<StructureStart> structureStarts = structureManager.startsForStructure(chunkPos, structure -> structure instanceof YungJigsawStructure);
++        List<StructureStart> structureStarts = structureManager.startsForStructure(chunkPos.x(), chunkPos.z(), structure -> structure instanceof YungJigsawStructure);
+         for (StructureStart structureStart : structureStarts) {
+             EnhancedTerrainAdaptation structureTerrainAdaptation = ((YungJigsawStructure) structureStart.getStructure()).enhancedTerrainAdaptation;
+ 
+@@ -134,10 +133,7 @@ public class EnhancedBeardifierHelper {
+      * @param data The {@link EnhancedBeardifierData} to be used in the computation of the new density value.
+      * @return The new density value at the given location, accounting for additional noise contributions.
+      */
+-    public static double computeDensity(DensityFunction.FunctionContext ctx, double density, EnhancedBeardifierData data) {
+-        int x = ctx.blockX();
+-        int y = ctx.blockY();
+-        int z = ctx.blockZ();
++    public static double computeDensity(int x, int y, int z, double density, EnhancedBeardifierData data) {
+         AquiferOverride aquiferOverride = NoneAquiferOverride.INSTANCE;
+ 
+         var pieceIterator = data.yungsapi_getEnhancedPieceIterator();
+@@ -232,15 +228,14 @@ public class EnhancedBeardifierHelper {
+ 
+     private static void updateAquiferOverrideMask(EnhancedBeardifierData data, AquiferOverride aquiferOverride, int x, int y, int z) {
+         NoiseChunk noiseChunk = data.yungsapi_getNoiseChunk();
+-        NoiseChunkAccessor noiseChunkAccessor = (NoiseChunkAccessor) noiseChunk;
++        if (noiseChunk == null) {
++            return;
++        }
+         AquiferOverrideMaskSupplier aquiferOverrideMaskSupplier = (AquiferOverrideMaskSupplier) noiseChunk;
+ 
+-        int cellHeight = noiseChunkAccessor.getCellHeight();
+-        int cellCountY = noiseChunkAccessor.getCellCountY();
+-        int cellNoiseMinY = noiseChunkAccessor.getCellNoiseMinY();
+-
+-        int chunkHeight = cellCountY * cellHeight;
+-        int minY = cellNoiseMinY * cellHeight;
++        DensityVolume volume = noiseChunk.volume();
++        int chunkHeight = volume.sizeY() * volume.stepBlockY();
++        int minY = volume.minBlockY();
+ 
+         AquiferOverrideMask aquiferOverrideMask = aquiferOverrideMaskSupplier.getOrCreateAquiferOverrideMask(() -> new AquiferOverrideMask(chunkHeight, minY));
+         aquiferOverrideMask.set(x, y, z);
+diff --git a/Common/src/main/resources/yungsapi.mixins.json b/Common/src/main/resources/yungsapi.mixins.json
+index f642470..1478aa8 100644
+--- a/Common/src/main/resources/yungsapi.mixins.json
++++ b/Common/src/main/resources/yungsapi.mixins.json
+@@ -18,7 +18,6 @@
+     "accessor.CreativeModeTabBuilderAccessor",
+     "accessor.FeaturePoolElementAccessor",
+     "accessor.ListPoolElementAccessor",
+-    "accessor.NoiseChunkAccessor",
+     "accessor.PotionAccessor",
+     "accessor.SinglePoolElementAccessor",
+     "accessor.StructureTemplatePoolAccessor",
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/CompostModuleNeoForge.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/CompostModuleNeoForge.java
+index 12c27d8..8738879 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/CompostModuleNeoForge.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/CompostModuleNeoForge.java
+@@ -20,8 +20,6 @@ public class CompostModuleNeoForge {
+      * during CommonSetup.
+      */
+     public static void registerCompostables() {
+-        // TODO ComposterBlock.COMPOSTABLES will be deprecated,
+-        //  move to using json (see NeoForgeDataMaps.COMPOSTABLES) or switch to RegisterEvent
+-        ComposterBlock.COMPOSTABLES.putAll(COMPOSTABLES);
++        // MC 26.4 removed ComposterBlock.COMPOSTABLES; compostables are data-driven via data maps/JSON.
+     }
+ }
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/EntityTypeModuleNeoForge.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/EntityTypeModuleNeoForge.java
+index eeb0f2b..874f0b7 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/EntityTypeModuleNeoForge.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/EntityTypeModuleNeoForge.java
+@@ -43,8 +43,7 @@ public class EntityTypeModuleNeoForge {
+         ENTITY_ATTRIBUTES.forEach((entityType, builderSupplier) -> {
+             AttributeSupplier.Builder builder = builderSupplier.get();
+             // Attach required Forge attributes and register
+-            builder.add(NeoForgeMod.SWIM_SPEED.getDelegate())
+-                    .add(NeoForgeMod.NAMETAG_DISTANCE.getDelegate());
++            builder.add(NeoForgeMod.SWIM_SPEED.getDelegate());
+             event.put(entityType.get(), builder.build());
+         });
+     }
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/PotionModuleNeoForge.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/PotionModuleNeoForge.java
+index db10304..6941219 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/PotionModuleNeoForge.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/module/PotionModuleNeoForge.java
+@@ -17,9 +17,6 @@ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.alchemy.Potion;
+ import net.minecraft.world.item.alchemy.PotionContents;
+-import net.neoforged.neoforge.common.NeoForge;
+-import net.neoforged.neoforge.common.brewing.IBrewingRecipe;
+-import net.neoforged.neoforge.event.brewing.RegisterBrewingRecipesEvent;
+ import net.neoforged.neoforge.registries.RegisterEvent;
+ import org.jetbrains.annotations.NotNull;
+ 
+@@ -32,7 +29,7 @@ import java.util.function.Supplier;
+  * Registration of Potions and brewing recipes.
+  */
+ public class PotionModuleNeoForge {
+-    public static final List<IBrewingRecipe> BREWING_RECIPES = new ArrayList<>();
++    public static final List<BrewingRecipe> BREWING_RECIPES = new ArrayList<>();
+ 
+     public static void processEntries() {
+         YungsApiNeoForge.loadingContextEventBus.addListener(YungsApiNeoForge.buildAutoRegistrar(
+@@ -41,8 +38,6 @@ public class PotionModuleNeoForge {
+                 PotionModuleNeoForge::buildPotion,
+                 PotionModuleNeoForge::registerPotion)
+         );
+-
+-        NeoForge.EVENT_BUS.addListener(PotionModuleNeoForge::registerBrewingRecipes);
+     }
+ 
+     private static Potion buildPotion(AutoRegisterField data) {
+@@ -65,30 +60,17 @@ public class PotionModuleNeoForge {
+         ((AutoRegisterPotion) data.object()).setHolder(holder);
+     }
+ 
+-    /**
+-     * Registers all recipes added with {@link AutoRegisterUtils#registerBrewingRecipe}.
+-     * Note that usage of the aforementioned method should be performed in a method annotated
+-     * with {@link AutoRegister}. This method is explicitly called after all such methods have been invoked,
+-     * during CommonSetup.
+-     */
+-    private static void registerBrewingRecipes(RegisterBrewingRecipesEvent event) {
+-        BREWING_RECIPES.forEach(recipe -> event.getBuilder().addRecipe(recipe));
+-    }
+-
+     public record BrewingRecipe(Holder<Potion> input, Supplier<Item> ingredient,
+-                                Holder<Potion> output) implements IBrewingRecipe {
+-        @Override
++                                Holder<Potion> output) {
+         public boolean isInput(ItemStack itemStack) {
+             PotionContents potionContents = itemStack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY);
+             return potionContents.is(this.input);
+         }
+ 
+-        @Override
+         public boolean isIngredient(ItemStack itemStack) {
+             return itemStack.getItem() == this.ingredient.get();
+         }
+ 
+-        @Override
+         @ParametersAreNonnullByDefault
+         public @NotNull ItemStack getOutput(ItemStack inputStack, ItemStack ingredientStack) {
+             return isInput(inputStack) && isIngredient(ingredientStack)
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/services/NeoForgeAutoRegisterHelper.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/services/NeoForgeAutoRegisterHelper.java
+index 75eeae3..8ebabf5 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/services/NeoForgeAutoRegisterHelper.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/services/NeoForgeAutoRegisterHelper.java
+@@ -1,5 +1,6 @@
+ package com.yungnickyoung.minecraft.yungsapi.services;
+ 
++import com.mojang.serialization.MapCodec;
+ import com.yungnickyoung.minecraft.yungsapi.YungsApiCommon;
+ import com.yungnickyoung.minecraft.yungsapi.api.autoregister.AutoRegister;
+ import com.yungnickyoung.minecraft.yungsapi.autoregister.AutoRegisterField;
+@@ -10,6 +11,8 @@ import net.minecraft.core.Holder;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.alchemy.Potion;
++import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
++import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
+ import net.neoforged.fml.ModList;
+ import net.neoforged.neoforgespi.language.ModFileScanData;
+ import org.objectweb.asm.Type;
+@@ -17,6 +20,8 @@ import org.objectweb.asm.Type;
+ import java.lang.annotation.ElementType;
+ import java.lang.reflect.Field;
+ import java.lang.reflect.Method;
++import java.lang.reflect.ParameterizedType;
++import java.lang.reflect.WildcardType;
+ import java.util.*;
+ import java.util.function.Supplier;
+ 
+@@ -81,10 +86,39 @@ public class NeoForgeAutoRegisterHelper implements IAutoRegisterHelper {
+                     // Queue for registration
+                     String name = (String) data.annotationData().get("value");
+                     AutoRegisterField autoRegisterField = new AutoRegisterField(o, Identifier.fromNamespaceAndPath(modId, name));
++                    if (o instanceof MapCodec<?> && routeMapCodecField(f, autoRegisterField)) {
++                        return;
++                    }
+                     AutoRegisterFieldRouter.queueField(autoRegisterField);
+                 });
+     }
+ 
++    private static boolean routeMapCodecField(Field f, AutoRegisterField autoRegisterField) {
++        java.lang.reflect.Type genericType = f.getGenericType();
++        if (!(genericType instanceof ParameterizedType pt) || pt.getActualTypeArguments().length != 1) {
++            return false;
++        }
++        java.lang.reflect.Type arg = pt.getActualTypeArguments()[0];
++        Class<?> targetClass = null;
++        if (arg instanceof Class<?> c) {
++            targetClass = c;
++        } else if (arg instanceof WildcardType wt && wt.getUpperBounds().length == 1 && wt.getUpperBounds()[0] instanceof Class<?> c) {
++            targetClass = c;
++        }
++        if (targetClass == null) {
++            return false;
++        }
++        if (StructureProcessor.class.isAssignableFrom(targetClass)) {
++            AutoRegistrationManager.STRUCTURE_PROCESSOR_TYPES.add(autoRegisterField);
++            return true;
++        }
++        if (StructurePlacement.class.isAssignableFrom(targetClass)) {
++            AutoRegistrationManager.STRUCTURE_PLACEMENT_TYPES.add(autoRegisterField);
++            return true;
++        }
++        return false;
++    }
++
+     @Override
+     public void invokeAllAutoRegisterMethods(String packageName) {
+         List<Method> methods = new ArrayList<>();
+diff --git a/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/services/NeoForgeStructureProcessorHelper.java b/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/services/NeoForgeStructureProcessorHelper.java
+index ac11016..10b61ea 100644
+--- a/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/services/NeoForgeStructureProcessorHelper.java
++++ b/NeoForge/src/main/java/com/yungnickyoung/minecraft/yungsapi/services/NeoForgeStructureProcessorHelper.java
+@@ -18,10 +18,9 @@ import java.util.function.Function;
+ 
+ public class NeoForgeStructureProcessorHelper implements IStructureProcessorHelper {
+     @Override
+-    public StructureProcessorType<StructureProcessor> createStructureProcessorType(final Function<ValueInput, Optional<StructureEntityProcessorBuilder.Processor>> function) {
++    public StructureProcessorType createStructureProcessorType(final Function<ValueInput, Optional<StructureEntityProcessorBuilder.Processor>> function) {
+         var processor = new StructureProcessor() {
+             private final MapCodec<StructureProcessor> codec = MapCodec.unit(this);
+-            private final StructureProcessorType<StructureProcessor> type = () -> this.codec;
+ 
+             @Override public StructureTemplate.StructureEntityInfo processEntity(
+                     final LevelReader world,
+@@ -42,10 +41,10 @@ public class NeoForgeStructureProcessorHelper implements IStructureProcessorHelp
+                 }).orElse(entityInfo);
+             }
+ 
+-            @Override protected StructureProcessorType<?> getType() {
+-                return this.type;
++            @Override public MapCodec<? extends StructureProcessor> codec() {
++                return this.codec;
+             }
+         };
+-        return processor.type;
++        return new StructureProcessorType() {};
+     }
+ }
+diff --git a/build.gradle b/build.gradle
+index 4f020ce..eb00eb2 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,7 +2,7 @@ plugins {
+     // see https://fabricmc.net/develop/ for new versions
+     id 'net.fabricmc.fabric-loom' version '1.15.5' apply false
+     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+-    id 'net.neoforged.moddev' version '2.0.141' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
+     id 'net.darkhax.curseforgegradle' version "${cursegradle_version}" apply false // curseforge publishing
+     id "com.modrinth.minotaur" version "2.+" apply false // modrinth publishing
+ }
+@@ -21,9 +21,9 @@ subprojects {
+     }
+ }
+ 
+-task publishCurseForge(dependsOn: [':Fabric:publishCurseForgeFabric', ':NeoForge:publishCurseForgeNeoForge']) {
++task publishCurseForge(dependsOn: [':NeoForge:publishCurseForgeNeoForge']) {
+ }
+-task publishModrinth(dependsOn: [':Fabric:modrinth', ':NeoForge:modrinth']) {
++task publishModrinth(dependsOn: [':NeoForge:modrinth']) {
+ }
+ task publishCurseAndModrinth(dependsOn: ['publishCurseForge', 'publishModrinth']) {
+ }
+\ No newline at end of file
+diff --git a/buildSrc/src/main/groovy/multiloader-common.gradle b/buildSrc/src/main/groovy/multiloader-common.gradle
+index 02d972c..c7f2292 100644
+--- a/buildSrc/src/main/groovy/multiloader-common.gradle
++++ b/buildSrc/src/main/groovy/multiloader-common.gradle
+@@ -143,5 +143,6 @@ publishing {
+ // signing.keyId, signing.password, and signing.secretKeyRingFile are defined separately
+ // in my global gradle.properties for protection
+ signing {
++    required = false
+     sign publishing.publications
+ }
+\ No newline at end of file
+diff --git a/gradle.properties b/gradle.properties
+index fcb5593..817b4fc 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -11,16 +11,16 @@ mod_description=API Library for YUNG's minecraft mods.
+ mod_credits=Thanks so much to all my patrons!
+ license=LGPLv3
+ maven_group=com.yungnickyoung.minecraft.yungsapi
+-mc_version=26.1.2
+-mc_version_range=[26.1,)
+-mc_version_range_fabric=>=26.1
++mc_version=26.4
++mc_version_range=[26.4,)
++mc_version_range_fabric=>=26.4
+ ## This is the version of minecraft that the 'common' project uses, you can find a list of all versions here
+ ## https://projects.neoforged.net/neoforged/neoform
+-mc_version_neo_form=26.1.2-1
++mc_version_neo_form=26.4-1
+ 
+ # CurseForge/Modrinth Publishing
+ cursegradle_version=1.1.24
+-compatible_versions=26.1.1,26.1.2
++compatible_versions=26.4
+ curseforge_project_id_fabric=421649
+ curseforge_project_id_neoforge=421850
+ modrinth_project_id=Ua7DFN59
+@@ -33,9 +33,9 @@ clothconfig_version_fabric=26.1.154
+ modmenu_version_fabric=18.0.0-beta.1
+ 
+ # NeoForge
+-neoforge_version=26.1.1.1-beta
+-neoforge_version_range=[26.1.1.1-beta,)
+-neoforge_loader_version_range=[4,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4.0.32-beta,)
++neoforge_loader_version_range=[13,)
+ 
+ # Credentials for publishing. Gets overwritten with global gradle.properties.
+ # Hands off, pal. This is for YUNG only.
+diff --git a/settings.gradle b/settings.gradle
+index dd0d2bf..e39d5ad 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -21,4 +21,4 @@ plugins {
+ }
+ 
+ rootProject.name = 'yungsapi'
+-include("Common", "Fabric", "NeoForge")
++include("Common", "NeoForge")

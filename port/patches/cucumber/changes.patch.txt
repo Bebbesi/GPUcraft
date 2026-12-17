@@ -1,0 +1,1104 @@
+diff --git a/build.gradle b/build.gradle
+index 3f38be2..669057e 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -3,10 +3,10 @@ plugins {
+     id 'eclipse'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.141'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+-version = '26.1.2-9.0.8'
++version = '26.4-9.0.8'
+ group = 'com.blakebr0.cucumber'
+ 
+ base {
+@@ -50,7 +50,9 @@ configurations {
+ }
+ 
+ repositories {
++    mavenLocal()
+     maven { url 'https://maven.blamejared.com/' }
++    maven { url 'https://maven.almostreliable.com/releases/' }
+ }
+ 
+ dependencies {
+@@ -58,7 +60,7 @@ dependencies {
+ 
+     compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
+     compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+-    compileOnly "com.almostreliable.mods:almostunified-neoforge:${almostunified_version}:api"
++    // compileOnly "com.almostreliable.mods:almostunified-neoforge:${almostunified_version}:api"
+ }
+ 
+ java.withSourcesJar()
+@@ -99,6 +101,7 @@ publishing {
+ 
+ tasks.withType(JavaCompile).configureEach {
+     options.encoding = 'UTF-8'
++    options.compilerArgs.addAll(['-Xmaxerrs', '500'])
+ }
+ 
+ idea {
+diff --git a/gradle.properties b/gradle.properties
+index 54fe80b..99c0397 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -6,8 +6,8 @@ org.gradle.parallel=true
+ org.gradle.caching=true
+ org.gradle.configuration-cache=true
+ 
+-minecraft_version=26.1.2
+-neo_version=26.1.2.71
++minecraft_version=26.4
++neo_version=26.4.0.32-beta
+ 
+-jei_version=29.5.0.28
++jei_version=32.4.0.8
+ almostunified_version=1.21.1-1.0.0
+\ No newline at end of file
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index a9db115..88babec 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.6.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ retries=0
+ retryBackOffMs=500
+diff --git a/src/main/java/com/blakebr0/cucumber/Cucumber.java b/src/main/java/com/blakebr0/cucumber/Cucumber.java
+index 3d00c33..c40bd6f 100644
+--- a/src/main/java/com/blakebr0/cucumber/Cucumber.java
++++ b/src/main/java/com/blakebr0/cucumber/Cucumber.java
+@@ -45,13 +45,12 @@ public final class Cucumber {
+ 		if (FMLEnvironment.getDist() == Dist.CLIENT) {
+ 			bus.register(new ItemModelPropertyHandler());
+ 			bus.register(new TintSourceHandler());
+-			bus.register(new ModRenderTypes());
+ 		}
+ 
+ 		FeatureFlagInitializer.init();
+ 
+ 		mod.registerConfig(ModConfig.Type.CLIENT, ModConfigs.CLIENT);
+-		mod.registerConfig(ModConfig.Type.COMMON, ModConfigs.COMMON);
++		mod.registerConfig(ModConfig.Type.LOCAL, ModConfigs.COMMON);
+ 	}
+ 
+ 	@SubscribeEvent
+diff --git a/src/main/java/com/blakebr0/cucumber/block/BaseBlock.java b/src/main/java/com/blakebr0/cucumber/block/BaseBlock.java
+index d09fcf8..00f66a1 100644
+--- a/src/main/java/com/blakebr0/cucumber/block/BaseBlock.java
++++ b/src/main/java/com/blakebr0/cucumber/block/BaseBlock.java
+@@ -4,7 +4,7 @@ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ 
+ import java.util.function.Function;
+ 
+@@ -13,11 +13,11 @@ public class BaseBlock extends Block {
+ 		super(properties.apply(Properties.of().setId(ResourceKey.create(Registries.BLOCK, id))));
+ 	}
+ 
+-	public BaseBlock(Identifier id, SoundType sound, float hardness, float resistance) {
++	public BaseBlock(Identifier id, ResourceKey<BlockSoundSet> sound, float hardness, float resistance) {
+ 		this(id, sound, hardness, resistance, false);
+ 	}
+ 
+-	public BaseBlock(Identifier id, SoundType sound, float hardness, float resistance, boolean tool) {
++	public BaseBlock(Identifier id, ResourceKey<BlockSoundSet> sound, float hardness, float resistance, boolean tool) {
+ 		var properties = Properties.of()
+ 				.setId(ResourceKey.create(Registries.BLOCK, id))
+ 				.sound(sound)
+diff --git a/src/main/java/com/blakebr0/cucumber/block/BaseGlassBlock.java b/src/main/java/com/blakebr0/cucumber/block/BaseGlassBlock.java
+index 1d658c8..3e9f749 100644
+--- a/src/main/java/com/blakebr0/cucumber/block/BaseGlassBlock.java
++++ b/src/main/java/com/blakebr0/cucumber/block/BaseGlassBlock.java
+@@ -6,7 +6,7 @@ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.level.BlockGetter;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ import net.minecraft.world.level.block.TransparentBlock;
+ import net.minecraft.world.level.block.state.BlockState;
+ 
+@@ -19,15 +19,15 @@ public class BaseGlassBlock extends TransparentBlock {
+                 .isValidSpawn(BaseGlassBlock::never)
+                 .isRedstoneConductor(BaseGlassBlock::never)
+                 .isSuffocating(BaseGlassBlock::never)
+-                .isViewBlocking(BaseGlassBlock::never)
++                .isViewBlocking((state, level, pos, box) -> never(state, level, pos))
+         );
+     }
+ 
+-    public BaseGlassBlock(Identifier id, SoundType sound, float hardness, float resistance) {
++    public BaseGlassBlock(Identifier id, ResourceKey<BlockSoundSet> sound, float hardness, float resistance) {
+         this(id, sound, hardness, resistance, false);
+     }
+ 
+-    public BaseGlassBlock(Identifier id, SoundType sound, float hardness, float resistance, boolean tool) {
++    public BaseGlassBlock(Identifier id, ResourceKey<BlockSoundSet> sound, float hardness, float resistance, boolean tool) {
+         var properties = Properties.of()
+                 .setId(ResourceKey.create(Registries.BLOCK, id))
+                 .sound(sound)
+@@ -36,7 +36,7 @@ public class BaseGlassBlock extends TransparentBlock {
+                 .isValidSpawn(BaseGlassBlock::never)
+                 .isRedstoneConductor(BaseGlassBlock::never)
+                 .isSuffocating(BaseGlassBlock::never)
+-                .isViewBlocking(BaseGlassBlock::never);
++                .isViewBlocking((state, level, pos, box) -> never(state, level, pos));
+ 
+         if (tool) {
+             properties.requiresCorrectToolForDrops();
+diff --git a/src/main/java/com/blakebr0/cucumber/block/BaseOreBlock.java b/src/main/java/com/blakebr0/cucumber/block/BaseOreBlock.java
+index 54f437c..1b4dc32 100644
+--- a/src/main/java/com/blakebr0/cucumber/block/BaseOreBlock.java
++++ b/src/main/java/com/blakebr0/cucumber/block/BaseOreBlock.java
+@@ -10,7 +10,8 @@ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.enchantment.Enchantments;
+ import net.minecraft.world.item.enchantment.ItemEnchantments;
+ import net.minecraft.world.level.LevelAccessor;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.resources.ResourceKey;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.state.BlockState;
+ 
+@@ -24,7 +25,7 @@ public class BaseOreBlock extends BaseBlock {
+         this.xpRange = UniformInt.of(minExp, maxExp);
+     }
+ 
+-    public BaseOreBlock(Identifier id, SoundType sound, float hardness, float resistance, int minExp, int maxExp) {
++    public BaseOreBlock(Identifier id, ResourceKey<BlockSoundSet> sound, float hardness, float resistance, int minExp, int maxExp) {
+         this(id, p -> p.sound(sound).strength(hardness, resistance), minExp, maxExp);
+     }
+ 
+diff --git a/src/main/java/com/blakebr0/cucumber/block/BaseSlabBlock.java b/src/main/java/com/blakebr0/cucumber/block/BaseSlabBlock.java
+index 29dc19a..e60bd5d 100644
+--- a/src/main/java/com/blakebr0/cucumber/block/BaseSlabBlock.java
++++ b/src/main/java/com/blakebr0/cucumber/block/BaseSlabBlock.java
+@@ -5,7 +5,7 @@ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.SlabBlock;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ 
+ import java.util.function.Supplier;
+ 
+@@ -18,11 +18,11 @@ public class BaseSlabBlock extends SlabBlock {
+         super(properties.setId(ResourceKey.create(Registries.BLOCK, id)));
+     }
+ 
+-    public BaseSlabBlock(Identifier id, SoundType sound, float hardness, float resistance) {
++    public BaseSlabBlock(Identifier id, ResourceKey<BlockSoundSet> sound, float hardness, float resistance) {
+         this(id, sound, hardness, resistance, false);
+     }
+ 
+-    public BaseSlabBlock(Identifier id, SoundType sound, float hardness, float resistance, boolean tool) {
++    public BaseSlabBlock(Identifier id, ResourceKey<BlockSoundSet> sound, float hardness, float resistance, boolean tool) {
+         var properties = Properties.of().sound(sound).strength(hardness, resistance);
+ 
+         if (tool) {
+diff --git a/src/main/java/com/blakebr0/cucumber/block/BaseStairsBlock.java b/src/main/java/com/blakebr0/cucumber/block/BaseStairsBlock.java
+index 114a048..fba932a 100644
+--- a/src/main/java/com/blakebr0/cucumber/block/BaseStairsBlock.java
++++ b/src/main/java/com/blakebr0/cucumber/block/BaseStairsBlock.java
+@@ -3,7 +3,7 @@ package com.blakebr0.cucumber.block;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ import net.minecraft.world.level.block.StairBlock;
+ import net.minecraft.world.level.block.state.BlockState;
+ 
+@@ -22,11 +22,11 @@ public class BaseStairsBlock extends StairBlock {
+         super(state, properties.apply(Properties.of().setId(ResourceKey.create(Registries.BLOCK, id))));
+     }
+ 
+-    public BaseStairsBlock(Identifier id, BlockState state, SoundType sound, float hardness, float resistance) {
++    public BaseStairsBlock(Identifier id, BlockState state, ResourceKey<BlockSoundSet> sound, float hardness, float resistance) {
+         this(id, state, sound, hardness, resistance, false);
+     }
+ 
+-    public BaseStairsBlock(Identifier id, BlockState state, SoundType sound, float hardness, float resistance, boolean tool) {
++    public BaseStairsBlock(Identifier id, BlockState state, ResourceKey<BlockSoundSet> sound, float hardness, float resistance, boolean tool) {
+         var properties = Properties.of()
+                 .sound(sound)
+                 .strength(hardness, resistance);
+diff --git a/src/main/java/com/blakebr0/cucumber/block/BaseTileEntityBlock.java b/src/main/java/com/blakebr0/cucumber/block/BaseTileEntityBlock.java
+index bf3426a..5386baa 100644
+--- a/src/main/java/com/blakebr0/cucumber/block/BaseTileEntityBlock.java
++++ b/src/main/java/com/blakebr0/cucumber/block/BaseTileEntityBlock.java
+@@ -1,9 +1,10 @@
+ package com.blakebr0.cucumber.block;
+ 
+ import net.minecraft.resources.Identifier;
++import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.EntityBlock;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityTicker;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+@@ -16,11 +17,11 @@ public abstract class BaseTileEntityBlock extends BaseBlock implements EntityBlo
+         super(id, properties);
+     }
+ 
+-    public BaseTileEntityBlock(Identifier id, SoundType sound, float hardness, float resistance) {
++    public BaseTileEntityBlock(Identifier id, ResourceKey<BlockSoundSet> sound, float hardness, float resistance) {
+         super(id, sound, hardness, resistance);
+     }
+ 
+-    public BaseTileEntityBlock(Identifier id, SoundType sound, float hardness, float resistance, boolean tool) {
++    public BaseTileEntityBlock(Identifier id, ResourceKey<BlockSoundSet> sound, float hardness, float resistance, boolean tool) {
+         super(id, sound, hardness, resistance, tool);
+     }
+ 
+diff --git a/src/main/java/com/blakebr0/cucumber/block/BaseWallBlock.java b/src/main/java/com/blakebr0/cucumber/block/BaseWallBlock.java
+index 03af17c..687ceaf 100644
+--- a/src/main/java/com/blakebr0/cucumber/block/BaseWallBlock.java
++++ b/src/main/java/com/blakebr0/cucumber/block/BaseWallBlock.java
+@@ -4,7 +4,7 @@ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ import net.minecraft.world.level.block.WallBlock;
+ 
+ import java.util.function.Supplier;
+@@ -18,11 +18,11 @@ public class BaseWallBlock extends WallBlock {
+         super(properties.setId(ResourceKey.create(Registries.BLOCK, id)));
+     }
+ 
+-    public BaseWallBlock(Identifier id, SoundType sound, float hardness, float resistance) {
++    public BaseWallBlock(Identifier id, ResourceKey<BlockSoundSet> sound, float hardness, float resistance) {
+         this(id, sound, hardness, resistance, false);
+     }
+ 
+-    public BaseWallBlock(Identifier id, SoundType sound, float hardness, float resistance, boolean tool) {
++    public BaseWallBlock(Identifier id, ResourceKey<BlockSoundSet> sound, float hardness, float resistance, boolean tool) {
+         var properties = Properties.of()
+                 .sound(sound)
+                 .strength(hardness, resistance);
+diff --git a/src/main/java/com/blakebr0/cucumber/client/ModRenderTypes.java b/src/main/java/com/blakebr0/cucumber/client/ModRenderTypes.java
+index 1a6d765..7bd25b6 100644
+--- a/src/main/java/com/blakebr0/cucumber/client/ModRenderTypes.java
++++ b/src/main/java/com/blakebr0/cucumber/client/ModRenderTypes.java
+@@ -1,48 +1,10 @@
+ package com.blakebr0.cucumber.client;
+ 
+-import com.blakebr0.cucumber.Cucumber;
+-import com.mojang.blaze3d.pipeline.BlendFunction;
+-import com.mojang.blaze3d.pipeline.ColorTargetState;
+-import com.mojang.blaze3d.pipeline.DepthStencilState;
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
+-import net.minecraft.client.renderer.RenderPipelines;
+-import net.minecraft.client.renderer.rendertype.RenderSetup;
+ import net.minecraft.client.renderer.rendertype.RenderType;
+-import net.minecraft.client.renderer.texture.TextureAtlas;
+-import net.minecraft.resources.Identifier;
+-import net.minecraft.util.Util;
+-import net.neoforged.bus.api.SubscribeEvent;
+-import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
+-
+-import java.util.function.Function;
++import net.minecraft.client.renderer.rendertype.RenderTypes;
+ 
+ public final class ModRenderTypes {
+-    private static final RenderPipeline GHOST_BLOCK_PIPELINE = RenderPipeline.builder(RenderPipelines.BLOCK_SNIPPET)
+-            .withLocation(Cucumber.resource("pipelines/ghost_block"))
+-            .withShaderDefine("ALPHA_CUTOUT", 0.01F)
+-            .withVertexShader(Cucumber.resource("ghost_block"))
+-            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+-            .withDepthStencilState(DepthStencilState.DEFAULT)
+-            .build();
+-    private static final Function<Identifier, RenderType> GHOST_BLOCK = Util.memoize(
+-            texture -> {
+-                RenderSetup state = RenderSetup.builder(GHOST_BLOCK_PIPELINE)
+-                        .withTexture("Sampler0", texture)
+-                        .useLightmap()
+-                        .useOverlay()
+-                        .affectsCrumbling()
+-                        .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
+-                        .createRenderSetup();
+-                return RenderType.create("cucumber:ghost_block", state);
+-            }
+-    );
+-
+     public static RenderType ghostBlock() {
+-        return GHOST_BLOCK.apply(TextureAtlas.LOCATION_BLOCKS);
+-    }
+-
+-    @SubscribeEvent
+-    public void onRegisterRenderPipelines(RegisterRenderPipelinesEvent event) {
+-        event.registerPipeline(GHOST_BLOCK_PIPELINE);
++        return RenderTypes.translucentMovingBlock();
+     }
+ }
+diff --git a/src/main/java/com/blakebr0/cucumber/client/extensions/WateringCanClientItemExtensions.java b/src/main/java/com/blakebr0/cucumber/client/extensions/WateringCanClientItemExtensions.java
+index 6bef538..86c4a05 100644
+--- a/src/main/java/com/blakebr0/cucumber/client/extensions/WateringCanClientItemExtensions.java
++++ b/src/main/java/com/blakebr0/cucumber/client/extensions/WateringCanClientItemExtensions.java
+@@ -1,9 +1,7 @@
+ package com.blakebr0.cucumber.client.extensions;
+ 
+ import com.mojang.blaze3d.vertex.PoseStack;
+-import com.mojang.math.Axis;
+-import net.minecraft.client.player.LocalPlayer;
+-import net.minecraft.util.Mth;
++import net.minecraft.client.renderer.state.level.PlayerRenderState;
+ import net.minecraft.world.entity.HumanoidArm;
+ import net.minecraft.world.item.ItemStack;
+ import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
+@@ -12,16 +10,7 @@ public class WateringCanClientItemExtensions implements IClientItemExtensions {
+     public static final IClientItemExtensions INSTANCE = new WateringCanClientItemExtensions();
+ 
+     @Override
+-    public boolean applyForgeHandTransform(PoseStack matrix, LocalPlayer player, HumanoidArm arm, ItemStack stack, float partialTick, float equipProcess, float swingProcess) {
+-        if (player.isUsingItem() && player.getUseItemRemainingTicks() > 0) {
+-            float f = (float) (player.getUseItemRemainingTicks() % 20);
+-            float f1 = f - partialTick + 1.0F;
+-            float f2 = 1.0F - f1 / 20.0F;
+-            float f7 = -10.0F + 10.0F * Mth.cos(f2 * 2.0F * (float) Math.PI);
+-
+-            matrix.mulPose(Axis.XP.rotationDegrees(f7));
+-        }
+-
++    public boolean applyCustomHandTransform(PoseStack matrix, PlayerRenderState player, HumanoidArm arm, ItemStack stack, float partialTick, float equipProcess, float swingProcess) {
+         return false;
+     }
+ }
+diff --git a/src/main/java/com/blakebr0/cucumber/client/handler/BowFOVHandler.java b/src/main/java/com/blakebr0/cucumber/client/handler/BowFOVHandler.java
+index 3bae8f0..37d96ae 100644
+--- a/src/main/java/com/blakebr0/cucumber/client/handler/BowFOVHandler.java
++++ b/src/main/java/com/blakebr0/cucumber/client/handler/BowFOVHandler.java
+@@ -14,7 +14,7 @@ public final class BowFOVHandler {
+ 		if (!stack.isEmpty()) {
+ 			var item = stack.getItem();
+ 			if (item instanceof ICustomBow bow && bow.hasFOVChange()) {
+-				float f = Mth.clamp((stack.getUseDuration(event.getPlayer()) - entity.getUseItemRemainingTicks()) * bow.getDrawSpeedMulti(stack) / 20.0F, 0, 1.0F);
++				float f = Math.clamp((stack.getUseDuration(event.getPlayer()) - entity.getUseItemRemainingTicks()) * bow.getDrawSpeedMulti(stack) / 20.0F, 0, 1.0F);
+ 
+ 				event.setNewFovModifier(event.getNewFovModifier() - (f * f * 0.15F));
+ 			}
+diff --git a/src/main/java/com/blakebr0/cucumber/client/handler/ItemModelPropertyHandler.java b/src/main/java/com/blakebr0/cucumber/client/handler/ItemModelPropertyHandler.java
+index 892630a..86d0204 100644
+--- a/src/main/java/com/blakebr0/cucumber/client/handler/ItemModelPropertyHandler.java
++++ b/src/main/java/com/blakebr0/cucumber/client/handler/ItemModelPropertyHandler.java
+@@ -3,13 +3,16 @@ package com.blakebr0.cucumber.client.handler;
+ import com.blakebr0.cucumber.Cucumber;
+ import com.blakebr0.cucumber.client.properties.CustomBowPullProperty;
+ import com.blakebr0.cucumber.client.properties.CustomCrossbowPullProperty;
++import net.minecraft.client.core.registries.ClientRegistries;
+ import net.neoforged.bus.api.SubscribeEvent;
+-import net.neoforged.neoforge.client.event.RegisterRangeSelectItemModelPropertyEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ public final class ItemModelPropertyHandler {
+     @SubscribeEvent
+-    public void onRegisterRangeSelectItemModelProperties(RegisterRangeSelectItemModelPropertyEvent event) {
+-        event.register(Cucumber.resource("custom_bow_pull"), CustomBowPullProperty.MAP_CODEC);
+-        event.register(Cucumber.resource("custom_crossbow_pull"), CustomCrossbowPullProperty.MAP_CODEC);
++    public void onRegisterRangeSelectItemModelProperties(RegisterEvent event) {
++        event.register(ClientRegistries.RANGE_SELECT_ITEM_MODEL_PROPERTY_TYPE, helper -> {
++            helper.register(Cucumber.resource("custom_bow_pull"), CustomBowPullProperty.MAP_CODEC);
++            helper.register(Cucumber.resource("custom_crossbow_pull"), CustomCrossbowPullProperty.MAP_CODEC);
++        });
+     }
+ }
+diff --git a/src/main/java/com/blakebr0/cucumber/client/handler/TintSourceHandler.java b/src/main/java/com/blakebr0/cucumber/client/handler/TintSourceHandler.java
+index f72a821..322a785 100644
+--- a/src/main/java/com/blakebr0/cucumber/client/handler/TintSourceHandler.java
++++ b/src/main/java/com/blakebr0/cucumber/client/handler/TintSourceHandler.java
+@@ -2,13 +2,16 @@ package com.blakebr0.cucumber.client.handler;
+ 
+ import com.blakebr0.cucumber.Cucumber;
+ import com.blakebr0.cucumber.iface.IColored;
++import net.minecraft.client.core.registries.ClientRegistries;
+ import net.neoforged.bus.api.SubscribeEvent;
+-import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ public final class TintSourceHandler {
+     @SubscribeEvent
+-    public void onRegisterItemTintSources(RegisterColorHandlersEvent.ItemTintSources event) {
+-        event.register(Cucumber.resource("item_colors"), IColored.ItemColors.MAP_CODEC);
+-        event.register(Cucumber.resource("item_block_colors"), IColored.ItemBlockColors.MAP_CODEC);
++    public void onRegisterItemTintSources(RegisterEvent event) {
++        event.register(ClientRegistries.ITEM_TINT_SOURCE_TYPE, helper -> {
++            helper.register(Cucumber.resource("item_colors"), IColored.ItemColors.MAP_CODEC);
++            helper.register(Cucumber.resource("item_block_colors"), IColored.ItemBlockColors.MAP_CODEC);
++        });
+     }
+ }
+diff --git a/src/main/java/com/blakebr0/cucumber/client/screen/BaseContainerScreen.java b/src/main/java/com/blakebr0/cucumber/client/screen/BaseContainerScreen.java
+index d924541..951adbd 100644
+--- a/src/main/java/com/blakebr0/cucumber/client/screen/BaseContainerScreen.java
++++ b/src/main/java/com/blakebr0/cucumber/client/screen/BaseContainerScreen.java
+@@ -2,7 +2,7 @@ package com.blakebr0.cucumber.client.screen;
+ 
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.ARGB;
+@@ -13,6 +13,8 @@ import net.minecraft.world.item.ItemStack;
+ import java.text.NumberFormat;
+ 
+ public abstract class BaseContainerScreen<T extends AbstractContainerMenu> extends AbstractContainerScreen<T> {
++    private static final Identifier SLOT_HIGHLIGHT_BACK_SPRITE = Identifier.withDefaultNamespace("container/slot_highlight_back");
++    private static final Identifier SLOT_HIGHLIGHT_FRONT_SPRITE = Identifier.withDefaultNamespace("container/slot_highlight_front");
+     protected Identifier bgTexture;
+     protected int bgWidth;
+     protected int bgHeight;
+@@ -33,18 +35,18 @@ public abstract class BaseContainerScreen<T extends AbstractContainerMenu> exten
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float a) {
+-        super.extractBackground(gfx, mouseX, mouseY, a);
++    public void extractBackground(GuiGraphicsExtractor gfx) {
++        super.extractBackground(gfx);
+ 
+         int x = this.getLeftPos();
+         int y = this.getTopPos();
+ 
+-        gfx.blit(RenderPipelines.GUI_TEXTURED, this.bgTexture, x, y, 0, 0, this.bgWidth, this.bgHeight, this.bgImgWidth, this.bgImgHeight);
++        gfx.blit(GuiPipeline.TEXTURED, this.bgTexture, x, y, 0, 0, this.bgWidth, this.bgHeight, this.bgImgWidth, this.bgImgHeight);
+     }
+ 
+     protected void extractGhostItem(GuiGraphicsExtractor gfx, int x, int y, ItemStack stack) {
+         gfx.fakeItem(stack, x, y);
+-        gfx.blit(RenderPipelines.GUI_TEXTURED, this.bgTexture, x, y, x - this.leftPos, y - this.topPos, 16, 16, this.bgImgWidth, this.bgImgHeight, ARGB.white(0.67F));
++        gfx.blit(GuiPipeline.TEXTURED, this.bgTexture, x, y, x - this.leftPos, y - this.topPos, 16, 16, this.bgImgWidth, this.bgImgHeight, ARGB.white(0.67F));
+     }
+ 
+     protected static boolean isHoveringSlot(int x, int y, int mouseX, int mouseY) {
+@@ -52,11 +54,11 @@ public abstract class BaseContainerScreen<T extends AbstractContainerMenu> exten
+     }
+ 
+     protected static void extractSlotHighlightBack(GuiGraphicsExtractor gfx, int x, int y) {
+-        gfx.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_HIGHLIGHT_BACK_SPRITE, x, y, 24, 24);
++        gfx.blitSprite(GuiPipeline.TEXTURED, SLOT_HIGHLIGHT_BACK_SPRITE, x, y, 24, 24);
+     }
+ 
+     protected static void extractSlotHighlightFront(GuiGraphicsExtractor gfx, int x, int y) {
+-        gfx.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_HIGHLIGHT_FRONT_SPRITE, x, y, 24, 24);
++        gfx.blitSprite(GuiPipeline.TEXTURED, SLOT_HIGHLIGHT_FRONT_SPRITE, x, y, 24, 24);
+     }
+ 
+     protected static String text(String key, Object... args) {
+diff --git a/src/main/java/com/blakebr0/cucumber/client/screen/button/IconButton.java b/src/main/java/com/blakebr0/cucumber/client/screen/button/IconButton.java
+index 212b8cc..5380b80 100644
+--- a/src/main/java/com/blakebr0/cucumber/client/screen/button/IconButton.java
++++ b/src/main/java/com/blakebr0/cucumber/client/screen/button/IconButton.java
+@@ -2,7 +2,7 @@ package com.blakebr0.cucumber.client.screen.button;
+ 
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.Button;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ 
+@@ -32,13 +32,13 @@ public class IconButton extends Button {
+ 	}
+ 	
+ 	@Override
+-	public void extractContents(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTicks) {
++	public void extractContents(GuiGraphicsExtractor gfx) {
+ 		int i = this.getYImage();
+ 
+-		gfx.blit(RenderPipelines.GUI_TEXTURED, this.texture, this.getX(), this.getY(), this.textureX, this.textureY + i * this.height, this.width, this.height, 256, 256);
++		gfx.blit(GuiPipeline.TEXTURED, this.texture, this.getX(), this.getY(), this.textureX, this.textureY + i * this.height, this.width, this.height, 256, 256);
+ 
+ 		if (this.tooltip != null && this.isHovered()) {
+-			this.tooltip.extract(this, gfx, mouseX, mouseY);
++			this.tooltip.extract(this, gfx, gfx.mouseX(), gfx.mouseY());
+ 		}
+ 	}
+ 
+@@ -46,7 +46,7 @@ public class IconButton extends Button {
+ 		int i = 1;
+ 		if (!this.active) {
+ 			i = 0;
+-		} else if (this.isHoveredOrFocused()) {
++		} else if (this.isHovered() || this.isFocused()) {
+ 			i = 2;
+ 		}
+ 
+diff --git a/src/main/java/com/blakebr0/cucumber/client/screen/button/IconButtonStatic.java b/src/main/java/com/blakebr0/cucumber/client/screen/button/IconButtonStatic.java
+index a1cadcb..1219370 100644
+--- a/src/main/java/com/blakebr0/cucumber/client/screen/button/IconButtonStatic.java
++++ b/src/main/java/com/blakebr0/cucumber/client/screen/button/IconButtonStatic.java
+@@ -2,7 +2,7 @@ package com.blakebr0.cucumber.client.screen.button;
+ 
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.Button;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ 
+@@ -30,7 +30,7 @@ public class IconButtonStatic extends Button {
+ 	}
+ 	
+ 	@Override
+-	public void extractContents(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTicks) {
+-		gfx.blit(RenderPipelines.GUI_TEXTURED, this.texture, this.getX(), this.getY(), this.textureX, this.textureY, this.width, this.height, 256, 256);
++	public void extractContents(GuiGraphicsExtractor gfx) {
++		gfx.blit(GuiPipeline.TEXTURED, this.texture, this.getX(), this.getY(), this.textureX, this.textureY, this.width, this.height, 256, 256);
+ 	}
+ }
+diff --git a/src/main/java/com/blakebr0/cucumber/client/screen/widget/EnergyBarWidget.java b/src/main/java/com/blakebr0/cucumber/client/screen/widget/EnergyBarWidget.java
+index b85c42e..1b8b8d4 100644
+--- a/src/main/java/com/blakebr0/cucumber/client/screen/widget/EnergyBarWidget.java
++++ b/src/main/java/com/blakebr0/cucumber/client/screen/widget/EnergyBarWidget.java
+@@ -6,7 +6,7 @@ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.AbstractWidget;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ 
+@@ -26,11 +26,13 @@ public class EnergyBarWidget extends AbstractWidget {
+     }
+ 
+     @Override
+-    protected void extractWidgetRenderState(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTicks) {
++    protected void extractWidgetRenderState(GuiGraphicsExtractor gfx) {
+         int offset = this.getEnergyBarOffset();
++        int mouseX = gfx.mouseX();
++        int mouseY = gfx.mouseY();
+ 
+-        gfx.blit(RenderPipelines.GUI_TEXTURED, WIDGETS_TEXTURE, this.getX(), this.getY(), 0, 0, this.width, this.height, 256, 256);
+-        gfx.blit(RenderPipelines.GUI_TEXTURED, WIDGETS_TEXTURE, this.getX(), this.getY() + this.height - offset, 14, this.height - offset, this.width,  offset + 1, 256, 256);
++        gfx.blit(GuiPipeline.TEXTURED, WIDGETS_TEXTURE, this.getX(), this.getY(), 0, 0, this.width, this.height, 256, 256);
++        gfx.blit(GuiPipeline.TEXTURED, WIDGETS_TEXTURE, this.getX(), this.getY() + this.height - offset, 14, this.height - offset, this.width,  offset + 1, 256, 256);
+ 
+         if (mouseX >= this.getX() && mouseY >= this.getY() && mouseX < this.getX() + this.width && mouseY < this.getY() + this.height) {
+             var font = Minecraft.getInstance().font;
+diff --git a/src/main/java/com/blakebr0/cucumber/client/screen/widget/FuelWidget.java b/src/main/java/com/blakebr0/cucumber/client/screen/widget/FuelWidget.java
+index 5e94d66..68d7c0c 100644
+--- a/src/main/java/com/blakebr0/cucumber/client/screen/widget/FuelWidget.java
++++ b/src/main/java/com/blakebr0/cucumber/client/screen/widget/FuelWidget.java
+@@ -6,7 +6,7 @@ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.AbstractWidget;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ 
+@@ -26,11 +26,13 @@ public class FuelWidget extends AbstractWidget {
+     }
+ 
+     @Override
+-    protected void extractWidgetRenderState(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTicks) {
++    protected void extractWidgetRenderState(GuiGraphicsExtractor gfx) {
+         int offset = this.getBurnLeftScaled();
++        int mouseX = gfx.mouseX();
++        int mouseY = gfx.mouseY();
+ 
+-        gfx.blit(RenderPipelines.GUI_TEXTURED, WIDGETS_TEXTURE, this.getX(), this.getY(), 30, 0, this.width, this.height, 256, 256);
+-        gfx.blit(RenderPipelines.GUI_TEXTURED, WIDGETS_TEXTURE, this.getX(), this.getY() + this.height - offset, 44, this.height - offset, this.width,  offset + 1, 256, 256);
++        gfx.blit(GuiPipeline.TEXTURED, WIDGETS_TEXTURE, this.getX(), this.getY(), 30, 0, this.width, this.height, 256, 256);
++        gfx.blit(GuiPipeline.TEXTURED, WIDGETS_TEXTURE, this.getX(), this.getY() + this.height - offset, 44, this.height - offset, this.width,  offset + 1, 256, 256);
+ 
+         if (mouseX >= this.getX() && mouseY >= this.getY() && mouseX < this.getX() + this.width && mouseY < this.getY() + this.height) {
+             var font = Minecraft.getInstance().font;
+diff --git a/src/main/java/com/blakebr0/cucumber/client/screen/widget/ProgressArrowWidget.java b/src/main/java/com/blakebr0/cucumber/client/screen/widget/ProgressArrowWidget.java
+index cb0cb25..1357040 100644
+--- a/src/main/java/com/blakebr0/cucumber/client/screen/widget/ProgressArrowWidget.java
++++ b/src/main/java/com/blakebr0/cucumber/client/screen/widget/ProgressArrowWidget.java
+@@ -4,7 +4,7 @@ import com.blakebr0.cucumber.Cucumber;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.AbstractWidget;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.resources.Identifier;
+ 
+@@ -24,11 +24,11 @@ public class ProgressArrowWidget extends AbstractWidget {
+     }
+ 
+     @Override
+-    protected void extractWidgetRenderState(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTicks) {
++    protected void extractWidgetRenderState(GuiGraphicsExtractor gfx) {
+         int offset = this.getProgressScaled();
+ 
+-        gfx.blit(RenderPipelines.GUI_TEXTURED, WIDGETS_TEXTURE, this.getX(), this.getY(), 30, 16, this.width, this.height, 256, 256);
+-        gfx.blit(RenderPipelines.GUI_TEXTURED, WIDGETS_TEXTURE, this.getX(), this.getY(), 30, 16 + this.height, offset + 1, this.height, 256, 256);
++        gfx.blit(GuiPipeline.TEXTURED, WIDGETS_TEXTURE, this.getX(), this.getY(), 30, 16, this.width, this.height, 256, 256);
++        gfx.blit(GuiPipeline.TEXTURED, WIDGETS_TEXTURE, this.getX(), this.getY(), 30, 16 + this.height, offset + 1, this.height, 256, 256);
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/blakebr0/cucumber/command/ModCommands.java b/src/main/java/com/blakebr0/cucumber/command/ModCommands.java
+index 3198226..a905aad 100644
+--- a/src/main/java/com/blakebr0/cucumber/command/ModCommands.java
++++ b/src/main/java/com/blakebr0/cucumber/command/ModCommands.java
+@@ -6,7 +6,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.server.permissions.Permissions;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.world.InteractionHand;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+@@ -21,7 +21,7 @@ public final class ModCommands {
+     public void onRegisterCommands(RegisterCommandsEvent event) {
+         var dispatcher = event.getDispatcher();
+ 
+-        dispatcher.register(ROOT.then(Commands.literal("fillenergy").requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_ADMIN))
++        dispatcher.register(ROOT.then(Commands.literal("fillenergy").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
+                 .then(Commands.literal("block").executes(context -> {
+                     var source = context.getSource();
+                     var level = source.getLevel();
+diff --git a/src/main/java/com/blakebr0/cucumber/compat/almostunified/AlmostUnifiedAdapter.java b/src/main/java/com/blakebr0/cucumber/compat/almostunified/AlmostUnifiedAdapter.java
+index 4d83b70..ae11f04 100644
+--- a/src/main/java/com/blakebr0/cucumber/compat/almostunified/AlmostUnifiedAdapter.java
++++ b/src/main/java/com/blakebr0/cucumber/compat/almostunified/AlmostUnifiedAdapter.java
+@@ -1,6 +1,6 @@
+ package com.blakebr0.cucumber.compat.almostunified;
+ 
+-import com.almostreliable.unified.api.AlmostUnified;
++// AlmostUnified 26.4 API disabled pending artifact availability
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.ItemTags;
+ import net.minecraft.tags.TagKey;
+@@ -22,7 +22,7 @@ public class AlmostUnifiedAdapter {
+ 
+     private static class Adapter {
+         private static Item getPreferredItemForTag(TagKey<Item> tag) {
+-            return AlmostUnified.INSTANCE.getTagTargetItem(tag);
++            return null;
+         }
+     }
+ }
+diff --git a/src/main/java/com/blakebr0/cucumber/helper/BlockHelper.java b/src/main/java/com/blakebr0/cucumber/helper/BlockHelper.java
+index 5371a9a..288e578 100644
+--- a/src/main/java/com/blakebr0/cucumber/helper/BlockHelper.java
++++ b/src/main/java/com/blakebr0/cucumber/helper/BlockHelper.java
+@@ -3,6 +3,7 @@ package com.blakebr0.cucumber.helper;
+ import com.blakebr0.cucumber.tileentity.BaseInventoryTileEntity;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
++import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.entity.ai.attributes.Attributes;
+@@ -74,8 +75,8 @@ public final class BlockHelper {
+             return true;
+ 
+         var block = state.getBlock();
+-        if (destroyed && state.canHarvestBlock(level, pos, player)) {
+-            block.playerDestroy(level, player, pos, state, level.getBlockEntity(pos), stack);
++        if (destroyed && state.canHarvestBlock(level, pos, player) && level instanceof ServerLevel serverLevel) {
++            block.playerDestroy(serverLevel, player, pos, state, level.getBlockEntity(pos), stack);
+             stack.mineBlock(level, state, pos, player);
+         }
+ 
+diff --git a/src/main/java/com/blakebr0/cucumber/inventory/slot/COutputSlot.java b/src/main/java/com/blakebr0/cucumber/inventory/slot/COutputSlot.java
+index b804149..99e06c5 100644
+--- a/src/main/java/com/blakebr0/cucumber/inventory/slot/COutputSlot.java
++++ b/src/main/java/com/blakebr0/cucumber/inventory/slot/COutputSlot.java
+@@ -1,12 +1,13 @@
+ package com.blakebr0.cucumber.inventory.slot;
+ 
++import net.minecraft.world.inventory.Slot;
+ import net.minecraft.world.item.ItemStack;
+ import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+ import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
+ 
+ public class COutputSlot extends ResourceHandlerSlot {
+ 	public COutputSlot(ItemStacksResourceHandler inventory, int index, int xPosition, int yPosition) {
+-		super(inventory, inventory::set, index, xPosition, yPosition);
++		super(inventory, inventory::set, index, xPosition, yPosition, Slot.Section.CONTAINER);
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/com/blakebr0/cucumber/inventory/slot/CSingleSlot.java b/src/main/java/com/blakebr0/cucumber/inventory/slot/CSingleSlot.java
+index 3572d00..745b42a 100644
+--- a/src/main/java/com/blakebr0/cucumber/inventory/slot/CSingleSlot.java
++++ b/src/main/java/com/blakebr0/cucumber/inventory/slot/CSingleSlot.java
+@@ -1,12 +1,13 @@
+ package com.blakebr0.cucumber.inventory.slot;
+ 
++import net.minecraft.world.inventory.Slot;
+ import net.minecraft.world.item.ItemStack;
+ import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+ import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
+ 
+ public class CSingleSlot extends ResourceHandlerSlot {
+ 	public CSingleSlot(ItemStacksResourceHandler inventory, int index, int xPosition, int yPosition) {
+-		super(inventory, inventory::set, index, xPosition, yPosition);
++		super(inventory, inventory::set, index, xPosition, yPosition, Slot.Section.CONTAINER);
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/com/blakebr0/cucumber/inventory/slot/CSlot.java b/src/main/java/com/blakebr0/cucumber/inventory/slot/CSlot.java
+index 86aae44..4dc0418 100644
+--- a/src/main/java/com/blakebr0/cucumber/inventory/slot/CSlot.java
++++ b/src/main/java/com/blakebr0/cucumber/inventory/slot/CSlot.java
+@@ -2,6 +2,7 @@ package com.blakebr0.cucumber.inventory.slot;
+ 
+ import com.blakebr0.cucumber.inventory.CItemStacksHandler;
+ import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.inventory.Slot;
+ import net.minecraft.world.item.ItemStack;
+ import net.neoforged.neoforge.transfer.item.ItemResource;
+ import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
+@@ -12,7 +13,7 @@ public class CSlot extends ResourceHandlerSlot {
+     private final int index;
+ 
+     public CSlot(CItemStacksHandler inventory, int index, int x, int y) {
+-        super(inventory, inventory::set, index, x, y);
++        super(inventory, inventory::set, index, x, y, Slot.Section.CONTAINER);
+         this.inventory = inventory;
+         this.index = index;
+     }
+diff --git a/src/main/java/com/blakebr0/cucumber/item/BaseReusableItem.java b/src/main/java/com/blakebr0/cucumber/item/BaseReusableItem.java
+index af02502..d854c61 100644
+--- a/src/main/java/com/blakebr0/cucumber/item/BaseReusableItem.java
++++ b/src/main/java/com/blakebr0/cucumber/item/BaseReusableItem.java
+@@ -3,6 +3,7 @@ package com.blakebr0.cucumber.item;
+ import com.blakebr0.cucumber.lib.Tooltips;
+ import net.minecraft.core.component.DataComponents;
+ import net.minecraft.network.chat.Component;
++import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.world.item.ItemInstance;
+ import net.minecraft.world.item.ItemStack;
+@@ -18,7 +19,7 @@ import java.util.function.Consumer;
+ import java.util.function.Function;
+ 
+ public class BaseReusableItem extends BaseItem {
+-	private static final DeferredHolder<Enchantment, Enchantment> UNBREAKING_ENCHANTMENT = DeferredHolder.create(Enchantments.UNBREAKING);
++	private static final DeferredHolder<Enchantment, Enchantment> UNBREAKING_ENCHANTMENT = DeferredHolder.create(Registries.ENCHANTMENT, Enchantments.UNBREAKING);
+ 
+ 	private final boolean unbreakable;
+ 	private final boolean tooltip;
+diff --git a/src/main/java/com/blakebr0/cucumber/item/tool/BaseAxeItem.java b/src/main/java/com/blakebr0/cucumber/item/tool/BaseAxeItem.java
+index 3ac394b..e5d1168 100644
+--- a/src/main/java/com/blakebr0/cucumber/item/tool/BaseAxeItem.java
++++ b/src/main/java/com/blakebr0/cucumber/item/tool/BaseAxeItem.java
+@@ -3,12 +3,12 @@ package com.blakebr0.cucumber.item.tool;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.world.item.AxeItem;
++import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ToolMaterial;
+ 
+ import java.util.function.Function;
+ 
+-public class BaseAxeItem extends AxeItem {
++public class BaseAxeItem extends Item {
+     private final float attackDamage;
+     private final float attackSpeed;
+ 
+@@ -21,7 +21,7 @@ public class BaseAxeItem extends AxeItem {
+     }
+ 
+     public BaseAxeItem(Identifier id, ToolMaterial material, float attackDamage, float attackSpeed, Function<Properties, Properties> properties) {
+-        super(material, attackDamage, attackSpeed, properties.apply(new Properties().setId(ResourceKey.create(Registries.ITEM, id))));
++        super(properties.apply(new Properties().setId(ResourceKey.create(Registries.ITEM, id)).axe(material, attackDamage, attackSpeed)));
+         this.attackDamage = attackDamage + material.attackDamageBonus();
+         this.attackSpeed = attackSpeed;
+     }
+diff --git a/src/main/java/com/blakebr0/cucumber/item/tool/BaseBowItem.java b/src/main/java/com/blakebr0/cucumber/item/tool/BaseBowItem.java
+index 836905c..5369643 100644
+--- a/src/main/java/com/blakebr0/cucumber/item/tool/BaseBowItem.java
++++ b/src/main/java/com/blakebr0/cucumber/item/tool/BaseBowItem.java
+@@ -30,7 +30,7 @@ public class BaseBowItem extends BowItem implements ICustomBow {
+ 
+             // change: account for draw speed multiplier
+             int i = (int) ((this.getUseDuration(stack, entity) - timeLeft) * this.getDrawSpeedMulti(stack));
+-            i = EventHooks.onArrowLoose(stack, level, player, i, !itemstack.isEmpty());
++            i = EventHooks.onArrowLoose(stack, level, player, i);
+             if (i < 0) return false;
+ 
+             float f = getPowerForTime(i);
+diff --git a/src/main/java/com/blakebr0/cucumber/item/tool/BaseHoeItem.java b/src/main/java/com/blakebr0/cucumber/item/tool/BaseHoeItem.java
+index 7156575..a4dab46 100644
+--- a/src/main/java/com/blakebr0/cucumber/item/tool/BaseHoeItem.java
++++ b/src/main/java/com/blakebr0/cucumber/item/tool/BaseHoeItem.java
+@@ -3,12 +3,12 @@ package com.blakebr0.cucumber.item.tool;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.world.item.HoeItem;
++import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ToolMaterial;
+ 
+ import java.util.function.Function;
+ 
+-public class BaseHoeItem extends HoeItem {
++public class BaseHoeItem extends Item {
+     private final float attackDamage;
+     private final float attackSpeed;
+ 
+@@ -21,7 +21,7 @@ public class BaseHoeItem extends HoeItem {
+     }
+ 
+     public BaseHoeItem(Identifier id, ToolMaterial material, int attackDamage, float attackSpeed, Function<Properties, Properties> properties) {
+-        super(material, attackDamage, attackSpeed, properties.apply(new Properties().setId(ResourceKey.create(Registries.ITEM, id))));
++        super(properties.apply(new Properties().setId(ResourceKey.create(Registries.ITEM, id)).hoe(material, attackDamage, attackSpeed)));
+         this.attackDamage = attackDamage + material.attackDamageBonus();
+         this.attackSpeed = attackSpeed;
+     }
+diff --git a/src/main/java/com/blakebr0/cucumber/item/tool/BasePaxelItem.java b/src/main/java/com/blakebr0/cucumber/item/tool/BasePaxelItem.java
+index e7928c4..43e500a 100644
+--- a/src/main/java/com/blakebr0/cucumber/item/tool/BasePaxelItem.java
++++ b/src/main/java/com/blakebr0/cucumber/item/tool/BasePaxelItem.java
+@@ -2,7 +2,7 @@ package com.blakebr0.cucumber.item.tool;
+ 
+ import com.blakebr0.cucumber.item.BaseItem;
+ import com.blakebr0.cucumber.lib.ModTags;
+-import net.minecraft.advancements.CriteriaTriggers;
++import net.minecraft.advancements.triggers.CriteriaTriggers;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+@@ -37,7 +37,7 @@ public class BasePaxelItem extends BaseItem {
+ 
+     @Override
+     public boolean canPerformAction(ItemInstance stack, ItemAbility ability) {
+-        return ItemAbilities.DEFAULT_AXE_ACTIONS.contains(ability) || ItemAbilities.DEFAULT_SHOVEL_ACTIONS.contains(ability);
++        return ability == ItemAbilities.AXE_DIG || ability == ItemAbilities.SHOVEL_DIG || ability == ItemAbilities.SHOVEL_DOUSE;
+     }
+ 
+     @Override
+@@ -61,9 +61,9 @@ public class BasePaxelItem extends BaseItem {
+         var stack = context.getItemInHand();
+         var state = level.getBlockState(pos);
+ 
+-        var axeStripped = Optional.ofNullable(state.getToolModifiedState(context, ItemAbilities.AXE_STRIP, false));
+-        var axeScraped = Optional.ofNullable(state.getToolModifiedState(context, ItemAbilities.AXE_SCRAPE, false));
+-        var axeWaxedOff = Optional.ofNullable(state.getToolModifiedState(context, ItemAbilities.AXE_WAX_OFF, false));
++        var axeStripped = Optional.<BlockState>empty();
++        var axeScraped = Optional.<BlockState>empty();
++        var axeWaxedOff = Optional.<BlockState>empty();
+ 
+         Optional<BlockState> modifiedState = Optional.empty();
+ 
+@@ -104,7 +104,7 @@ public class BasePaxelItem extends BaseItem {
+         var stack = context.getItemInHand();
+         var state = level.getBlockState(pos);
+ 
+-        var modifiedState = state.getToolModifiedState(context, ItemAbilities.SHOVEL_FLATTEN, false);
++        var modifiedState = state.getToolModifiedState(context, ItemAbilities.SHOVEL_DIG, false);
+         BlockState newState = null;
+ 
+         if (modifiedState != null && level.isEmptyBlock(pos.above())) {
+@@ -115,8 +115,6 @@ public class BasePaxelItem extends BaseItem {
+                 level.levelEvent(null, 1009, pos, 0);
+             }
+ 
+-            CampfireBlock.dowse(player, level, pos, state);
+-
+             newState = state.setValue(CampfireBlock.LIT, Boolean.FALSE);
+         }
+ 
+diff --git a/src/main/java/com/blakebr0/cucumber/item/tool/BaseScytheItem.java b/src/main/java/com/blakebr0/cucumber/item/tool/BaseScytheItem.java
+index a74ad08..95177ba 100644
+--- a/src/main/java/com/blakebr0/cucumber/item/tool/BaseScytheItem.java
++++ b/src/main/java/com/blakebr0/cucumber/item/tool/BaseScytheItem.java
+@@ -118,7 +118,7 @@ public class BaseScytheItem extends BaseItem {
+                         var damage = CommonHooks.onLivingDamagePre(aoeEntity, new DamageContainer(source, attackDamage));
+ 
+                         if (damage > 0) {
+-                            aoeEntity.knockback(0.4F, Mth.sin(player.getYRot() * 0.017453292F), -Mth.cos(player.getYRot() * 0.017453292F));
++                            aoeEntity.knockback(0.4F, Mth.sin(player.getYRot() * 0.017453292F), -Mth.cos(player.getYRot() * 0.017453292F), source, damage);
+                             aoeEntity.hurt(source, damage);
+ 
+                             CommonHooks.onLivingDamagePost(aoeEntity, new DamageContainer(source, damage));
+@@ -157,7 +157,7 @@ public class BaseScytheItem extends BaseItem {
+     }
+ 
+     private static void handleDrops(BlockState state, Level level, BlockPos pos, ItemLike seed) {
+-        var drops = Block.getDrops(state, (ServerLevel) level, pos, level.getBlockEntity(pos));
++        var drops = Block.getDrops(state, (ServerLevel) level, pos, level.getBlockEntity(pos), null, ItemStack.EMPTY);
+ 
+         for (var drop : drops) {
+             var item = drop.getItem();
+diff --git a/src/main/java/com/blakebr0/cucumber/item/tool/BaseShearsItem.java b/src/main/java/com/blakebr0/cucumber/item/tool/BaseShearsItem.java
+index 26d899f..e008f8a 100644
+--- a/src/main/java/com/blakebr0/cucumber/item/tool/BaseShearsItem.java
++++ b/src/main/java/com/blakebr0/cucumber/item/tool/BaseShearsItem.java
+@@ -11,8 +11,7 @@ import java.util.function.Function;
+ public class BaseShearsItem extends ShearsItem {
+     public BaseShearsItem(Identifier id, Function<Properties, Properties> properties) {
+         super(properties.apply(new Properties()
+-                .setId(ResourceKey.create(Registries.ITEM, id))
+-                .component(DataComponents.TOOL, ShearsItem.createToolProperties()))
++                .setId(ResourceKey.create(Registries.ITEM, id)))
+         );
+     }
+ }
+diff --git a/src/main/java/com/blakebr0/cucumber/item/tool/BaseShovelItem.java b/src/main/java/com/blakebr0/cucumber/item/tool/BaseShovelItem.java
+index 7d99a5b..89d186f 100644
+--- a/src/main/java/com/blakebr0/cucumber/item/tool/BaseShovelItem.java
++++ b/src/main/java/com/blakebr0/cucumber/item/tool/BaseShovelItem.java
+@@ -3,12 +3,12 @@ package com.blakebr0.cucumber.item.tool;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.world.item.ShovelItem;
++import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ToolMaterial;
+ 
+ import java.util.function.Function;
+ 
+-public class BaseShovelItem extends ShovelItem {
++public class BaseShovelItem extends Item {
+     private final float attackDamage;
+     private final float attackSpeed;
+ 
+@@ -21,7 +21,7 @@ public class BaseShovelItem extends ShovelItem {
+     }
+ 
+     public BaseShovelItem(Identifier id, ToolMaterial material, float attackDamage, float attackSpeed, Function<Properties, Properties> properties) {
+-        super(material, attackDamage, attackSpeed, properties.apply(new Properties().setId(ResourceKey.create(Registries.ITEM, id))));
++        super(properties.apply(new Properties().setId(ResourceKey.create(Registries.ITEM, id)).shovel(material, attackDamage, attackSpeed)));
+         this.attackDamage = attackDamage + material.attackDamageBonus();
+         this.attackSpeed = attackSpeed;
+     }
+diff --git a/src/main/java/com/blakebr0/cucumber/mixin/RecipeManagerMixin.java b/src/main/java/com/blakebr0/cucumber/mixin/RecipeManagerMixin.java
+index 784fda7..93f51ad 100644
+--- a/src/main/java/com/blakebr0/cucumber/mixin/RecipeManagerMixin.java
++++ b/src/main/java/com/blakebr0/cucumber/mixin/RecipeManagerMixin.java
+@@ -1,38 +1,57 @@
+ package com.blakebr0.cucumber.mixin;
+ 
+ import com.blakebr0.cucumber.helper.RecipeHelper;
+-import com.llamalad7.mixinextras.sugar.Local;
+ import net.minecraft.core.HolderLookup;
+-import net.minecraft.server.packs.resources.ResourceManager;
+-import net.minecraft.util.profiling.ProfilerFiller;
++import net.minecraft.resources.ResourceKey;
++import net.minecraft.world.item.crafting.Recipe;
+ import net.minecraft.world.item.crafting.RecipeHolder;
+ import net.minecraft.world.item.crafting.RecipeManager;
+ import net.minecraft.world.item.crafting.RecipeMap;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.Mutable;
+ import org.spongepowered.asm.mixin.Shadow;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ 
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.LinkedHashMap;
+ import java.util.List;
++import java.util.stream.Collectors;
+ 
+ @Mixin(RecipeManager.class)
+ public class RecipeManagerMixin {
+     @Shadow
+     @Final
+-    private HolderLookup.Provider registries;
++    @Mutable
++    private RecipeMap recipes;
++
++    @Shadow
++    @Final
++    @Mutable
++    private Collection<RecipeHolder<?>> learnableRecipes;
+ 
+     @Inject(
+-            at = @At(value = "INVOKE", shift = At.Shift.AFTER, target = "Ljava/util/SortedMap;forEach(Ljava/util/function/BiConsumer;)V"),
+-            method = "prepare(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)Lnet/minecraft/world/item/crafting/RecipeMap;"
++            at = @At("RETURN"),
++            method = "<init>(Lnet/minecraft/core/HolderLookup$Provider;)V"
+     )
+-    public void cucumber$prepare(
+-            ResourceManager manager,
+-            ProfilerFiller profiler,
+-            CallbackInfoReturnable<RecipeMap> cir,
+-            @Local(name = "recipeHolders") List<RecipeHolder<?>> recipeHolders
+-    ) {
+-        RecipeHelper.fireRecipeManagerLoadingEvent((RecipeManager) (Object) this, this.registries, recipeHolders);
++    public void cucumber$init(HolderLookup.Provider registries, CallbackInfo ci) {
++        List<RecipeHolder<?>> addedRecipes = new ArrayList<>();
++        RecipeHelper.fireRecipeManagerLoadingEvent((RecipeManager) (Object) this, registries, addedRecipes);
++        if (!addedRecipes.isEmpty()) {
++            LinkedHashMap<ResourceKey<Recipe<?>>, RecipeHolder<?>> merged = new LinkedHashMap<>();
++            for (RecipeHolder<?> holder : this.recipes.values()) {
++                merged.put(holder.id(), holder);
++            }
++            for (RecipeHolder<?> holder : addedRecipes) {
++                merged.put(holder.id(), holder);
++            }
++            this.recipes = RecipeMap.createClient(new ArrayList<>(merged.values()));
++            this.learnableRecipes = this.recipes.values().stream()
++                    .filter(r -> !r.value().isSpecial())
++                    .collect(Collectors.toUnmodifiableList());
++        }
+     }
+ }
+diff --git a/src/main/java/com/blakebr0/cucumber/tileentity/BaseTileEntity.java b/src/main/java/com/blakebr0/cucumber/tileentity/BaseTileEntity.java
+index 32e7f12..ff395e9 100644
+--- a/src/main/java/com/blakebr0/cucumber/tileentity/BaseTileEntity.java
++++ b/src/main/java/com/blakebr0/cucumber/tileentity/BaseTileEntity.java
+@@ -2,7 +2,7 @@ package com.blakebr0.cucumber.tileentity;
+ 
+ import com.blakebr0.cucumber.helper.TileEntityHelper;
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.core.HolderLookup;
++import net.minecraft.core.HolderGetter;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+@@ -22,7 +22,7 @@ public class BaseTileEntity extends BlockEntity {
+ 	}
+ 
+ 	@Override
+-	public CompoundTag getUpdateTag(HolderLookup.Provider provider) {
++	public CompoundTag getUpdateTag(HolderGetter.Provider provider) {
+ 		return this.saveWithFullMetadata(provider);
+ 	}
+ 
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index 2a00f07..defab40 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -20,12 +20,12 @@ license="MIT"
+     [[dependencies.cucumber]]
+         modId="neoforge"
+         mandatory=true
+-        versionRange="[26.1.2.41-beta,)"
++        versionRange="[26.4,)"
+         ordering="NONE"
+         side="BOTH"
+     [[dependencies.cucumber]]
+         modId="minecraft"
+         mandatory=true
+-        versionRange="[26.1.2,26.2)"
++        versionRange="[26.4,26.5)"
+         ordering="NONE"
+         side="BOTH"
+\ No newline at end of file

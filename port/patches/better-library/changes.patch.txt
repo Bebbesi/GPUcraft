@@ -1,0 +1,1194 @@
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/config/gui/BetterConfigScreen.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/config/gui/BetterConfigScreen.java
+index a1b902e..8d7fe2e 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/config/gui/BetterConfigScreen.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/config/gui/BetterConfigScreen.java
+@@ -295,7 +295,7 @@ public class BetterConfigScreen extends Screen {
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
+         int centerX = this.width / 2;
+ 
+         int boxWidth = 260;
+@@ -307,7 +307,7 @@ public class BetterConfigScreen extends Screen {
+         graphics.fill(centerX - (boxWidth / 2) - padding, 35, centerX + (boxWidth / 2) + padding, 65, 0xAA000000);
+         graphics.fill(centerX - (boxWidth / 2) - padding, height - 60, centerX + (boxWidth / 2) + padding, height - 20, 0xAA000000);
+ 
+-        super.extractRenderState(graphics, mouseX, mouseY, delta);
++        super.extractRenderState(graphics);
+ 
+         String modid = (configName != null && !configName.isEmpty()) ? configName : "better_lib";
+         String titleKey = "config." + modid + ".title";
+@@ -360,7 +360,7 @@ public class BetterConfigScreen extends Screen {
+         }
+ 
+         @Override
+-        public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
++        public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+             int startY = getY() - scrollOffset;
+             int visibleBottom = getY() + getHeight();
+ 
+@@ -370,7 +370,7 @@ public class BetterConfigScreen extends Screen {
+ 
+                 if (widgetY + entry.height() > getY() && widgetY < visibleBottom) {
+                     widget.setY(widgetY);
+-                    widget.extractRenderState(graphics, mouseX, mouseY, partialTick);
++                    widget.extractRenderState(graphics);
+                 }
+ 
+                 startY += entry.height();
+@@ -405,7 +405,7 @@ public class BetterConfigScreen extends Screen {
+ 
+             for (Entry entry : entries) {
+                 AbstractWidget widget = entry.widget();
+-                if (!widget.visible || !widget.active) continue;
++                if (!widget.isVisible() || !widget.active) continue;
+ 
+                 if (widget.isMouseOver(mouseX, mouseY)) {
+                     setFocus(widget);
+@@ -442,7 +442,7 @@ public class BetterConfigScreen extends Screen {
+             int contentHeight = entries.size() * entrySpacing;
+             int maxScroll = Math.max(0, contentHeight - this.height);
+ 
+-            scrollOffset = Mth.clamp(scrollOffset - (int) (scrollY * 15), 0, maxScroll);
++            scrollOffset = Math.clamp(scrollOffset - (int) (scrollY * 15), 0, maxScroll);
+             return true;
+         }
+ 
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/config/helper/ColorButton.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/config/helper/ColorButton.java
+index dd9dedb..d4dd2ae 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/config/helper/ColorButton.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/config/helper/ColorButton.java
+@@ -27,8 +27,8 @@ public class ColorButton extends Button.Plain {
+     }
+ 
+     @Override
+-    protected void extractContents(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
+-        super.extractContents(gfx, mouseX, mouseY, partialTick);
++    protected void extractContents(GuiGraphicsExtractor gfx) {
++        super.extractContents(gfx);
+ 
+         // draw colored square indicator (right side)
+         int boxSize = 10;
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/BetterIcons.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/BetterIcons.java
+index ee1f996..4da63b5 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/BetterIcons.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/BetterIcons.java
+@@ -4,7 +4,7 @@ import com.reggarf.mods.better_lib.Better_lib;
+ import com.reggarf.mods.better_lib.configs.gui.element.DelegatedStencilElement;
+ import com.reggarf.mods.better_lib.configs.gui.element.ScreenElement;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ 
+ public class BetterIcons implements ScreenElement {
+@@ -169,7 +169,7 @@ public class BetterIcons implements ScreenElement {
+ 
+ 	@Override
+ 	public void render(GuiGraphicsExtractor graphics, int x, int y) {
+-		graphics.blit(RenderPipelines.GUI_TEXTURED, ICON_ATLAS, x, y, (float) iconX, (float) iconY, 16, 16, ICON_ATLAS_SIZE, ICON_ATLAS_SIZE);
++		graphics.blit(GuiPipeline.TEXTURED, ICON_ATLAS, x, y, (float) iconX, (float) iconY, 16, 16, ICON_ATLAS_SIZE, ICON_ATLAS_SIZE);
+ 	}
+ 
+ 	public DelegatedStencilElement asStencil() {
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/BetterScreenBase.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/BetterScreenBase.java
+index 8f2778c..cd1e743 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/BetterScreenBase.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/BetterScreenBase.java
+@@ -35,7 +35,10 @@ public abstract class BetterScreenBase extends Screen {
+ 	}
+ 
+ 	@Override
+-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractRenderState(GuiGraphicsExtractor graphics) {
++		int mouseX = graphics.mouseX();
++		int mouseY = graphics.mouseY();
++		float partialTicks = 1.0f;
+ 		Matrix3x2fStack ms = graphics.pose();
+ 		ms.pushMatrix();
+ 
+@@ -43,7 +46,7 @@ public abstract class BetterScreenBase extends Screen {
+ 
+ 		renderWindowBackground(graphics, mouseX, mouseY, partialTicks);
+ 		renderWindow(graphics, mouseX, mouseY, partialTicks);
+-		super.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++		super.extractRenderState(graphics);
+ 		renderWindowForeground(graphics, mouseX, mouseY, partialTicks);
+ 
+ 		endFrame();
+@@ -67,7 +70,7 @@ public abstract class BetterScreenBase extends Screen {
+ 	protected void prepareFrame() {}
+ 
+ 	protected void renderWindowBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+-		extractBackground(graphics, mouseX, mouseY, partialTicks);
++		extractBackground(graphics);
+ 	}
+ 
+ 	protected abstract void renderWindow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks);
+@@ -75,7 +78,7 @@ public abstract class BetterScreenBase extends Screen {
+ 	protected void renderWindowForeground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+ 		for (GuiEventListener widget : children()) {
+ 			if (widget instanceof BetterWidgetBase betterWidget && betterWidget.isMouseOver(mouseX, mouseY)
+-				&& betterWidget.visible) {
++				&& betterWidget.isVisible()) {
+ 				List<Component> tooltip = betterWidget.getToolTip();
+ 				if (tooltip.isEmpty())
+ 					continue;
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/ConfirmationScreen.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/ConfirmationScreen.java
+index 8ca66f2..9e8e5c1 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/ConfirmationScreen.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/ConfirmationScreen.java
+@@ -34,7 +34,7 @@ public class ConfirmationScreen extends BetterScreenBase {
+ 	public ConfirmationScreen clearText() { this.text.clear(); return this; }
+ 
+ 	public ConfirmationScreen(Screen source, FormattedText... text) {
+-		super(FormattedText.composite(text).getString().isEmpty() ? net.minecraft.network.chat.Component.empty() : net.minecraft.network.chat.Component.literal(FormattedText.composite(text).getString()));
++		super(FormattedText.composite(text).getString(Integer.MAX_VALUE).isEmpty() ? net.minecraft.network.chat.Component.empty() : net.minecraft.network.chat.Component.literal(FormattedText.composite(text).getString(Integer.MAX_VALUE)));
+ 		this.source = source;
+ 		for (FormattedText s : text) {
+ 			this.text.add(s);
+@@ -143,7 +143,7 @@ public class ConfirmationScreen extends BetterScreenBase {
+ 				.at(-5, y - 5);
+ 
+ 		if (text.size() == 1)
+-			x = (width - font.width(text.get(0).getString())) / 2;
++			x = (width - font.width(text.get(0).getString(Integer.MAX_VALUE))) / 2;
+ 	}
+ 
+ 	@Override
+@@ -167,7 +167,7 @@ public class ConfirmationScreen extends BetterScreenBase {
+ 			lineY += offset;
+ 			if (line == null)
+ 				continue;
+-			graphics.text(font, line.getString(), x, lineY, 0xeaeaea, false);
++			graphics.text(font, line.getString(Integer.MAX_VALUE), x, lineY, 0xeaeaea, false);
+ 		}
+ 	}
+ 
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/widget/BetterWidgetBase.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/widget/BetterWidgetBase.java
+index baffe7f..97b2452 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/widget/BetterWidgetBase.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/gui/widget/BetterWidgetBase.java
+@@ -58,11 +58,14 @@ public abstract class BetterWidgetBase extends AbstractWidget {
+ 	public void tick() {}
+ 
+ 	@Override
+-	public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
++		int mouseX = graphics.mouseX();
++		int mouseY = graphics.mouseY();
++		float partialTicks = 1.0f;
+ 		beforeRender(graphics, mouseX, mouseY, partialTicks);
+ 		doRender(graphics, mouseX, mouseY, partialTicks);
+ 		afterRender(graphics, mouseX, mouseY, partialTicks);
+-		wasHovered = isHoveredOrFocused();
++		wasHovered = isHovered() || isFocused();
+ 	}
+ 
+ 	protected void beforeRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/BaseConfigScreen.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/BaseConfigScreen.java
+index 3eb080f..da381c7 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/BaseConfigScreen.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/BaseConfigScreen.java
+@@ -1,6 +1,5 @@
+ package com.reggarf.mods.better_lib.configs.ui;
+ 
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.client.input.MouseButtonEvent;
+ import net.minecraft.client.input.MouseButtonInfo;
+ import net.minecraft.client.input.KeyEvent;
+@@ -180,7 +179,7 @@ public class BaseConfigScreen extends Screen {
+ 	}
+ 
+ 	@Override
+-	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractBackground(GuiGraphicsExtractor graphics) {
+ 		this.extractTransparentBackground(graphics);
+ 	}
+ 
+@@ -215,7 +214,7 @@ public class BaseConfigScreen extends Screen {
+ 			this.scrollOffset = 0;
+ 		});
+ 		searchBox.setTextColor(0xFFFFFFFF);
+-		searchBox.visible = (currentView == CurrentView.DASHBOARD) && (searchW >= 50) && (searchX > windowX + 160);
++		searchBox.setVisible((currentView == CurrentView.DASHBOARD) && (searchW >= 50) && (searchX > windowX + 160));
+ 		addRenderableWidget(searchBox);
+ 	}
+ 
+@@ -242,7 +241,7 @@ public class BaseConfigScreen extends Screen {
+ 		this.currentView = CurrentView.SELECTION;
+ 		if (searchBox != null) {
+ 			searchBox.setFocused(false);
+-			searchBox.visible = false;
++			searchBox.setVisible(false);
+ 		}
+ 		if (activeTypableEntry != null) {
+ 			activeTypableEntry.setFocused(false);
+@@ -492,8 +491,11 @@ public class BaseConfigScreen extends Screen {
+ 	}
+ 
+ 	@Override
+-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+-		extractBackground(graphics, mouseX, mouseY, partialTicks);
++	public void extractRenderState(GuiGraphicsExtractor graphics) {
++		int mouseX = graphics.mouseX();
++		int mouseY = graphics.mouseY();
++		float partialTicks = 1.0f;
++		extractBackground(graphics);
+ 
+ 		// 1. Full-Screen Sunset Landscape Backdrop
+ 		graphics.blit(backgroundTexture, 0, 0, width, height, 0.0f, 1.0f, 0.0f, 1.0f);
+@@ -526,7 +528,7 @@ public class BaseConfigScreen extends Screen {
+ 			renderRightPanel(graphics, panelX, contentY, panelWidth, contentHeight, mouseX, mouseY);
+ 		}
+ 
+-		super.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++		super.extractRenderState(graphics);
+ 	}
+ 
+ 	// ==========================================
+@@ -567,12 +569,12 @@ public class BaseConfigScreen extends Screen {
+ 			int modW = font.width(upperMod);
+ 			graphics.text(font, " CONFIGURATION", titleStartX + modW, windowY + 7, 0xFF38BDF8, true);
+ 		} else {
+-			String trimmedHeader = font.substrByWidth(Component.literal(fullHeader), maxTitleW).getString();
++			String trimmedHeader = font.substrByWidth(Component.literal(fullHeader), maxTitleW).getString(Integer.MAX_VALUE);
+ 			graphics.text(font, trimmedHeader, titleStartX, windowY + 7, 0xFF38BDF8, true);
+ 		}
+ 
+ 		String sub = "Select a configuration scope to configure";
+-		String subTrimmed = font.substrByWidth(Component.literal(sub), maxTitleW).getString();
++		String subTrimmed = font.substrByWidth(Component.literal(sub), maxTitleW).getString(Integer.MAX_VALUE);
+ 		graphics.text(font, subTrimmed, titleStartX, windowY + 19, 0xFFCBD5E1, true);
+ 
+ 		graphics.disableScissor();
+@@ -667,7 +669,7 @@ public class BaseConfigScreen extends Screen {
+ 		}
+ 		int titleY = y + (height - 24) / 2;
+ 		graphics.text(font, sec.title + " Settings", x + 30, titleY, 0xFFFFFFFF, true);
+-		String descTrimmed = font.substrByWidth(Component.literal(sec.description), width - 110).getString();
++		String descTrimmed = font.substrByWidth(Component.literal(sec.description), width - 110).getString(Integer.MAX_VALUE);
+ 		graphics.text(font, descTrimmed, x + 30, titleY + 12, 0xFFCBD5E1, true);
+ 
+ 		int btnW = 70;
+@@ -731,10 +733,10 @@ public class BaseConfigScreen extends Screen {
+ 				searchBox.setX(searchX + 18);
+ 				searchBox.setY(y + 9);
+ 				searchBox.setWidth(searchW - 22);
+-				searchBox.visible = true;
++				searchBox.setVisible(true);
+ 			}
+ 		} else if (searchBox != null) {
+-			searchBox.visible = false;
++			searchBox.setVisible(false);
+ 		}
+ 
+ 		// Quick Switcher Tabs (Client / Common / Server) if width permits
+@@ -757,7 +759,7 @@ public class BaseConfigScreen extends Screen {
+ 
+ 		// Title & Subtitle bounded strictly before tabs or search box to NEVER overlap
+ 		int titleStartX = x + 82;
+-		int rightLimit = showTabs ? tabStartX - 8 : (searchBox != null && searchBox.visible ? searchX - 8 : resetX - 8);
++		int rightLimit = showTabs ? tabStartX - 8 : (searchBox != null && searchBox.isVisible() ? searchX - 8 : resetX - 8);
+ 		int availableTitleW = Math.max(0, rightLimit - titleStartX);
+ 
+ 		if (availableTitleW > 40) {
+@@ -771,15 +773,15 @@ public class BaseConfigScreen extends Screen {
+ 		if (modW < availableTitleW) {
+ 			graphics.text(font, upperMod, titleStartX, y + 7, 0xFFFFFFFF, true);
+ 			int remainingW = availableTitleW - modW;
+-			String trimmedSection = font.substrByWidth(Component.literal(arrowAndSection), remainingW).getString();
++			String trimmedSection = font.substrByWidth(Component.literal(arrowAndSection), remainingW).getString(Integer.MAX_VALUE);
+ 			graphics.text(font, trimmedSection, titleStartX + modW, y + 7, 0xFF38BDF8, true);
+ 		} else {
+-			String trimmedMod = font.substrByWidth(Component.literal(upperMod), availableTitleW).getString();
++			String trimmedMod = font.substrByWidth(Component.literal(upperMod), availableTitleW).getString(Integer.MAX_VALUE);
+ 			graphics.text(font, trimmedMod, titleStartX, y + 7, 0xFFFFFFFF, true);
+ 		}
+ 			String subDesc = (currentSection == SectionType.SERVER && isServerLocked())
+ 					? "[OP] Server settings require operator permission (level 2)"
+-					: font.substrByWidth(Component.literal(currentSection.description), availableTitleW).getString();
++					: font.substrByWidth(Component.literal(currentSection.description), availableTitleW).getString(Integer.MAX_VALUE);
+ 			graphics.text(font, subDesc, titleStartX, y + 19, (currentSection == SectionType.SERVER && isServerLocked()) ? 0xFFF87171 : 0xFFCBD5E1, true);
+ 
+ 			graphics.disableScissor();
+@@ -798,7 +800,7 @@ public class BaseConfigScreen extends Screen {
+ 		int itemGap = 3;
+ 		int totalHeight = categories.size() * (itemHeight + itemGap);
+ 		maxSidebarScroll = Math.max(0, totalHeight - height + 8);
+-		sidebarScrollOffset = Mth.clamp(sidebarScrollOffset, 0, maxSidebarScroll);
++		sidebarScrollOffset = Math.clamp(sidebarScrollOffset, 0, maxSidebarScroll);
+ 
+ 		graphics.enableScissor(x + 2, y + 2, x + width - 2, y + height - 2);
+ 
+@@ -820,10 +822,10 @@ public class BaseConfigScreen extends Screen {
+ 				if (cat.icon != null && !cat.icon.isEmpty()) safeFakeItem(graphics, cat.icon, x + 6, itemY + 9);
+ 			else graphics.centeredText(font, ">", x + 12, itemY + 9, isSelected ? 0xFF38BDF8 : 0xFF64748B);
+ 
+-				String title = font.substrByWidth(Component.literal(cat.name), width - 40).getString();
++				String title = font.substrByWidth(Component.literal(cat.name), width - 40).getString(Integer.MAX_VALUE);
+ 				graphics.text(font, title, x + 26, itemY + 6, 0xFFFFFFFF, true);
+ 
+-				String sub = font.substrByWidth(Component.literal(cat.description), width - 40).getString();
++				String sub = font.substrByWidth(Component.literal(cat.description), width - 40).getString(Integer.MAX_VALUE);
+ 				graphics.text(font, sub, x + 26, itemY + 18, isSelected ? 0xFFE0F2FE : 0xFFCBD5E1, true);
+ 
+ 				graphics.text(font, ">", x + width - 14, itemY + 12, isSelected ? 0xFF38BDF8 : 0xFF64748B, true);
+@@ -880,7 +882,7 @@ public class BaseConfigScreen extends Screen {
+ 		String catTitle = cat.name.toUpperCase(Locale.ROOT) + " SETTINGS";
+ 		graphics.text(font, catTitle, bannerX + 12, bannerY + 11, 0xFFFFFFFF, true);
+ 
+-		String catDesc = font.substrByWidth(Component.literal(cat.description), Math.max(80, bannerW - 30)).getString();
++		String catDesc = font.substrByWidth(Component.literal(cat.description), Math.max(80, bannerW - 30)).getString(Integer.MAX_VALUE);
+ 		graphics.text(font, catDesc, bannerX + 12, bannerY + 25, 0xFFCBD5E1, true);
+ 
+ 		graphics.disableScissor();
+@@ -898,7 +900,7 @@ public class BaseConfigScreen extends Screen {
+ 		int entryHeight = 34;
+ 		int totalContentHeight = activeEntries.size() * (entryHeight + 3);
+ 		maxScroll = Math.max(0, totalContentHeight - listHeight);
+-		scrollOffset = Mth.clamp(scrollOffset, 0, maxScroll);
++		scrollOffset = Math.clamp(scrollOffset, 0, maxScroll);
+ 
+ 		graphics.enableScissor(listX, listY, listX + listWidth, listY + listHeight);
+ 
+@@ -1172,12 +1174,12 @@ public class BaseConfigScreen extends Screen {
+ 
+ 		if (mouseX >= windowX && mouseX <= windowX + sidebarWidth) {
+ 			if (maxSidebarScroll > 0) {
+-				sidebarScrollOffset = Mth.clamp(sidebarScrollOffset - scrollY * 18, 0, maxSidebarScroll);
++				sidebarScrollOffset = Math.clamp(sidebarScrollOffset - scrollY * 18, 0, maxSidebarScroll);
+ 				return true;
+ 			}
+ 		} else {
+ 			if (maxScroll > 0) {
+-				scrollOffset = Mth.clamp(scrollOffset - scrollY * 18, 0, maxScroll);
++				scrollOffset = Math.clamp(scrollOffset - scrollY * 18, 0, maxScroll);
+ 				return true;
+ 			}
+ 		}
+@@ -1323,7 +1325,7 @@ public class BaseConfigScreen extends Screen {
+ 		int r = (argb >> 16) & 0xFF;
+ 		int g = (argb >> 8) & 0xFF;
+ 		int b = argb & 0xFF;
+-		int newA = Math.round(a * Mth.clamp(alphaFactor, 0.0f, 1.0f));
++		int newA = Math.round(a * Math.clamp(alphaFactor, 0.0f, 1.0f));
+ 		return (newA << 24) | (r << 16) | (g << 8) | b;
+ 	}
+ 
+@@ -1381,7 +1383,7 @@ public class BaseConfigScreen extends Screen {
+ 					pixelColor = (borderColor != bgColor && dist >= rInner) ? borderColor : bgColor;
+ 				} else {
+ 					// Edge antialiasing: smooth fractional coverage on the outer rim
+-					float coverage = Mth.clamp(rOuter + 0.5f - dist, 0.0f, 1.0f);
++					float coverage = Math.clamp(rOuter + 0.5f - dist, 0.0f, 1.0f);
+ 					int baseColor = (borderColor != bgColor) ? borderColor : bgColor;
+ 					int baseA = (baseColor >> 24) & 0xFF;
+ 					int r = (baseColor >> 16) & 0xFF;
+@@ -1606,11 +1608,11 @@ public class BaseConfigScreen extends Screen {
+ 			int availableTextWidth = Math.max(50, width - rightControlsWidth - 36);
+ 
+ 			String displayLabel = (!editable ? "[OP] " : "") + label;
+-			String trimmedLabel = font.substrByWidth(Component.literal(displayLabel), availableTextWidth).getString();
++			String trimmedLabel = font.substrByWidth(Component.literal(displayLabel), availableTextWidth).getString(Integer.MAX_VALUE);
+ 			graphics.text(font, trimmedLabel, x + 26, y + 5, editable ? 0xFFFFFFFF : 0xFF94A3B8, true);
+ 
+ 			String desc = description.isEmpty() ? "Setting configuration" : description;
+-			String trimmedDesc = font.substrByWidth(Component.literal(desc), availableTextWidth).getString();
++			String trimmedDesc = font.substrByWidth(Component.literal(desc), availableTextWidth).getString(Integer.MAX_VALUE);
+ 			graphics.text(font, trimmedDesc, x + 26, y + 17, 0xFFCBD5E1, true);
+ 		}
+ 	}
+@@ -1758,7 +1760,7 @@ public class BaseConfigScreen extends Screen {
+ 					int parsed = Integer.parseInt(editText.trim());
+ 					int min = value.getMin() <= Integer.MIN_VALUE / 2 ? 0 : value.getMin();
+ 					int max = value.getMax() >= Integer.MAX_VALUE / 2 ? Math.max(100, Math.max(min + 100, value.getDefault() > 0 ? value.getDefault() * 4 : 100)) : value.getMax();
+-					parsed = Mth.clamp(parsed, min, max);
++					parsed = Math.clamp(parsed, min, max);
+ 					value.set(parsed);
+ 					if (owner instanceof DynamicConfigCategory dyn) dyn.applyToTarget();
+ 				} catch (Exception ignored) {}
+@@ -1787,7 +1789,7 @@ public class BaseConfigScreen extends Screen {
+ 			int min = value.getMin() <= Integer.MIN_VALUE / 2 ? 0 : value.getMin();
+ 			int max = value.getMax() >= Integer.MAX_VALUE / 2 ? Math.max(100, Math.max(min + 100, value.getDefault() > 0 ? value.getDefault() * 4 : 100)) : value.getMax();
+ 			float progress = max > min ? (float) (value.get() - min) / (max - min) : 0;
+-			progress = Mth.clamp(progress, 0.0f, 1.0f);
++			progress = Math.clamp(progress, 0.0f, 1.0f);
+ 
+ 			boolean mouseOverTrack = mouseX >= trackX - 2 && mouseX <= trackX + trackW + 2 && mouseY >= trackY - 4 && mouseY <= trackY + trackH + 4;
+ 			boolean mouseOverBadge = mouseX >= badgeX && mouseX <= badgeX + badgeW && mouseY >= badgeY && mouseY <= badgeY + badgeH;
+@@ -1864,7 +1866,7 @@ public class BaseConfigScreen extends Screen {
+ 			int max = value.getMax() >= Integer.MAX_VALUE / 2 ? Math.max(100, Math.max(min + 100, value.getDefault() > 0 ? value.getDefault() * 4 : 100)) : value.getMax();
+ 			int thumbW = 10;
+ 			float progress = (float) (mouseX - trackX - thumbW / 2.0f) / (float) (trackW - thumbW);
+-			progress = Mth.clamp(progress, 0.0f, 1.0f);
++			progress = Math.clamp(progress, 0.0f, 1.0f);
+ 			int newVal = Math.round(min + progress * (max - min));
+ 			value.set(newVal);
+ 			if (owner instanceof DynamicConfigCategory dyn) dyn.applyToTarget();
+@@ -1956,7 +1958,7 @@ public class BaseConfigScreen extends Screen {
+ 					float parsed = Float.parseFloat(editText.trim());
+ 					float min = value.getMin() <= -Float.MAX_VALUE / 2 ? 0.0f : value.getMin();
+ 					float max = value.getMax() >= Float.MAX_VALUE / 2 ? Math.max(1.0f, Math.max(min + 1.0f, value.getDefault() > 0 ? value.getDefault() * 4.0f : 1.0f)) : value.getMax();
+-					parsed = Mth.clamp(parsed, min, max);
++					parsed = Math.clamp(parsed, min, max);
+ 					parsed = Math.round(parsed * 100.0f) / 100.0f;
+ 					value.set(parsed);
+ 					if (owner instanceof DynamicConfigCategory dyn) dyn.applyToTarget();
+@@ -1986,7 +1988,7 @@ public class BaseConfigScreen extends Screen {
+ 			float min = value.getMin() <= -Float.MAX_VALUE / 2 ? 0.0f : value.getMin();
+ 			float max = value.getMax() >= Float.MAX_VALUE / 2 ? Math.max(1.0f, Math.max(min + 1.0f, value.getDefault() > 0 ? value.getDefault() * 4.0f : 1.0f)) : value.getMax();
+ 			float progress = max > min ? (value.get() - min) / (max - min) : 0;
+-			progress = Mth.clamp(progress, 0.0f, 1.0f);
++			progress = Math.clamp(progress, 0.0f, 1.0f);
+ 
+ 			boolean mouseOverTrack = mouseX >= trackX - 2 && mouseX <= trackX + trackW + 2 && mouseY >= trackY - 4 && mouseY <= trackY + trackH + 4;
+ 			boolean mouseOverBadge = mouseX >= badgeX && mouseX <= badgeX + badgeW && mouseY >= badgeY && mouseY <= badgeY + badgeH;
+@@ -2061,7 +2063,7 @@ public class BaseConfigScreen extends Screen {
+ 			float max = value.getMax() >= Float.MAX_VALUE / 2 ? Math.max(1.0f, Math.max(min + 1.0f, value.getDefault() > 0 ? value.getDefault() * 4.0f : 1.0f)) : value.getMax();
+ 			int thumbW = 10;
+ 			float progress = (float) (mouseX - trackX - thumbW / 2.0f) / (float) (trackW - thumbW);
+-			progress = Mth.clamp(progress, 0.0f, 1.0f);
++			progress = Math.clamp(progress, 0.0f, 1.0f);
+ 			float newVal = min + progress * (max - min);
+ 			newVal = Math.round(newVal * 100.0f) / 100.0f;
+ 			value.set(newVal);
+@@ -2140,7 +2142,7 @@ public class BaseConfigScreen extends Screen {
+ 
+ 			Font font = Minecraft.getInstance().font;
+ 			String valName = value.get().name();
+-			String trimmed = font.substrByWidth(Component.literal(valName), btnW - 8).getString();
++			String trimmed = font.substrByWidth(Component.literal(valName), btnW - 8).getString(Integer.MAX_VALUE);
+ 			graphics.centeredText(font, trimmed, btnX + btnW / 2, btnY + 4, editable ? 0xFFFFFFFF : 0xFF94A3B8);
+ 		}
+ 
+@@ -2195,7 +2197,7 @@ public class BaseConfigScreen extends Screen {
+ 
+ 			Font font = Minecraft.getInstance().font;
+ 			String valStr = value.get();
+-			String trimmed = font.substrByWidth(Component.literal(valStr), btnW - 8).getString();
++			String trimmed = font.substrByWidth(Component.literal(valStr), btnW - 8).getString(Integer.MAX_VALUE);
+ 			graphics.centeredText(font, trimmed, btnX + btnW / 2, btnY + 4, editable ? 0xFFFFFFFF : 0xFF94A3B8);
+ 		}
+ 
+@@ -2331,7 +2333,7 @@ public class BaseConfigScreen extends Screen {
+ 			editBox.setY(boxY + 5);
+ 			editBox.setWidth(boxW - 10);
+ 			editBox.setEditable(editable);
+-			editBox.extractRenderState(graphics, mouseX, mouseY, 0f);
++			editBox.extractRenderState(graphics);
+ 		}
+ 
+ 		@Override
+@@ -2364,7 +2366,7 @@ public class BaseConfigScreen extends Screen {
+ 				editBox.setFocused(false);
+ 				return true;
+ 			}
+-			return editBox.keyPressed(new KeyEvent(keyCode, scanCode, modifiers));
++			return editBox.keyPressed(new KeyEvent(keyCode, scanCode, modifiers, false));
+ 		}
+ 
+ 		@Override
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/ColorPickerScreen.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/ColorPickerScreen.java
+index 9ba8c8f..8baa297 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/ColorPickerScreen.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/ColorPickerScreen.java
+@@ -1,7 +1,6 @@
+ package com.reggarf.mods.better_lib.configs.ui;
+ 
+ import com.mojang.blaze3d.platform.InputConstants;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.client.input.MouseButtonEvent;
+ import net.minecraft.client.input.KeyEvent;
+ import net.minecraft.client.input.CharacterEvent;
+@@ -86,12 +85,15 @@ public class ColorPickerScreen extends Screen {
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
++    public void extractBackground(GuiGraphicsExtractor graphics) {
+         this.extractTransparentBackground(graphics);
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
++        int mouseX = graphics.mouseX();
++        int mouseY = graphics.mouseY();
++        float partialTick = 1.0f;
+         // 1. Full-Screen Sunset Landscape Backdrop (matching config theme, full unzoomed image)
+         graphics.blit(BaseConfigScreen.DEFAULT_BG_TEXTURE, 0, 0, width, height, 0.0f, 1.0f, 0.0f, 1.0f);
+ 
+@@ -121,7 +123,7 @@ public class ColorPickerScreen extends Screen {
+ 
+         // Header Title & Subtitle
+         graphics.text(font, "COLOR SELECTOR", panelX + 32, panelY + 8, 0xFFFFFFFF, true);
+-        String sub = font.substrByWidth(Component.literal(settingTitle), panelW - 68).getString();
++        String sub = font.substrByWidth(Component.literal(settingTitle), panelW - 68).getString(Integer.MAX_VALUE);
+         graphics.text(font, sub, panelX + 32, panelY + 20, 0xFF38BDF8, true);
+ 
+         // Close X button
+@@ -353,7 +355,7 @@ public class ColorPickerScreen extends Screen {
+     private void updateSliderFromMouse(int slider, double mouseX, int trackX, int trackW) {
+         int thumbW = 10;
+         float progress = (float) (mouseX - trackX - thumbW / 2.0f) / (float) (trackW - thumbW);
+-        progress = Mth.clamp(progress, 0.0f, 1.0f);
++        progress = Math.clamp(progress, 0.0f, 1.0f);
+         int val = Math.round(progress * 255.0f);
+         if (slider == 0) red = val;
+         else if (slider == 1) green = val;
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/ConfigScreenList.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/ConfigScreenList.java
+index 051947c..b76829d 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/ConfigScreenList.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/ConfigScreenList.java
+@@ -43,7 +43,7 @@ public class ConfigScreenList extends ObjectSelectionList<ConfigScreenList.Entry
+ 	}
+ 
+ 	@Override
+-	public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+ 		int x0 = getX();
+ 		int y0 = getY();
+ 		int x1 = x0 + width;
+@@ -56,7 +56,7 @@ public class ConfigScreenList extends ObjectSelectionList<ConfigScreenList.Entry
+ 		UIRenderHelper.angledGradient(graphics, 180, x1, y0 + height / 2, height, 5, c, Color.TRANSPARENT_BLACK);
+ 
+ 		graphics.enableScissor(x0, y0, x1, y1);
+-		super.extractWidgetRenderState(graphics, mouseX, mouseY, partialTicks);
++		super.extractWidgetRenderState(graphics);
+ 		graphics.disableScissor();
+ 	}
+ 
+@@ -131,8 +131,8 @@ public class ConfigScreenList extends ObjectSelectionList<ConfigScreenList.Entry
+ 		}
+ 
+ 		@Override
+-		public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean isHovering, float partialTick) {
+-			render(graphics, 0, getY(), getX(), getWidth(), getHeight(), mouseX, mouseY, isHovering, partialTick);
++		public void extractContent(GuiGraphicsExtractor graphics, boolean isHovering) {
++			render(graphics, 0, getY(), getX(), getWidth(), getHeight(), graphics.mouseX(), graphics.mouseY(), isHovering, 1.0f);
+ 		}
+ 
+ 		public void render(GuiGraphicsExtractor graphics, int index, int y, int x, int width, int height, int mouseX, int mouseY, boolean isMouseOver, float partialTicks) {
+@@ -231,7 +231,7 @@ public class ConfigScreenList extends ObjectSelectionList<ConfigScreenList.Entry
+ 			MutableComponent component = label.getComponent();
+ 			Font font = Minecraft.getInstance().font;
+ 			if (font.width(component) > getLabelWidth(width) - 10) {
+-				label.withText(font.substrByWidth(component, getLabelWidth(width) - 15).getString() + "...");
++				label.withText(font.substrByWidth(component, getLabelWidth(width) - 15).getString(Integer.MAX_VALUE) + "...");
+ 			}
+ 			if (unit != null) {
+ 				int unitWidth = font.width(unit);
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/HintableTextFieldWidget.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/HintableTextFieldWidget.java
+index 68480c8..8336340 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/HintableTextFieldWidget.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/HintableTextFieldWidget.java
+@@ -23,8 +23,8 @@ public class HintableTextFieldWidget extends EditBox {
+ 	}
+ 
+ 	@Override
+-	public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+-		super.extractWidgetRenderState(graphics, mouseX, mouseY, partialTicks);
++	public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
++		super.extractWidgetRenderState(graphics);
+ 
+ 		if (hint == null || hint.isEmpty())
+ 			return;
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/OtherModConfigsScreen.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/OtherModConfigsScreen.java
+index 4a3aa1e..3200975 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/OtherModConfigsScreen.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/OtherModConfigsScreen.java
+@@ -1,7 +1,6 @@
+ package com.reggarf.mods.better_lib.configs.ui;
+ 
+ import com.mojang.blaze3d.platform.InputConstants;
+-import net.minecraft.client.renderer.RenderPipelines;
+ import net.minecraft.client.input.MouseButtonEvent;
+ import net.minecraft.client.input.KeyEvent;
+ import com.reggarf.mods.better_lib.platform.ModPlatformHelper;
+@@ -46,7 +45,7 @@ public class OtherModConfigsScreen extends Screen {
+ 	}
+ 
+ 	@Override
+-	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractBackground(GuiGraphicsExtractor graphics) {
+ 		this.extractTransparentBackground(graphics);
+ 	}
+ 
+@@ -119,8 +118,10 @@ public class OtherModConfigsScreen extends Screen {
+ 	}
+ 
+ 	@Override
+-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+-		extractBackground(graphics, mouseX, mouseY, partialTicks);
++	public void extractRenderState(GuiGraphicsExtractor graphics) {
++		int mouseX = graphics.mouseX();
++		int mouseY = graphics.mouseY();
++		extractBackground(graphics);
+ 
+ 		// Fullscreen background backdrop (full unzoomed image)
+ 		graphics.blit(backgroundTexture, 0, 0, width, height, 0.0f, 1.0f, 0.0f, 1.0f);
+@@ -146,7 +147,7 @@ public class OtherModConfigsScreen extends Screen {
+ 		// Mod List rendering
+ 		renderModList(graphics, winX + 6, contentY + 6, winW - 12, contentHeight - 12, mouseX, mouseY);
+ 
+-		super.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++		super.extractRenderState(graphics);
+ 	}
+ 
+ 	private void renderTopBar(GuiGraphicsExtractor graphics, int x, int y, int width, int mouseX, int mouseY) {
+@@ -188,9 +189,9 @@ public class OtherModConfigsScreen extends Screen {
+ 			searchBox.setX(searchX + 18);
+ 			searchBox.setY(y + 9);
+ 			searchBox.setWidth(searchW - 22);
+-			searchBox.visible = true;
++			searchBox.setVisible(true);
+ 		} else if (searchBox != null) {
+-			searchBox.visible = false;
++			searchBox.setVisible(false);
+ 		}
+ 
+ 		// Header Titles
+@@ -203,7 +204,7 @@ public class OtherModConfigsScreen extends Screen {
+ 		graphics.text(font, " > OTHER MODS", titleStartX + headW, y + 7, 0xFF38BDF8, true);
+ 
+ 		String sub = "View installed mods and access their configuration settings";
+-		String subTrimmed = font.substrByWidth(Component.literal(sub), availableTitleW).getString();
++		String subTrimmed = font.substrByWidth(Component.literal(sub), availableTitleW).getString(Integer.MAX_VALUE);
+ 		graphics.text(font, subTrimmed, titleStartX, y + 19, 0xFFCBD5E1, true);
+ 
+ 		graphics.disableScissor();
+@@ -223,7 +224,7 @@ public class OtherModConfigsScreen extends Screen {
+ 		int entryGap = 4;
+ 		int totalHeight = filteredMods.size() * (entryHeight + entryGap);
+ 		maxScroll = Math.max(0, totalHeight - height);
+-		scrollOffset = Mth.clamp(scrollOffset, 0, maxScroll);
++		scrollOffset = Math.clamp(scrollOffset, 0, maxScroll);
+ 
+ 		graphics.enableScissor(x, y, x + width, y + height);
+ 
+@@ -274,11 +275,11 @@ public class OtherModConfigsScreen extends Screen {
+ 
+ 		// Titles
+ 		int maxTextW = btnX - (x + 32) - 8;
+-		String nameText = font.substrByWidth(Component.literal(mod.name()), maxTextW).getString();
++		String nameText = font.substrByWidth(Component.literal(mod.name()), maxTextW).getString(Integer.MAX_VALUE);
+ 		graphics.text(font, nameText, x + 32, y + 7, 0xFFFFFFFF, true);
+ 
+ 		String idVer = mod.id() + (mod.version().isEmpty() ? "" : " v" + mod.version());
+-		String idVerTrimmed = font.substrByWidth(Component.literal(idVer), maxTextW).getString();
++		String idVerTrimmed = font.substrByWidth(Component.literal(idVer), maxTextW).getString(Integer.MAX_VALUE);
+ 		graphics.text(font, idVerTrimmed, x + 32, y + 19, 0xFF94A3B8, true);
+ 	}
+ 
+@@ -395,7 +396,7 @@ public class OtherModConfigsScreen extends Screen {
+ 	@Override
+ 	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+ 		if (maxScroll > 0) {
+-			scrollOffset = Mth.clamp(scrollOffset - scrollY * 20, 0, maxScroll);
++			scrollOffset = Math.clamp(scrollOffset - scrollY * 20, 0, maxScroll);
+ 			return true;
+ 		}
+ 		return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/BooleanEntry.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/BooleanEntry.java
+index af92af7..9b2fbb0 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/BooleanEntry.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/BooleanEntry.java
+@@ -53,7 +53,7 @@ public class BooleanEntry extends ValueEntry<Boolean> {
+ 		button.setY(y + 10);
+ 		button.setWidth(35);
+ 		button.setHeight(height - 20);
+-		button.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++		button.extractRenderState(graphics);
+ 	}
+ 
+ 	@Override
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/DropdownStringEntry.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/DropdownStringEntry.java
+index a748345..ec455b8 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/DropdownStringEntry.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/DropdownStringEntry.java
+@@ -88,7 +88,7 @@ public class DropdownStringEntry extends ValueEntry<String> {
+ 
+ 		cycleLeft.setX(x + getLabelWidth(width) + 4);
+ 		cycleLeft.setY(y + 10);
+-		cycleLeft.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++		cycleLeft.extractRenderState(graphics);
+ 
+ 		valueText.at(cycleLeft.getX() + cycleWidth - 8, y + 10, 200)
+ 				.withBounds(width - getLabelWidth(width) - 2 * cycleWidth - resetWidth - 4, 16)
+@@ -96,7 +96,7 @@ public class DropdownStringEntry extends ValueEntry<String> {
+ 
+ 		cycleRight.setX(x + width - cycleWidth * 2 - resetWidth + 10);
+ 		cycleRight.setY(y + 10);
+-		cycleRight.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++		cycleRight.extractRenderState(graphics);
+ 
+ 		new BoxElement()
+ 				.withBackground(Theme.c(Theme.Key.PONDER_BACKGROUND_FLAT))
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/EnumEntry.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/EnumEntry.java
+index bc3ce7d..fd1aea2 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/EnumEntry.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/EnumEntry.java
+@@ -80,7 +80,7 @@ public class EnumEntry<E extends Enum<E>> extends ValueEntry<E> {
+ 
+ 		cycleLeft.setX(x + getLabelWidth(width) + 4);
+ 		cycleLeft.setY(y + 10);
+-		cycleLeft.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++		cycleLeft.extractRenderState(graphics);
+ 
+ 		valueText.at(cycleLeft.getX() + cycleWidth - 8, y + 10, 200)
+ 				.withBounds(width - getLabelWidth(width) - 2 * cycleWidth - resetWidth - 4, 16)
+@@ -88,7 +88,7 @@ public class EnumEntry<E extends Enum<E>> extends ValueEntry<E> {
+ 
+ 		cycleRight.setX(x + width - cycleWidth * 2 - resetWidth + 10);
+ 		cycleRight.setY(y + 10);
+-		cycleRight.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++		cycleRight.extractRenderState(graphics);
+ 
+ 		new BoxElement()
+ 				.withBackground(Theme.c(Theme.Key.PONDER_BACKGROUND_FLAT))
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/NumberEntry.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/NumberEntry.java
+index 05499c8..094b133 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/NumberEntry.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/NumberEntry.java
+@@ -133,7 +133,7 @@ public abstract class NumberEntry<T extends Number> extends ValueEntry<T> {
+ 		textField.setY(y + 8);
+ 		textField.setWidth(inputWidth);
+ 		textField.setHeight(20);
+-		textField.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++		textField.extractRenderState(graphics);
+ 
+ 		if (annotations.containsKey("ColorField") && getValue() instanceof Integer colorInt) {
+ 			int swatchX = textField.getX() - 18;
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/StringEntry.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/StringEntry.java
+index e786287..15b3563 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/StringEntry.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/StringEntry.java
+@@ -45,6 +45,6 @@ public class StringEntry extends ValueEntry<String> {
+ 		textField.setY(y + 8);
+ 		textField.setWidth(fieldWidth);
+ 		textField.setHeight(20);
+-		textField.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++		textField.extractRenderState(graphics);
+ 	}
+ }
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/SubMenuEntry.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/SubMenuEntry.java
+index 9a91929..0283f9b 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/SubMenuEntry.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/SubMenuEntry.java
+@@ -67,7 +67,7 @@ public class SubMenuEntry extends ConfigScreenList.LabeledEntry {
+ 		button.setY(y + 9);
+ 		button.setWidth(36);
+ 		button.setHeight(height - 18);
+-		button.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++		button.extractRenderState(graphics);
+ 	}
+ 
+ 	@Override
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/ValueEntry.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/ValueEntry.java
+index 919c4fa..43b0ce6 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/ValueEntry.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/ui/entries/ValueEntry.java
+@@ -94,7 +94,7 @@ public class ValueEntry<T> extends ConfigScreenList.LabeledEntry {
+ 
+ 		resetButton.setX(x + width - resetWidth + 6);
+ 		resetButton.setY(y + 10);
+-		resetButton.extractRenderState(graphics, mouseX, mouseY, partialTicks);
++		resetButton.extractRenderState(graphics);
+ 	}
+ 
+ 	@Override
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/utility/Color.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/utility/Color.java
+index 1d3e887..0df3849 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/utility/Color.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/utility/Color.java
+@@ -29,10 +29,10 @@ public class Color {
+ 
+ 	public Color(float r, float g, float b, float a) {
+ 		this(
+-				(int) (0.5 + 0xff * Mth.clamp(r, 0, 1)),
+-				(int) (0.5 + 0xff * Mth.clamp(g, 0, 1)),
+-				(int) (0.5 + 0xff * Mth.clamp(b, 0, 1)),
+-				(int) (0.5 + 0xff * Mth.clamp(a, 0, 1))
++				(int) (0.5 + 0xff * Math.clamp(r, 0f, 1f)),
++				(int) (0.5 + 0xff * Math.clamp(g, 0f, 1f)),
++				(int) (0.5 + 0xff * Math.clamp(b, 0f, 1f)),
++				(int) (0.5 + 0xff * Math.clamp(a, 0f, 1f))
+ 		);
+ 	}
+ 
+@@ -125,23 +125,23 @@ public class Color {
+ 	}
+ 
+ 	public Color setRed(float r) {
+-		return ensureMutable().setRedUnchecked((int) (0xff * Mth.clamp(r, 0, 1)));
++		return ensureMutable().setRedUnchecked((int) (0xff * Math.clamp(r, 0f, 1f)));
+ 	}
+ 
+ 	public Color setGreen(float g) {
+-		return ensureMutable().setGreenUnchecked((int) (0xff * Mth.clamp(g, 0, 1)));
++		return ensureMutable().setGreenUnchecked((int) (0xff * Math.clamp(g, 0f, 1f)));
+ 	}
+ 
+ 	public Color setBlue(float b) {
+-		return ensureMutable().setBlueUnchecked((int) (0xff * Mth.clamp(b, 0, 1)));
++		return ensureMutable().setBlueUnchecked((int) (0xff * Math.clamp(b, 0f, 1f)));
+ 	}
+ 
+ 	public Color setAlpha(float a) {
+-		return ensureMutable().setAlphaUnchecked((int) (0xff * Mth.clamp(a, 0, 1)));
++		return ensureMutable().setAlphaUnchecked((int) (0xff * Math.clamp(a, 0f, 1f)));
+ 	}
+ 
+ 	public Color scaleAlpha(float factor) {
+-		return ensureMutable().setAlphaUnchecked((int) (getAlpha() * Mth.clamp(factor, 0, 1)));
++		return ensureMutable().setAlphaUnchecked((int) (getAlpha() * Math.clamp(factor, 0f, 1f)));
+ 	}
+ 
+ 	public Color mixWith(Color other, float weight) {
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/utility/LerpedFloat.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/utility/LerpedFloat.java
+index c5f9eae..ff30cf7 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/utility/LerpedFloat.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/configs/utility/LerpedFloat.java
+@@ -82,10 +82,10 @@ public class LerpedFloat {
+ 	public interface Chaser {
+ 		Chaser IDLE = (c, s, t) -> (float) c;
+ 		Chaser EXP = exp(Double.MAX_VALUE);
+-		Chaser LINEAR = (c, s, t) -> (float) (c + Mth.clamp(t - c, -s, s));
++		Chaser LINEAR = (c, s, t) -> (float) (c + Math.clamp(t - c, -s, s));
+ 
+ 		static Chaser exp(double maxEffectiveSpeed) {
+-			return (c, s, t) -> (float) (c + Mth.clamp((t - c) * s, -maxEffectiveSpeed, maxEffectiveSpeed));
++			return (c, s, t) -> (float) (c + Math.clamp((t - c) * s, -maxEffectiveSpeed, maxEffectiveSpeed));
+ 		}
+ 
+ 		float chase(double current, double speed, double target);
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/ModIconHelper.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/ModIconHelper.java
+index ef0594e..5dab7fe 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/ModIconHelper.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/ModIconHelper.java
+@@ -3,7 +3,8 @@ package com.reggarf.mods.better_lib.popup.gui;
+ import com.mojang.blaze3d.platform.NativeImage;
+ import com.reggarf.mods.better_lib.popup.api.WelcomePopupPlugin;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.renderer.texture.DynamicTexture;
++import net.minecraft.client.renderer.texture.ExternalTextureProvider;
++import net.minecraft.client.renderer.texture.TextureResources;
+ import net.minecraft.resources.Identifier;
+ 
+ import java.io.InputStream;
+@@ -156,11 +157,10 @@ public final class ModIconHelper {
+     }
+ 
+     private static Identifier registerDynamicIcon(String modId, InputStream is) {
+-        try {
+-            NativeImage image = NativeImage.read(is);
+-            DynamicTexture texture = new DynamicTexture(() -> "better_lib_icon_" + modId, image);
++        try (NativeImage image = NativeImage.read(is)) {
++            TextureResources resources = TextureResources.from2dImage(() -> "better_lib_icon_" + modId, image);
+             Identifier id = Identifier.fromNamespaceAndPath("better_lib", "dynamic_mod_icon/" + modId);
+-            Minecraft.getInstance().getTextureManager().register(id, texture);
++            Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(resources));
+             return id;
+         } catch (Throwable ignored) {
+             return null;
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/WelcomePopupScreen.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/WelcomePopupScreen.java
+index ea5ac09..63ba657 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/WelcomePopupScreen.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/WelcomePopupScreen.java
+@@ -1,6 +1,6 @@
+ package com.reggarf.mods.better_lib.popup.gui;
+ 
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.input.MouseButtonEvent;
+ import net.minecraft.client.input.KeyEvent;
+ import com.reggarf.mods.better_lib.popup.api.PopupTheme;
+@@ -86,7 +86,7 @@ public class WelcomePopupScreen extends Screen {
+ 
+     private WelcomePopupPlugin getSelectedPlugin() {
+         if (plugins.isEmpty()) return null;
+-        int idx = Mth.clamp(selectedPluginIndex, 0, plugins.size() - 1);
++        int idx = Math.clamp(selectedPluginIndex, 0, plugins.size() - 1);
+         return plugins.get(idx);
+     }
+ 
+@@ -177,7 +177,7 @@ public class WelcomePopupScreen extends Screen {
+             int entryH = 18;
+             int visibleEntries = (cardH - 36) / (entryH + 3);
+             maxModListScroll = Math.max(0, plugins.size() - visibleEntries);
+-            modListScrollOffset = Mth.clamp(modListScrollOffset, 0, maxModListScroll);
++            modListScrollOffset = Math.clamp(modListScrollOffset, 0, maxModListScroll);
+ 
+             int startY = cardY + 24;
+             for (int i = 0; i < plugins.size(); i++) {
+@@ -365,7 +365,7 @@ public class WelcomePopupScreen extends Screen {
+ 
+         if (isMultiMod && mouseX >= cardX && mouseX <= cardX + sidebarW) {
+             if (scrollY != 0 && maxModListScroll > 0) {
+-                modListScrollOffset = Mth.clamp(modListScrollOffset - (int) Math.signum(scrollY), 0, maxModListScroll);
++                modListScrollOffset = Math.clamp(modListScrollOffset - (int) Math.signum(scrollY), 0, maxModListScroll);
+                 setupPopupWidgets();
+                 return true;
+             }
+@@ -403,13 +403,16 @@ public class WelcomePopupScreen extends Screen {
+     }
+ 
+     @Override
+-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+-        super.extractBackground(graphics, mouseX, mouseY, partialTick);
++    public void extractBackground(GuiGraphicsExtractor graphics) {
++        super.extractBackground(graphics);
+         graphics.fillGradient(0, 0, this.width, this.height, 0x880A0C0E, 0xAA121517);
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
++    public void extractRenderState(GuiGraphicsExtractor graphics) {
++        int mouseX = graphics.mouseX();
++        int mouseY = graphics.mouseY();
++        float partialTick = 1.0f;
+         
+         if (plugins.isEmpty()) {
+             graphics.centeredText(this.font, Component.literal("No Welcome Popups Registered"), this.width / 2, this.height / 2, 0xFFFFFFFF);
+@@ -476,7 +479,7 @@ public class WelcomePopupScreen extends Screen {
+         if (currentPlugin != null && currentIcon != null) {
+             graphics.fill(logoX - 1, logoY - 1, logoX + logoSize + 1, logoY + logoSize + 1, currentTheme.getHighlightBackground());
+             graphics.outline(logoX - 1, logoY - 1, logoSize + 2, logoSize + 2, accent);
+-            graphics.blit(RenderPipelines.GUI_TEXTURED, currentIcon, logoX, logoY, 0.0f, 0.0f, logoSize, logoSize, logoSize, logoSize);
++            graphics.blit(GuiPipeline.TEXTURED, currentIcon, logoX, logoY, 0.0f, 0.0f, logoSize, logoSize, logoSize, logoSize);
+         } else {
+             graphics.fill(logoX - 1, logoY - 1, logoX + logoSize + 1, logoY + logoSize + 1, currentTheme.getCardBackground());
+             graphics.outline(logoX - 1, logoY - 1, logoSize + 2, logoSize + 2, accent);
+@@ -568,7 +571,7 @@ public class WelcomePopupScreen extends Screen {
+         // 7. Render interactive widgets
+         for (GuiEventListener child : this.children()) {
+             if (child instanceof Renderable renderable) {
+-                renderable.extractRenderState(graphics, mouseX, mouseY, partialTick);
++                renderable.extractRenderState(graphics);
+             }
+         }
+     }
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/widget/ModEntryButton.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/widget/ModEntryButton.java
+index 4cf7b65..5fe30ae 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/widget/ModEntryButton.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/widget/ModEntryButton.java
+@@ -1,6 +1,6 @@
+ package com.reggarf.mods.better_lib.popup.gui.widget;
+ 
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import com.reggarf.mods.better_lib.popup.api.PopupTheme;
+ import com.reggarf.mods.better_lib.popup.api.WelcomePopupPlugin;
+ import com.reggarf.mods.better_lib.popup.gui.ModIconHelper;
+@@ -40,8 +40,8 @@ public class ModEntryButton extends Button {
+     }
+ 
+     @Override
+-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+-        boolean hovered = this.isHoveredOrFocused();
++    protected void extractContents(GuiGraphicsExtractor graphics) {
++        boolean hovered = this.isHovered() || this.isFocused();
+         int x = getX();
+         int y = getY();
+         int w = getWidth();
+@@ -73,7 +73,7 @@ public class ModEntryButton extends Button {
+         if (icon != null) {
+             graphics.fill(iconX - 1, iconY - 1, iconX + iconSize + 1, iconY + iconSize + 1, 0xFF1A1C1E);
+             graphics.outline(iconX - 1, iconY - 1, iconSize + 2, iconSize + 2, accent);
+-            graphics.blit(RenderPipelines.GUI_TEXTURED, icon, iconX, iconY, 0.0f, 0.0f, iconSize, iconSize, iconSize, iconSize);
++            graphics.blit(GuiPipeline.TEXTURED, icon, iconX, iconY, 0.0f, 0.0f, iconSize, iconSize, iconSize, iconSize);
+         } else {
+             // Stylized letter avatar
+             graphics.fill(iconX, iconY, iconX + iconSize, iconY + iconSize, theme.getSidebarBackground());
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/widget/ModernButton.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/widget/ModernButton.java
+index ddedb44..f7027ab 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/widget/ModernButton.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/popup/gui/widget/ModernButton.java
+@@ -28,8 +28,8 @@ public class ModernButton extends Button {
+     }
+ 
+     @Override
+-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+-        boolean hovered = this.isHoveredOrFocused();
++    protected void extractContents(GuiGraphicsExtractor graphics) {
++        boolean hovered = this.isHovered() || this.isFocused();
+         int x = getX();
+         int y = getY();
+         int w = getWidth();
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/util/common/BaseScrollArea.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/util/common/BaseScrollArea.java
+index cca21c8..affe68f 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/util/common/BaseScrollArea.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/util/common/BaseScrollArea.java
+@@ -41,7 +41,7 @@ public abstract class BaseScrollArea<R extends BaseRow> extends AbstractWidget {
+     public boolean mouseScrolled(double mx, double my, double dx, double dy) {
+         int total = rows.size() * rowHeight;
+         int max = Math.max(0, total - height);
+-        scroll = Mth.clamp(scroll - (int)(dy * 20), 0, max);
++        scroll = Math.clamp(scroll - (int)(dy * 20), 0, max);
+         return true;
+     }
+ 
+@@ -105,7 +105,9 @@ public abstract class BaseScrollArea<R extends BaseRow> extends AbstractWidget {
+     /* ================= RENDER ================= */
+ 
+     @Override
+-    public void extractWidgetRenderState(GuiGraphicsExtractor gfx, int mx, int my, float pt) {
++    public void extractWidgetRenderState(GuiGraphicsExtractor gfx) {
++        int mx = gfx.mouseX();
++        int my = gfx.mouseY();
+ 
+         int y = getY() - scroll;
+         int top = getY();
+diff --git a/26.3/common/src/main/java/com/reggarf/mods/better_lib/util/common/ConfirmActionScreen.java b/26.3/common/src/main/java/com/reggarf/mods/better_lib/util/common/ConfirmActionScreen.java
+index 3a6d86f..c88db73 100644
+--- a/26.3/common/src/main/java/com/reggarf/mods/better_lib/util/common/ConfirmActionScreen.java
++++ b/26.3/common/src/main/java/com/reggarf/mods/better_lib/util/common/ConfirmActionScreen.java
+@@ -32,8 +32,8 @@ public class ConfirmActionScreen extends Screen {
+     }
+ 
+     @Override
+-    public void extractRenderState(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float delta) {
+-        super.extractRenderState(gfx, mouseX, mouseY, delta);
++    public void extractRenderState(GuiGraphicsExtractor gfx) {
++        super.extractRenderState(gfx);
+ 
+         gfx.fillGradient(0, 0, width, height, 0xAA000000, 0xAA000000);
+ 
+diff --git a/26.3/neoforge/build.gradle b/26.3/neoforge/build.gradle
+index e6a80f3..2a72aac 100644
+--- a/26.3/neoforge/build.gradle
++++ b/26.3/neoforge/build.gradle
+@@ -2,7 +2,7 @@ plugins {
+     id 'java-library'
+     id 'maven-publish'
+     id 'idea'
+-    id 'net.neoforged.moddev' version '2.0.148'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ version = project.findProperty('mod_version_26') ?: mod_version
+@@ -20,7 +20,7 @@ repositories {
+ }
+ 
+ base {
+-    archivesName = "${mod_id}-neoforge-26.3"
++    archivesName = "${mod_id}-neoforge-26.4"
+ }
+ 
+ java.toolchain.languageVersion = JavaLanguageVersion.of(project.java_version_26_3 as int)
+diff --git a/26.3/neoforge/src/main/java/com/reggarf/mods/better_lib/Better_lib_neoforge.java b/26.3/neoforge/src/main/java/com/reggarf/mods/better_lib/Better_lib_neoforge.java
+index 7427470..8da798a 100644
+--- a/26.3/neoforge/src/main/java/com/reggarf/mods/better_lib/Better_lib_neoforge.java
++++ b/26.3/neoforge/src/main/java/com/reggarf/mods/better_lib/Better_lib_neoforge.java
+@@ -50,24 +50,18 @@ public class Better_lib_neoforge {
+     private void gatherData(GatherDataEvent event) {
+         Better_lib.LOG.info("[VillagerLib] gatherData fired!");
+ 
+-        DataGenerator generator = event.getGenerator();
+-        PackOutput packOutput = generator.getPackOutput();
+-        var reloadableLookupProvider = event.getReloadableLookupProvider();
+-        var worldLookupProvider = event.getWorldLookupProvider();
+-
+         RegistrySetBuilder registrySetBuilder = new RegistrySetBuilder()
+                 .add(Registries.VILLAGER_TRADE, VillagerLibRegistry::bootstrapTrades);
+ 
+-        generator.addProvider(true, new TradeTagsProvider(packOutput, reloadableLookupProvider));
+-        generator.addProvider(true, new PoiTypeTagsProvider(packOutput, worldLookupProvider));
+-        generator.addProvider(true, new TradeSetDataProvider(packOutput));
+-        generator.addProvider(
+-                true,
+-                DatapackBuiltinEntriesProvider.forReloadableLayer(
++        event.addProvider(packOutput -> new TradeTagsProvider(packOutput, event.registries()));
++        event.addProvider(packOutput -> new PoiTypeTagsProvider(packOutput, event.registries()));
++        event.addProvider(TradeSetDataProvider::new);
++        event.addProvider(
++                packOutput -> DatapackBuiltinEntriesProvider.forReloadableLayer(
+                         packOutput,
+                         Better_lib.MODID,
+-                        worldLookupProvider,
+-                        reloadableLookupProvider,
++                        event.registries(),
++                        event.registries(),
+                         registrySetBuilder,
+                         Set.of(Better_lib.MODID)
+                 )
+diff --git a/gradle.properties b/gradle.properties
+index 433b0bb..f298c13 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,5 +1,5 @@
+ # Sets default memory used for gradle commands. Can be overridden by user or command line properties.
+-org.gradle.java.home=C:/Users/anoop/.jdks/temurin-21.0.12.1
++# org.gradle.java.home=C:/Users/anoop/.jdks/temurin-21.0.12.1
+ org.gradle.jvmargs=-Xmx2G
+ org.gradle.daemon=true
+ org.gradle.parallel=true
+@@ -23,13 +23,13 @@ mod_description=Core Library for Better Mods and Config
+ description=Core Library for Better Mods and Config
+ credits=Reggarf
+ 
+-## 26.3 Properties
+-minecraft_version_26_3=26.3
+-minecraft_version_26_3_forge=26.3
+-minecraft_version_range_26_3=[26.3, 26.4)
++## 26.4 Properties (ported from 26.3)
++minecraft_version_26_3=26.4
++minecraft_version_26_3_forge=26.4
++minecraft_version_range_26_3=[26.4, 26.5)
+ java_version_26_3=25
+-neo_version_26_3=26.3.0.99
+-neo_version_range_26_3=[26,)
++neo_version_26_3=26.4.0.32-beta
++neo_version_range_26_3=[26.4,)
+ forge_version_26_3=66.1.0
+ forge_full_version_26_3=26.3-66.1.0
+ forge_loader_version_range_26_3=[66,)
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 9355b41..7e7d24f 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-8.10-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.6.0-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/settings.gradle b/settings.gradle
+index 0aafd5b..05b4ec3 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -29,28 +29,5 @@ plugins {
+ 
+ rootProject.name = 'Better_Lib'
+ 
+-// 1.20.1
+-include '1.20.1:forge'
+-include '1.20.1:fabric'
+-
+-// 1.21.1
+-include '1.21.1:neoforge'
+-include '1.21.1:fabric'
+-include '1.21.1:forge'
+-
+-// 1.21.11
+-include '1.21.11:neoforge'
+-include '1.21.11:fabric'
+-include '1.21.11:forge'
+-
+-// 26.1 and above
+-include '26.1:neoforge'
+-include '26.1:fabric'
+-// 26.1:forge requires Gradle 9.3+ standalone
+-// include '26.1:forge'
+-
+-// 26.3 and above
++// Only include 26.3:neoforge (ported to MC 26.4)
+ include '26.3:neoforge'
+-include '26.3:fabric'
+-// 26.3:forge requires Gradle 9.3+ standalone
+-// include '26.3:forge'

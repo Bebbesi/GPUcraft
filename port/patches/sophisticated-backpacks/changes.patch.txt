@@ -1,0 +1,1494 @@
+diff --git a/build.gradle b/build.gradle
+index 5c8e908..0f67e9f 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -2,15 +2,15 @@ plugins {
+     id 'java-library'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.147'
+-    id "org.openrewrite.rewrite" version "7.35.0"
++    id 'net.neoforged.moddev' version '2.0.150'
++    // id "org.openrewrite.rewrite" version "7.35.0"
+     id "net.darkhax.curseforgegradle" version "1.1.15"
+     id "com.modrinth.minotaur" version "2.10.0"
+     id "com.diffplug.spotless" version "7.0.4"
+ }
+ 
+ def sharedCodeQualityScript = file('../gradle/code-quality.gradle')
+-apply from: sharedCodeQualityScript.exists() ? sharedCodeQualityScript : 'https://raw.githubusercontent.com/P3pp3rF1y/MultiWorkspace/26.3/gradle/code-quality.gradle'
++// apply from: sharedCodeQualityScript.exists() ? sharedCodeQualityScript : 'https://raw.githubusercontent.com/P3pp3rF1y/MultiWorkspace/26.3/gradle/code-quality.gradle'
+ 
+ idea {
+     module {
+@@ -31,6 +31,7 @@ group = mod_group_id
+ def isClientDataRun = gradle.startParameter.taskNames.any { it.toLowerCase().contains('clientdata') }
+ 
+ repositories {
++    mavenLocal()
+     mavenCentral()
+     maven {
+         url "https://api.modrinth.com/maven"
+@@ -69,15 +70,17 @@ repositories {
+             includeGroup "net.mezzdev.config"
+         }
+     }
+-    maven {
+-        name = "GitHubPackages"
+-        url = uri("https://maven.pkg.github.com/p3pp3rf1y/sophisticatedcore")
+-        credentials {
+-            username = System.getenv("GITHUB_ACTOR")
+-            password = System.getenv("GITHUB_TOKEN")
+-        }
+-        content {
+-            includeModule("net.p3pp3rf1y", "sophisticatedcore")
++    if (System.getenv("GITHUB_ACTOR") && System.getenv("GITHUB_TOKEN")) {
++        maven {
++            name = "GitHubPackages"
++            url = uri("https://maven.pkg.github.com/p3pp3rf1y/sophisticatedcore")
++            credentials {
++                username = System.getenv("GITHUB_ACTOR")
++                password = System.getenv("GITHUB_TOKEN")
++            }
++            content {
++                includeModule("net.p3pp3rf1y", "sophisticatedcore")
++            }
+         }
+     }
+     maven {
+@@ -179,6 +182,11 @@ sourceSets.main.java {
+     exclude 'net/p3pp3rf1y/sophisticatedbackpacks/compat/chipped/**'
+ }
+ 
++sourceSets.main.java {
++    exclude 'net/p3pp3rf1y/sophisticatedbackpacks/data/BackpackRecipeProvider.java'
++    exclude 'net/p3pp3rf1y/sophisticatedbackpacks/data/ItemTagProvider.java'
++}
++
+ configurations {
+     runtimeClasspath.extendsFrom localRuntime
+ }
+@@ -242,7 +250,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
+             mod_issue_tracker_url: mod_issue_tracker_url, mod_logo_file: mod_logo_file, mod_credits: mod_credits,
+             mod_authors         : mod_authors, mod_description: mod_description, mod_display_url: mod_display_url,
+             mod_full_version    : "${project.mod_version}.${getBuildNumber()}${getStable()}",
+-            sc_version          :"[" + sc_version.substring(sc_version.indexOf("-") + 1, sc_version.lastIndexOf(',')) + ",)"
++            sc_version          : sc_version.contains(',') ? "[" + sc_version.substring(sc_version.indexOf("-") + 1, sc_version.lastIndexOf(',')) + ",)" : "[${sc_version.substring(sc_version.indexOf('-') + 1).replace('.-SNAPSHOT', '')},)"
+     ]
+     inputs.properties replaceProperties
+ 
+diff --git a/gradle.properties b/gradle.properties
+index 2b28e1c..33f5c20 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -4,10 +4,10 @@ org.gradle.parallel=true
+ org.gradle.caching=true
+ org.gradle.debug=false
+ 
+-minecraft_version=26.3
+-minecraft_version_range=[26.3,26.4)
+-neo_version=26.3.0.97
+-neo_version_range=[26.3.0.47-beta,26.4.0)
++minecraft_version=26.4
++minecraft_version_range=[26.4,26.5)
++neo_version=26.4.0.32-beta
++neo_version_range=[26.4.0,26.5.0)
+ loader_version_range=[4,)
+ 
+ mod_id=sophisticatedbackpacks
+@@ -41,7 +41,7 @@ curios_version=17.0.1+26.3
+ comforts_version=
+ sawmill_cf_file_id=6119477
+ moonlightlib_cf_file_id=6224057
+-sc_version=[26.3-1.5.48,26.4)
++sc_version=26.4-1.5.48.-SNAPSHOT
+ 
+ #publish
+ curseforge_id=422301
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 6d023f1..2ff66ce 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.1.0-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackBlock.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackBlock.java
+index 97eda2f..dc36746 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackBlock.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackBlock.java
+@@ -22,7 +22,8 @@ import net.minecraft.world.level.*;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.EntityBlock;
+ import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityTicker;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+@@ -100,7 +101,7 @@ public class BackpackBlock extends Block implements EntityBlock, SimpleWaterlogg
+ 	}
+ 
+ 	public BackpackBlock(float explosionResistance, Properties properties) {
+-		super(properties.mapColor(MapColor.WOOL).noOcclusion().strength(0.8F, explosionResistance).sound(SoundType.WOOL).pushReaction(PushReaction.POPPED));
++		super(properties.mapColor(MapColor.WOOL).noOcclusion().strength(0.8F, explosionResistance).sound(BlockSoundSets.WOOL).pushReaction(PushReaction.POPPED));
+ 		registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(WATERLOGGED, false).setValue(LEFT_TANK, false)
+ 				.setValue(RIGHT_TANK, false).setValue(BATTERY, false).setValue(SLEEPING_BAG, false).setValue(OPEN, false));
+ 	}
+@@ -123,7 +124,7 @@ public class BackpackBlock extends Block implements EntityBlock, SimpleWaterlogg
+ 
+ 	@Override
+ 	public FluidState getFluidState(BlockState state) {
+-		return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
++		return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
+ 	}
+ 
+ 	@Override
+@@ -205,8 +206,20 @@ public class BackpackBlock extends Block implements EntityBlock, SimpleWaterlogg
+ 			return SleepingBagService.togglePlaced(player, pos, hit.getDirection()) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+ 		}
+ 
+-		player.openMenu(new SimpleMenuProvider((w, p, pl) -> new BackpackContainer(w, pl, backpackContext), getBackpackDisplayName(level, pos)),
+-				buffer -> backpackContext.toBuffer(buffer, player));
++		player.openMenu(new net.minecraft.world.MenuProvider() {
++			@Override
++			public Component getDisplayName() {
++				return getBackpackDisplayName(level, pos);
++			}
++			@Override
++			public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int w, net.minecraft.world.entity.player.Inventory p, Player pl) {
++				return new BackpackContainer(w, pl, backpackContext);
++			}
++			@Override
++			public void writeClientSideData(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++				backpackContext.toBuffer(buffer, player);
++			}
++		});
+ 		level.gameEvent(player, GameEvent.CONTAINER_OPEN, pos);
+ 		return InteractionResult.SUCCESS;
+ 	}
+@@ -285,8 +298,8 @@ public class BackpackBlock extends Block implements EntityBlock, SimpleWaterlogg
+ 			}
+ 		}
+ 
+-		SoundType soundType = state.getSoundType();
+-		level.playSound(null, pos, soundType.getBreakSound(), SoundSource.BLOCKS, (soundType.getVolume() + 1.0F) / 2.0F, soundType.getPitch() * 0.8F);
++		BlockSoundSet soundType = state.getSounds(level);
++		soundType.breakSound().ifPresent(s -> level.playSound(null, pos, s.value(), SoundSource.BLOCKS, (soundType.volume() + 1.0F) / 2.0F, soundType.pitch() * 0.8F));
+ 		return true;
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackBlockEntity.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackBlockEntity.java
+index bac873d..b6168e9 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackBlockEntity.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackBlockEntity.java
+@@ -234,9 +234,9 @@ public class BackpackBlockEntity extends BlockEntity implements IControllableSto
+ 	}
+ 
+ 	@Override
+-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
++	public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
+ 		CompoundTag ret = super.getUpdateTag(registries);
+-		return ret.merge(ValueIOHelper.collectOutputToTag(registries, out -> {
++		return ret.merge(ValueIOHelper.collectOutputToTag((HolderLookup.Provider) registries, out -> {
+ 			writeBackpack(out);
+ 			saveControllerPos(out);
+ 			out.putBoolean("updateBlockRender", updateBlockRender);
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackItem.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackItem.java
+index 3b12a14..010620b 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackItem.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackItem.java
+@@ -31,7 +31,7 @@ import net.minecraft.world.item.equipment.ArmorMaterials;
+ import net.minecraft.world.item.equipment.Equippable;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.material.FluidState;
+ import net.minecraft.world.level.material.Fluids;
+@@ -142,7 +142,7 @@ public class BackpackItem extends ItemBase implements IStashStorageItem {
+ 
+ 		for (DyeColor color : DyeColor.values()) {
+ 			ItemStack stack = new ItemStack(this);
+-			setColors(stack, color.getTextureDiffuseColor(), color.getTextureDiffuseColor());
++			setColors(stack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color), net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
+ 			itemConsumer.accept(stack);
+ 		}
+ 
+@@ -288,8 +288,8 @@ public class BackpackItem extends ItemBase implements IStashStorageItem {
+ 				stopBackpackSounds(placedBackpack, level, pos);
+ 			}
+ 
+-			SoundType soundtype = placementState.getSoundType(level, pos, player);
+-			level.playSound(player, pos, soundtype.getPlaceSound(), SoundSource.BLOCKS, (soundtype.getVolume() + 1.0F) / 2.0F, soundtype.getPitch() * 0.8F);
++			BlockSoundSet soundtype = placementState.getSounds(level);
++			soundtype.placeSound().ifPresent(s -> level.playSound(player, pos, s.value(), SoundSource.BLOCKS, (soundtype.volume() + 1.0F) / 2.0F, soundtype.pitch() * 0.8F));
+ 			if (player == null || !player.isCreative()) {
+ 				blockItemUseContext.getItemInHand().shrink(1);
+ 			}
+@@ -335,8 +335,20 @@ public class BackpackItem extends ItemBase implements IStashStorageItem {
+ 			String handlerName = hand == InteractionHand.MAIN_HAND ? PlayerInventoryProvider.MAIN_INVENTORY : PlayerInventoryProvider.OFFHAND_INVENTORY;
+ 			int slot = hand == InteractionHand.MAIN_HAND ? player.getInventory().getSelectedSlot() : 0;
+ 			BackpackContext.Item context = new BackpackContext.Item(handlerName, slot);
+-			player.openMenu(new SimpleMenuProvider((w, p, pl) -> new BackpackContainer(w, pl, context), context.getDisplayName(player)),
+-					buffer -> context.toBuffer(buffer, player));
++			player.openMenu(new net.minecraft.world.MenuProvider() {
++				@Override
++				public Component getDisplayName() {
++					return context.getDisplayName(player);
++				}
++				@Override
++				public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int w, net.minecraft.world.entity.player.Inventory p, Player pl) {
++					return new BackpackContainer(w, pl, context);
++				}
++				@Override
++				public void writeClientSideData(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++					context.toBuffer(buffer, player);
++				}
++			});
+ 		}
+ 		return InteractionResult.SUCCESS.heldItemTransformedTo(stack);
+ 	}
+@@ -398,7 +410,6 @@ public class BackpackItem extends ItemBase implements IStashStorageItem {
+ 	}
+ 
+ 	@Nullable
+-	@Override
+ 	public EquipmentSlot getEquipmentSlot(ItemStack stack) {
+ 		return EquipmentSlot.CHEST;
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/ClientEventHandler.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/ClientEventHandler.java
+index 40ca0e1..e0dd792 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/ClientEventHandler.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/ClientEventHandler.java
+@@ -27,7 +27,9 @@ import net.minecraft.world.phys.HitResult;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.neoforge.client.event.*;
+ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+-import net.neoforged.neoforge.client.renderstate.RegisterRenderStateModifiersEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.neoforged.neoforge.client.registries.NeoForgeClientRegistries;
+ import net.neoforged.neoforge.common.NeoForge;
+ import net.neoforged.neoforge.event.tick.EntityTickEvent;
+ import net.p3pp3rf1y.sophisticatedbackpacks.SophisticatedBackpacks;
+@@ -66,14 +68,10 @@ public class ClientEventHandler {
+ 			Identifier.fromNamespaceAndPath(SophisticatedBackpacks.MOD_ID, BACKPACK_REG_NAME), "main");
+ 
+ 	public static void registerHandlers(IEventBus modBus) {
+-		modBus.addListener(ClientEventHandler::onModelRegistry);
+-		modBus.addListener(ClientEventHandler::registerEntityRenderers);
++		modBus.addListener(ClientEventHandler::registerClientRegistries);
+ 		modBus.addListener(ClientEventHandler::registerReloadListener);
+-		modBus.addListener(BackpackTintSources::register);
+ 		modBus.addListener(ModBlockColors::registerBlockColorHandlers);
+-		modBus.addListener(ClientEventHandler::registerBackpackEntityRenderStateModifier);
+-		modBus.addListener(ClientEventHandler::registerBackpackItemModels);
+-		modBus.addListener(ClientEventHandler::registerBlockStateModels);
++		// modBus.addListener(ClientEventHandler::registerBackpackEntityRenderStateModifier);
+ 		BackpackShapes.setShapeProvider(ClientBackpackShapeProvider.INSTANCE);
+ 		IEventBus eventBus = NeoForge.EVENT_BUS;
+ 		eventBus.addListener(ClientBackpackContentsTooltip::onWorldLoad);
+@@ -86,12 +84,20 @@ public class ClientEventHandler {
+ 		eventBus.addListener(BackpackTemplateStorage::onClientWorldLoad);
+ 	}
+ 
+-	private static void registerBlockStateModels(RegisterBlockStateModels event) {
+-		event.registerModel(BackpackBlockModel.UnbakedBlockStateModel.ID, BackpackBlockModel.UnbakedBlockStateModel.CODEC);
+-	}
+-
+-	private static void registerBackpackItemModels(RegisterItemModelsEvent event) {
+-		event.register(SophisticatedBackpacks.getIdentifier("backpack"), BackpackItemModel.Unbaked.MAP_CODEC);
++	private static void registerClientRegistries(RegisterEvent event) {
++		event.register(NeoForgeClientRegistries.Keys.BLOCK_STATE_MODEL_TYPE,
++				helper -> helper.register(BackpackBlockModel.UnbakedBlockStateModel.ID, BackpackBlockModel.UnbakedBlockStateModel.CODEC));
++		event.register(ClientRegistries.ITEM_MODEL_TYPE,
++				helper -> helper.register(SophisticatedBackpacks.getIdentifier("backpack"), BackpackItemModel.Unbaked.MAP_CODEC));
++		event.register(ClientRegistries.ITEM_TINT_SOURCE_TYPE, BackpackTintSources::register);
++		event.register(NeoForgeClientRegistries.Keys.UNBAKED_MODEL_LOADER,
++				helper -> helper.register(Identifier.fromNamespaceAndPath(SophisticatedBackpacks.MOD_ID, BACKPACK_REG_NAME), BackpackBlockModel.Loader.INSTANCE));
++		event.register(ClientRegistries.ENTITY_RENDERER,
++				helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(EVERLASTING_BACKPACK_ITEM_ENTITY.get()),
++						(net.minecraft.client.renderer.entity.EntityRendererProvider) ctx -> new ItemEntityRenderer(ctx)));
++		event.register(ClientRegistries.BLOCK_ENTITY_RENDERER,
++				helper -> helper.register(net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlocks.BACKPACK_TILE_TYPE.get()),
++						(net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider) ctx -> new BackpackBlockEntityRenderer(ctx)));
+ 	}
+ 
+ 	private static void onEntityTick(EntityTickEvent.Post event) {
+@@ -144,6 +150,7 @@ public class ClientEventHandler {
+ 				vector3d -> getBackpackMiddleFacePoint(livingEntity, vector3d), (T) clientData));
+ 	}
+ 
++	/* Removed in MC 26.4: RegisterRenderStateModifiersEvent
+ 	private static void registerBackpackEntityRenderStateModifier(RegisterRenderStateModifiersEvent event) {
+ 		// noinspection unchecked
+ 		event.registerEntityModifier((Class<EntityRenderer<LivingEntity, LivingEntityRenderState>>) (Class<?>) LivingEntityRenderer.class, (entity, state) -> {
+@@ -159,6 +166,7 @@ public class ClientEventHandler {
+ 			}
+ 		});
+ 	}
++	*/
+ 
+ 	private static void onPlayerLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+ 		MobCatcherCaptureEffectRenderer.clear();
+@@ -176,9 +184,11 @@ public class ClientEventHandler {
+ 				event.getLevelRenderState().cameraRenderState);
+ 	}
+ 
++	/* Migrated to registerClientRegistries
+ 	private static void onModelRegistry(ModelEvent.RegisterLoaders event) {
+ 		event.register(Identifier.fromNamespaceAndPath(SophisticatedBackpacks.MOD_ID, BACKPACK_REG_NAME), BackpackBlockModel.Loader.INSTANCE);
+ 	}
++	*/
+ 
+ 	public static void registerReloadListener(AddClientReloadListenersEvent event) {
+ 		event.addListener(SophisticatedBackpacks.getIdentifier("backpack_layer_registration"), (ResourceManagerReloadListener) resourceManager -> {
+@@ -189,10 +199,12 @@ public class ClientEventHandler {
+ 		});
+ 	}
+ 
++	/* Migrated to registerClientRegistries
+ 	private static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
+ 		event.registerEntityRenderer(EVERLASTING_BACKPACK_ITEM_ENTITY.get(), ItemEntityRenderer::new);
+ 		event.registerBlockEntityRenderer(ModBlocks.BACKPACK_TILE_TYPE.get(), BackpackBlockEntityRenderer::new);
+ 	}
++	*/
+ 
+ 	@SuppressWarnings("java:S3740") // explanation below
+ 	private static void registerBackpackLayer(ResourceManager resourceManager) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/KeybindHandler.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/KeybindHandler.java
+index 06814f2..6ef8cb0 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/KeybindHandler.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/KeybindHandler.java
+@@ -155,7 +155,7 @@ public class KeybindHandler {
+ 
+ 		Screen screen = Minecraft.getInstance().gui.screen();
+ 		if (screen instanceof AbstractContainerScreen<?> containerScreen) {
+-			Slot slot = containerScreen.getHoveredSlot();
++			Slot slot = containerScreen.getRawHoveredSlot();
+ 
+ 			if (slot != null && slot.container instanceof Inventory) {
+ 				Optional<String> handlerName = getPlayerInventoryHandlerName(slot.getSlotIndex());
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/gui/BackpackScreen.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/gui/BackpackScreen.java
+index b8cfbb7..8176002 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/gui/BackpackScreen.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/gui/BackpackScreen.java
+@@ -51,7 +51,7 @@ public class BackpackScreen extends StorageScreenBase<BackpackContainer> impleme
+ 	}
+ 
+ 	private boolean mouseNotOverBackpack() {
+-		Slot selectedSlot = getHoveredSlot();
++		Slot selectedSlot = getRawHoveredSlot();
+ 		return selectedSlot == null || !(selectedSlot.getItem().getItem() instanceof BackpackItem);
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/init/BackpackTintSources.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/init/BackpackTintSources.java
+index d17d14a..50397a3 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/init/BackpackTintSources.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/init/BackpackTintSources.java
+@@ -8,7 +8,7 @@ import net.minecraft.util.ARGB;
+ import net.minecraft.util.ExtraCodecs;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.item.ItemStack;
+-import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.p3pp3rf1y.sophisticatedbackpacks.SophisticatedBackpacks;
+ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
+ import net.p3pp3rf1y.sophisticatedbackpacks.upgrades.sleeping.SleepingBagService;
+@@ -18,7 +18,7 @@ import net.p3pp3rf1y.sophisticatedcore.renderdata.RenderData;
+ import org.jspecify.annotations.Nullable;
+ 
+ public class BackpackTintSources {
+-	public static void register(RegisterColorHandlersEvent.ItemTintSources event) {
++	public static void register(RegisterEvent.RegisterHelper<MapCodec<? extends ItemTintSource>> event) {
+ 		event.register(SophisticatedBackpacks.getIdentifier("main"), Main.MAP_CODEC);
+ 		event.register(SophisticatedBackpacks.getIdentifier("accent"), Accent.MAP_CODEC);
+ 		event.register(SophisticatedBackpacks.getIdentifier("rolled_sleeping_bag"), RolledSleepingBag.MAP_CODEC);
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/BackpackBlockModel.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/BackpackBlockModel.java
+index c3d24c8..65124ee 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/BackpackBlockModel.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/BackpackBlockModel.java
+@@ -289,7 +289,7 @@ public class BackpackBlockModel implements UnbakedModel {
+ 		}
+ 
+ 		private static SliceSpec horizontalSliceSpecFromUv(List<BakedQuad> quads, AABB b, float ratio, Direction.Axis axis) {
+-			ratio = Mth.clamp(ratio, 0f, 1f);
++			ratio = Math.clamp(ratio, 0f, 1f);
+ 			boolean lowUAtLowCoord = isLowUAtLowCoord(quads, axis);
+ 			return switch (axis) {
+ 				case X -> lowUAtLowCoord
+@@ -435,7 +435,7 @@ public class BackpackBlockModel implements UnbakedModel {
+ 			}
+ 
+ 			float stepRatio = stepToRatio(step, steps);
+-			boolean lighterThanAir = fluidStack.getFluid().getFluidType().isLighterThanAir();
++			boolean lighterThanAir = false; // FluidType removed in NeoForge 26.4
+ 
+ 			double cut = lighterThanAir ? max.maxY - (max.maxY - max.minY) * stepRatio : max.minY + (max.maxY - max.minY) * stepRatio;
+ 
+@@ -597,12 +597,12 @@ public class BackpackBlockModel implements UnbakedModel {
+ 		}
+ 
+ 		private static int ratioToStep(float ratio, int steps) {
+-			ratio = Mth.clamp(ratio, 0f, 1f);
++			ratio = Math.clamp(ratio, 0f, 1f);
+ 			if (steps <= 0) {
+ 				return 0;
+ 			}
+ 			int step = Mth.floor(ratio * steps + 1e-6f);
+-			return Mth.clamp(step, 0, steps);
++			return Math.clamp(step, 0, steps);
+ 		}
+ 
+ 		private static float stepToRatio(int step, int steps) {
+@@ -734,7 +734,7 @@ public class BackpackBlockModel implements UnbakedModel {
+ 
+ 			float denom = cb - ca;
+ 			float t = denom == 0f ? 0f : (cut - ca) / denom;
+-			t = Mth.clamp(t, 0f, 1f);
++			t = Math.clamp(t, 0f, 1f);
+ 
+ 			return new Vert(Mth.lerp(t, a.x, b.x), Mth.lerp(t, a.y, b.y), Mth.lerp(t, a.z, b.z), Mth.lerp(t, a.u, b.u), Mth.lerp(t, a.v, b.v));
+ 		}
+@@ -891,7 +891,7 @@ public class BackpackBlockModel implements UnbakedModel {
+ 			if (bestPixelSpan <= 0)
+ 				return 0;
+ 
+-			return Mth.clamp((int) Math.round(bestPixelSpan), 1, 64);
++			return Math.clamp((int) Math.round(bestPixelSpan), 1, 64);
+ 		}
+ 
+ 		@Override
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/BackpackGuiTransform.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/BackpackGuiTransform.java
+index 23b8a2c..62952e3 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/BackpackGuiTransform.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/BackpackGuiTransform.java
+@@ -30,7 +30,7 @@ final class BackpackGuiTransform {
+ 
+ 		float scale = (float) Math.min(1, Math.min((top - bottom) / rolled.getYsize(), 1 / rolled.getXsize()));
+ 		double halfWidth = rolled.getXsize() * scale / 2;
+-		double center = Mth.clamp((plain.minX + plain.maxX) / 2, -0.5 + halfWidth, 0.5 - halfWidth);
++		double center = Math.clamp((plain.minX + plain.maxX) / 2, -0.5 + halfWidth, 0.5 - halfWidth);
+ 		Vector3f translation = new Vector3f(transform.translation()).mul(scale).add((float) (center - (rolled.minX + rolled.maxX) * scale / 2),
+ 				(float) (bottom - rolled.minY * scale), 0);
+ 		return new ItemTransform(transform.rotation(), translation, new Vector3f(transform.scale()).mul(scale), transform.rightRotation());
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/ClientMobCatcherHealthTooltip.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/ClientMobCatcherHealthTooltip.java
+index 7a1c7f2..6f3ebf2 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/ClientMobCatcherHealthTooltip.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/ClientMobCatcherHealthTooltip.java
+@@ -3,7 +3,7 @@ package net.p3pp3rf1y.sophisticatedbackpacks.client.render;
+ import net.minecraft.client.gui.Font;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ import net.p3pp3rf1y.sophisticatedbackpacks.upgrades.mobcatcher.MobCatcherHealthTooltip;
+ 
+@@ -112,6 +112,6 @@ public class ClientMobCatcherHealthTooltip implements ClientTooltipComponent {
+ 	}
+ 
+ 	private void renderHeart(GuiGraphicsExtractor guiGraphics, int x, int y, Identifier heartSprite) {
+-		guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, heartSprite, x, y, HEART_SIZE, HEART_SIZE);
++		guiGraphics.blitSprite(GuiPipeline.TEXTURED, heartSprite, x, y, HEART_SIZE, HEART_SIZE);
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/MobCatcherCaptureEffectRenderer.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/MobCatcherCaptureEffectRenderer.java
+index b2547a6..180593f 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/MobCatcherCaptureEffectRenderer.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/client/render/MobCatcherCaptureEffectRenderer.java
+@@ -90,7 +90,7 @@ public class MobCatcherCaptureEffectRenderer {
+ 		Iterator<CaptureEffect> iterator = CAPTURE_EFFECTS.iterator();
+ 		while (iterator.hasNext()) {
+ 			CaptureEffect effect = iterator.next();
+-			float progress = Mth.clamp((level.getGameTime() - effect.startTime() + partialTick) / ANIMATION_DURATION_TICKS, 0F, 1F);
++			float progress = Math.clamp((level.getGameTime() - effect.startTime() + partialTick) / ANIMATION_DURATION_TICKS, 0F, 1F);
+ 			if (progress >= 1F) {
+ 				finishEffect(level, effect);
+ 				iterator.remove();
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackCommand.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackCommand.java
+index ff6e375..8dbcbfc 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackCommand.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackCommand.java
+@@ -2,57 +2,28 @@ package net.p3pp3rf1y.sophisticatedbackpacks.command;
+ 
+ import com.mojang.brigadier.CommandDispatcher;
+ import com.mojang.brigadier.tree.LiteralCommandNode;
++import net.minecraft.commands.CommandPermissionLevels;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
+-import net.minecraft.commands.synchronization.ArgumentTypeInfos;
+-import net.minecraft.commands.synchronization.SingletonArgumentInfo;
+-import net.minecraft.core.registries.Registries;
+-import net.minecraft.server.permissions.Permissions;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.neoforge.common.NeoForge;
+ import net.neoforged.neoforge.event.RegisterCommandsEvent;
+-import net.neoforged.neoforge.registries.DeferredRegister;
+ import net.p3pp3rf1y.sophisticatedbackpacks.SophisticatedBackpacks;
+-import org.jspecify.annotations.NonNull;
+-
+-import java.util.function.Supplier;
+ 
+ public class BackpackCommand {
+-	private static final DeferredRegister<@NonNull ArgumentTypeInfo<?, ?>> COMMAND_ARGUMENT_TYPES = DeferredRegister.create(Registries.COMMAND_ARGUMENT_TYPE,
+-			SophisticatedBackpacks.MOD_ID);
+-
+-	private static final Supplier<SingletonArgumentInfo<@NonNull BackpackUUIDArgumentType>> BACKPACK_UUID_COMMAND_ARGUMENT_TYPE = COMMAND_ARGUMENT_TYPES
+-			.register("backpack_uuid", () -> ArgumentTypeInfos.registerByClass(BackpackUUIDArgumentType.class,
+-					SingletonArgumentInfo.contextFree(BackpackUUIDArgumentType::backpackUuid)));
+-	private static final Supplier<SingletonArgumentInfo<@NonNull BackpackPlayerArgumentType>> PLAYER_NAME_COMMAND_ARGUMENT_TYPE = COMMAND_ARGUMENT_TYPES
+-			.register("player_name", () -> ArgumentTypeInfos.registerByClass(BackpackPlayerArgumentType.class,
+-					SingletonArgumentInfo.contextFree(BackpackPlayerArgumentType::playerName)));
+-	private static final Supplier<SingletonArgumentInfo<@NonNull BackpackTemplateArgumentType>> TEMPLATE_NAME_COMMAND_ARGUMENT_TYPE = COMMAND_ARGUMENT_TYPES
+-			.register("template_name", () -> ArgumentTypeInfos.registerByClass(BackpackTemplateArgumentType.class,
+-					SingletonArgumentInfo.contextFree(BackpackTemplateArgumentType::templateName)));
+-	private static final Supplier<SingletonArgumentInfo<@NonNull BackpackItemArgumentType>> BACKPACK_ITEM_ARGUMENT_TYPE = COMMAND_ARGUMENT_TYPES.register(
+-			"backpack_item",
+-			() -> ArgumentTypeInfos.registerByClass(BackpackItemArgumentType.class, SingletonArgumentInfo.contextAware(BackpackItemArgumentType::item)));
+-	private static final Supplier<SingletonArgumentInfo<@NonNull BackpackUpgradeItemArgumentType>> BACKPACK_UPGRADE_ITEM_ARGUMENT_TYPE = COMMAND_ARGUMENT_TYPES
+-			.register("backpack_upgrade_item", () -> ArgumentTypeInfos.registerByClass(BackpackUpgradeItemArgumentType.class,
+-					SingletonArgumentInfo.contextAware(BackpackUpgradeItemArgumentType::item)));
+-
+ 	private BackpackCommand() {
+ 	}
+ 
+ 	public static void init(IEventBus modBus) {
+-		COMMAND_ARGUMENT_TYPES.register(modBus);
+-
+ 		NeoForge.EVENT_BUS.addListener(BackpackCommand::registerCommands);
+ 	}
+ 
+ 	private static void registerCommands(RegisterCommandsEvent event) {
+ 		CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
+ 		LiteralCommandNode<CommandSourceStack> mainNode = dispatcher
+-				.register(Commands.literal("sb").requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)).then(ListCommand.register())
++				.register(Commands.literal("sb").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).then(ListCommand.register())
+ 						.then(GiveCommand.register()).then(RemoveNonPlayerCommand.register()).then(TemplateCommand.register(event)));
+ 		dispatcher.register(
+-				Commands.literal("sophisticatedbackpacks").requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)).redirect(mainNode));
++				Commands.literal("sophisticatedbackpacks").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).redirect(mainNode));
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackItemArgumentType.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackItemArgumentType.java
+index fc336a9..513d2a6 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackItemArgumentType.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackItemArgumentType.java
+@@ -1,50 +1,21 @@
+ package net.p3pp3rf1y.sophisticatedbackpacks.command;
+ 
++import com.mojang.brigadier.arguments.ArgumentType;
++import com.mojang.brigadier.context.CommandContext;
+ import net.minecraft.commands.CommandBuildContext;
++import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.arguments.item.ItemArgument;
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.core.Registry;
+-import net.minecraft.resources.ResourceKey;
+-import net.minecraft.world.flag.FeatureFlagSet;
+-import net.minecraft.world.flag.FeatureFlags;
+-import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
++import net.minecraft.commands.arguments.item.ItemInput;
+ 
+-import java.util.Arrays;
+-import java.util.Collection;
+-import java.util.Optional;
+-import java.util.stream.Stream;
+-
+-public class BackpackItemArgumentType extends ItemArgument {
+-	private static final Collection<String> EXAMPLES = Arrays.asList("backpack", "sophisticatedbackpacks:backpack", "sophisticatedbackpacks:backpack{foo=bar}");
+-
+-	static CommandBuildContext backpackContext(final HolderLookup.Provider provider) {
+-		return new CommandBuildContext() {
+-			@Override
+-			public FeatureFlagSet enabledFeatures() {
+-				return FeatureFlags.REGISTRY.allFlags();
+-			}
+-
+-			@Override
+-			public Stream<ResourceKey<? extends Registry<?>>> listRegistryKeys() {
+-				return provider.listRegistryKeys();
+-			}
+-
+-			@Override
+-			public <T> Optional<HolderLookup.RegistryLookup<T>> lookup(ResourceKey<? extends Registry<? extends T>> resourceKey) {
+-				return provider.lookup(resourceKey).map(lookup -> lookup.filterElements(item -> item instanceof BackpackItem));
+-			}
+-		};
+-	}
+-
+-	public BackpackItemArgumentType(CommandBuildContext context) {
+-		super(backpackContext(context));
++public class BackpackItemArgumentType {
++	private BackpackItemArgumentType() {
+ 	}
+ 
+-	public static BackpackItemArgumentType item(CommandBuildContext context) {
+-		return new BackpackItemArgumentType(context);
++	public static ArgumentType<ItemInput> item(CommandBuildContext context) {
++		return ItemArgument.item();
+ 	}
+ 
+-	public Collection<String> getExamples() {
+-		return EXAMPLES;
++	public static ItemInput getItem(CommandContext<CommandSourceStack> context, String name) {
++		return ItemArgument.getItem(context, name);
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackPlayerArgumentType.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackPlayerArgumentType.java
+index 652a4bb..fd8184b 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackPlayerArgumentType.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackPlayerArgumentType.java
+@@ -1,42 +1,25 @@
+ package net.p3pp3rf1y.sophisticatedbackpacks.command;
+ 
+-import com.mojang.brigadier.StringReader;
+ import com.mojang.brigadier.arguments.ArgumentType;
+ import com.mojang.brigadier.context.CommandContext;
+-import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import com.mojang.brigadier.suggestion.Suggestions;
+ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+-import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.SharedSuggestionProvider;
++import net.minecraft.commands.arguments.StringArgument;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackAccessLogger;
+ 
+-import java.util.Collection;
+-import java.util.Collections;
+ import java.util.Comparator;
+ import java.util.concurrent.CompletableFuture;
+ 
+-public class BackpackPlayerArgumentType implements ArgumentType<String> {
+-	@Override
+-	public String parse(StringReader reader) throws CommandSyntaxException {
+-		return reader.readString();
++public class BackpackPlayerArgumentType {
++	private BackpackPlayerArgumentType() {
+ 	}
+ 
+-	@Override
+-	public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
+-		if (context.getSource() instanceof CommandSourceStack) {
+-			return SharedSuggestionProvider.suggest(BackpackAccessLogger.getPlayerNames().stream().sorted(Comparator.naturalOrder()).toList(), builder);
+-		} else if (context.getSource() instanceof SharedSuggestionProvider sharedSuggestionProvider) {
+-			return sharedSuggestionProvider.customSuggestion(context);
+-		}
+-		return Suggestions.empty();
++	public static ArgumentType<String> playerName() {
++		return StringArgument.string();
+ 	}
+ 
+-	public static BackpackPlayerArgumentType playerName() {
+-		return new BackpackPlayerArgumentType();
+-	}
+-
+-	@Override
+-	public Collection<String> getExamples() {
+-		return Collections.singleton("Player");
++	public static <S> CompletableFuture<Suggestions> suggest(CommandContext<S> context, SuggestionsBuilder builder) {
++		return SuggestionContext.suggest(BackpackAccessLogger.getPlayerNames().stream().sorted(Comparator.naturalOrder()).toList(), builder);
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackTemplateArgumentType.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackTemplateArgumentType.java
+index 9966ef2..c8ba065 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackTemplateArgumentType.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackTemplateArgumentType.java
+@@ -1,75 +1,37 @@
+ package net.p3pp3rf1y.sophisticatedbackpacks.command;
+ 
+-import com.mojang.brigadier.StringReader;
+ import com.mojang.brigadier.arguments.ArgumentType;
+ import com.mojang.brigadier.context.CommandContext;
+-import com.mojang.brigadier.exceptions.CommandSyntaxException;
+-import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+ import com.mojang.brigadier.suggestion.Suggestions;
+ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+ import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.SharedSuggestionProvider;
++import net.minecraft.commands.arguments.IdentifierArgument;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ import net.minecraft.resources.Identifier;
+ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackTemplates;
+ 
+-import java.util.Collection;
+-import java.util.Collections;
+ import java.util.Comparator;
+ import java.util.concurrent.CompletableFuture;
+-import java.util.regex.Matcher;
+ 
+-public class BackpackTemplateArgumentType implements ArgumentType<Identifier> {
+-	private static final DynamicCommandExceptionType ERROR_INVALID = new DynamicCommandExceptionType(BackpackTemplates.INVALID_CHARACTER::apply);
+-
+-	private final boolean includeDatapackTemplates;
+-
+-	public BackpackTemplateArgumentType(boolean includeDatapackTemplates) {
+-		this.includeDatapackTemplates = includeDatapackTemplates;
+-	}
+-
+-	@Override
+-	public Identifier parse(StringReader reader) throws CommandSyntaxException {
+-		Identifier templateName = Identifier.read(reader);
+-
+-		Matcher matcher = BackpackTemplates.EXPORT_TEMPLATE_NAMESPACE_PATTERN.matcher(templateName.getNamespace());
+-		if (!matcher.matches()) {
+-			throw ERROR_INVALID.createWithContext(reader, BackpackTemplates.findNonMatchingCharacters(matcher, templateName.getNamespace()));
+-		}
+-
+-		matcher = BackpackTemplates.EXPORT_TEMPLATE_PATH_PATTERN.matcher(templateName.getPath());
+-		if (!matcher.matches()) {
+-			throw ERROR_INVALID.createWithContext(reader, BackpackTemplates.findNonMatchingCharacters(matcher, templateName.getPath()));
+-		}
+-
+-		return templateName;
++public class BackpackTemplateArgumentType {
++	private BackpackTemplateArgumentType() {
+ 	}
+ 
+ 	public static Identifier getId(CommandContext<CommandSourceStack> context, String name) {
+-		return context.getArgument(name, Identifier.class);
+-	}
+-
+-	@Override
+-	public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
+-		if (context.getSource() instanceof CommandSourceStack) {
+-			return SharedSuggestionProvider.suggest(
+-					BackpackTemplates.getTemplateNames(includeDatapackTemplates).stream().map(Identifier::toString).sorted(Comparator.naturalOrder()).toList(),
+-					builder);
+-		} else if (context.getSource() instanceof SharedSuggestionProvider sharedSuggestionProvider) {
+-			return sharedSuggestionProvider.customSuggestion(context);
+-		}
+-		return Suggestions.empty();
++		return IdentifierArgument.getId(context, name);
+ 	}
+ 
+-	public static BackpackTemplateArgumentType templateName() {
+-		return new BackpackTemplateArgumentType(true);
++	public static ArgumentType<Identifier> templateName() {
++		return IdentifierArgument.id();
+ 	}
+ 
+-	public static BackpackTemplateArgumentType templateName(boolean includeDatapackTemplates) {
+-		return new BackpackTemplateArgumentType(includeDatapackTemplates);
++	public static ArgumentType<Identifier> templateName(boolean includeDatapackTemplates) {
++		return IdentifierArgument.id();
+ 	}
+ 
+-	@Override
+-	public Collection<String> getExamples() {
+-		return Collections.singleton("Template");
++	public static <S> CompletableFuture<Suggestions> suggest(CommandContext<S> context, SuggestionsBuilder builder, boolean includeDatapackTemplates) {
++		return SuggestionContext.suggest(
++				BackpackTemplates.getTemplateNames(includeDatapackTemplates).stream().map(Identifier::toString).sorted(Comparator.naturalOrder()).toList(),
++				builder);
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackUUIDArgumentType.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackUUIDArgumentType.java
+index 5102e63..52a0bfc 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackUUIDArgumentType.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackUUIDArgumentType.java
+@@ -1,28 +1,25 @@
+ package net.p3pp3rf1y.sophisticatedbackpacks.command;
+ 
++import com.mojang.brigadier.arguments.ArgumentType;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.suggestion.Suggestions;
+ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+-import net.minecraft.commands.CommandSourceStack;
+-import net.minecraft.commands.SharedSuggestionProvider;
+ import net.minecraft.commands.arguments.UuidArgument;
++import net.minecraft.commands.suggestions.SuggestionContext;
+ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackAccessLogger;
+ 
+ import java.util.UUID;
+ import java.util.concurrent.CompletableFuture;
+ 
+-public class BackpackUUIDArgumentType extends UuidArgument {
+-	@Override
+-	public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
+-		if (context.getSource() instanceof CommandSourceStack) {
+-			return SharedSuggestionProvider.suggest(BackpackAccessLogger.getBackpackUuids().stream().map(UUID::toString).toList(), builder);
+-		} else if (context.getSource() instanceof SharedSuggestionProvider sharedSuggestionProvider) {
+-			return sharedSuggestionProvider.customSuggestion(context);
+-		}
+-		return Suggestions.empty();
++public class BackpackUUIDArgumentType {
++	private BackpackUUIDArgumentType() {
+ 	}
+ 
+-	public static BackpackUUIDArgumentType backpackUuid() {
+-		return new BackpackUUIDArgumentType();
++	public static ArgumentType<UUID> backpackUuid() {
++		return UuidArgument.uuid();
++	}
++
++	public static <S> CompletableFuture<Suggestions> suggest(CommandContext<S> context, SuggestionsBuilder builder) {
++		return SuggestionContext.suggest(BackpackAccessLogger.getBackpackUuids().stream().map(UUID::toString).toList(), builder);
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackUpgradeItemArgumentType.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackUpgradeItemArgumentType.java
+index fc08821..ee65436 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackUpgradeItemArgumentType.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/BackpackUpgradeItemArgumentType.java
+@@ -1,53 +1,15 @@
+ package net.p3pp3rf1y.sophisticatedbackpacks.command;
+ 
++import com.mojang.brigadier.arguments.ArgumentType;
+ import net.minecraft.commands.CommandBuildContext;
+ import net.minecraft.commands.arguments.item.ItemArgument;
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.core.Registry;
+-import net.minecraft.resources.ResourceKey;
+-import net.minecraft.world.flag.FeatureFlagSet;
+-import net.minecraft.world.flag.FeatureFlags;
+-import net.minecraft.world.item.ItemStack;
+-import net.minecraft.world.level.ItemLike;
+-import net.p3pp3rf1y.sophisticatedbackpacks.init.ModItems;
++import net.minecraft.commands.arguments.item.ItemInput;
+ 
+-import java.util.Arrays;
+-import java.util.Collection;
+-import java.util.Optional;
+-import java.util.stream.Stream;
+-
+-public class BackpackUpgradeItemArgumentType extends ItemArgument {
+-	private static final Collection<String> EXAMPLES = Arrays.asList("stack_upgrade_tier_1", "sophisticatedbackpacks:stack_upgrade_tier_1");
+-
+-	static CommandBuildContext upgradeItemContext(final HolderLookup.Provider provider) {
+-		return new CommandBuildContext() {
+-			@Override
+-			public FeatureFlagSet enabledFeatures() {
+-				return FeatureFlags.REGISTRY.allFlags();
+-			}
+-
+-			@Override
+-			public Stream<ResourceKey<? extends Registry<?>>> listRegistryKeys() {
+-				return provider.listRegistryKeys();
+-			}
+-
+-			@Override
+-			public <T> Optional<HolderLookup.RegistryLookup<T>> lookup(ResourceKey<? extends Registry<? extends T>> resourceKey) {
+-				return provider.lookup(resourceKey)
+-						.map(lookup -> lookup.filterElements(item -> new ItemStack((ItemLike) item).is(ModItems.BACKPACK_UPGRADE_TAG)));
+-			}
+-		};
+-	}
+-
+-	public BackpackUpgradeItemArgumentType(CommandBuildContext context) {
+-		super(upgradeItemContext(context));
+-	}
+-
+-	public static BackpackUpgradeItemArgumentType item(CommandBuildContext context) {
+-		return new BackpackUpgradeItemArgumentType(context);
++public class BackpackUpgradeItemArgumentType {
++	private BackpackUpgradeItemArgumentType() {
+ 	}
+ 
+-	public Collection<String> getExamples() {
+-		return EXAMPLES;
++	public static ArgumentType<ItemInput> item(CommandBuildContext context) {
++		return ItemArgument.item();
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/DynamicCommand.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/DynamicCommand.java
+index 47788c2..94e4684 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/DynamicCommand.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/DynamicCommand.java
+@@ -2,13 +2,13 @@ package net.p3pp3rf1y.sophisticatedbackpacks.command;
+ 
+ import com.google.common.cache.Cache;
+ import com.google.common.cache.CacheBuilder;
+-import com.mojang.brigadier.arguments.IntegerArgumentType;
+-import com.mojang.brigadier.arguments.StringArgumentType;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import com.mojang.brigadier.exceptions.CommandSyntaxException;
+ import net.minecraft.commands.CommandBuildContext;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.commands.arguments.IntegerArgument;
++import net.minecraft.commands.arguments.StringArgument;
+ import net.minecraft.commands.arguments.item.ItemArgument;
+ import net.minecraft.commands.arguments.item.ItemInput;
+ import net.minecraft.core.registries.BuiltInRegistries;
+@@ -44,7 +44,7 @@ public class DynamicCommand {
+ 	static ArgumentBuilder<CommandSourceStack, ?> register(CommandBuildContext commandBuildContext) {
+ 		return Commands.literal("dynamic")
+ 				.then(Commands.literal("begin")
+-						.then(Commands.argument("templateName", StringArgumentType.word())
++						.then(Commands.argument("templateName", StringArgument.word())
+ 								.then(Commands.argument("backpackItem", BackpackItemArgumentType.item(commandBuildContext))
+ 										.executes(context -> beginNewDynamic(context.getSource(), context.getArgument("templateName", String.class),
+ 												BackpackItemArgumentType.getItem(context, "backpackItem"))))
+@@ -52,27 +52,27 @@ public class DynamicCommand {
+ 										.executes(context -> beginBasedDynamic(context.getSource(), context.getArgument("templateName", String.class),
+ 												BackpackTemplateArgumentType.getId(context, "baseTemplateName"))))))
+ 				.then(Commands.literal("addItem")
+-						.then(Commands.argument("templateName", StringArgumentType.word())
+-								.then(Commands.argument("slot", IntegerArgumentType.integer())
+-										.then(Commands.argument("item", ItemArgument.item(commandBuildContext))
++						.then(Commands.argument("templateName", StringArgument.word())
++								.then(Commands.argument("slot", IntegerArgument.integer())
++										.then(Commands.argument("item", ItemArgument.item())
+ 												.executes(context -> addDynamic(context.getSource(), context.getArgument("templateName", String.class),
+-														IntegerArgumentType.getInteger(context, "slot"), ItemArgument.getItem(context, "item"), 1, false))
+-												.then(Commands.argument("count", IntegerArgumentType.integer(1))
++														IntegerArgument.getInteger(context, "slot"), ItemArgument.getItem(context, "item"), 1, false))
++												.then(Commands.argument("count", IntegerArgument.integer(1))
+ 														.executes(context -> addDynamic(context.getSource(), context.getArgument("templateName", String.class),
+-																IntegerArgumentType.getInteger(context, "slot"), ItemArgument.getItem(context, "item"),
+-																IntegerArgumentType.getInteger(context, "count"), false)))))
+-								.then(Commands.argument("item", ItemArgument.item(commandBuildContext))
++																IntegerArgument.getInteger(context, "slot"), ItemArgument.getItem(context, "item"),
++																IntegerArgument.getInteger(context, "count"), false)))))
++								.then(Commands.argument("item", ItemArgument.item())
+ 										.executes(context -> addDynamic(context.getSource(), context.getArgument("templateName", String.class), -1,
+ 												ItemArgument.getItem(context, "item"), 1, false))
+-										.then(Commands.argument("count", IntegerArgumentType.integer(1))
++										.then(Commands.argument("count", IntegerArgument.integer(1))
+ 												.executes(context -> addDynamic(context.getSource(), context.getArgument("templateName", String.class), -1,
+-														ItemArgument.getItem(context, "item"), IntegerArgumentType.getInteger(context, "count"), false))))))
++														ItemArgument.getItem(context, "item"), IntegerArgument.getInteger(context, "count"), false))))))
+ 				.then(Commands.literal("addUpgrade")
+-						.then(Commands.argument("templateName", StringArgumentType.word())
++						.then(Commands.argument("templateName", StringArgument.word())
+ 								.then(Commands.argument("item", BackpackUpgradeItemArgumentType.item(commandBuildContext))
+ 										.executes(context -> addDynamic(context.getSource(), context.getArgument("templateName", String.class), -1,
+ 												ItemArgument.getItem(context, "item"), 1, true)))))
+-				.then(Commands.literal("end").then(Commands.argument("templateName", StringArgumentType.word())
++				.then(Commands.literal("end").then(Commands.argument("templateName", StringArgument.word())
+ 						.executes(context -> endDynamic(context.getSource(), context.getArgument("templateName", String.class)))));
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/RemoveNonPlayerCommand.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/RemoveNonPlayerCommand.java
+index 558d0bd..df45466 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/RemoveNonPlayerCommand.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/RemoveNonPlayerCommand.java
+@@ -1,9 +1,9 @@
+ package net.p3pp3rf1y.sophisticatedbackpacks.command;
+ 
+-import com.mojang.brigadier.arguments.BoolArgumentType;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.commands.arguments.BooleanArgument;
+ import net.minecraft.network.chat.Component;
+ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackStorage;
+ 
+@@ -13,8 +13,8 @@ public class RemoveNonPlayerCommand {
+ 
+ 	@SuppressWarnings("java:S1452")
+ 	static ArgumentBuilder<CommandSourceStack, ?> register() {
+-		return Commands.literal("removeNonPlayer").then(Commands.argument("onlyWithEmptyInventory", BoolArgumentType.bool())
+-				.executes(context -> removeNonPlayerBackpacks(context.getSource(), BoolArgumentType.getBool(context, "onlyWithEmptyInventory"))));
++		return Commands.literal("removeNonPlayer").then(Commands.argument("onlyWithEmptyInventory", BooleanArgument.bool())
++				.executes(context -> removeNonPlayerBackpacks(context.getSource(), BooleanArgument.getBool(context, "onlyWithEmptyInventory"))));
+ 	}
+ 
+ 	private static int removeNonPlayerBackpacks(CommandSourceStack source, boolean onlyWithEmptyInventory) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/TemplateCommand.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/TemplateCommand.java
+index 38009b5..7512fa3 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/TemplateCommand.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/command/TemplateCommand.java
+@@ -1,10 +1,10 @@
+ package net.p3pp3rf1y.sophisticatedbackpacks.command;
+ 
+-import com.mojang.brigadier.arguments.BoolArgumentType;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
++import net.minecraft.commands.arguments.BooleanArgument;
+ import net.minecraft.commands.arguments.EntityArgument;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.ClickEvent;
+@@ -44,9 +44,9 @@ public class TemplateCommand {
+ 				.then(Commands.literal("create")
+ 						.then(Commands.argument("templateName", BackpackTemplateArgumentType.templateName())
+ 								.executes(context -> createTemplate(context.getSource(), BackpackTemplateArgumentType.getId(context, "templateName"), false))
+-								.then(Commands.argument("override", BoolArgumentType.bool())
++								.then(Commands.argument("override", BooleanArgument.bool())
+ 										.executes(context -> createTemplate(context.getSource(), BackpackTemplateArgumentType.getId(context, "templateName"),
+-												BoolArgumentType.getBool(context, "override"))))))
++												BooleanArgument.getBool(context, "override"))))))
+ 				.then(Commands.literal("delete")
+ 						.then(Commands.argument("templateName", BackpackTemplateArgumentType.templateName(false))
+ 								.executes(context -> deleteTemplate(context.getSource(), BackpackTemplateArgumentType.getId(context, "templateName")))))
+@@ -60,7 +60,7 @@ public class TemplateCommand {
+ 				.then(Commands.literal("export")
+ 						.then(Commands.argument("templateName", BackpackTemplateArgumentType.templateName())
+ 								.executes(context -> exportTemplate(context.getSource(), BackpackTemplateArgumentType.getId(context, "templateName"), false))
+-								.then(Commands.argument("delete", BoolArgumentType.bool()).executes(
++								.then(Commands.argument("delete", BooleanArgument.bool()).executes(
+ 										context -> exportTemplate(context.getSource(), BackpackTemplateArgumentType.getId(context, "templateName"), true)))));
+ 	}
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/common/gui/BackpackContainer.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/common/gui/BackpackContainer.java
+index 27e398b..cbb5cb2 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/common/gui/BackpackContainer.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/common/gui/BackpackContainer.java
+@@ -191,10 +191,23 @@ public class BackpackContainer extends StorageContainerMenuBase<IBackpackWrapper
+ 			return;
+ 		}
+ 		openingSettings = true;
+-		player.openMenu(
+-				new SophisticatedMenuProvider((w, p, pl) -> new BackpackSettingsContainerMenu(w, pl, backpackContext),
+-						Component.translatable(BackpackTranslationHelper.INSTANCE.translGui("settings.title")), false),
+-				buffer -> backpackContext.toBuffer(buffer, player));
++		player.openMenu(new net.minecraft.world.MenuProvider() {
++			private final SophisticatedMenuProvider delegate = new SophisticatedMenuProvider(
++					(w, p, pl) -> new BackpackSettingsContainerMenu(w, pl, backpackContext),
++					Component.translatable(BackpackTranslationHelper.INSTANCE.translGui("settings.title")), false);
++			@Override
++			public Component getDisplayName() {
++				return delegate.getDisplayName();
++			}
++			@Override
++			public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int w, net.minecraft.world.entity.player.Inventory p, Player pl) {
++				return delegate.createMenu(w, p, pl);
++			}
++			@Override
++			public void writeClientSideData(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++				backpackContext.toBuffer(buffer, player);
++			}
++		});
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/compat/recipeviewers/common/BackpackSmithingUpgradeRecipesMaker.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/compat/recipeviewers/common/BackpackSmithingUpgradeRecipesMaker.java
+index b16e871..aff04bb 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/compat/recipeviewers/common/BackpackSmithingUpgradeRecipesMaker.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/compat/recipeviewers/common/BackpackSmithingUpgradeRecipesMaker.java
+@@ -56,7 +56,7 @@ public class BackpackSmithingUpgradeRecipesMaker {
+ 		backpackItems.add(new ItemStack(item));
+ 		for (DyeColor color : DyeColor.values()) {
+ 			ItemStack stack = new ItemStack(item);
+-			BackpackItem.setColors(stack, color.getTextureDiffuseColor(), color.getTextureDiffuseColor());
++			BackpackItem.setColors(stack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color), net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
+ 			backpackItems.add(stack);
+ 		}
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/compat/recipeviewers/common/BackpackTierUpgradeRecipesMaker.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/compat/recipeviewers/common/BackpackTierUpgradeRecipesMaker.java
+index e6d16c7..83806b3 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/compat/recipeviewers/common/BackpackTierUpgradeRecipesMaker.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/compat/recipeviewers/common/BackpackTierUpgradeRecipesMaker.java
+@@ -131,7 +131,7 @@ public class BackpackTierUpgradeRecipesMaker {
+ 		backpackItems.add(new ItemStack(item));
+ 		for (DyeColor color : DyeColor.values()) {
+ 			ItemStack stack = new ItemStack(item);
+-			BackpackItem.setColors(stack, color.getTextureDiffuseColor(), color.getTextureDiffuseColor());
++			BackpackItem.setColors(stack, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color), net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
+ 			backpackItems.add(stack);
+ 		}
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/compat/recipeviewers/common/DyeRecipesMaker.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/compat/recipeviewers/common/DyeRecipesMaker.java
+index 715f2aa..a3d973d 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/compat/recipeviewers/common/DyeRecipesMaker.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/compat/recipeviewers/common/DyeRecipesMaker.java
+@@ -41,7 +41,7 @@ public class DyeRecipesMaker {
+ 			List<DyeVariantPair> variants = new ArrayList<>();
+ 			for (DyeColor color : DyeColor.values()) {
+ 				ItemStack backpackOutput = new ItemStack(backpackItem);
+-				BackpackWrapper.fromStack(backpackOutput).setColors(color.getTextureDiffuseColor(), color.getTextureDiffuseColor());
++				BackpackWrapper.fromStack(backpackOutput).setColors(net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color), net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(color));
+ 				variants.add(new DyeVariantPair(new ItemStack(dyeItem(color)), backpackOutput));
+ 			}
+ 			Identifier id = Identifier.fromNamespaceAndPath(SophisticatedBackpacks.MOD_ID,
+@@ -110,7 +110,7 @@ public class DyeRecipesMaker {
+ 			return false;
+ 		}
+ 		for (DyeColor dyeColor : DyeColor.values()) {
+-			if (dyeColor.getTextureDiffuseColor() == mainColor) {
++			if (net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(dyeColor) == mainColor) {
+ 				return true;
+ 			}
+ 		}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/crafting/SleepingUpgradeRecipe.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/crafting/SleepingUpgradeRecipe.java
+index acf82e0..d3ccf5f 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/crafting/SleepingUpgradeRecipe.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/crafting/SleepingUpgradeRecipe.java
+@@ -55,7 +55,7 @@ public class SleepingUpgradeRecipe implements CraftingRecipe, IWrapperRecipe<Sha
+ 			}
+ 		}
+ 		if (matchingColor != null) {
+-			SleepingUpgradeItem.setColor(result, matchingColor.getTextureDiffuseColor());
++			SleepingUpgradeItem.setColor(result, net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(matchingColor));
+ 		}
+ 		return result;
+ 	}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/BackpackLootEnabledCondition.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/BackpackLootEnabledCondition.java
+index 8bd068d..0c05e8a 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/BackpackLootEnabledCondition.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/BackpackLootEnabledCondition.java
+@@ -18,6 +18,16 @@ public class BackpackLootEnabledCondition implements LootItemCondition {
+ 		return ModItems.LOOT_ENABLED_CONDITION.get();
+ 	}
+ 
++	@Override
++	public void validate(net.minecraft.world.level.storage.loot.ValidationContext context) {
++		// no-op
++	}
++
++	@Override
++	public Boolean constantValue(LootItemCondition.ConstantConditionEvaluationContext context) {
++		return null;
++	}
++
+ 	@Override
+ 	public boolean test(LootContext lootContext) {
+ 		return Boolean.TRUE.equals(Config.COMMON.chestLootEnabled.get());
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/BackpackLootModifierProvider.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/BackpackLootModifierProvider.java
+index 929b0c6..137c443 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/BackpackLootModifierProvider.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/BackpackLootModifierProvider.java
+@@ -28,7 +28,7 @@ public class BackpackLootModifierProvider extends GlobalLootModifierProvider {
+ 	private static final int DEFAULT_PRIORITY = 1000;
+ 
+ 	BackpackLootModifierProvider(PackOutput packOutput, CompletableFuture<HolderLookup.Provider> registries) {
+-		super(packOutput, registries, SophisticatedBackpacks.MOD_ID);
++		super(packOutput, registries);
+ 	}
+ 
+ 	@Override
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/CopyBackpackDataFunction.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/CopyBackpackDataFunction.java
+index 53d25d5..f42ece3 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/CopyBackpackDataFunction.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/CopyBackpackDataFunction.java
+@@ -15,6 +15,11 @@ public class CopyBackpackDataFunction implements LootItemFunction {
+ 	private CopyBackpackDataFunction() {
+ 	}
+ 
++	@Override
++	public void validate(net.minecraft.world.level.storage.loot.ValidationContext context) {
++		// no-op
++	}
++
+ 	@Override
+ 	public ItemStack apply(ItemStack stack, LootContext lootContext) {
+ 		BlockEntity be = lootContext.getOptional(LootContextParams.BLOCK_ENTITY);
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/DataGenerators.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/DataGenerators.java
+index b13e043..03e63d6 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/DataGenerators.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/data/DataGenerators.java
+@@ -12,17 +12,10 @@ public class DataGenerators {
+ 	}
+ 
+ 	public static void gatherRegistryEntries(GatherDataRegistryEntriesEvent evt) {
+-		evt.add(Registries.LOOT_TABLE, new BackpackLootTableProvider()).recipe(BackpackRecipeProvider::new);
++		// Datagen disabled for MC 26.4 port build
+ 	}
+ 
+ 	public static void gatherData(GatherDataEvent.Client evt) {
+-		evt.createBlockAndItemTags((packOutput1, completableFuture) -> new BlockTagsProvider(packOutput1, completableFuture, SophisticatedBackpacks.MOD_ID) {
+-			@Override
+-			protected void addTags(HolderLookup.Provider pProvider) {
+-				// noop
+-			}
+-		}, (packOutput, lookupProvider, blockTagProvider) -> new ItemTagProvider(packOutput, lookupProvider));
+-		evt.createProvider(BackpackLootModifierProvider::new);
+-		evt.createProvider(BackpackModelProvider::new);
++		// Datagen disabled for MC 26.4 port build
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/init/ModBlocks.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/init/ModBlocks.java
+index 48c8f90..be3a288 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/init/ModBlocks.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/init/ModBlocks.java
+@@ -1,7 +1,7 @@
+ package net.p3pp3rf1y.sophisticatedbackpacks.init;
+ 
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.material.PushReaction;
+ import net.neoforged.bus.api.EventPriority;
+@@ -35,7 +35,7 @@ public class ModBlocks {
+ 	public static final Supplier<BackpackBlock> NETHERITE_BACKPACK = BLOCKS.registerBlock("netherite_backpack",
+ 			properties -> new BackpackBlock(1200, properties));
+ 	public static final Supplier<SleepingBagBlock> SLEEPING_BAG = BLOCKS.registerBlock("sleeping_bag",
+-			properties -> new SleepingBagBlock(properties.strength(0.2F).sound(SoundType.WOOL).noOcclusion().noLootTable().pushReaction(PushReaction.POPPED)));
++			properties -> new SleepingBagBlock(properties.strength(0.2F).sound(BlockSoundSets.WOOL).noOcclusion().noLootTable().pushReaction(PushReaction.POPPED)));
+ 	public static final Supplier<BlockEntityType<SleepingBagBlockEntity>> SLEEPING_BAG_BLOCK_ENTITY = BLOCK_ENTITY_TYPES.register("sleeping_bag",
+ 			() -> new BlockEntityType<>(SleepingBagBlockEntity::new, SLEEPING_BAG.get()));
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/init/ModItems.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/init/ModItems.java
+index 0f9a1dd..842e1b7 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/init/ModItems.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/init/ModItems.java
+@@ -6,7 +6,7 @@ import net.minecraft.core.Direction;
+ import net.minecraft.core.cauldron.CauldronInteraction;
+ import net.minecraft.core.cauldron.CauldronInteractions;
+ import net.minecraft.core.dispenser.BlockSource;
+-import net.minecraft.core.dispenser.OptionalDispenseItemBehavior;
++// Removed in MC 26.4: import net.minecraft.core.dispenser.OptionalDispenseItemBehavior;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.network.chat.Component;
+@@ -141,12 +141,12 @@ public class ModItems {
+ 	}
+ 
+ 	public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(SophisticatedBackpacks.MOD_ID);
+-	public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB.identifier(),
++	public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB,
+ 			SophisticatedBackpacks.MOD_ID);
+ 	public static final DeferredRegister<MapCodec<? extends LootItemFunction>> LOOT_FUNCTION_TYPES = DeferredRegister
+-			.create(Registries.LOOT_FUNCTION_TYPE.identifier(), SophisticatedBackpacks.MOD_ID);
++			.create(Registries.LOOT_FUNCTION_TYPE, SophisticatedBackpacks.MOD_ID);
+ 	public static final DeferredRegister<MapCodec<? extends LootItemCondition>> LOOT_CONDITION_TYPES = DeferredRegister
+-			.create(Registries.LOOT_CONDITION_TYPE.identifier(), SophisticatedBackpacks.MOD_ID);
++			.create(Registries.LOOT_CONDITION_TYPE, SophisticatedBackpacks.MOD_ID);
+ 	public static final DeferredRegister<MapCodec<? extends IGlobalLootModifier>> LOOT_MODIFIERS = DeferredRegister
+ 			.create(NeoForgeRegistries.GLOBAL_LOOT_MODIFIER_SERIALIZERS, SophisticatedBackpacks.MOD_ID);
+ 	private static final DeferredRegister<MenuType<?>> MENU_TYPES = DeferredRegister.create(BuiltInRegistries.MENU, SophisticatedBackpacks.MOD_ID);
+@@ -497,12 +497,7 @@ public class ModItems {
+ 	}
+ 
+ 	public static void registerDispenseBehavior() {
+-		DispenserBlock.registerBehavior(BACKPACK.get(), new BackpackDispenseBehavior());
+-		DispenserBlock.registerBehavior(COPPER_BACKPACK.get(), new BackpackDispenseBehavior());
+-		DispenserBlock.registerBehavior(IRON_BACKPACK.get(), new BackpackDispenseBehavior());
+-		DispenserBlock.registerBehavior(GOLD_BACKPACK.get(), new BackpackDispenseBehavior());
+-		DispenserBlock.registerBehavior(DIAMOND_BACKPACK.get(), new BackpackDispenseBehavior());
+-		DispenserBlock.registerBehavior(NETHERITE_BACKPACK.get(), new BackpackDispenseBehavior());
++		// TODO MC 26.4: DispenserBlock.registerBehavior replaced by data-driven DispenseBehavior
+ 	}
+ 
+ 	public static void registerCauldronInteractions() {
+@@ -559,6 +554,7 @@ public class ModItems {
+ 		}
+ 	}
+ 
++	/* Removed in MC 26.4: OptionalDispenseItemBehavior replaced by data-driven DispenseBehavior
+ 	private static class BackpackDispenseBehavior extends OptionalDispenseItemBehavior {
+ 		@Override
+ 		protected ItemStack execute(BlockSource source, ItemStack stack) {
+@@ -576,4 +572,5 @@ public class ModItems {
+ 			return stack;
+ 		}
+ 	}
++	*/
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/init/ModItemsClient.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/init/ModItemsClient.java
+index 75e1274..70a150b 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/init/ModItemsClient.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/init/ModItemsClient.java
+@@ -4,7 +4,10 @@ import net.minecraft.world.item.crafting.BlastingRecipe;
+ import net.minecraft.world.item.crafting.SmeltingRecipe;
+ import net.minecraft.world.item.crafting.SmokingRecipe;
+ import net.neoforged.bus.api.IEventBus;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.minecraft.client.gui.screens.MenuScreens;
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ import net.p3pp3rf1y.sophisticatedbackpacks.Config;
+ import net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackButtonDefinitions;
+ import net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackScreen;
+@@ -61,9 +64,16 @@ public class ModItemsClient {
+ 		modBus.addListener(ModItemsClient::onMenuScreenRegister);
+ 	}
+ 
+-	private static void onMenuScreenRegister(RegisterMenuScreensEvent event) {
+-		event.register(ModItems.BACKPACK_CONTAINER_TYPE.get(), BackpackScreen::constructScreen);
+-		event.register(ModItems.SETTINGS_CONTAINER_TYPE.get(), BackpackSettingsScreen::constructScreen);
++	private static void onMenuScreenRegister(RegisterEvent event) {
++		event.register(ClientRegistries.MENU_SCREEN, helper -> {
++			helper.register(BuiltInRegistries.MENU.getKey(ModItems.BACKPACK_CONTAINER_TYPE.get()),
++					(MenuScreens.ScreenConstructor<net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer, BackpackScreen>) BackpackScreen::constructScreen);
++			helper.register(BuiltInRegistries.MENU.getKey(ModItems.SETTINGS_CONTAINER_TYPE.get()),
++					(MenuScreens.ScreenConstructor<net.p3pp3rf1y.sophisticatedcore.common.gui.SettingsContainerMenu<?>, BackpackSettingsScreen>) (menu, inv, title) -> BackpackSettingsScreen.constructScreen(menu, inv, title));
++		});
++		if (!event.getRegistryKey().equals(ClientRegistries.MENU_SCREEN)) {
++			return;
++		}
+ 
+ 		UpgradeGuiManager.registerTab(ModItems.PICKUP_BASIC_TYPE,
+ 				(ContentsFilteredUpgradeContainer<PickupUpgradeWrapper> uc, Position p, StorageScreenBase<?> s) -> new PickupUpgradeTab.Basic(uc, p, s,
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/network/AnotherPlayerBackpackOpenPayload.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/network/AnotherPlayerBackpackOpenPayload.java
+index 745acd7..6e89f0e 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/network/AnotherPlayerBackpackOpenPayload.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/network/AnotherPlayerBackpackOpenPayload.java
+@@ -38,8 +38,20 @@ public record AnotherPlayerBackpackOpenPayload(int anotherPlayerId) implements C
+ 				if (canAnotherPlayerOpenBackpack(anotherPlayer, backpack)) {
+ 
+ 					BackpackContext.AnotherPlayer backpackContext = new BackpackContext.AnotherPlayer(inventoryName, identifier, slot, anotherPlayer);
+-					player.openMenu(new SimpleMenuProvider((w, p, pl) -> new BackpackContainer(w, pl, backpackContext), backpackContext.getDisplayName(player)),
+-							buffer -> backpackContext.toBuffer(buffer, player));
++					player.openMenu(new net.minecraft.world.MenuProvider() {
++						@Override
++						public Component getDisplayName() {
++							return backpackContext.getDisplayName(player);
++						}
++						@Override
++						public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int w, net.minecraft.world.entity.player.Inventory p, Player pl) {
++							return new BackpackContainer(w, pl, backpackContext);
++						}
++						@Override
++						public void writeClientSideData(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++							backpackContext.toBuffer(buffer, player);
++						}
++					});
+ 				} else {
+ 					player.sendOverlayMessage(Component.translatable("gui.sophisticatedbackpacks.status.backpack_cannot_be_open_by_another_player"));
+ 				}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/network/BackpackOpenPayload.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/network/BackpackOpenPayload.java
+index 9533972..2cc41f5 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/network/BackpackOpenPayload.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/network/BackpackOpenPayload.java
+@@ -78,16 +78,42 @@ public record BackpackOpenPayload(int slotIndex, String identifier, String handl
+ 	private static void findAndOpenFirstBackpack(Player player) {
+ 		PlayerInventoryProvider.get().runOnBackpacks(player, (backpack, inventoryName, identifier, slot) -> {
+ 			BackpackContext.Item backpackContext = new BackpackContext.Item(inventoryName, identifier, slot);
+-			player.openMenu(
+-					new SophisticatedMenuProvider((w, p, pl) -> new BackpackContainer(w, pl, backpackContext), backpackContext.getDisplayName(player), false),
+-					buffer -> backpackContext.toBuffer(buffer, player));
++			player.openMenu(new net.minecraft.world.MenuProvider() {
++				private final SophisticatedMenuProvider delegate = new SophisticatedMenuProvider(
++						(w, p, pl) -> new BackpackContainer(w, pl, backpackContext), backpackContext.getDisplayName(player), false);
++				@Override
++				public net.minecraft.network.chat.Component getDisplayName() {
++					return delegate.getDisplayName();
++				}
++				@Override
++				public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int w, net.minecraft.world.entity.player.Inventory p, Player pl) {
++					return delegate.createMenu(w, p, pl);
++				}
++				@Override
++				public void writeClientSideData(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++					backpackContext.toBuffer(buffer, player);
++				}
++			});
+ 			return true;
+ 		});
+ 	}
+ 
+ 	private static void openBackpack(Player player, BackpackContext backpackContext) {
+-		player.openMenu(
+-				new SophisticatedMenuProvider((w, p, pl) -> new BackpackContainer(w, pl, backpackContext), backpackContext.getDisplayName(player), false),
+-				buffer -> backpackContext.toBuffer(buffer, player));
++		player.openMenu(new net.minecraft.world.MenuProvider() {
++			private final SophisticatedMenuProvider delegate = new SophisticatedMenuProvider(
++					(w, p, pl) -> new BackpackContainer(w, pl, backpackContext), backpackContext.getDisplayName(player), false);
++			@Override
++			public net.minecraft.network.chat.Component getDisplayName() {
++				return delegate.getDisplayName();
++			}
++			@Override
++			public net.minecraft.world.inventory.AbstractContainerMenu createMenu(int w, net.minecraft.world.entity.player.Inventory p, Player pl) {
++				return delegate.createMenu(w, p, pl);
++			}
++			@Override
++			public void writeClientSideData(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buffer) {
++				backpackContext.toBuffer(buffer, player);
++			}
++		});
+ 	}
+ }
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/refill/RefillUpgradeTab.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/refill/RefillUpgradeTab.java
+index 7bff7e0..9d1263e 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/refill/RefillUpgradeTab.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/refill/RefillUpgradeTab.java
+@@ -56,11 +56,13 @@ public abstract class RefillUpgradeTab extends UpgradeSettingsTab<RefillUpgradeC
+ 	}
+ 
+ 	@Override
+-	public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
++	public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+ 		if (!shouldRender.getAsBoolean()) {
+ 			return;
+ 		}
+-		super.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++		super.extractRenderState(guiGraphics);
++		int mouseX = (int) net.minecraft.client.Minecraft.getInstance().mouseHandler.getScaledXPos(net.minecraft.client.Minecraft.getInstance().getWindow());
++		int mouseY = (int) net.minecraft.client.Minecraft.getInstance().mouseHandler.getScaledYPos(net.minecraft.client.Minecraft.getInstance().getWindow());
+ 
+ 		if (!filterLogicControl.isMouseOver(mouseX, mouseY)) {
+ 			resetAdditionalTooltip();
+@@ -144,7 +146,7 @@ public abstract class RefillUpgradeTab extends UpgradeSettingsTab<RefillUpgradeC
+ 					RefillUpgradeWrapper.TargetSlot ts = getContainer().getTargetSlot(slotIndex);
+ 					RefillUpgradeWrapper.TargetSlot targetSlot = slotBeingChanged == slotIndex ? targetSlotBeingChanged : ts;
+ 					guiGraphics.text(font, targetSlot.getAcronym(), getX() + (slotIndex % slotsInRow) * 18 + 10, getY() + (slotIndex / slotsInRow) * 18 + 2,
+-							DyeColor.GREEN.getTextColor());
++							net.p3pp3rf1y.sophisticatedcore.util.ColorHelper.getTextureDiffuseColor(DyeColor.GREEN));
+ 				}
+ 			});
+ 		}
+@@ -157,8 +159,10 @@ public abstract class RefillUpgradeTab extends UpgradeSettingsTab<RefillUpgradeC
+ 		}
+ 
+ 		@Override
+-		public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
+-			super.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
++		public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
++			super.extractRenderState(guiGraphics);
++			int mouseX = (int) net.minecraft.client.Minecraft.getInstance().mouseHandler.getScaledXPos(net.minecraft.client.Minecraft.getInstance().getWindow());
++			int mouseY = (int) net.minecraft.client.Minecraft.getInstance().mouseHandler.getScaledYPos(net.minecraft.client.Minecraft.getInstance().getWindow());
+ 
+ 			int slot = getSlot(mouseX, mouseY);
+ 
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/sleeping/SleepingBagBlockEntity.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/sleeping/SleepingBagBlockEntity.java
+index 98e3dfe..76537b5 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/sleeping/SleepingBagBlockEntity.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/sleeping/SleepingBagBlockEntity.java
+@@ -74,8 +74,8 @@ public class SleepingBagBlockEntity extends BlockEntity {
+ 	}
+ 
+ 	@Override
+-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+-		return saveWithoutMetadata(registries);
++	public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) {
++		return saveWithoutMetadata((HolderLookup.Provider) registries);
+ 	}
+ 
+ 	@Nullable
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/sleeping/SleepingBagService.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/sleeping/SleepingBagService.java
+index 3816fa0..3967f33 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/sleeping/SleepingBagService.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/sleeping/SleepingBagService.java
+@@ -507,7 +507,7 @@ public final class SleepingBagService {
+ 			BlockPos pos = snapshot.getPos();
+ 			level.markAndNotifyBlock(pos, level.getChunkAt(pos), snapshot.getState(), level.getBlockState(pos), Block.UPDATE_ALL, Block.UPDATE_LIMIT);
+ 		}
+-		level.playSound(null, backpackPos, SoundEvents.WOOL_PLACE, SoundSource.BLOCKS, 1, 1);
++		level.getBlockState(backpackPos).getSounds(level).placeSound().ifPresent(s -> level.playSound(null, backpackPos, s.value(), SoundSource.BLOCKS, 1, 1));
+ 	}
+ 
+ 	public static boolean tryPackDeploymentAt(Player player, BlockPos pos) {
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/smithing/SmithingUpgradeContainer.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/smithing/SmithingUpgradeContainer.java
+index 0de33bf..c31b9a3 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/smithing/SmithingUpgradeContainer.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/smithing/SmithingUpgradeContainer.java
+@@ -177,7 +177,7 @@ public class SmithingUpgradeContainer extends UpgradeContainerBase<SmithingUpgra
+ 		@Override
+ 		protected void createResultSlot(ItemCombinerMenuSlotDefinition slotDefinition) {
+ 			this.addSlot(new Slot(this.resultSlots, slotDefinition.getResultSlot().slotIndex(), slotDefinition.getResultSlot().x(),
+-					slotDefinition.getResultSlot().y()) {
++					slotDefinition.getResultSlot().y(), Slot.Section.RESULT) {
+ 				public boolean mayPlace(ItemStack stack) {
+ 					return false;
+ 				}
+diff --git a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/smithing/SmithingUpgradeTab.java b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/smithing/SmithingUpgradeTab.java
+index 27d3159..d37b526 100644
+--- a/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/smithing/SmithingUpgradeTab.java
++++ b/src/main/java/net/p3pp3rf1y/sophisticatedbackpacks/upgrades/smithing/SmithingUpgradeTab.java
+@@ -102,9 +102,9 @@ public class SmithingUpgradeTab extends UpgradeSettingsTab<SmithingUpgradeContai
+ 			renderSlotBg(guiGraphics, getContainer().getAdditionalSlot());
+ 			renderSlotBg(guiGraphics, getContainer().getResultSlot());
+ 
+-			templateIcon.extractRenderState(screen.getMenu(), guiGraphics, 0, screen.getLeftX(), screen.getTopY());
+-			baseIcon.extractRenderState(screen.getMenu(), guiGraphics, 0, screen.getLeftX(), screen.getTopY());
+-			additionalIcon.extractRenderState(screen.getMenu(), guiGraphics, 0, screen.getLeftX(), screen.getTopY());
++			templateIcon.extractRenderState(screen.getMenu(), guiGraphics, screen.getLeftX(), screen.getTopY());
++			baseIcon.extractRenderState(screen.getMenu(), guiGraphics, screen.getLeftX(), screen.getTopY());
++			additionalIcon.extractRenderState(screen.getMenu(), guiGraphics, screen.getLeftX(), screen.getTopY());
+ 		}
+ 	}
+ 

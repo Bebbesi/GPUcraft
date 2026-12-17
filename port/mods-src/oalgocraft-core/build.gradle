@@ -1,0 +1,106 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.150'
+}
+
+version = mod_version
+group = 'com.oalgocraft'
+
+base {
+    archivesName = 'oalgocraft-core'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+// Optional integration jars (FTB Quests / Accessories) are not yet available for MC 26.4;
+// QuestAgeProgression and AccessoriesCompat are cleanly guarded/stubbed until 26.4 jars arrive.
+
+configurations {
+    localRuntime
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+repositories {
+    maven {
+        name = 'BlameJared (JEI)'
+        url = 'https://maven.blamejared.com'
+        content { includeGroup 'mezz.jei' }
+    }
+}
+
+neoForge {
+    version = neo_version
+
+    runs {
+        configureEach {
+            logLevel = org.slf4j.event.Level.INFO
+            jvmArgument '-Xmx3G'
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+        client {
+            client()
+            gameDirectory = file('run/client')
+        }
+        server {
+            server()
+            gameDirectory = file('run/server')
+            programArgument '--nogui'
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = file('run/gametest')
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    // JEI 26.4: API only at compile time, full mod only in the dev client run (optional at runtime).
+    compileOnly "mezz.jei:jei-26.4-common-api:${jei_version}"
+    compileOnly "mezz.jei:jei-26.4-neoforge-api:${jei_version}"
+    localRuntime "mezz.jei:jei-26.4-neoforge:${jei_version}"
+
+    // FTB Quests / Teams / Library + Architectury and Accessories are not yet available for MC 26.4 (guarded/stubbed).
+    // Curios is looked up by NeoForge capability name only (no compile dependency).
+
+    // Pure-Java unit tests of the age resolution logic.
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'com.google.code.gson:gson:2.11.0'
+}
+
+test {
+    useJUnitPlatform()
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+        exceptionFormat = 'full'
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
+
+processResources {
+    def props = [mod_id: mod_id, mod_version: mod_version, neo_version: neo_version, minecraft_version: minecraft_version]
+    inputs.properties props
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand props
+    }
+}
+
+jar {
+    manifest {
+        attributes(
+                'Specification-Title': 'OalgoCraft Core',
+                'Implementation-Title': 'oalgocraft-core',
+                'Implementation-Version': mod_version
+        )
+    }
+}

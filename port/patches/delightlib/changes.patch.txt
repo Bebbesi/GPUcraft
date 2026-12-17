@@ -1,0 +1,713 @@
+diff --git a/build.gradle b/build.gradle
+index f3a85f8..7114ce5 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,7 +1,7 @@
+ plugins {
+     id 'java-library'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '2.0.141'
++    id 'net.neoforged.moddev' version '2.0.150'
+     id 'idea'
+ }
+ 
+@@ -21,25 +21,18 @@ sourceSets.main.resources {
+ }
+ 
+ repositories {
+-    maven {
+-        url "https://cursemaven.com"
+-    }
++    mavenLocal()
+ }
+ 
+ base {
+     archivesName = mod_id
+ }
+ 
+-// Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+ neoForge {
+     version = project.neo_version
+ 
+-    parchment {
+-        mappingsVersion = project.parchment_mappings_version
+-        minecraftVersion = project.parchment_minecraft_version
+-    }
+     runs {
+         client {
+             client()
+@@ -85,9 +78,7 @@ configurations {
+ }
+ 
+ dependencies {
+-    implementation "net.neoforged:neoforge:${neo_version}"
+-    implementation "curse.maven:farmers-delight-398521:8007613"
+-    implementation "curse.maven:jei-238222:6756166"
++    implementation "vectorwing.farmersdelight:farmers-delight:26.4-1.3.0"
+ }
+ 
+ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+diff --git a/gradle.properties b/gradle.properties
+index 951aacf..5db6205 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -3,17 +3,15 @@ org.gradle.jvmargs=-Xmx4G
+ org.gradle.daemon=false
+ org.gradle.debug=false
+ 
+-parchment_minecraft_version=1.21.1
+-parchment_mappings_version=2024.11.17
+-minecraft_version=1.21.1
+-minecraft_version_range=[1.21,1.21.1)
+-neo_version=21.1.228
++minecraft_version=26.4
++minecraft_version_range=[26.4,)
++neo_version=26.4.0.32-beta
+ loader_version_range=[1,)
+ 
+ mod_id=delightlib
+ mod_name=Delight Lib
+ mod_license=MIT
+-mod_version=26.05.01-1.21-neoforge
++mod_version=26.05.01-26.4-neoforge
+ mod_group_id=com.axperty.delightlib
+ mod_authors=Axperty
+ mod_description=A library mod for Farmer's Delight that aims to make other add-ons easily.
+\ No newline at end of file
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+index 23449a2..c61a118 100644
+--- a/gradle/wrapper/gradle-wrapper.properties
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -1,6 +1,6 @@
+ distributionBase=GRADLE_USER_HOME
+ distributionPath=wrapper/dists
+-distributionUrl=https\://services.gradle.org/distributions/gradle-9.2.1-bin.zip
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.4.1-bin.zip
+ networkTimeout=10000
+ validateDistributionUrl=true
+ zipStoreBase=GRADLE_USER_HOME
+diff --git a/src/main/java/com/axperty/delightlib/api/DelightAddon.java b/src/main/java/com/axperty/delightlib/api/DelightAddon.java
+index 8207efb..609875c 100644
+--- a/src/main/java/com/axperty/delightlib/api/DelightAddon.java
++++ b/src/main/java/com/axperty/delightlib/api/DelightAddon.java
+@@ -5,20 +5,23 @@ import com.axperty.delightlib.internal.DelightCabinetBlock;
+ import com.axperty.delightlib.internal.DelightCabinetBlockEntity;
+ import com.axperty.delightlib.internal.DelightDataGenerator;
+ import com.google.gson.JsonObject;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.network.chat.Component;
++import net.minecraft.resources.Identifier;
++import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.item.CreativeModeTab;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
+-import net.minecraft.world.item.Tier;
++import net.minecraft.world.item.ToolMaterial;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+ import net.neoforged.neoforge.data.event.GatherDataEvent;
+-import net.neoforged.neoforge.items.wrapper.InvWrapper;
+ import net.neoforged.neoforge.registries.DeferredRegister;
++import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
+ import org.slf4j.Logger;
+ import org.slf4j.LoggerFactory;
+ 
+@@ -78,7 +81,7 @@ public class DelightAddon {
+ 
+     // Builder factories
+ 
+-    public KnifeBuilder knife(String name, Tier tier) { return new KnifeBuilder(this, name, tier); }
++    public KnifeBuilder knife(String name, ToolMaterial tier) { return new KnifeBuilder(this, name, tier); }
+     public FoodBuilder food(String name) { return new FoodBuilder(this, name); }
+     public PlaceableFoodBuilder placeableFood(String name) { return new PlaceableFoodBuilder(this, name); }
+     public CabinetBuilder cabinet(String name) { return new CabinetBuilder(this, name); }
+@@ -149,15 +152,31 @@ public class DelightAddon {
+         return blocks.register(name, supplier);
+     }
+ 
++    public ResourceKey<Item> itemKey(String name) {
++        return ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(modId, name));
++    }
++
++    public ResourceKey<Block> blockKey(String name) {
++        return ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(modId, name));
++    }
++
+     public Supplier<Item> getItem(String name) {
+         if (name.contains(":")) {
+-            return () -> net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(name));
++            return () -> BuiltInRegistries.ITEM.getValue(Identifier.parse(name));
+         } else {
+-            return () -> net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(modId, name));
++            return () -> BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath(modId, name));
+         }
+     }
+ 
+     public void addCabinetBlock(Supplier<Block> block) {
++        if (cabinetBlockEntityType == null) {
++            cabinetBlockEntityType = blockEntityTypes.register("cabinet", () -> {
++                Block[] valid = cabinetBlocks.stream().map(Supplier::get).toArray(Block[]::new);
++                BlockEntityType.BlockEntitySupplier<DelightCabinetBlockEntity> factory =
++                        (pos, state) -> new DelightCabinetBlockEntity(cabinetBlockEntityType.get(), pos, state);
++                return new BlockEntityType<>(factory, valid);
++            });
++        }
+         cabinetBlocks.add(block);
+     }
+ 
+@@ -181,36 +200,30 @@ public class DelightAddon {
+     // Internal
+ 
+     private void init() {
+-        cabinetBlockEntityType = blockEntityTypes.register("cabinet", () -> {
+-            Block[] valid = cabinetBlocks.stream().map(Supplier::get).toArray(Block[]::new);
+-            BlockEntityType.BlockEntitySupplier<DelightCabinetBlockEntity> factory =
+-                    (pos, state) -> new DelightCabinetBlockEntity(cabinetBlockEntityType.get(), pos, state);
+-            return valid.length == 0
+-                    ? BlockEntityType.Builder.of(factory).build(null)
+-                    : BlockEntityType.Builder.of(factory, valid).build(null);
+-        });
+-
+         items.register(modEventBus);
+         blocks.register(modEventBus);
+         blockEntityTypes.register(modEventBus);
+         creativeTabs.register(modEventBus);
+ 
+         modEventBus.addListener((RegisterCapabilitiesEvent event) -> {
+-            if (!cabinetBlocks.isEmpty()) {
+-                event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,
+-                        cabinetBlockEntityType.get(), (be, ctx) -> new InvWrapper(be));
++            if (cabinetBlockEntityType != null && !cabinetBlocks.isEmpty()) {
++                event.registerBlockEntity(Capabilities.Item.BLOCK,
++                        cabinetBlockEntityType.get(), (be, ctx) -> VanillaContainerWrapper.of(be));
+             }
+         });
+ 
+         modEventBus.addListener((net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent event) ->
+-            event.enqueueWork(() -> cabinetBlocks.forEach(s -> {
+-                if (s.get() instanceof DelightCabinetBlock cab) cab.setBlockEntityType(cabinetBlockEntityType);
+-            }))
++            event.enqueueWork(() -> {
++                if (cabinetBlockEntityType != null) {
++                    cabinetBlocks.forEach(s -> {
++                        if (s.get() instanceof DelightCabinetBlock cab) cab.setBlockEntityType(cabinetBlockEntityType);
++                    });
++                }
++            })
+         );
+ 
+-        modEventBus.addListener((GatherDataEvent event) ->
+-            event.getGenerator().addProvider(true,
+-                    new DelightDataGenerator(event.getGenerator().getPackOutput(), this))
++        modEventBus.addListener((GatherDataEvent.Client event) ->
++            event.addProvider(output -> new DelightDataGenerator(output, this))
+         );
+     }
+ 
+diff --git a/src/main/java/com/axperty/delightlib/api/DelightApi.java b/src/main/java/com/axperty/delightlib/api/DelightApi.java
+new file mode 100644
+index 0000000..d1f6d4b
+--- /dev/null
++++ b/src/main/java/com/axperty/delightlib/api/DelightApi.java
+@@ -0,0 +1,11 @@
++package com.axperty.delightlib.api;
++
++import net.neoforged.bus.api.IEventBus;
++
++public final class DelightApi {
++    private DelightApi() {}
++
++    public static DelightAddon create(String modId, IEventBus modEventBus) {
++        return DelightAddon.create(modId, modEventBus);
++    }
++}
+diff --git a/src/main/java/com/axperty/delightlib/api/builder/BagBuilder.java b/src/main/java/com/axperty/delightlib/api/builder/BagBuilder.java
+index 81b4f68..f91b1b8 100644
+--- a/src/main/java/com/axperty/delightlib/api/builder/BagBuilder.java
++++ b/src/main/java/com/axperty/delightlib/api/builder/BagBuilder.java
+@@ -4,7 +4,7 @@ import com.axperty.delightlib.api.DelightAddon;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ 
+ import java.util.function.Consumer;
+@@ -32,9 +32,9 @@ public class BagBuilder {
+         addon.trackBag(name);
+ 
+         Supplier<Block> block = addon.registerBlock(name, () ->
+-                new Block(BlockBehaviour.Properties.of().sound(SoundType.WOOL).strength(0.8f)));
++                new Block(BlockBehaviour.Properties.of().setId(addon.blockKey(name)).sound(BlockSoundSets.WOOL).strength(0.8f)));
+ 
+-        addon.registerItem(name, () -> new BlockItem(block.get(), new Item.Properties()));
++        addon.registerItem(name, () -> new BlockItem(block.get(), new Item.Properties().setId(addon.itemKey(name)).useBlockDescriptionPrefix()));
+ 
+         ShapedRecipeBuilder rb = addon.shapedRecipe(name);
+         recipeConfig.accept(rb);
+diff --git a/src/main/java/com/axperty/delightlib/api/builder/CabinetBuilder.java b/src/main/java/com/axperty/delightlib/api/builder/CabinetBuilder.java
+index da54de9..d1b77f6 100644
+--- a/src/main/java/com/axperty/delightlib/api/builder/CabinetBuilder.java
++++ b/src/main/java/com/axperty/delightlib/api/builder/CabinetBuilder.java
+@@ -2,11 +2,12 @@ package com.axperty.delightlib.api.builder;
+ 
+ import com.axperty.delightlib.api.DelightAddon;
+ import com.axperty.delightlib.internal.DelightCabinetBlock;
++import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.Blocks;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSet;
+ import vectorwing.farmersdelight.common.item.FuelBlockItem;
+ 
+ import java.util.function.Consumer;
+@@ -15,7 +16,7 @@ import java.util.function.Supplier;
+ public class CabinetBuilder {
+     private final DelightAddon addon;
+     private final String name;
+-    private SoundType soundType = null;
++    private ResourceKey<BlockSoundSet> soundType = null;
+     private int burnTime = 300;
+     private Consumer<ShapedRecipeBuilder> recipeConfig = null;
+ 
+@@ -24,7 +25,7 @@ public class CabinetBuilder {
+         this.name = name;
+     }
+ 
+-    public CabinetBuilder soundType(SoundType soundType) { this.soundType = soundType; return this; }
++    public CabinetBuilder soundType(ResourceKey<BlockSoundSet> soundType) { this.soundType = soundType; return this; }
+     public CabinetBuilder burnTime(int burnTime) { this.burnTime = burnTime; return this; }
+     public CabinetBuilder recipe(Consumer<ShapedRecipeBuilder> recipeConfig) { this.recipeConfig = recipeConfig; return this; }
+ 
+@@ -33,18 +34,18 @@ public class CabinetBuilder {
+             throw new IllegalStateException("Cabinet '" + name + "' requires a shaped recipe. Call .recipe() before .build().");
+         }
+         addon.trackCabinet(name);
+-        final SoundType sound = soundType;
++        final ResourceKey<BlockSoundSet> sound = soundType;
+         final int fuel = burnTime;
+ 
+         Supplier<Block> block = addon.registerBlock(name, () -> {
+-            Block.Properties props = Block.Properties.ofFullCopy(Blocks.BARREL);
++            Block.Properties props = Block.Properties.ofFullCopy(Blocks.BARREL).setId(addon.blockKey(name));
+             if (sound != null) props = props.sound(sound);
+             return new DelightCabinetBlock(props);
+         });
+ 
+         addon.registerItem(name, () -> fuel > 0
+-                ? new FuelBlockItem(block.get(), new Item.Properties(), fuel)
+-                : new BlockItem(block.get(), new Item.Properties()));
++                ? new FuelBlockItem(block.get(), new Item.Properties().setId(addon.itemKey(name)).useBlockDescriptionPrefix(), fuel)
++                : new BlockItem(block.get(), new Item.Properties().setId(addon.itemKey(name)).useBlockDescriptionPrefix()));
+ 
+         addon.addCabinetBlock(block);
+ 
+diff --git a/src/main/java/com/axperty/delightlib/api/builder/CookingRecipeBuilder.java b/src/main/java/com/axperty/delightlib/api/builder/CookingRecipeBuilder.java
+index f080f31..1c58ba8 100644
+--- a/src/main/java/com/axperty/delightlib/api/builder/CookingRecipeBuilder.java
++++ b/src/main/java/com/axperty/delightlib/api/builder/CookingRecipeBuilder.java
+@@ -41,7 +41,7 @@ public class CookingRecipeBuilder {
+     public CookingRecipeBuilder result(String itemId, int count) { this.resultId = itemId; this.resultCount = count; return this; }
+ 
+     public CookingRecipeBuilder result(Supplier<Item> item) {
+-        this.resultId = item.get().builtInRegistryHolder().key().location().toString();
++        this.resultId = item.get().builtInRegistryHolder().key().identifier().toString();
+         return this;
+     }
+ 
+diff --git a/src/main/java/com/axperty/delightlib/api/builder/CrateBuilder.java b/src/main/java/com/axperty/delightlib/api/builder/CrateBuilder.java
+index 1ccea96..f4e4762 100644
+--- a/src/main/java/com/axperty/delightlib/api/builder/CrateBuilder.java
++++ b/src/main/java/com/axperty/delightlib/api/builder/CrateBuilder.java
+@@ -4,7 +4,7 @@ import com.axperty.delightlib.api.DelightAddon;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ 
+ import java.util.function.Consumer;
+@@ -32,9 +32,9 @@ public class CrateBuilder {
+         addon.trackCrate(name);
+ 
+         Supplier<Block> block = addon.registerBlock(name, () ->
+-                new Block(BlockBehaviour.Properties.of().sound(SoundType.WOOD).strength(2.0f, 3.0f)));
++                new Block(BlockBehaviour.Properties.of().setId(addon.blockKey(name)).sound(BlockSoundSets.WOOD).strength(2.0f, 3.0f)));
+ 
+-        addon.registerItem(name, () -> new BlockItem(block.get(), new Item.Properties()));
++        addon.registerItem(name, () -> new BlockItem(block.get(), new Item.Properties().setId(addon.itemKey(name)).useBlockDescriptionPrefix()));
+ 
+         ShapedRecipeBuilder rb = addon.shapedRecipe(name);
+         recipeConfig.accept(rb);
+diff --git a/src/main/java/com/axperty/delightlib/api/builder/CropBuilder.java b/src/main/java/com/axperty/delightlib/api/builder/CropBuilder.java
+index a61b9c6..1bf143a 100644
+--- a/src/main/java/com/axperty/delightlib/api/builder/CropBuilder.java
++++ b/src/main/java/com/axperty/delightlib/api/builder/CropBuilder.java
+@@ -3,10 +3,12 @@ package com.axperty.delightlib.api.builder;
+ import com.axperty.delightlib.api.DelightAddon;
+ import com.axperty.delightlib.internal.DelightCropBlock;
+ import net.minecraft.world.food.FoodProperties;
++import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.Item;
+-import net.minecraft.world.item.ItemNameBlockItem;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
++import net.minecraft.world.level.material.MapColor;
++import net.minecraft.world.level.material.PushReaction;
+ 
+ import java.util.function.Supplier;
+ 
+@@ -35,6 +37,7 @@ public class CropBuilder {
+         return this;
+     }
+ 
++    @SuppressWarnings("unchecked")
+     public Supplier<Item> build() {
+         String seedName = seedIsItem ? name : name + "_seeds";
+         String blockName = name + "_crop";
+@@ -42,7 +45,7 @@ public class CropBuilder {
+         final Supplier<Item>[] seedHolder = new Supplier[1];
+ 
+         Supplier<Block> cropBlock = addon.registerBlock(blockName, () ->
+-                new DelightCropBlock(Block.Properties.ofFullCopy(Blocks.WHEAT), seedHolder[0]));
++                new DelightCropBlock(Block.Properties.of().mapColor(MapColor.PLANT).noCollision().randomTicks().instabreak().sound(BlockSoundSets.CROP).pushReaction(PushReaction.POPPED).setId(addon.blockKey(blockName)), seedHolder[0]));
+ 
+         Supplier<Item> cropItem;
+         if (isFood) {
+@@ -50,22 +53,22 @@ public class CropBuilder {
+                     .nutrition(nutrition).saturationModifier(saturation).build();
+             if (seedIsItem) {
+                 cropItem = addon.registerItem(name, () ->
+-                        new ItemNameBlockItem(cropBlock.get(), new Item.Properties().food(food)));
++                        new BlockItem(cropBlock.get(), new Item.Properties().setId(addon.itemKey(name)).food(food)));
+                 seedHolder[0] = cropItem;
+             } else {
+-                cropItem = addon.registerItem(name, () -> new Item(new Item.Properties().food(food)));
++                cropItem = addon.registerItem(name, () -> new Item(new Item.Properties().setId(addon.itemKey(name)).food(food)));
+                 seedHolder[0] = addon.registerItem(seedName, () ->
+-                        new ItemNameBlockItem(cropBlock.get(), new Item.Properties()));
++                        new BlockItem(cropBlock.get(), new Item.Properties().setId(addon.itemKey(seedName))));
+             }
+         } else {
+             if (seedIsItem) {
+                 cropItem = addon.registerItem(name, () ->
+-                        new ItemNameBlockItem(cropBlock.get(), new Item.Properties()));
++                        new BlockItem(cropBlock.get(), new Item.Properties().setId(addon.itemKey(name))));
+                 seedHolder[0] = cropItem;
+             } else {
+-                cropItem = addon.registerItem(name, () -> new Item(new Item.Properties()));
++                cropItem = addon.registerItem(name, () -> new Item(new Item.Properties().setId(addon.itemKey(name))));
+                 seedHolder[0] = addon.registerItem(seedName, () ->
+-                        new ItemNameBlockItem(cropBlock.get(), new Item.Properties()));
++                        new BlockItem(cropBlock.get(), new Item.Properties().setId(addon.itemKey(seedName))));
+             }
+         }
+ 
+diff --git a/src/main/java/com/axperty/delightlib/api/builder/FoodBuilder.java b/src/main/java/com/axperty/delightlib/api/builder/FoodBuilder.java
+index 55045a5..89bee82 100644
+--- a/src/main/java/com/axperty/delightlib/api/builder/FoodBuilder.java
++++ b/src/main/java/com/axperty/delightlib/api/builder/FoodBuilder.java
+@@ -8,6 +8,9 @@ import net.minecraft.world.effect.MobEffectInstance;
+ import net.minecraft.world.food.FoodProperties;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.Items;
++import net.minecraft.world.item.component.Consumable;
++import net.minecraft.world.item.component.Consumables;
++import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;
+ import vectorwing.farmersdelight.common.item.ConsumableItem;
+ import vectorwing.farmersdelight.common.item.DrinkableItem;
+ import vectorwing.farmersdelight.common.registry.ModEffects;
+@@ -76,20 +79,28 @@ public class FoodBuilder {
+ 
+         FoodProperties.Builder foodBuilder = new FoodProperties.Builder()
+                 .nutrition(nutrition).saturationModifier(saturation);
+-        if (fast) foodBuilder.fast();
+         if (alwaysEdible) foodBuilder.alwaysEdible();
+-        for (EffectEntry e : effects) foodBuilder.effect(e.effect, e.chance);
+-
+         final FoodProperties food = foodBuilder.build();
++
+         final boolean drink = isDrinkable;
++        final boolean fastConsume = fast;
+         final boolean effectTooltip = hasFoodEffectTooltip;
+         final boolean customTip = hasCustomTooltip;
+         final Item remainder = craftRemainder;
+         final int stack = maxStackSize;
++        final List<EffectEntry> effectEntries = List.copyOf(effects);
+ 
+         return addon.registerItem(name, () -> {
+-            Item.Properties props = new Item.Properties().food(food).stacksTo(stack);
+-            if (remainder != null) props = props.craftRemainder(remainder);
++            Consumable.Builder consBuilder = drink ? Consumables.defaultDrink() : Consumables.defaultFood();
++            if (fastConsume) consBuilder.consumeSeconds(0.8F);
++            for (EffectEntry e : effectEntries) {
++                consBuilder.onConsume(new ApplyStatusEffectsConsumeEffect(e.effect.get(), e.chance));
++            }
++            Item.Properties props = new Item.Properties()
++                    .setId(addon.itemKey(name))
++                    .food(food, consBuilder.build())
++                    .stacksTo(stack);
++            if (remainder != null) props = props.usingConvertsTo(remainder);
+             return drink ? new DrinkableItem(props, effectTooltip, customTip)
+                          : new ConsumableItem(props, effectTooltip, customTip);
+         });
+diff --git a/src/main/java/com/axperty/delightlib/api/builder/KnifeBuilder.java b/src/main/java/com/axperty/delightlib/api/builder/KnifeBuilder.java
+index 02de94c..d579615 100644
+--- a/src/main/java/com/axperty/delightlib/api/builder/KnifeBuilder.java
++++ b/src/main/java/com/axperty/delightlib/api/builder/KnifeBuilder.java
+@@ -2,20 +2,21 @@ package com.axperty.delightlib.api.builder;
+ 
+ import com.axperty.delightlib.api.DelightAddon;
+ import net.minecraft.world.item.Item;
+-import net.minecraft.world.item.Tier;
++import net.minecraft.world.item.ToolMaterial;
+ import vectorwing.farmersdelight.common.item.KnifeItem;
++import vectorwing.farmersdelight.common.registry.ModItems;
+ 
+ import java.util.function.Supplier;
+ 
+ public class KnifeBuilder {
+     private final DelightAddon addon;
+     private final String name;
+-    private final Tier tier;
++    private final ToolMaterial tier;
+     private float attackDamage = 0.5F;
+     private float attackSpeed = -2.0F;
+     private boolean fireResistant = false;
+ 
+-    public KnifeBuilder(DelightAddon addon, String name, Tier tier) {
++    public KnifeBuilder(DelightAddon addon, String name, ToolMaterial tier) {
+         this.addon = addon;
+         this.name = name;
+         this.tier = tier;
+@@ -29,12 +30,14 @@ public class KnifeBuilder {
+         addon.trackKnife(name);
+         final float ad = attackDamage, as = attackSpeed;
+         final boolean fr = fireResistant;
+-        final Tier t = tier;
++        final ToolMaterial t = tier;
+ 
+         return addon.registerItem(name, () -> {
+-            Item.Properties props = new Item.Properties().attributes(KnifeItem.createAttributes(t, ad, as));
++            Item.Properties props = ModItems.knifeItem(t)
++                    .setId(addon.itemKey(name))
++                    .attributes(KnifeItem.createAttributes(t, ad, as));
+             if (fr) props = props.fireResistant();
+-            return new KnifeItem(t, props);
++            return new KnifeItem(props);
+         });
+     }
+ }
+diff --git a/src/main/java/com/axperty/delightlib/api/builder/PlaceableFoodBuilder.java b/src/main/java/com/axperty/delightlib/api/builder/PlaceableFoodBuilder.java
+index 72ba477..d3e7b9e 100644
+--- a/src/main/java/com/axperty/delightlib/api/builder/PlaceableFoodBuilder.java
++++ b/src/main/java/com/axperty/delightlib/api/builder/PlaceableFoodBuilder.java
+@@ -58,12 +58,12 @@ public class PlaceableFoodBuilder {
+         Supplier<Block> block;
+         if (isPie) {
+             final Supplier<Item> slice = sliceItem;
+-            block = addon.registerBlock(name, () -> new PieBlock(Block.Properties.ofFullCopy(Blocks.CAKE), slice));
++            block = addon.registerBlock(name, () -> new PieBlock(Block.Properties.ofFullCopy(Blocks.CAKE).setId(addon.blockKey(name)), slice));
+         } else {
+             final Supplier<Item> serving = servingItem;
+             final boolean leftovers = hasLeftovers;
+-            block = addon.registerBlock(name, () -> new FeastBlock(Block.Properties.ofFullCopy(Blocks.CAKE), serving, leftovers));
++            block = addon.registerBlock(name, () -> new FeastBlock(Block.Properties.ofFullCopy(Blocks.CAKE).setId(addon.blockKey(name)), serving, leftovers));
+         }
+-        return addon.registerItem(name, () -> new PlaceableItem(block.get(), new Item.Properties().stacksTo(stack)));
++        return addon.registerItem(name, () -> new PlaceableItem(block.get(), new Item.Properties().setId(addon.itemKey(name)).useBlockDescriptionPrefix().stacksTo(stack)));
+     }
+ }
+diff --git a/src/main/java/com/axperty/delightlib/internal/DelightCabinetBlock.java b/src/main/java/com/axperty/delightlib/internal/DelightCabinetBlock.java
+index bd5dfc2..e445fac 100644
+--- a/src/main/java/com/axperty/delightlib/internal/DelightCabinetBlock.java
++++ b/src/main/java/com/axperty/delightlib/internal/DelightCabinetBlock.java
+@@ -1,6 +1,5 @@
+ package com.axperty.delightlib.internal;
+ 
+-import com.mojang.serialization.MapCodec;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.server.level.ServerLevel;
+@@ -20,16 +19,14 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+ import net.minecraft.world.level.block.state.properties.BooleanProperty;
+-import net.minecraft.world.level.block.state.properties.DirectionProperty;
++import net.minecraft.world.level.block.state.properties.EnumProperty;
+ import net.minecraft.world.phys.BlockHitResult;
+ 
+ import javax.annotation.Nullable;
+ import java.util.function.Supplier;
+ 
+-@SuppressWarnings("deprecation")
+ public class DelightCabinetBlock extends BaseEntityBlock {
+-    public static final MapCodec<DelightCabinetBlock> CODEC = simpleCodec(DelightCabinetBlock::new);
+-    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
++    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+     public static final BooleanProperty OPEN = BlockStateProperties.OPEN;
+ 
+     private Supplier<BlockEntityType<DelightCabinetBlockEntity>> blockEntityType;
+@@ -43,28 +40,25 @@ public class DelightCabinetBlock extends BaseEntityBlock {
+         this.blockEntityType = type;
+     }
+ 
+-    @Override
+-    protected MapCodec<? extends BaseEntityBlock> codec() { return CODEC; }
+-
+     @Override
+     public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+-        if (level.isClientSide) return InteractionResult.SUCCESS;
++        if (level.isClientSide()) return InteractionResult.SUCCESS;
+         if (level.getBlockEntity(pos) instanceof DelightCabinetBlockEntity cabinet) {
+             player.openMenu(cabinet);
+-            PiglinAi.angerNearbyPiglins(player, true);
++            if (level instanceof ServerLevel serverLevel) {
++                PiglinAi.angerNearbyPiglins(serverLevel, player, true);
++            }
+         }
+         return InteractionResult.CONSUME;
+     }
+ 
+     @Override
+-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
+-        if (!state.is(newState.getBlock())) {
+-            if (level.getBlockEntity(pos) instanceof Container container) {
+-                Containers.dropContents(level, pos, container);
+-                level.updateNeighbourForOutputSignal(pos, this);
+-            }
+-            super.onRemove(state, level, pos, newState, isMoving);
++    public void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean isMoving) {
++        if (level.getBlockEntity(pos) instanceof Container container) {
++            Containers.dropContents(level, pos, container);
++            level.updateNeighbourForOutputSignal(pos, this);
+         }
++        super.affectNeighborsAfterRemoval(state, level, pos, isMoving);
+     }
+ 
+     @Override
+@@ -83,7 +77,7 @@ public class DelightCabinetBlock extends BaseEntityBlock {
+     }
+ 
+     @Override public boolean hasAnalogOutputSignal(BlockState state) { return true; }
+-    @Override public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
++    @Override public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
+         return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
+     }
+ 
+diff --git a/src/main/java/com/axperty/delightlib/internal/DelightCabinetBlockEntity.java b/src/main/java/com/axperty/delightlib/internal/DelightCabinetBlockEntity.java
+index a06d5c3..4c302ec 100644
+--- a/src/main/java/com/axperty/delightlib/internal/DelightCabinetBlockEntity.java
++++ b/src/main/java/com/axperty/delightlib/internal/DelightCabinetBlockEntity.java
+@@ -1,14 +1,15 @@
+ package com.axperty.delightlib.internal;
+ 
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.core.HolderLookup;
+ import net.minecraft.core.NonNullList;
+ import net.minecraft.core.Vec3i;
+-import net.minecraft.nbt.CompoundTag;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.network.chat.Component;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.sounds.SoundEvent;
+ import net.minecraft.sounds.SoundSource;
+ import net.minecraft.world.ContainerHelper;
++import net.minecraft.world.entity.ContainerUser;
+ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.inventory.AbstractContainerMenu;
+@@ -19,6 +20,8 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.entity.ContainerOpenersCounter;
+ import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
+ import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.storage.ValueInput;
++import net.minecraft.world.level.storage.ValueOutput;
+ import vectorwing.farmersdelight.common.registry.ModSounds;
+ 
+ public class DelightCabinetBlockEntity extends RandomizableContainerBlockEntity {
+@@ -41,7 +44,7 @@ public class DelightCabinetBlockEntity extends RandomizableContainerBlockEntity
+         protected void openerCountChanged(Level level, BlockPos pos, BlockState state, int a, int b) {}
+ 
+         @Override
+-        protected boolean isOwnContainer(Player player) {
++        public boolean isOwnContainer(Player player) {
+             return player.containerMenu instanceof ChestMenu menu && menu.getContainer() == DelightCabinetBlockEntity.this;
+         }
+     };
+@@ -51,37 +54,37 @@ public class DelightCabinetBlockEntity extends RandomizableContainerBlockEntity
+     }
+ 
+     @Override
+-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+-        super.saveAdditional(tag, registries);
+-        if (!trySaveLootTable(tag)) ContainerHelper.saveAllItems(tag, contents, registries);
++    public void saveAdditional(ValueOutput output) {
++        super.saveAdditional(output);
++        if (!trySaveLootTable(output)) ContainerHelper.saveAllItems(output, contents);
+     }
+ 
+     @Override
+-    public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+-        super.loadAdditional(tag, registries);
++    public void loadAdditional(ValueInput input) {
++        super.loadAdditional(input);
+         contents = NonNullList.withSize(getContainerSize(), ItemStack.EMPTY);
+-        if (!tryLoadLootTable(tag)) ContainerHelper.loadAllItems(tag, contents, registries);
++        if (!tryLoadLootTable(input)) ContainerHelper.loadAllItems(input, contents);
+     }
+ 
+     @Override public int getContainerSize() { return 27; }
+     @Override protected NonNullList<ItemStack> getItems() { return contents; }
+     @Override protected void setItems(NonNullList<ItemStack> items) { contents = items; }
+     @Override protected Component getDefaultName() {
+-        net.minecraft.resources.ResourceLocation loc = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(this.getBlockState().getBlock());
++        Identifier loc = BuiltInRegistries.BLOCK.getKey(this.getBlockState().getBlock());
+         return Component.translatable("container." + loc.getNamespace() + "." + loc.getPath());
+     }
+     @Override protected AbstractContainerMenu createMenu(int id, Inventory player) { return ChestMenu.threeRows(id, player, this); }
+ 
+     @Override
+-    public void startOpen(Player player) {
+-        if (level != null && !remove && !player.isSpectator())
+-            openersCounter.incrementOpeners(player, level, getBlockPos(), getBlockState());
++    public void startOpen(ContainerUser user) {
++        if (level != null && !remove && !user.getLivingEntity().isSpectator())
++            openersCounter.incrementOpeners(user.getLivingEntity(), level, getBlockPos(), getBlockState(), user.getContainerInteractionRange());
+     }
+ 
+     @Override
+-    public void stopOpen(Player player) {
+-        if (level != null && !remove && !player.isSpectator())
+-            openersCounter.decrementOpeners(player, level, getBlockPos(), getBlockState());
++    public void stopOpen(ContainerUser user) {
++        if (level != null && !remove && !user.getLivingEntity().isSpectator())
++            openersCounter.decrementOpeners(user.getLivingEntity(), level, getBlockPos(), getBlockState());
+     }
+ 
+     public void recheckOpen() {
+@@ -95,10 +98,10 @@ public class DelightCabinetBlockEntity extends RandomizableContainerBlockEntity
+ 
+     private void playSound(BlockState state, SoundEvent sound) {
+         if (level == null) return;
+-        Vec3i facing = state.getValue(DelightCabinetBlock.FACING).getNormal();
++        Vec3i facing = state.getValue(DelightCabinetBlock.FACING).getUnitVec3i();
+         double x = worldPosition.getX() + 0.5 + facing.getX() / 2.0;
+         double y = worldPosition.getY() + 0.5 + facing.getY() / 2.0;
+         double z = worldPosition.getZ() + 0.5 + facing.getZ() / 2.0;
+-        level.playSound(null, x, y, z, sound, SoundSource.BLOCKS, 0.5F, level.random.nextFloat() * 0.1F + 0.9F);
++        level.playSound(null, x, y, z, sound, SoundSource.BLOCKS, 0.5F, level.getRandom().nextFloat() * 0.1F + 0.9F);
+     }
+ }

@@ -1,0 +1,538 @@
+diff --git a/build.gradle b/build.gradle
+index 387e1e3..3b7c99c 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,6 +1,6 @@
+ plugins {
+     // see https://maven.fabricmc.net/fabric-loom/fabric-loom.gradle.plugin/maven-metadata.xml for new versions
+-    id 'net.fabricmc.fabric-loom' version '1.18.2' apply false
++    // id 'net.fabricmc.fabric-loom' version '1.18.2' apply false
+     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+-    id 'net.neoforged.moddev' version '2.0.147' apply false
++    id 'net.neoforged.moddev' version '2.0.150' apply false
+ }
+diff --git a/buildSrc/src/main/groovy/multiloader-common.gradle b/buildSrc/src/main/groovy/multiloader-common.gradle
+index 22ecd52..d431d52 100644
+--- a/buildSrc/src/main/groovy/multiloader-common.gradle
++++ b/buildSrc/src/main/groovy/multiloader-common.gradle
+@@ -47,6 +47,13 @@ repositories {
+             includeGroupAndSubgroups 'eu.pb4' // Trinkets
+         }
+     }
++    maven {
++        name = 'FlorensLocal'
++        url = uri('../expandability-nf26.4/build/repo')
++        content {
++            includeModule 'be.florens', 'expandability-neoforge'
++        }
++    }
+     maven {
+         name 'Florens'
+         url 'https://maven.florens.be/releases'
+diff --git a/common/build.gradle b/common/build.gradle
+index 8df2fe0..7d7e9ab 100644
+--- a/common/build.gradle
++++ b/common/build.gradle
+@@ -30,10 +30,10 @@ dependencies {
+         exclude(group: 'net.fabricmc.fabric-api')
+     }
+ 
+-    // compat & integration
+-    compileOnly "maven.modrinth:lootr:s0EnSZFB"
+-    compileOnly "maven.modrinth:origins:5o5sFcLS"
+-    compileOnly "io.github.apace100:apoli:${apoli_version}"
++    // compat & integration (disabled for 26.4 port: Modrinth 500 / apoli unported)
++    // compileOnly "maven.modrinth:lootr:s0EnSZFB"
++    // compileOnly "maven.modrinth:origins:5o5sFcLS"
++    // compileOnly "io.github.apace100:apoli:${apoli_version}"
+ }
+ 
+ configurations {
+@@ -47,6 +47,7 @@ configurations {
+     }
+ }
+ 
++sourceSets.main.java.exclude 'artifacts/mixin/compat/apoli/**'
+ sourceSets.main.resources.srcDirs = ['src/main/resources', 'src/generated/resources']
+ 
+ artifacts {
+diff --git a/common/src/main/java/artifacts/client/HeliumFlamingoOverlay.java b/common/src/main/java/artifacts/client/HeliumFlamingoOverlay.java
+index 9af4d44..dc348ee 100644
+--- a/common/src/main/java/artifacts/client/HeliumFlamingoOverlay.java
++++ b/common/src/main/java/artifacts/client/HeliumFlamingoOverlay.java
+@@ -8,7 +8,7 @@ import artifacts.platform.PlatformServices;
+ import artifacts.registry.ModDataComponents;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.util.Mth;
+@@ -100,7 +100,7 @@ public class HeliumFlamingoOverlay {
+                 ) {
+                     y += 1;
+                 }
+-                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, bubbleSprite, x, y, AIR_BUBBLE_SIZE, AIR_BUBBLE_SIZE);
++                graphics.blitSprite(GuiPipeline.TEXTURED, bubbleSprite, x, y, AIR_BUBBLE_SIZE, AIR_BUBBLE_SIZE);
+             }
+         }
+ 
+@@ -120,7 +120,7 @@ public class HeliumFlamingoOverlay {
+                     + AIR_BUBBLE_POP_SOUND_PITCH_INCREMENT
+                     * Math.max(0, emptyBubbles - NUM_AIR_BUBBLE_POPPED_BEFORE_SOUND_PITCH_INCREASE + 1);
+ 
+-            player.playSound(SoundEvents.BUBBLE_POP, volume, pitch);
++            player.playSound(SoundEvents.HUD_BUBBLE_POP, volume, pitch);
+             lastBubblePopSoundPlayed = currentBubble;
+         }
+     }
+diff --git a/common/src/main/java/artifacts/component/ability/DoubleJump.java b/common/src/main/java/artifacts/component/ability/DoubleJump.java
+index 04320e0..eb3bcfb 100644
+--- a/common/src/main/java/artifacts/component/ability/DoubleJump.java
++++ b/common/src/main/java/artifacts/component/ability/DoubleJump.java
+@@ -93,7 +93,7 @@ public record DoubleJump(
+                     .iterate((component, slot) -> slot.hurtAndBreak(component.itemDamage.get()));
+ 
+             if (!ArtifactHooks.fart(player)) {
+-                player.level().playSound(null, player, SoundEvents.WOOL_FALL, SoundSource.PLAYERS, 1, 0.9F + player.getRandom().nextFloat() * 0.2F);
++                SoundEvents.WOOL.fallSound().ifPresent(sound -> player.level().playSound(null, player, sound.value(), SoundSource.PLAYERS, 1, 0.9F + player.getRandom().nextFloat() * 0.2F));
+             }
+         }
+     }
+diff --git a/common/src/main/java/artifacts/config/screen/ItemSubCategoryListEntry.java b/common/src/main/java/artifacts/config/screen/ItemSubCategoryListEntry.java
+index 380a705..3cd09a2 100644
+--- a/common/src/main/java/artifacts/config/screen/ItemSubCategoryListEntry.java
++++ b/common/src/main/java/artifacts/config/screen/ItemSubCategoryListEntry.java
+@@ -5,7 +5,7 @@ import me.shedaniel.clothconfig2.gui.entries.SubCategoryListEntry;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+-import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.network.chat.CommonComponents;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.MutableComponent;
+@@ -39,7 +39,7 @@ public class ItemSubCategoryListEntry extends SubCategoryListEntry {
+     public void extractRenderState(GuiGraphicsExtractor graphics, int index, int y, int x, int entryWidth, int entryHeight, int mouseX, int mouseY, boolean isHovered, float delta) {
+         super.extractRenderState(graphics, index, y, x, entryWidth, entryHeight, mouseX, mouseY, isHovered, delta);
+ 
+-        graphics.blit(RenderPipelines.GUI_TEXTURED, textureId, x - 4, y + 2, 0, 0, 16, 16, 16, 16);
++        graphics.blit(GuiPipeline.TEXTURED, textureId, x - 4, y + 2, 0, 0, 16, 16, 16, 16);
+         graphics.text(Minecraft.getInstance().font, this.getActualDisplayedFieldName().getVisualOrderText(), x + 16, y + 6, -1);
+     }
+ 
+diff --git a/common/src/main/java/artifacts/integration/lootr/LootrCompat.java b/common/src/main/java/artifacts/integration/lootr/LootrCompat.java
+index 5ae697b..d1cb828 100644
+--- a/common/src/main/java/artifacts/integration/lootr/LootrCompat.java
++++ b/common/src/main/java/artifacts/integration/lootr/LootrCompat.java
+@@ -1,10 +1,13 @@
+ package artifacts.integration.lootr;
+ 
+-import noobanidus.mods.lootr.common.api.LootrAPI;
+-
+ public class LootrCompat {
+ 
+     public static boolean useVanillaTextures() {
+-        return LootrAPI.isVanillaTextures();
++        try {
++            Class<?> api = Class.forName("noobanidus.mods.lootr.common.api.LootrAPI");
++            return Boolean.TRUE.equals(api.getMethod("isVanillaTextures").invoke(null));
++        } catch (Throwable ignored) {
++            return false;
++        }
+     }
+ }
+diff --git a/common/src/main/java/artifacts/loot/ArtifactRarityAdjustedChance.java b/common/src/main/java/artifacts/loot/ArtifactRarityAdjustedChance.java
+index db79460..3cf34ff 100644
+--- a/common/src/main/java/artifacts/loot/ArtifactRarityAdjustedChance.java
++++ b/common/src/main/java/artifacts/loot/ArtifactRarityAdjustedChance.java
+@@ -6,6 +6,7 @@ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import net.minecraft.world.level.storage.loot.LootContext;
++import net.minecraft.world.level.storage.loot.ValidationContext;
+ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+ 
+ public record ArtifactRarityAdjustedChance(float defaultProbability) implements LootItemCondition {
+@@ -15,6 +16,15 @@ public record ArtifactRarityAdjustedChance(float defaultProbability) implements
+                     .apply(instance, ArtifactRarityAdjustedChance::new)
+     );
+ 
++    @Override
++    public void validate(ValidationContext context) {
++    }
++
++    @Override
++    public Boolean constantValue(ConstantConditionEvaluationContext context) {
++        return null;
++    }
++
+     @Override
+     public MapCodec<? extends LootItemCondition> codec() {
+         return ModLootConditions.ARTIFACT_RARITY_ADJUSTED_CHANCE.value();
+diff --git a/common/src/main/java/artifacts/loot/ConfigValueChance.java b/common/src/main/java/artifacts/loot/ConfigValueChance.java
+index cc166eb..040a0d2 100644
+--- a/common/src/main/java/artifacts/loot/ConfigValueChance.java
++++ b/common/src/main/java/artifacts/loot/ConfigValueChance.java
+@@ -7,6 +7,7 @@ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import net.minecraft.util.StringRepresentable;
+ import net.minecraft.world.level.storage.loot.LootContext;
++import net.minecraft.world.level.storage.loot.ValidationContext;
+ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+ 
+ import java.util.function.Supplier;
+@@ -18,6 +19,15 @@ public record ConfigValueChance(ChanceConfig chanceConfig) implements LootItemCo
+                     .apply(instance, ConfigValueChance::new)
+     );
+ 
++    @Override
++    public void validate(ValidationContext context) {
++    }
++
++    @Override
++    public Boolean constantValue(ConstantConditionEvaluationContext context) {
++        return null;
++    }
++
+     @Override
+     public MapCodec<? extends LootItemCondition> codec() {
+         return ModLootConditions.CONFIG_VALUE_CHANCE.value();
+diff --git a/common/src/main/java/artifacts/loot/ConfigValueCondition.java b/common/src/main/java/artifacts/loot/ConfigValueCondition.java
+index 4e72d7e..84e1524 100644
+--- a/common/src/main/java/artifacts/loot/ConfigValueCondition.java
++++ b/common/src/main/java/artifacts/loot/ConfigValueCondition.java
+@@ -8,6 +8,7 @@ import com.mojang.serialization.MapCodec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.level.storage.loot.LootContext;
++import net.minecraft.world.level.storage.loot.ValidationContext;
+ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+ 
+ public class ConfigValueCondition implements LootItemCondition {
+@@ -26,6 +27,15 @@ public class ConfigValueCondition implements LootItemCondition {
+         return value;
+     }
+ 
++    @Override
++    public void validate(ValidationContext context) {
++    }
++
++    @Override
++    public Boolean constantValue(ConstantConditionEvaluationContext context) {
++        return null;
++    }
++
+     @Override
+     public MapCodec<? extends LootItemCondition> codec() {
+         return ModLootConditions.CONFIG_VALUE.value();
+diff --git a/common/src/main/java/artifacts/loot/ReplaceWithLootTableFunction.java b/common/src/main/java/artifacts/loot/ReplaceWithLootTableFunction.java
+index f13d43b..1f94af4 100644
+--- a/common/src/main/java/artifacts/loot/ReplaceWithLootTableFunction.java
++++ b/common/src/main/java/artifacts/loot/ReplaceWithLootTableFunction.java
+@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.storage.loot.LootContext;
+ import net.minecraft.world.level.storage.loot.LootTable;
++import net.minecraft.world.level.storage.loot.ValidationContext;
+ import net.minecraft.world.level.storage.loot.functions.LootItemConditionalFunction;
+ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+ 
+@@ -29,6 +30,10 @@ public class ReplaceWithLootTableFunction extends LootItemConditionalFunction {
+         this.lootTable = lootTable;
+     }
+ 
++    @Override
++    protected void validateCustom(ValidationContext context) {
++    }
++
+     @Override
+     public MapCodec<? extends LootItemConditionalFunction> codec() {
+         return CODEC;
+diff --git a/common/src/main/java/artifacts/mixin/ability/phantomrepellent/PhantomSweepAttackGoalMixin.java b/common/src/main/java/artifacts/mixin/ability/phantomrepellent/PhantomSweepAttackGoalMixin.java
+index 79bec8d..acb846c 100644
+--- a/common/src/main/java/artifacts/mixin/ability/phantomrepellent/PhantomSweepAttackGoalMixin.java
++++ b/common/src/main/java/artifacts/mixin/ability/phantomrepellent/PhantomSweepAttackGoalMixin.java
+@@ -32,8 +32,8 @@ public class PhantomSweepAttackGoalMixin {
+             if (target != null && artifacts$phantom.distanceToSqr(target) < 16 * 16
+                     && ModDataComponents.PHANTOM_REPELLENT.on(target).findAny()
+             ) {
+-                Holder<SoundEvent> hiss = SoundEvents.CAT_SOUNDS.get(CatSoundVariants.SoundSet.CLASSIC).adultSounds().hissSound();
+-                target.level().playSound(null, target.getX(), target.getY(), target.getZ(), hiss, target.getSoundSource(), 1F, 1F);
++                SoundEvents.CAT_SOUNDS.get(CatSoundVariants.SoundSet.CLASSIC).adultSounds().hissSound()
++                        .ifPresent(hiss -> target.level().playSound(null, target.getX(), target.getY(), target.getZ(), hiss, target.getSoundSource(), 1F, 1F));
+                 return false;
+             }
+         }
+diff --git a/common/src/main/java/artifacts/mixin/accessors/client/HudAccessor.java b/common/src/main/java/artifacts/mixin/accessors/client/HudAccessor.java
+index 3f6a8f2..50048ba 100644
+--- a/common/src/main/java/artifacts/mixin/accessors/client/HudAccessor.java
++++ b/common/src/main/java/artifacts/mixin/accessors/client/HudAccessor.java
+@@ -11,7 +11,7 @@ public interface HudAccessor {
+     @Accessor
+     int getTickCount();
+ 
+-    @Accessor
++    @Accessor("healthExtractionRandom")
+     RandomSource getRandom();
+ 
+ }
+diff --git a/common/src/main/java/artifacts/registry/ModItems.java b/common/src/main/java/artifacts/registry/ModItems.java
+index f36e9a5..8914848 100644
+--- a/common/src/main/java/artifacts/registry/ModItems.java
++++ b/common/src/main/java/artifacts/registry/ModItems.java
+@@ -62,7 +62,7 @@ public class ModItems {
+     );
+ 
+     public static final RegistryHolder<Item, Item> MIMIC_SPAWN_EGG = register("mimic_spawn_egg", SpawnEggItem::new,
+-            () -> new Item.Properties().spawnEgg(ModEntityTypes.MIMIC.get())
++            () -> new Item.Properties().spawns(ModEntityTypes.MIMIC.get())
+     );
+ 
+     // TODO: add some sort of overlay to display equipped items that are losing durability
+@@ -588,7 +588,7 @@ public class ModItems {
+     @SuppressWarnings("deprecation")
+     public static final RegistryHolder<Item, Item> KITTY_SLIPPERS
+             = register("kitty_slippers", () -> Artifacts.CONFIG.items.kittySlippers, (builder, config) -> builder
+-            .equipable(SoundEvents.CAT_SOUNDS.get(CatSoundVariants.SoundSet.CLASSIC).adultSounds().ambientSound())
++            .equipable(SoundEvents.CAT_SOUNDS.get(CatSoundVariants.SoundSet.CLASSIC).adultSounds().ambientSound().orElseThrow())
+             .durability(config.durability)
+             .damageOnKill(config.durability.damagePerCreeperScared, registries -> registries.getOrThrow(ModTags.CREEPERS))
+             .damageOnKill(config.durability.damagePerPhantomScared, _ -> HolderSet.direct(EntityTypes.PHANTOM.builtInRegistryHolder()))
+@@ -597,7 +597,7 @@ public class ModItems {
+             .component(
+                     ModDataComponents.HURT_SOUND.get(),
+                     new HurtSound(
+-                            SoundEvents.CAT_SOUNDS.get(CatSoundVariants.SoundSet.CLASSIC).adultSounds().hurtSound(),
++                            SoundEvents.CAT_SOUNDS.get(CatSoundVariants.SoundSet.CLASSIC).adultSounds().hurtSound().orElseThrow(),
+                             config.modifyHurtSounds
+                     )
+             )
+diff --git a/common/src/main/java/artifacts/world/placement/CampsiteHeightRangePlacement.java b/common/src/main/java/artifacts/world/placement/CampsiteHeightRangePlacement.java
+index f7731c5..0d39311 100644
+--- a/common/src/main/java/artifacts/world/placement/CampsiteHeightRangePlacement.java
++++ b/common/src/main/java/artifacts/world/placement/CampsiteHeightRangePlacement.java
+@@ -3,6 +3,7 @@ package artifacts.world.placement;
+ import artifacts.Artifacts;
+ import com.mojang.serialization.MapCodec;
+ import net.minecraft.core.BlockPos;
++import net.minecraft.util.InclusiveRange;
+ import net.minecraft.util.Mth;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.levelgen.placement.PlacementContext;
+@@ -24,6 +25,11 @@ public record CampsiteHeightRangePlacement() implements PlacementModifier {
+         return CODEC;
+     }
+ 
++    @Override
++    public InclusiveRange<Integer> modifyXzDomain(InclusiveRange<Integer> domain) {
++        return domain;
++    }
++
+     @Override
+     public void modify(PlacementContext placementContext, RandomSource randomSource, BlockPos pos, Consumer<BlockPos> consumer) {
+         int minY = Artifacts.CONFIG.general.campsite.minY.get();
+diff --git a/common/src/main/java/artifacts/world/placement/SurfaceFlatnessFilter.java b/common/src/main/java/artifacts/world/placement/SurfaceFlatnessFilter.java
+index 0dd6a01..213c1b5 100644
+--- a/common/src/main/java/artifacts/world/placement/SurfaceFlatnessFilter.java
++++ b/common/src/main/java/artifacts/world/placement/SurfaceFlatnessFilter.java
+@@ -19,7 +19,7 @@ public record SurfaceFlatnessFilter() implements PlacementFilter {
+ 
+     @Override
+     public boolean shouldPlace(PlacementContext context, RandomSource randomSource, BlockPos origin) {
+-        BlockGetter level = context.getLevel();
++        BlockGetter level = context.level();
+         return BlockPos.betweenClosedStream(origin.offset(-2, 0, -2), origin.offset(2, 0, 2))
+                 .filter(pos -> level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP))
+                 .filter(pos -> level.getBlockState(pos).isAir())
+diff --git a/common/src/main/resources/artifacts.common.mixins.json b/common/src/main/resources/artifacts.common.mixins.json
+index bd3a527..c9dae78 100644
+--- a/common/src/main/resources/artifacts.common.mixins.json
++++ b/common/src/main/resources/artifacts.common.mixins.json
+@@ -35,7 +35,6 @@
+     "attribute.invincibilityticks.LivingEntityMixin",
+     "attribute.villagerreputation.AbstractVillagerMixin",
+     "attribute.villagerreputation.VillagerMixin",
+-    "compat.apoli.condition.type.entity.ExposedToSunEntityConditionTypeMixin",
+     "debug.TagLoaderMixin",
+     "item.ItemStackMixin",
+     "item.NaturalSpawnerMixin",
+diff --git a/gradle.properties b/gradle.properties
+index 2356e5c..cd5bc66 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -9,7 +9,7 @@ group=artifacts
+ java_version=25
+ 
+ # Common
+-minecraft_version=26.3
++minecraft_version=26.4
+ mod_name=Artifacts
+ mod_author=Wouter
+ mod_id=artifacts
+@@ -19,22 +19,22 @@ homepage=https://www.curseforge.com/minecraft/mc-mods/artifacts
+ sources=https://github.com/ochotonida/artifacts
+ issue_tracker=https://github.com/ochotonida/artifacts/issues
+ minecraft_version_range_fabric=~26.3
+-minecraft_version_range_neoforge=[26.3, 26.4)
++minecraft_version_range_neoforge=[26.4, 26.5)
+ ## This is the version of minecraft that the 'common' project uses, you can find a list of all versions here
+ ## https://projects.neoforged.net/neoforged/neoform
+-neo_form_version=26.3-1
++neo_form_version=26.4-1
+ 
+ # Fabric, see https://fabricmc.net/develop/ for new versions
+ fabric_version=0.161.0+26.3
+ fabric_loader_version=0.19.5
+ 
+ # NeoForge, see https://projects.neoforged.net/neoforged/neoforge for new versions
+-neoforge_version=26.3.0.103
+-neoforge_version_range=[26.3.0.103,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4.0.32-beta,)
+ 
+ # Dependencies
+ expandability_version=16.0.0
+-curios_version=17.0.1+26.3
++curios_version=18.0.0-beta.2+26.4
+ trinkets_version=4.2.1+26.3
+ 
+ cloth_config_version=26.3.159
+@@ -49,5 +49,5 @@ lootr_version=26.3-1.25.42.124
+ apoli_version=2.12.0-alpha.15+mc.1.21.1
+ 
+ # Gradle
+-org.gradle.jvmargs=-Xmx4G
++org.gradle.jvmargs=-Xmx1536m
+ org.gradle.daemon=false
+diff --git a/neoforge/build.gradle b/neoforge/build.gradle
+index 3fe1404..d247b34 100644
+--- a/neoforge/build.gradle
++++ b/neoforge/build.gradle
+@@ -14,9 +14,9 @@ dependencies {
+ 
+     implementation "me.shedaniel.cloth:cloth-config-neoforge:${cloth_config_version}"
+ 
+-    // compat & integration
+-    compileOnly "maven.modrinth:lootr:s0EnSZFB"
+-    compileOnly "io.github.apace100:apoli:${apoli_version}"
++    // compat & integration (disabled for 26.4 port: Modrinth 500 / apoli unported)
++    // compileOnly "maven.modrinth:lootr:s0EnSZFB"
++    // compileOnly "io.github.apace100:apoli:${apoli_version}"
+ }
+ 
+ neoForge {
+@@ -49,6 +49,11 @@ neoForge {
+     }
+ }
+ 
++tasks.named('compileJava', JavaCompile).configure {
++    exclude 'artifacts/mixin/compat/apoli/**'
++    exclude 'artifacts/neoforge/ArtifactsData.java'
++    exclude 'artifacts/neoforge/data/**'
++}
+ sourceSets.main.resources { srcDir 'src/generated/resources' }
+ 
+ // Implement mcgradleconventions loader attribute
+diff --git a/neoforge/src/main/java/artifacts/neoforge/ArtifactsNeoForge.java b/neoforge/src/main/java/artifacts/neoforge/ArtifactsNeoForge.java
+index aecf61e..f494906 100644
+--- a/neoforge/src/main/java/artifacts/neoforge/ArtifactsNeoForge.java
++++ b/neoforge/src/main/java/artifacts/neoforge/ArtifactsNeoForge.java
+@@ -44,8 +44,8 @@ public class ArtifactsNeoForge {
+         ModLootModifiers.LOOT_MODIFIERS.register();
+         ModAttachmentTypes.ATTACHMENT_TYPES.register();
+ 
+-        modBus.addListener(ArtifactsData::gatherData);
+-        modBus.addListener(ArtifactsData::gatherDatapackRegistryData);
++        // modBus.addListener(ArtifactsData::gatherData);
++        // modBus.addListener(ArtifactsData::gatherDatapackRegistryData);
+         modBus.addListener(NeoForgeNetworkHandler::registerPayloadHandlers);
+         modBus.addListener(this::registerConfigurationTasks);
+         NeoForge.EVENT_BUS.addListener((ServerStartingEvent event) -> Artifacts.onServerStarting(event.getServer()));
+diff --git a/neoforge/src/main/java/artifacts/neoforge/ArtifactsNeoForgeClient.java b/neoforge/src/main/java/artifacts/neoforge/ArtifactsNeoForgeClient.java
+index fa311e8..73e11a7 100644
+--- a/neoforge/src/main/java/artifacts/neoforge/ArtifactsNeoForgeClient.java
++++ b/neoforge/src/main/java/artifacts/neoforge/ArtifactsNeoForgeClient.java
+@@ -11,11 +11,14 @@ import artifacts.neoforge.integration.curios.CuriosCompatClient;
+ import artifacts.registry.ModEntityTypes;
+ import artifacts.registry.ModKeyMappings;
+ import net.minecraft.client.Minecraft;
++import net.minecraft.client.core.registries.ClientRegistries;
++import net.minecraft.core.registries.BuiltInRegistries;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.neoforge.client.event.*;
+-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
++import net.neoforged.neoforge.client.gui.VanillaHudLayers;
+ import net.neoforged.neoforge.common.NeoForge;
++import net.neoforged.neoforge.registries.RegisterEvent;
+ 
+ public class ArtifactsNeoForgeClient {
+ 
+@@ -25,9 +28,8 @@ public class ArtifactsNeoForgeClient {
+         modBus.addListener(this::onClientSetup);
+         modBus.addListener(this::registerGuiLayers);
+         modBus.addListener(this::registerLayerDefinitions);
+-        modBus.addListener(this::registerEntityRenderers);
++        modBus.addListener(this::registerClientRegistries);
+         modBus.addListener((RegisterKeyMappingsEvent event) -> ModKeyMappings.register(event::register));
+-        modBus.addListener(this::registerConditionalItemModelProperties);
+ 
+         if (ModCompat.CURIOS.isLoaded()) {
+             CuriosCompatClient.setup(modBus);
+@@ -46,21 +48,21 @@ public class ArtifactsNeoForgeClient {
+         );
+     }
+ 
+-    private void registerGuiLayers(RegisterGuiLayersEvent event) {
+-        event.registerAbove(VanillaGuiLayers.AIR_LEVEL, Artifacts.id("helium_flamingo_charge"), HeliumFlamingoOverlayRenderer::render);
+-        event.registerAbove(VanillaGuiLayers.HOTBAR, Artifacts.id("artifact_cooldowns"), CooldownOverlayRenderer::render);
++    private void registerGuiLayers(RegisterHudLayersEvent event) {
++        event.registerAbove(VanillaHudLayers.AIR_LEVEL, Artifacts.id("helium_flamingo_charge"), guiGraphics -> HeliumFlamingoOverlayRenderer.render(guiGraphics, null));
++        event.registerAbove(VanillaHudLayers.HOTBAR, Artifacts.id("artifact_cooldowns"), guiGraphics -> CooldownOverlayRenderer.render(guiGraphics, null));
+     }
+ 
+     private void registerLayerDefinitions(EntityRenderersEvent.RegisterLayerDefinitions event) {
+         ArtifactsClient.registerLayerDefinitions(event::registerLayerDefinition);
+     }
+ 
+-    private void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
+-        event.registerEntityRenderer(ModEntityTypes.MIMIC.get(), MimicRenderer::new);
+-    }
+-
+-    private void registerConditionalItemModelProperties(RegisterConditionalItemModelPropertyEvent event) {
+-        ArtifactsClient.registerConditionalItemModelProperties(event::register);
++    @SuppressWarnings({"unchecked", "rawtypes"})
++    private void registerClientRegistries(RegisterEvent event) {
++        event.register(ClientRegistries.ENTITY_RENDERER, helper ->
++                helper.register(BuiltInRegistries.ENTITY_TYPE.getKey(ModEntityTypes.MIMIC.get()), (net.minecraft.client.renderer.entity.EntityRendererProvider) MimicRenderer::new));
++        event.register(ClientRegistries.CONDITIONAL_ITEM_MODEL_PROPERTY_TYPE, helper ->
++                ArtifactsClient.registerConditionalItemModelProperties(helper::register));
+     }
+ 
+     private void onPlayerLoggingOut(ClientPlayerNetworkEvent.LoggingOut ignored) {
+diff --git a/neoforge/src/main/java/artifacts/neoforge/mixin/ability/sinking/PlayerMixin.java b/neoforge/src/main/java/artifacts/neoforge/mixin/ability/sinking/PlayerMixin.java
+index ed60edf..daf0e96 100644
+--- a/neoforge/src/main/java/artifacts/neoforge/mixin/ability/sinking/PlayerMixin.java
++++ b/neoforge/src/main/java/artifacts/neoforge/mixin/ability/sinking/PlayerMixin.java
+@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
+ @Mixin(Player.class)
+ public class PlayerMixin {
+ 
+-    @ModifyExpressionValue(method = "getDestroySpeed(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)F", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/EntityFluidInteraction;isEyeInFluidMatching(Lnet/minecraft/world/entity/Entity;Lnet/neoforged/neoforge/fluids/InFluidPredicate;)Z"))
++    @ModifyExpressionValue(method = "getDestroySpeed(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)F", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;isEyeInFluidMatching(Lnet/minecraft/world/entity/Entity;Lnet/neoforged/neoforge/fluids/InFluidPredicate;)Z"))
+     private boolean isDestroySpeedAffectedByWater(boolean isInFluid) {
+         Player player = (Player) (Object) this;
+         return isInFluid && !ModDataComponents.SINKING.on(player).findAny();
+diff --git a/settings.gradle b/settings.gradle
+index c3c1fb3..8553ffb 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -22,6 +22,5 @@ plugins {
+ 
+ rootProject.name = 'artifacts'
+ include('common')
+-include('fabric')
+ include('neoforge')
+ 

@@ -1,0 +1,326 @@
+diff --git a/src/main/java/com/tom/storagemod/Config.java b/src/main/java/com/tom/storagemod/Config.java
+--- a/src/main/java/com/tom/storagemod/Config.java
++++ b/src/main/java/com/tom/storagemod/Config.java
+@@ -65,11 +65,11 @@
+             this.basicHopperCooldown = (Integer)SERVER.basicHopperCooldown.get();
+         } else if (modConfig.getType() == Type.LOCAL) {
+             this.blockedMods = new HashSet<>((Collection<? extends String>)COMMON.blockedMods.get());
+-            this.blockedBlocks = ((List)COMMON.blockedBlocks.get())
++            this.blockedBlocks = ((List<? extends String>)COMMON.blockedBlocks.get())
+                 .stream()
+-                .<Identifier>map(Identifier::tryParse)
++                .map(Identifier::tryParse)
+                 .filter(e -> e != null)
+-                .<Block>map(BuiltInRegistries.BLOCK::getValue)
++                .map(BuiltInRegistries.BLOCK::getValue)
+                 .filter(e -> e != null && e != Blocks.AIR)
+                 .collect(Collectors.toSet());
+         }
+@@ -97,11 +97,11 @@
+ 
+     static {
+         Pair<Config.Common, ModConfigSpec> specPair = new Builder().configure(Config.Common::new);
+-        commonSpec = (ModConfigSpec)specPair.getRight();
+-        COMMON = (Config.Common)specPair.getLeft();
+-        specPair = new Builder().configure(Config.Server::new);
+-        serverSpec = (ModConfigSpec)specPair.getRight();
+-        SERVER = (Config.Server)specPair.getLeft();
++        commonSpec = specPair.getRight();
++        COMMON = specPair.getLeft();
++        Pair<Config.Server, ModConfigSpec> serverPair = new Builder().configure(Config.Server::new);
++        serverSpec = serverPair.getRight();
++        SERVER = serverPair.getLeft();
+     }
+ 
+     public static class Common {
+diff --git a/src/main/java/com/tom/storagemod/Content.java b/src/main/java/com/tom/storagemod/Content.java
+--- a/src/main/java/com/tom/storagemod/Content.java
++++ b/src/main/java/com/tom/storagemod/Content.java
+@@ -156,15 +156,15 @@
+     public static final GameObject<MenuType<InventoryConfiguratorMenu>> invConfigMenu = menu("inventory_configurator", InventoryConfiguratorMenu::new);
+     public static final GameObject<MenuType<FilingCabinetMenu>> filingCabinetMenu = menu("filing_cabinet", FilingCabinetMenu::new);
+     public static final GameObject<DataComponentType<BlockState>> paintComponent = Platform.DATA_COMPONENT_TYPES
+-        .register("paint_state", () -> DataComponentType.builder().persistent(BlockState.CODEC).build());
++        .register("paint_state", () -> DataComponentType.<BlockState>builder().persistent(BlockState.CODEC).build());
+     public static final GameObject<DataComponentType<WorldPos>> boundPosComponent = Platform.DATA_COMPONENT_TYPES
+-        .register("bound_pos", () -> DataComponentType.builder().persistent(WorldPos.CODEC).build());
++        .register("bound_pos", () -> DataComponentType.<WorldPos>builder().persistent(WorldPos.CODEC).build());
+     public static final GameObject<DataComponentType<SimpleItemFilterComponent>> simpleItemFilterComponent = Platform.DATA_COMPONENT_TYPES
+-        .register("simple_item_filter", () -> DataComponentType.builder().persistent(SimpleItemFilterComponent.CODEC).build());
++        .register("simple_item_filter", () -> DataComponentType.<SimpleItemFilterComponent>builder().persistent(SimpleItemFilterComponent.CODEC).build());
+     public static final GameObject<DataComponentType<TagFilterComponent>> tagFilterComponent = Platform.DATA_COMPONENT_TYPES
+-        .register("tag_filter", () -> DataComponentType.builder().persistent(TagFilterComponent.CODEC).build());
++        .register("tag_filter", () -> DataComponentType.<TagFilterComponent>builder().persistent(TagFilterComponent.CODEC).build());
+     public static final GameObject<DataComponentType<ConfiguratorComponent>> configuratorComponent = Platform.DATA_COMPONENT_TYPES
+-        .register("configurator", () -> DataComponentType.builder().persistent(ConfiguratorComponent.CODEC).build());
++        .register("configurator", () -> DataComponentType.<ConfiguratorComponent>builder().persistent(ConfiguratorComponent.CODEC).build());
+ 
+     private static Properties wooden(Properties p) {
+         return p.mapColor(MapColor.WOOD).sound(BlockSoundSets.WOOD).strength(3.0F);
+diff --git a/src/main/java/com/tom/storagemod/StorageModClient.java b/src/main/java/com/tom/storagemod/StorageModClient.java
+--- a/src/main/java/com/tom/storagemod/StorageModClient.java
++++ b/src/main/java/com/tom/storagemod/StorageModClient.java
+@@ -29,7 +29,7 @@
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.ModContainer;
+-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
++import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
+ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+ import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
+ import net.neoforged.neoforge.client.event.ClientTickEvent.Post;
+@@ -37,10 +37,12 @@
+ import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+ import net.neoforged.neoforge.client.gui.ConfigurationScreen;
+ import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+-import net.neoforged.neoforge.client.registries.DeferredClientRegister.MenuScreen;
++import net.neoforged.neoforge.client.registries.DependentDeferredRegister;
++import net.neoforged.neoforge.client.registries.DependentDeferredRegister.MenuScreen;
+ import net.neoforged.neoforge.client.settings.KeyConflictContext;
+ import net.neoforged.neoforge.common.NeoForge;
+ import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
++import net.neoforged.neoforge.registries.DeferredHolder;
+ 
+ public class StorageModClient {
+     public static KeyMapping openTerm;
+@@ -56,16 +58,17 @@
+         mc.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+     }
+ 
++    @SuppressWarnings({"unchecked", "rawtypes"})
+     private static void registerScreens(IEventBus bus) {
+-        MenuScreen def = new MenuScreen("toms_storage");
+-        def.registerScreen(Content.storageTerminalMenu.holder(), StorageTerminalScreen::new);
+-        def.registerScreen(Content.craftingTerminalMenu.holder(), CraftingTerminalScreen::new);
+-        def.registerScreen(Content.levelEmitterMenu.holder(), LevelEmitterScreen::new);
+-        def.registerScreen(Content.inventoryLink.holder(), InventoryLinkScreen::new);
+-        def.registerScreen(Content.itemFilterMenu.holder(), ItemFilterScreen::new);
+-        def.registerScreen(Content.tagItemFilterMenu.holder(), TagItemFilterScreen::new);
+-        def.registerScreen(Content.invConfigMenu.holder(), InventoryConfiguratorScreen::new);
+-        def.registerScreen(Content.filingCabinetMenu.holder(), FilingCabinetScreen::new);
++        MenuScreen def = DependentDeferredRegister.createMenuScreens("toms_storage");
++        def.registerScreen((DeferredHolder) Content.storageTerminalMenu.holder(), StorageTerminalScreen::new);
++        def.registerScreen((DeferredHolder) Content.craftingTerminalMenu.holder(), CraftingTerminalScreen::new);
++        def.registerScreen((DeferredHolder) Content.levelEmitterMenu.holder(), LevelEmitterScreen::new);
++        def.registerScreen((DeferredHolder) Content.inventoryLink.holder(), InventoryLinkScreen::new);
++        def.registerScreen((DeferredHolder) Content.itemFilterMenu.holder(), ItemFilterScreen::new);
++        def.registerScreen((DeferredHolder) Content.tagItemFilterMenu.holder(), TagItemFilterScreen::new);
++        def.registerScreen((DeferredHolder) Content.invConfigMenu.holder(), InventoryConfiguratorScreen::new);
++        def.registerScreen((DeferredHolder) Content.filingCabinetMenu.holder(), FilingCabinetScreen::new);
+         def.register(bus);
+     }
+ 
+@@ -73,7 +76,7 @@
+         NeoForge.EVENT_BUS.register(StorageModClient.class);
+     }
+ 
+-    public static void registerOverlays(RegisterGuiLayersEvent event) {
++    public static void registerOverlays(RegisterHudLayersEvent event) {
+         event.registerAboveAll(CONFIGURATOR_OVERLAY_ID, StorageModClient::renderConfiguratorOverlay);
+     }
+ 
+diff --git a/src/main/java/com/tom/storagemod/api/EventHandler.java b/src/main/java/com/tom/storagemod/api/EventHandler.java
+--- a/src/main/java/com/tom/storagemod/api/EventHandler.java
++++ b/src/main/java/com/tom/storagemod/api/EventHandler.java
+@@ -28,8 +28,9 @@
+         }
+     }
+ 
++    @SuppressWarnings("unchecked")
+     private void update() {
+-        this.invoker = this.invokerFactory.apply(this.handlers.toArray(i -> (Object[])Array.newInstance(this.eventType, i)));
++        this.invoker = this.invokerFactory.apply(this.handlers.toArray(i -> (T[])Array.newInstance(this.eventType, i)));
+     }
+ 
+     public T invoker() {
+diff --git a/src/main/java/com/tom/storagemod/components/ConfiguratorComponent.java b/src/main/java/com/tom/storagemod/components/ConfiguratorComponent.java
+--- a/src/main/java/com/tom/storagemod/components/ConfiguratorComponent.java
++++ b/src/main/java/com/tom/storagemod/components/ConfiguratorComponent.java
+@@ -16,7 +16,7 @@
+     private static final ConfiguratorComponent EMPTY = new ConfiguratorComponent(
+         BlockPos.ZERO, false, false, false, false, BlockPos.ZERO, Collections.emptyList(), 0L
+     );
+-    public static final Codec<ConfiguratorComponent> CODEC = RecordCodecBuilder.mapCodec(
++    public static final Codec<ConfiguratorComponent> CODEC = RecordCodecBuilder.create(
+             b -> b.group(
+                     BlockPos.CODEC.fieldOf("bound").forGetter(ConfiguratorComponent::bound),
+                     Codec.BOOL.fieldOf("is_bound").forGetter(ConfiguratorComponent::isBound),
+@@ -28,8 +28,7 @@
+                     Codec.LONG.fieldOf("last_action").forGetter(ConfiguratorComponent::lastAction)
+                 )
+                 .apply(b, ConfiguratorComponent::new)
+-        )
+-        .codec();
++        );
+ 
+     public static ConfiguratorComponent empty() {
+         return EMPTY;
+diff --git a/src/main/java/com/tom/storagemod/components/SimpleItemFilterComponent.java b/src/main/java/com/tom/storagemod/components/SimpleItemFilterComponent.java
+--- a/src/main/java/com/tom/storagemod/components/SimpleItemFilterComponent.java
++++ b/src/main/java/com/tom/storagemod/components/SimpleItemFilterComponent.java
+@@ -6,13 +6,12 @@
+ import net.minecraft.world.item.ItemStack;
+ 
+ public record SimpleItemFilterComponent(List<ItemStack> stacks, boolean matchComp, boolean allowList) {
+-    public static final Codec<SimpleItemFilterComponent> CODEC = RecordCodecBuilder.mapCodec(
++    public static final Codec<SimpleItemFilterComponent> CODEC = RecordCodecBuilder.create(
+             b -> b.group(
+                     Codec.list(ItemStack.OPTIONAL_CODEC).fieldOf("stacks").forGetter(SimpleItemFilterComponent::stacks),
+                     Codec.BOOL.fieldOf("match_component").forGetter(SimpleItemFilterComponent::matchComp),
+                     Codec.BOOL.fieldOf("allow_list").forGetter(SimpleItemFilterComponent::allowList)
+                 )
+                 .apply(b, SimpleItemFilterComponent::new)
+-        )
+-        .codec();
++        );
+ }
+diff --git a/src/main/java/com/tom/storagemod/components/TagFilterComponent.java b/src/main/java/com/tom/storagemod/components/TagFilterComponent.java
+--- a/src/main/java/com/tom/storagemod/components/TagFilterComponent.java
++++ b/src/main/java/com/tom/storagemod/components/TagFilterComponent.java
+@@ -8,12 +8,11 @@
+ import net.minecraft.world.item.Item;
+ 
+ public record TagFilterComponent(List<TagKey<Item>> tags, boolean allowList) {
+-    public static final Codec<TagFilterComponent> CODEC = RecordCodecBuilder.mapCodec(
++    public static final Codec<TagFilterComponent> CODEC = RecordCodecBuilder.create(
+             b -> b.group(
+                     Codec.list(TagKey.codec(Registries.ITEM)).fieldOf("tags").forGetter(TagFilterComponent::tags),
+                     Codec.BOOL.fieldOf("allow_list").forGetter(TagFilterComponent::allowList)
+                 )
+                 .apply(b, TagFilterComponent::new)
+-        )
+-        .codec();
++        );
+ }
+diff --git a/src/main/java/com/tom/storagemod/components/WorldPos.java b/src/main/java/com/tom/storagemod/components/WorldPos.java
+--- a/src/main/java/com/tom/storagemod/components/WorldPos.java
++++ b/src/main/java/com/tom/storagemod/components/WorldPos.java
+@@ -10,14 +10,13 @@
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ 
+ public record WorldPos(ResourceKey<Level> dim, BlockPos pos) {
+-    public static final Codec<WorldPos> CODEC = RecordCodecBuilder.mapCodec(
++    public static final Codec<WorldPos> CODEC = RecordCodecBuilder.create(
+             b -> b.group(
+                     ResourceKey.codec(Registries.DIMENSION).fieldOf("bound_dim").forGetter(WorldPos::dim),
+                     BlockPos.CODEC.fieldOf("bounds_pos").forGetter(WorldPos::pos)
+                 )
+                 .apply(b, WorldPos::new)
+-        )
+-        .codec();
++        );
+ 
+     public BlockEntity getBlockEntity(ServerLevel world) {
+         Level dim = world.getServer().getLevel(this.dim);
+diff --git a/src/main/java/com/tom/storagemod/inventory/InventorySlot.java b/src/main/java/com/tom/storagemod/inventory/InventorySlot.java
+--- a/src/main/java/com/tom/storagemod/inventory/InventorySlot.java
++++ b/src/main/java/com/tom/storagemod/inventory/InventorySlot.java
+@@ -188,14 +188,14 @@
+                 tx.close();
+             }
+ 
+-            return (boolean)ins;
++            return ins != 0;
+         }
+ 
+         if (tx != null) {
+             tx.close();
+         }
+ 
+-        return (boolean)ins;
++        return ins != 0;
+     }
+ 
+     private void notifyChange() {
+diff --git a/src/main/java/com/tom/storagemod/inventory/RemoteConnections.java b/src/main/java/com/tom/storagemod/inventory/RemoteConnections.java
+--- a/src/main/java/com/tom/storagemod/inventory/RemoteConnections.java
++++ b/src/main/java/com/tom/storagemod/inventory/RemoteConnections.java
+@@ -24,12 +24,11 @@
+ 
+ public class RemoteConnections extends SavedData {
+     private static final Identifier ID = Identifier.tryBuild("toms_storage", "rc");
+-    public static final Codec<RemoteConnections> CODEC = RecordCodecBuilder.mapCodec(
++    public static final Codec<RemoteConnections> CODEC = RecordCodecBuilder.create(
+             b -> b.group(Codec.list(RemoteConnections.Connection.CODEC).fieldOf("connections").forGetter(RemoteConnections::connections))
+                 .apply(b, RemoteConnections::new)
+-        )
+-        .codec();
+-    private static final SavedDataType<RemoteConnections> FACTORY = new SavedDataType(ID, RemoteConnections::new, CODEC, DataFixTypes.LEVEL);
++        );
++    private static final SavedDataType<RemoteConnections> FACTORY = new SavedDataType<>(ID, RemoteConnections::new, CODEC, DataFixTypes.LEVEL);
+     private Map<UUID, RemoteConnections.Channel> connections = new HashMap<>();
+ 
+     private RemoteConnections() {
+@@ -143,7 +142,7 @@
+     }
+ 
+     private record Connection(UUID channelId, UUID owner, String ownerName, String displayName, boolean isPublic) {
+-        public static final Codec<RemoteConnections.Connection> CODEC = RecordCodecBuilder.mapCodec(
++        public static final Codec<RemoteConnections.Connection> CODEC = RecordCodecBuilder.create(
+                 b -> b.group(
+                         UUIDUtil.CODEC.fieldOf("id").forGetter(RemoteConnections.Connection::channelId),
+                         UUIDUtil.CODEC.fieldOf("owner").forGetter(RemoteConnections.Connection::owner),
+@@ -152,8 +151,7 @@
+                         Codec.BOOL.fieldOf("public").forGetter(RemoteConnections.Connection::isPublic)
+                     )
+                     .apply(b, RemoteConnections.Connection::new)
+-            )
+-            .codec();
++            );
+ 
+         public Connection(Entry<UUID, RemoteConnections.Channel> e) {
+             this(e.getKey(), e.getValue().owner, e.getValue().ownerName, e.getValue().displayName, e.getValue().publicChannel);
+diff --git a/src/main/java/com/tom/storagemod/screen/AbstractStorageTerminalScreen.java b/src/main/java/com/tom/storagemod/screen/AbstractStorageTerminalScreen.java
+--- a/src/main/java/com/tom/storagemod/screen/AbstractStorageTerminalScreen.java
++++ b/src/main/java/com/tom/storagemod/screen/AbstractStorageTerminalScreen.java
+@@ -330,7 +330,7 @@
+                             String fs = s.substring(1);
+                             p = p.and(is -> {
+                                 try {
+-                                    return ((List)tagCache.get(is)).stream().anyMatch(st -> st.contains(fs));
++                                    return ((List<String>)tagCache.get(is)).stream().anyMatch(st -> st.contains(fs));
+                                 } catch (Exception var3x) {
+                                     return false;
+                                 }
+@@ -360,7 +360,7 @@
+                                             return true;
+                                         }
+ 
+-                                        for (String lp : (List)tooltipCache.get(is)) {
++                                        for (String lp : (List<String>)tooltipCache.get(is)) {
+                                             if (this.matchSearch(m, lp)) {
+                                                 return true;
+                                             }
+@@ -494,7 +494,7 @@
+                     Arrays.stream(
+                             I18n.get("tooltip.toms_storage.terminal_beacon", new Object[]{((StorageTerminalMenu)this.menu).beaconLvl, info}).split("\\\\")
+                         )
+-                        .map(s -> Component.literal(s))
++                        .map(s -> (Component)Component.literal(s))
+                         .toList(),
+                     graphics.mouseX(),
+                     graphics.mouseY()
+diff --git a/src/main/java/com/tom/storagemod/screen/InventoryConfiguratorScreen.java b/src/main/java/com/tom/storagemod/screen/InventoryConfiguratorScreen.java
+--- a/src/main/java/com/tom/storagemod/screen/InventoryConfiguratorScreen.java
++++ b/src/main/java/com/tom/storagemod/screen/InventoryConfiguratorScreen.java
+@@ -64,7 +64,7 @@
+         );
+         this.buttonRemoveAll.setTooltip(Tooltip.create(Component.translatable("tooltip.toms_storage.inv_config.remove_all_connected")));
+         this.buttonSide = (EnumCycleButton<Direction>)this.addRenderableWidget(
+-            new EnumCycleButton(
++            new EnumCycleButton<>(
+                 this.leftPos - 18, this.topPos + 5 + 54, Component.translatable("narrator.toms_storage.side"), "side", Direction.values(), n -> {
+                     this.buttonSide.setState(n);
+                     this.click(n.ordinal() << 3 | 3);
+diff --git a/src/main/java/com/tom/storagemod/util/Util.java b/src/main/java/com/tom/storagemod/util/Util.java
+--- a/src/main/java/com/tom/storagemod/util/Util.java
++++ b/src/main/java/com/tom/storagemod/util/Util.java
+@@ -29,7 +29,7 @@
+     }
+ 
+     public static <T> Collector<T, ?, T> reducingWithCopy(T identity, BinaryOperator<T> op, UnaryOperator<T> copier) {
+-        return new Util.CollectorImpl<>(() -> new Util.Holder(identity), (a, t) -> a.setValue(op.apply(a.value, t)), (a, b) -> {
++        return new Util.CollectorImpl<>(() -> new Util.Holder<>(identity), (a, t) -> a.setValue(op.apply(a.value, t)), (a, b) -> {
+             a.setValue(op.apply(a.value, b.value));
+             return a;
+         }, a -> copier.apply(a.value), CH_UNORDERED_NOID);

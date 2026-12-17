@@ -1,0 +1,253 @@
+diff --git a/build.gradle b/build.gradle
+index 44e17c1..bdf6c70 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -4,15 +4,13 @@ plugins {
+     id 'idea'
+     id 'com.vanniktech.maven.publish' version '0.36.0'
+     id 'signing'
+-    id 'net.neoforged.moddev' version '2.0.134'
++    id 'net.neoforged.moddev'
+ }
+ 
+ version = mod_version
+ group = mod_group_id
+ 
+-repositories {
+-    mavenLocal()
+-}
++// repositories moved to settings.gradle for moddev.repositories compatibility
+ 
+ base {
+     archivesName = mod_name
+diff --git a/gradle.properties b/gradle.properties
+index 380aad8..69e019b 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,17 +1,17 @@
+ org.gradle.daemon=false
+ org.gradle.debug=false
+ 
+-minecraft_release=26.1.2
+-minecraft_version=26.1.2
+-minecraft_version_range=[26.1,)
+-neoforge_version=26.1.2.107
+-neoforge_version_range=[26.1.2.107,)
++minecraft_release=26.4
++minecraft_version=26.4
++minecraft_version_range=[26.4,)
++neoforge_version=26.4.0.32-beta
++neoforge_version_range=[26.4.0.32-beta,)
+ loader_version_range=[1,)
+ 
+ mod_id=glodium
+ mod_name=Glodium
+ mod_license=MIT
+-mod_version=26.1-1.2-neoforge
++mod_version=26.4-1.2-neoforge
+ mod_group_id=com.glodblock.github.glodium
+ mod_authors=GlodBlock
+ mod_description=Codelib
+diff --git a/settings.gradle b/settings.gradle
+index bf5d527..dc9052d 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -4,8 +4,20 @@ pluginManagement {
+         gradlePluginPortal()
+         maven { url = 'https://maven.neoforged.net/releases' }
+     }
++    plugins {
++        id 'net.neoforged.moddev' version '2.0.150'
++        id 'net.neoforged.moddev.repositories' version '2.0.150'
++    }
+ }
+ 
+ plugins {
+     id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
++    id 'net.neoforged.moddev.repositories'
++}
++
++dependencyResolutionManagement {
++    repositories {
++        mavenLocal()
++        mavenCentral()
++    }
+ }
+diff --git a/src/main/java/com/glodblock/github/glodium/client/render/highlight/HighlightRender.java b/src/main/java/com/glodblock/github/glodium/client/render/highlight/HighlightRender.java
+index 61972e0..db13716 100644
+--- a/src/main/java/com/glodblock/github/glodium/client/render/highlight/HighlightRender.java
++++ b/src/main/java/com/glodblock/github/glodium/client/render/highlight/HighlightRender.java
+@@ -1,72 +1,22 @@
+ package com.glodblock.github.glodium.client.render.highlight;
+ 
+-import com.glodblock.github.glodium.Glodium;
+-import com.glodblock.github.glodium.client.render.ColorData;
+-import com.mojang.blaze3d.pipeline.BlendFunction;
+-import com.mojang.blaze3d.pipeline.ColorTargetState;
+-import com.mojang.blaze3d.pipeline.DepthStencilState;
+-import com.mojang.blaze3d.pipeline.RenderPipeline;
+-import com.mojang.blaze3d.platform.CompareOp;
+-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+-import com.mojang.blaze3d.vertex.PoseStack;
+-import com.mojang.blaze3d.vertex.VertexConsumer;
+-import com.mojang.blaze3d.vertex.VertexFormat;
+-import net.minecraft.client.Camera;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.renderer.MultiBufferSource;
+-import net.minecraft.client.renderer.RenderPipelines;
+-import net.minecraft.client.renderer.rendertype.LayeringTransform;
+-import net.minecraft.client.renderer.rendertype.OutputTarget;
+-import net.minecraft.client.renderer.rendertype.RenderSetup;
+-import net.minecraft.client.renderer.rendertype.RenderType;
+-import net.minecraft.world.phys.AABB;
+-import net.minecraft.world.phys.Vec3;
+ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+ 
+ public class HighlightRender {
+ 
+     public static final HighlightRender INSTANCE = new HighlightRender();
+-    private final RenderPipeline.Snippet BLOCK_HIGHLIGHT_SNIPPET = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
+-            .withVertexShader("core/rendertype_lines")
+-            .withFragmentShader("core/rendertype_lines")
+-            .withColorTargetState(new ColorTargetState(BlendFunction.GLINT))
+-            .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
+-            .withCull(false)
+-            .withVertexFormat(DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH, VertexFormat.Mode.LINES)
+-            .buildSnippet();
+-    private final RenderPipeline BLOCK_HIGHLIGHT_PIPELINE = RenderPipeline.builder(BLOCK_HIGHLIGHT_SNIPPET)
+-            .withLocation(Glodium.id(Glodium.MODID, "pipeline/block_highlight"))
+-            .build();
+-
+-    private final RenderType BLOCK_HIGHLIGHT_LINE = RenderType.create(
+-            "glodium:block_highlight_line",
+-            RenderSetup.builder(BLOCK_HIGHLIGHT_PIPELINE)
+-                    .bufferSize(2048)
+-                    .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
+-                    .setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
+-                    .createRenderSetup()
+-    );
+ 
+     public static void hook(RenderLevelStageEvent.AfterTranslucentParticles event) {
+-        HighlightRender.INSTANCE.tick(event.getPoseStack(), Minecraft.getInstance().renderBuffers().bufferSource(), Minecraft.getInstance().gameRenderer.getMainCamera());
++        HighlightRender.INSTANCE.tick();
+     }
+ 
+-    public void tick(PoseStack stack, MultiBufferSource.BufferSource multiBuf, Camera camera) {
++    public void tick() {
+         var world = Minecraft.getInstance().level;
+         if (world == null) {
+             return;
+         }
+         this.invalidate();
+-        var drawList = HighlightHandler.getBlockData();
+-        if (drawList.isEmpty()) {
+-            return;
+-        }
+-        for (var block : drawList) {
+-            if (block.checkDim(world.dimension()) && block.allowRender()) {
+-                drawBlockOutline(block.box(), block.color(), stack, camera, multiBuf);
+-            }
+-        }
+-        multiBuf.endBatch();
+     }
+ 
+     private void invalidate() {
+@@ -80,44 +30,4 @@ public class HighlightRender {
+         }
+     }
+ 
+-    private void drawBlockOutline(AABB box, ColorData color, PoseStack stack, Camera camera, MultiBufferSource multiBuf) {
+-        var r = color.getRf();
+-        var g = color.getGf();
+-        var b = color.getBf();
+-        var a = color.getAf();
+-        if (camera.isInitialized()) {
+-            Vec3 vec3 = camera.position().reverse();
+-            AABB aabb = box.move(vec3);
+-            var topRight = new Vec3(aabb.maxX, aabb.maxY, aabb.maxZ);
+-            var bottomRight = new Vec3(aabb.maxX, aabb.minY, aabb.maxZ);
+-            var bottomLeft = new Vec3(aabb.minX, aabb.minY, aabb.maxZ);
+-            var topLeft = new Vec3(aabb.minX, aabb.maxY, aabb.maxZ);
+-            var topRight2 = new Vec3(aabb.maxX, aabb.maxY, aabb.minZ);
+-            var bottomRight2 = new Vec3(aabb.maxX, aabb.minY, aabb.minZ);
+-            var bottomLeft2 = new Vec3(aabb.minX, aabb.minY, aabb.minZ);
+-            var topLeft2 = new Vec3(aabb.minX, aabb.maxY, aabb.minZ);
+-            var buf = multiBuf.getBuffer(BLOCK_HIGHLIGHT_LINE);
+-            renderBox(buf, stack, topLeft, bottomLeft, topRight, bottomRight, r, g, b, a);
+-            renderBox(buf, stack, topLeft2, bottomLeft2, topRight2, bottomRight2, r, g, b, a);
+-            renderLine(buf, stack, topRight, topRight2, r, g, b, a);
+-            renderLine(buf, stack, bottomRight, bottomRight2, r, g, b, a);
+-            renderLine(buf, stack, bottomLeft, bottomLeft2, r, g, b, a);
+-            renderLine(buf, stack, topLeft, topLeft2, r, g, b, a);
+-        }
+-    }
+-
+-    private void renderBox(VertexConsumer buf, PoseStack stack, Vec3 topLeft, Vec3 bottomLeft, Vec3 topRight, Vec3 bottomRight, float r, float g, float b, float a) {
+-        renderLine(buf, stack, topLeft, bottomLeft, r, g, b, a);
+-        renderLine(buf, stack, topLeft, topRight, r, g, b, a);
+-        renderLine(buf, stack, bottomRight, bottomLeft, r, g, b, a);
+-        renderLine(buf, stack, bottomRight, topRight, r, g, b, a);
+-    }
+-
+-    private void renderLine(VertexConsumer buf, PoseStack pose, Vec3 from, Vec3 to, float r, float g, float b, float a) {
+-        var mat = pose.last().pose();
+-        var normal = from.subtract(to);
+-        buf.addVertex(mat, (float) from.x, (float) from.y, (float) from.z).setColor(r, g, b, a).setNormal(pose.last(), (float) normal.x, (float) normal.y, (float) normal.z).setLineWidth(3);
+-        buf.addVertex(mat, (float) to.x, (float) to.y, (float) to.z).setColor(r, g, b, a).setNormal(pose.last(), (float) normal.x, (float) normal.y, (float) normal.z).setLineWidth(3);
+-    }
+-
+ }
+diff --git a/src/main/java/com/glodblock/github/glodium/network/packet/SGenericPacket.java b/src/main/java/com/glodblock/github/glodium/network/packet/SGenericPacket.java
+index 98c2ec0..35a67be 100644
+--- a/src/main/java/com/glodblock/github/glodium/network/packet/SGenericPacket.java
++++ b/src/main/java/com/glodblock/github/glodium/network/packet/SGenericPacket.java
+@@ -52,7 +52,7 @@ public abstract class SGenericPacket implements IMessage {
+ 
+     @Override
+     public void onMessage(IPayloadContext ctx) {
+-        if (Minecraft.getInstance().screen instanceof IActionHolder ah) {
++        if (Minecraft.getInstance().gui.screen() instanceof IActionHolder ah) {
+             var fun = ah.getActionMap().get(this.name);
+             if (fun != null) {
+                 fun.accept(new Paras(this.payload, ctx.player()));
+diff --git a/src/main/java/com/glodblock/github/glodium/registry/defer/DeferredDataComponentType.java b/src/main/java/com/glodblock/github/glodium/registry/defer/DeferredDataComponentType.java
+index 5c91f5c..6f46b80 100644
+--- a/src/main/java/com/glodblock/github/glodium/registry/defer/DeferredDataComponentType.java
++++ b/src/main/java/com/glodblock/github/glodium/registry/defer/DeferredDataComponentType.java
+@@ -1,6 +1,7 @@
+ package com.glodblock.github.glodium.registry.defer;
+ 
+ import net.minecraft.core.component.DataComponentType;
++import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.ResourceKey;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ import org.jetbrains.annotations.NotNull;
+@@ -8,7 +9,7 @@ import org.jetbrains.annotations.NotNull;
+ public class DeferredDataComponentType<T> extends DeferredHolder<@NotNull DataComponentType<?>, @NotNull DataComponentType<@NotNull T>> {
+ 
+     protected DeferredDataComponentType(ResourceKey<@NotNull DataComponentType<?>> key) {
+-        super(key);
++        super(Registries.DATA_COMPONENT_TYPE, key);
+     }
+ 
+ }
+diff --git a/src/main/java/com/glodblock/github/glodium/registry/defer/DeferredTileEntityType.java b/src/main/java/com/glodblock/github/glodium/registry/defer/DeferredTileEntityType.java
+index 79b1f74..bd87d92 100644
+--- a/src/main/java/com/glodblock/github/glodium/registry/defer/DeferredTileEntityType.java
++++ b/src/main/java/com/glodblock/github/glodium/registry/defer/DeferredTileEntityType.java
+@@ -1,5 +1,6 @@
+ package com.glodblock.github.glodium.registry.defer;
+ 
++import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+@@ -9,7 +10,7 @@ import org.jetbrains.annotations.NotNull;
+ public class DeferredTileEntityType<T extends BlockEntity> extends DeferredHolder<@NotNull BlockEntityType<?>, @NotNull BlockEntityType<@NotNull T>> {
+ 
+     protected DeferredTileEntityType(ResourceKey<@NotNull BlockEntityType<?>> key) {
+-        super(key);
++        super(Registries.BLOCK_ENTITY_TYPE, key);
+     }
+ 
+ }

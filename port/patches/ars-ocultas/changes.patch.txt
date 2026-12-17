@@ -1,0 +1,1585 @@
+diff --git a/build.gradle b/build.gradle
+index 0c3ee74..9b7ec29 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -3,7 +3,7 @@ plugins {
+     id 'eclipse'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.moddev' version '1.0+'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ tasks.named('wrapper', Wrapper).configure {
+@@ -22,16 +22,11 @@ base {
+     archivesName = mod_id + "-" + mc_version
+ }
+ 
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ neoForge {
+ 
+     version = project.neo_version
+ 
+-    parchment {
+-        mappingsVersion = project.parchment_mappings_version
+-        minecraftVersion = project.parchment_minecraft_version
+-    }
+-
+     runs {
+         client {
+             client()
+@@ -127,19 +122,21 @@ repositories {
+ 
+ }
+ 
+-dependencies {
+-    implementation "com.hollingsworth.ars_nouveau:ars_nouveau-${mc_version}:${ars_version}"
+-    implementation "com.klikli_dev:occultism-1.21.1-neoforge:${occultism_version}"
+-
+-    compileOnly "mezz.jei:jei-1.21-common-api:${jei_version}"
+-    compileOnly "mezz.jei:jei-1.21-neoforge-api:${jei_version}"
+-    localRuntime "mezz.jei:jei-1.21-neoforge:${jei_version}"
+-
+-    compileOnly "top.theillusivec4.curios:curios-neoforge:${curios}+${mc_version}:api"
+-    localRuntime "top.theillusivec4.curios:curios-neoforge:${curios}+${mc_version}"
++def portJarsDir = findProperty('oalgo.portJarsDir') ?: System.getenv('OALGO_PORT_JARS_DIR') ?: file('../port-26-jars').absolutePath
++def serverModsDir = findProperty('oalgo.serverModsDir') ?: System.getenv('OALGO_SERVER_MODS_DIR') ?: file('libs').absolutePath
+ 
+-    compileOnly "software.bernie.geckolib:geckolib-neoforge-1.21.1:${geckolib}"
+-    implementation "net.tslat.smartbrainlib:SmartBrainLib-neoforge-1.21.1:${smartbrainlib}"
++dependencies {
++    compileOnly files('build/occultism-deps/codedefinedgui-26.4-neoforge-1.17.2.jar', 'build/occultism-deps/magicparticleslib-26.4-neoforge-1.11.2.jar')
++    implementation files(
++        "${portJarsDir}/ars_nouveau-26.4-5.14.0.jar",
++        "${serverModsDir}/occultism-26.4-neoforge-1.272.1.jar",
++        "${serverModsDir}/jei-26.4-neoforge-32.4.0.8.jar",
++        "${serverModsDir}/curios-neoforge-18.0.0-beta.2+26.4.jar",
++        "${serverModsDir}/geckolib-neoforge-26.4-5.6-alpha-1.jar",
++        "${serverModsDir}/smartbrainlib-neoforge-26.4-2.0.3.jar",
++        "${serverModsDir}/modonomicon-26.4-neoforge-2.28.1.jar"
++    )
++    compileOnly "com.hollingsworth.nuggets:nuggets-neoforge-26.4:1.1.1"
+ }
+ 
+ tasks.withType(ProcessResources).configureEach {
+@@ -181,6 +178,8 @@ publishing {
+ 
+ tasks.withType(JavaCompile).configureEach {
+     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
++    options.release = 25
++    options.compilerArgs += ['-Xmaxerrs', '500']
+ }
+ 
+ idea {
+diff --git a/gradle.properties b/gradle.properties
+index bea31d2..f5a709c 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,12 +1,9 @@
+-org.gradle.jvmargs=-Xmx4G
+-org.gradle.daemon=true
++org.gradle.jvmargs=-Xmx1536m
++org.gradle.daemon=false
+ org.gradle.parallel=true
+ org.gradle.caching=true
+ org.gradle.configuration-cache=true
+ #
+-parchment_minecraft_version=1.21.1
+-parchment_mappings_version=2024.11.17
+-#
+ mod_name=Ars Ocultas
+ mod_description=Ars Nouveau empowered by Occultism
+ mod_license=GNU Lesser General Public License v3.0
+@@ -16,17 +13,13 @@ mod_authors=mystchonky
+ mod_group_id=com.mystchonky.ars_ocultas
+ issue_tracker=https://github.com/dphaldes/Ars-Ocultas/issues
+ #
+-mc_version=1.21.1
+-mc_version_range=[1.21,1.21.1)
+-neo_version=21.1.205
+-neo_version_range=[21.1.180,)
+-loader_version_range=[4,)
++mc_version=26.4
++mc_version_range=[26.4,26.5)
++neo_version=26.4.0.32-beta
++neo_version_range=[26.4.0,)
++loader_version_range=[13,)
+ #
+-ars_version=5.11.1.1275
++ars_version=5.14.0
+ ars_version_range=[5.3,6)
+-occultism_version=1.220.4
+-occultism_version_range=[1.220.4,)
+-jei_version=19.5.0.44
+-smartbrainlib=1.16.1
+-curios=9.5.1
+-geckolib=4.6.6
+\ No newline at end of file
++occultism_version=1.272.1
++occultism_version_range=[1.220.4,)
+\ No newline at end of file
+diff --git a/src/generated/resources/data/ars_ocultas/loot_table/blocks/altar.json b/src/generated/resources/data/ars_ocultas/loot_table/blocks/altar.json
+index 2331b10..59e26f4 100644
+--- a/src/generated/resources/data/ars_ocultas/loot_table/blocks/altar.json
++++ b/src/generated/resources/data/ars_ocultas/loot_table/blocks/altar.json
+@@ -3,11 +3,9 @@
+   "pools": [
+     {
+       "bonus_rolls": 0.0,
+-      "conditions": [
+-        {
+-          "condition": "minecraft:survives_explosion"
+-        }
+-      ],
++      "condition": {
++        "type": "minecraft:survives_explosion"
++      },
+       "entries": [
+         {
+           "type": "minecraft:item",
+diff --git a/src/generated/resources/data/ars_ocultas/recipe/altar.json b/src/generated/resources/data/ars_ocultas/recipe/altar.json
+index 1ad7d19..d9050f5 100644
+--- a/src/generated/resources/data/ars_ocultas/recipe/altar.json
++++ b/src/generated/resources/data/ars_ocultas/recipe/altar.json
+@@ -2,37 +2,19 @@
+   "type": "ars_nouveau:enchanting_apparatus",
+   "keepNbtOfReagent": false,
+   "pedestalItems": [
+-    {
+-      "item": "occultism:silver_ingot"
+-    },
+-    {
+-      "item": "ars_nouveau:drygmy_shard"
+-    },
+-    {
+-      "item": "occultism:silver_ingot"
+-    },
+-    {
+-      "item": "ars_nouveau:sourcestone"
+-    },
+-    {
+-      "item": "occultism:silver_ingot"
+-    },
+-    {
+-      "item": "ars_nouveau:mob_jar"
+-    },
+-    {
+-      "item": "occultism:silver_ingot"
+-    },
+-    {
+-      "item": "ars_nouveau:sourcestone"
+-    }
++    "occultism:silver_ingot",
++    "ars_nouveau:drygmy_shard",
++    "occultism:silver_ingot",
++    "ars_nouveau:sourcestone",
++    "occultism:silver_ingot",
++    "ars_nouveau:mob_jar",
++    "occultism:silver_ingot",
++    "ars_nouveau:sourcestone"
+   ],
+-  "reagent": {
+-    "item": "occultism:golden_sacrificial_bowl"
+-  },
++  "reagent": "occultism:golden_sacrificial_bowl",
+   "result": {
+     "count": 1,
+     "id": "ars_ocultas:altar"
+   },
+   "sourceCost": 5000
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/ars_ocultas/recipe/gold_transmute.json b/src/generated/resources/data/ars_ocultas/recipe/gold_transmute.json
+index c2e5d53..338f20a 100644
+--- a/src/generated/resources/data/ars_ocultas/recipe/gold_transmute.json
++++ b/src/generated/resources/data/ars_ocultas/recipe/gold_transmute.json
+@@ -1,22 +1,14 @@
+ {
+   "type": "ars_nouveau:imbuement",
+-  "input": {
+-    "item": "occultism:silver_ingot"
+-  },
++  "input": "occultism:silver_ingot",
+   "output": {
+     "count": 1,
+     "id": "minecraft:gold_ingot"
+   },
+   "pedestalItems": [
+-    {
+-      "item": "ars_nouveau:manipulation_essence"
+-    },
+-    {
+-      "item": "ars_nouveau:magebloom"
+-    },
+-    {
+-      "item": "occultism:spirit_attuned_gem"
+-    }
++    "ars_nouveau:manipulation_essence",
++    "ars_nouveau:magebloom",
++    "occultism:spirit_attuned_gem"
+   ],
+   "source": 2000
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/ars_ocultas/recipe/silver_transmute.json b/src/generated/resources/data/ars_ocultas/recipe/silver_transmute.json
+index a310173..45e6646 100644
+--- a/src/generated/resources/data/ars_ocultas/recipe/silver_transmute.json
++++ b/src/generated/resources/data/ars_ocultas/recipe/silver_transmute.json
+@@ -1,22 +1,14 @@
+ {
+   "type": "ars_nouveau:imbuement",
+-  "input": {
+-    "item": "minecraft:gold_ingot"
+-  },
++  "input": "minecraft:gold_ingot",
+   "output": {
+     "count": 1,
+     "id": "occultism:silver_ingot"
+   },
+   "pedestalItems": [
+-    {
+-      "item": "ars_nouveau:manipulation_essence"
+-    },
+-    {
+-      "item": "occultism:demons_dream_essence"
+-    },
+-    {
+-      "item": "occultism:spirit_attuned_gem"
+-    }
++    "ars_nouveau:manipulation_essence",
++    "occultism:demons_dream_essence",
++    "occultism:spirit_attuned_gem"
+   ],
+   "source": 2000
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/ars_ocultas/recipe/spirit_attuned_gem.json b/src/generated/resources/data/ars_ocultas/recipe/spirit_attuned_gem.json
+index b048b5f..4382978 100644
+--- a/src/generated/resources/data/ars_ocultas/recipe/spirit_attuned_gem.json
++++ b/src/generated/resources/data/ars_ocultas/recipe/spirit_attuned_gem.json
+@@ -2,22 +2,14 @@
+   "type": "ars_nouveau:enchanting_apparatus",
+   "keepNbtOfReagent": false,
+   "pedestalItems": [
+-    {
+-      "item": "ars_nouveau:conjuration_essence"
+-    },
+-    {
+-      "item": "ars_nouveau:manipulation_essence"
+-    },
+-    {
+-      "item": "occultism:demons_dream_essence"
+-    }
++    "ars_nouveau:conjuration_essence",
++    "ars_nouveau:manipulation_essence",
++    "occultism:demons_dream_essence"
+   ],
+-  "reagent": {
+-    "item": "ars_nouveau:source_gem"
+-  },
++  "reagent": "ars_nouveau:source_gem",
+   "result": {
+     "count": 1,
+     "id": "occultism:spirit_attuned_gem"
+   },
+   "sourceCost": 500
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/java/com/mystchonky/arsocultas/ArsOcultas.java b/src/main/java/com/mystchonky/arsocultas/ArsOcultas.java
+index 020fbbd..05a78e6 100644
+--- a/src/main/java/com/mystchonky/arsocultas/ArsOcultas.java
++++ b/src/main/java/com/mystchonky/arsocultas/ArsOcultas.java
+@@ -2,7 +2,7 @@ package com.mystchonky.arsocultas;
+ 
+ import com.mojang.logging.LogUtils;
+ import com.mystchonky.arsocultas.init.Registrar;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.ModContainer;
+ import net.neoforged.fml.common.Mod;
+@@ -16,13 +16,13 @@ public class ArsOcultas {
+     public static final Logger LOGGER = LogUtils.getLogger();
+ 
+     public ArsOcultas(IEventBus modbus, ModContainer container) {
+-        container.registerConfig(ModConfig.Type.SERVER, Config.SERVER_SPEC, MODID + "/base-server.toml");
++        container.registerConfig(ModConfig.Type.SYNCED, Config.SERVER_SPEC, MODID + "/base-server.toml");
+ 
+         Registrar.init(modbus);
+     }
+ 
+-    public static ResourceLocation prefix(String path) {
+-        return ResourceLocation.fromNamespaceAndPath(MODID, path);
++    public static Identifier prefix(String path) {
++        return Identifier.fromNamespaceAndPath(MODID, path);
+     }
+ 
+ }
+diff --git a/src/main/java/com/mystchonky/arsocultas/content/EventHandler.java b/src/main/java/com/mystchonky/arsocultas/content/EventHandler.java
+index 3fb3ed3..9da09f7 100644
+--- a/src/main/java/com/mystchonky/arsocultas/content/EventHandler.java
++++ b/src/main/java/com/mystchonky/arsocultas/content/EventHandler.java
+@@ -3,7 +3,6 @@ package com.mystchonky.arsocultas.content;
+ import com.hollingsworth.arsnouveau.common.block.tile.MobJarTile;
+ import com.hollingsworth.arsnouveau.common.items.MobJarItem;
+ import com.hollingsworth.arsnouveau.common.lib.EntityTags;
+-import com.klikli_dev.occultism.Occultism;
+ import com.klikli_dev.occultism.common.entity.job.CrusherJob;
+ import com.klikli_dev.occultism.common.entity.job.CrystallizerJob;
+ import com.klikli_dev.occultism.common.entity.job.SmelterJob;
+@@ -16,30 +15,28 @@ import com.klikli_dev.occultism.util.EntityUtil;
+ import com.mystchonky.arsocultas.ArsOcultas;
+ import com.mystchonky.arsocultas.Config;
+ import com.mystchonky.arsocultas.content.spirit_jar.SpiritJarBehaviour;
+-import net.minecraft.ChatFormatting;
+-import net.minecraft.client.resources.language.I18n;
+ import net.minecraft.core.component.DataComponents;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.network.chat.Component;
++import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.sounds.SoundSource;
++import net.minecraft.util.ProblemReporter;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.InteractionResult;
+ import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.EntitySpawnReason;
+ import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.item.ItemStack;
+-import net.minecraft.world.item.component.CustomData;
++import net.minecraft.world.item.component.TypedEntityData;
++import net.minecraft.world.level.storage.TagValueOutput;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+-import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
+ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+-import org.apache.commons.lang3.StringUtils;
+ 
+ @EventBusSubscriber(modid = ArsOcultas.MODID)
+ public class EventHandler {
+ 
+-    private static final String TRANSLATION_KEY_BASE = "gui." + Occultism.MODID + ".spirit";
+-
+     // TODO: add common method when main Occultism mod will have a common class for all of those events
+     @SubscribeEvent
+     public static void crusherJob(CrusherJob.CrusherJobEvent event) {
+@@ -105,21 +102,6 @@ public class EventHandler {
+         }
+     }
+ 
+-    @SubscribeEvent
+-    public static void itemTooltips(ItemTooltipEvent event) {
+-        var stack = event.getItemStack();
+-        var tooltips = event.getToolTip();
+-        var level = event.getContext().level();
+-        if (level != null && MobJarItem.fromItem(stack, level) instanceof SpiritEntity spirit) {
+-            var job = spirit.getJobID();
+-            if (!StringUtils.isBlank(job)) {
+-                job = job.replace(":", ".");
+-                String jobText = I18n.get(TRANSLATION_KEY_BASE + ".job", I18n.get("job." + job));
+-                tooltips.add(Component.translatable(jobText).withStyle(ChatFormatting.GOLD));
+-            }
+-        }
+-    }
+-
+     @SubscribeEvent
+     public static void playerRightClick(PlayerInteractEvent.RightClickBlock event) {
+         var player = event.getEntity();
+@@ -149,38 +131,34 @@ public class EventHandler {
+ 
+             var type = jarEntity.getType();
+ 
+-            if (type.is(EntityTags.JAR_RELEASE_BLACKLIST) || (!type.is(EntityTags.JAR_WHITELIST) && type.is(EntityTags.JAR_BLACKLIST))) {
++            if (type.builtInRegistryHolder().is(EntityTags.JAR_RELEASE_BLACKLIST)
++                    || (!type.builtInRegistryHolder().is(EntityTags.JAR_WHITELIST) && type.builtInRegistryHolder().is(EntityTags.JAR_BLACKLIST))) {
+                 player.sendSystemMessage(
+-                        Component.translatable(stack.getDescriptionId() + ".message.entity_type_denied"));
++                        Component.translatable(stack.getItem().getDescriptionId() + ".message.entity_type_denied"));
+                 event.setCancellationResult(InteractionResult.FAIL);
+                 event.setCanceled(true);
+                 return;
+             }
+ 
+-            if (type.is(OccultismTags.Entities.SOUL_GEM_DENY_LIST) && stack.getItem().equals(OccultismItems.SOUL_GEM_ITEM.get())) {
++            if (type.builtInRegistryHolder().is(OccultismTags.Entities.SOUL_GEM_DENY_LIST) && stack.getItem().equals(OccultismItems.SOUL_GEM_ITEM.get())) {
+                 player.sendSystemMessage(
+-                        Component.translatable(stack.getDescriptionId() + ".message.entity_type_denied"));
++                        Component.translatable(stack.getItem().getDescriptionId() + ".message.entity_type_denied"));
+                 event.setCancellationResult(InteractionResult.FAIL);
+                 event.setCanceled(true);
+                 return;
+             }
+ 
+-            if (type.is(OccultismTags.Entities.TRINITY_GEM_DENY_LIST) && stack.getItem().equals(OccultismItems.TRINITY_GEM_ITEM.get())) {
++            if (type.builtInRegistryHolder().is(OccultismTags.Entities.TRINITY_GEM_DENY_LIST) && stack.getItem().equals(OccultismItems.TRINITY_GEM_ITEM.get())) {
+                 player.sendSystemMessage(
+-                        Component.translatable(stack.getDescriptionId() + ".message.entity_type_denied"));
++                        Component.translatable(stack.getItem().getDescriptionId() + ".message.entity_type_denied"));
+                 event.setCancellationResult(InteractionResult.FAIL);
+                 event.setCanceled(true);
+                 return;
+             }
+ 
+-            var entityData = new CompoundTag();
+-            var id = jarEntity.getEncodeId();
+-            if (id != null) {
+-                entityData.putString("id", id);
+-            }
+-
+-            entityData = jarEntity.saveWithoutId(entityData);
+-            stack.set(DataComponents.ENTITY_DATA, CustomData.of(entityData));
++            TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
++            jarEntity.saveWithoutId(output);
++            stack.set(DataComponents.ENTITY_DATA, TypedEntityData.of(jarEntity.getType(), output.buildResult()));
+             jar.removeEntity();
+ 
+             event.setCancellationResult(InteractionResult.SUCCESS);
+@@ -192,42 +170,43 @@ public class EventHandler {
+                 return;
+             }
+ 
+-            CompoundTag entityData = stack.get(DataComponents.ENTITY_DATA).getUnsafe();
++            TypedEntityData<EntityType<?>> entityData = stack.get(DataComponents.ENTITY_DATA);
+             stack.remove(DataComponents.ENTITY_DATA);
+ 
+-            EntityType<?> type = EntityUtil.entityTypeFromNbt(entityData);
++            EntityType<?> type = entityData.type();
+ 
+-            if (!type.is(EntityTags.JAR_WHITELIST) && type.is(EntityTags.JAR_BLACKLIST)) {
++            if (!type.builtInRegistryHolder().is(EntityTags.JAR_WHITELIST) && type.builtInRegistryHolder().is(EntityTags.JAR_BLACKLIST)) {
+                 player.sendSystemMessage(
+-                        Component.translatable(stack.getDescriptionId() + ".message.entity_type_denied"));
++                        Component.translatable(stack.getItem().getDescriptionId() + ".message.entity_type_denied"));
+                 event.setCancellationResult(InteractionResult.FAIL);
+                 event.setCanceled(true);
++                return;
+             }
+ 
+-            if (type.is(OccultismTags.Entities.SOUL_GEM_DENY_LIST) && stack.getItem().equals(OccultismItems.SOUL_GEM_ITEM.get())) {
++            if (type.builtInRegistryHolder().is(OccultismTags.Entities.SOUL_GEM_DENY_LIST) && stack.getItem().equals(OccultismItems.SOUL_GEM_ITEM.get())) {
+                 player.sendSystemMessage(
+-                        Component.translatable(stack.getDescriptionId() + ".message.entity_type_denied"));
++                        Component.translatable(stack.getItem().getDescriptionId() + ".message.entity_type_denied"));
+                 event.setCancellationResult(InteractionResult.FAIL);
+                 event.setCanceled(true);
+                 return;
+             }
+ 
+-            if (type.is(OccultismTags.Entities.TRINITY_GEM_DENY_LIST) && stack.getItem().equals(OccultismItems.TRINITY_GEM_ITEM.get())) {
++            if (type.builtInRegistryHolder().is(OccultismTags.Entities.TRINITY_GEM_DENY_LIST) && stack.getItem().equals(OccultismItems.TRINITY_GEM_ITEM.get())) {
+                 player.sendSystemMessage(
+-                        Component.translatable(stack.getDescriptionId() + ".message.entity_type_denied"));
++                        Component.translatable(stack.getItem().getDescriptionId() + ".message.entity_type_denied"));
+                 event.setCancellationResult(InteractionResult.FAIL);
+                 event.setCanceled(true);
+                 return;
+             }
+ 
+-            Entity entity = type.create(level);
++            Entity entity = type.create(level, EntitySpawnReason.SPAWN_ITEM_USE);
+             if (entity == null) {
+                 event.setCancellationResult(InteractionResult.FAIL);
+                 event.setCanceled(true);
+                 return;
+             }
+ 
+-            entity.load(entityData);
++            entityData.loadInto(entity);
+             jar.setEntityData(entity);
+ 
+             event.setCancellationResult(InteractionResult.SUCCESS);
+@@ -235,7 +214,7 @@ public class EventHandler {
+ 
+             if (stack.getItem().equals(OccultismItems.FRAGILE_SOUL_GEM_ITEM.get())) {
+                 player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+-                level.playSound(null, hit.getBlockPos(), SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 1f,
++                level.playSound(null, hit.getBlockPos(), SoundEvents.GLASS.breakSound().orElseThrow().value(), SoundSource.PLAYERS, 1f,
+                         1 + 0.5f * player.getRandom().nextFloat());
+             }
+             player.inventoryMenu.broadcastChanges();
+diff --git a/src/main/java/com/mystchonky/arsocultas/content/altar/AltarBlock.java b/src/main/java/com/mystchonky/arsocultas/content/altar/AltarBlock.java
+index a1937ee..59f6eac 100644
+--- a/src/main/java/com/mystchonky/arsocultas/content/altar/AltarBlock.java
++++ b/src/main/java/com/mystchonky/arsocultas/content/altar/AltarBlock.java
+@@ -4,9 +4,11 @@ import com.mystchonky.arsocultas.foundation.BlockHelper;
+ import com.mystchonky.arsocultas.init.BlockEntityRegistrar;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.network.chat.Component;
++import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.server.level.ServerPlayer;
++import net.minecraft.world.Containers;
+ import net.minecraft.world.InteractionHand;
+-import net.minecraft.world.ItemInteractionResult;
++import net.minecraft.world.InteractionResult;
+ import net.minecraft.world.SimpleMenuProvider;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+@@ -26,26 +28,19 @@ public class AltarBlock extends Block implements EntityBlock {
+     }
+ 
+     @Override
+-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
+-        if (state.getBlock() != newState.getBlock()) {
+-            if (level.getBlockEntity(pos) instanceof AltarBlockEntity blockEntity) {
+-                blockEntity.dropInventory();
+-                level.updateNeighbourForOutputSignal(pos, this);
+-            }
+-            super.onRemove(state, level, pos, newState, isMoving);
+-        }
++    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
++        Containers.updateNeighboursAfterDestroy(state, level, pos);
+     }
+ 
+     @Override
+-    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+-                                              Player player, InteractionHand hand, BlockHitResult hitResult) {
+-        if(level.getBlockEntity(pos) instanceof  AltarBlockEntity blockEntity) {
+-            if (!level.isClientSide()) {
+-                player.openMenu(new SimpleMenuProvider(blockEntity, Component.translatable("block.ars_ocultas.altar")), pos);
+-                return ItemInteractionResult.SUCCESS;
++    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
++                                          Player player, InteractionHand hand, BlockHitResult hitResult) {
++        if (level.getBlockEntity(pos) instanceof AltarBlockEntity blockEntity) {
++            if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
++                serverPlayer.openMenu(blockEntity);
+             }
+         }
+-        return ItemInteractionResult.SUCCESS;
++        return InteractionResult.SUCCESS;
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/mystchonky/arsocultas/content/altar/AltarBlockEntity.java b/src/main/java/com/mystchonky/arsocultas/content/altar/AltarBlockEntity.java
+index 8885d85..864f0bf 100644
+--- a/src/main/java/com/mystchonky/arsocultas/content/altar/AltarBlockEntity.java
++++ b/src/main/java/com/mystchonky/arsocultas/content/altar/AltarBlockEntity.java
+@@ -7,9 +7,8 @@ import com.mystchonky.arsocultas.foundation.TickingBlockEntity;
+ import com.mystchonky.arsocultas.init.BlockEntityRegistrar;
+ import com.mystchonky.arsocultas.init.BlockRegistrar;
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.core.HolderLookup;
+ import net.minecraft.core.NonNullList;
+-import net.minecraft.nbt.CompoundTag;
++import net.minecraft.network.RegistryFriendlyByteBuf;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.Container;
+ import net.minecraft.world.ContainerHelper;
+@@ -21,14 +20,17 @@ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
+ import net.minecraft.world.level.block.state.BlockState;
+-import net.neoforged.neoforge.items.ItemStackHandler;
++import net.minecraft.world.level.storage.ValueInput;
++import net.minecraft.world.level.storage.ValueOutput;
++import net.neoforged.neoforge.common.extensions.IMenuProviderExtension;
++import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+ 
+-public class AltarBlockEntity extends BaseContainerBlockEntity implements TickingBlockEntity, Container {
++public class AltarBlockEntity extends BaseContainerBlockEntity implements TickingBlockEntity, Container, IMenuProviderExtension {
+     private static final int COST = 5000;
+     private static final int CONTAINER_SIZE = 27;
+     private static final int SLOT_SIZE = 1;
+     private NonNullList<ItemStack> items = NonNullList.withSize(CONTAINER_SIZE, ItemStack.EMPTY);
+-    private final ItemStackHandler itemHandler = new ItemStackHandler(items);
++    private final ItemStacksResourceHandler itemHandler = new ItemStacksResourceHandler(items);
+ 
+     public AltarBlockEntity(BlockPos pos, BlockState blockState) {
+         super(BlockEntityRegistrar.ALTAR.get(), pos, blockState);
+@@ -45,7 +47,8 @@ public class AltarBlockEntity extends BaseContainerBlockEntity implements Tickin
+                 return;
+ 
+             if (!bowl.sacrificeFulfilled()) {
+-                for (BlockPos b : BlockPos.withinManhattan(getBlockPos().above(3), 10, 6, 10)) {
++                BlockPos center = getBlockPos().above(3);
++                for (BlockPos b : BlockPos.betweenClosed(center.offset(-10, -6, -10), center.offset(10, 6, 10))) {
+                     if (level.getBlockEntity(b) instanceof MobJarTile mobJarTile && mobJarTile.getEntity() instanceof LivingEntity entity) {
+                         if (recipe.value().getRitual().isValidSacrifice(entity)) {
+                             if (SourceUtil.hasSourceNearby(worldPosition, level, 10, COST)) {
+@@ -101,6 +104,11 @@ public class AltarBlockEntity extends BaseContainerBlockEntity implements Tickin
+         return new AltarMenu(i, inventory, this);
+     }
+ 
++    @Override
++    public void writeClientSideData(AbstractContainerMenu menu, RegistryFriendlyByteBuf buffer) {
++        buffer.writeBlockPos(this.worldPosition);
++    }
++
+     @Override
+     public int getContainerSize() {
+         return CONTAINER_SIZE;
+@@ -111,18 +119,26 @@ public class AltarBlockEntity extends BaseContainerBlockEntity implements Tickin
+     }
+ 
+     @Override
+-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+-        super.saveAdditional(tag, registries);
+-        ContainerHelper.saveAllItems(tag, this.items, registries);
++    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
++        dropInventory();
++        if (this.level != null) {
++            this.level.updateNeighbourForOutputSignal(pos, state.getBlock());
++        }
++    }
++
++    @Override
++    protected void saveAdditional(ValueOutput output) {
++        super.saveAdditional(output);
++        ContainerHelper.saveAllItems(output, this.items);
+     }
+ 
+     @Override
+-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+-        super.loadAdditional(tag, registries);
+-        ContainerHelper.loadAllItems(tag, this.items, registries);
++    protected void loadAdditional(ValueInput input) {
++        super.loadAdditional(input);
++        ContainerHelper.loadAllItems(input, this.items);
+     }
+ 
+-    public ItemStackHandler getItemHandler() {
++    public ItemStacksResourceHandler getItemHandler() {
+         return itemHandler;
+     }
+ }
+diff --git a/src/main/java/com/mystchonky/arsocultas/content/altar/AltarMenu.java b/src/main/java/com/mystchonky/arsocultas/content/altar/AltarMenu.java
+index a05e5c4..07aac21 100644
+--- a/src/main/java/com/mystchonky/arsocultas/content/altar/AltarMenu.java
++++ b/src/main/java/com/mystchonky/arsocultas/content/altar/AltarMenu.java
+@@ -55,20 +55,20 @@ public class AltarMenu extends AbstractContainerMenu {
+         // altar
+         for (int i = 0; i < 3; ++i) {
+             for (int l = 0; l < 9; ++l) {
+-                addSlot(new Slot(blockEntity, l + i * 9, 8 + l * 18, 18 + i * 18));
++                addSlot(new Slot(blockEntity, l + i * 9, 8 + l * 18, 18 + i * 18, Slot.Section.CONTAINER));
+             }
+         }
+ 
+         // player inventory
+         for (int i = 0; i < 3; ++i) {
+             for (int l = 0; l < 9; ++l) {
+-                addSlot(new Slot(playerInventory, l + i * 9 + 9, 8 + l * 18, 84 + i * 18));
++                addSlot(new Slot(playerInventory, l + i * 9 + 9, 8 + l * 18, 84 + i * 18, Slot.Section.INVENTORY));
+             }
+         }
+ 
+         //
+         for (int i = 0; i < 9; ++i) {
+-            addSlot(new Slot(playerInventory, i, 8 + i * 18, 142));
++            addSlot(new Slot(playerInventory, i, 8 + i * 18, 142, Slot.Section.HOTBAR));
+         }
+     }
+ 
+diff --git a/src/main/java/com/mystchonky/arsocultas/content/altar/AltarScreen.java b/src/main/java/com/mystchonky/arsocultas/content/altar/AltarScreen.java
+index b8ecbda..8b009bd 100644
+--- a/src/main/java/com/mystchonky/arsocultas/content/altar/AltarScreen.java
++++ b/src/main/java/com/mystchonky/arsocultas/content/altar/AltarScreen.java
+@@ -1,30 +1,26 @@
+ package com.mystchonky.arsocultas.content.altar;
+ 
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
++import net.minecraft.client.gui.GuiPipeline;
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+ 
+ public class AltarScreen extends AbstractContainerScreen<AltarMenu> {
+-    private static final ResourceLocation GUI_TEXTURE =
+-            ResourceLocation.fromNamespaceAndPath("minecraft", "textures/gui/container/shulker_box.png");
++    private static final Identifier GUI_TEXTURE =
++            Identifier.fromNamespaceAndPath("minecraft", "textures/gui/container/shulker_box.png");
+ 
+     public AltarScreen(AltarMenu menu, Inventory playerInventory, Component title) {
+         super(menu, playerInventory, title);
+     }
+ 
+     @Override
+-    protected void renderBg(GuiGraphics guiGraphics, float pPartialTick, int pMouseX, int pMouseY) {
++    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
++        super.extractBackground(guiGraphics);
+         int x = (width - imageWidth) / 2;
+         int y = (height - imageHeight) / 2;
+ 
+-        guiGraphics.blit(GUI_TEXTURE, x, y, 0, 0, imageWidth, imageHeight);
+-    }
+-
+-    @Override
+-    public void render(GuiGraphics pGuiGraphics, int pMouseX, int pMouseY, float pPartialTick) {
+-        super.render(pGuiGraphics, pMouseX, pMouseY, pPartialTick);
+-        this.renderTooltip(pGuiGraphics, pMouseX, pMouseY);
++        guiGraphics.blit(GuiPipeline.TEXTURED, GUI_TEXTURE, x, y, 0, 0, imageWidth, imageHeight, 256, 256);
+     }
+ }
+diff --git a/src/main/java/com/mystchonky/arsocultas/content/altar/package-info.java b/src/main/java/com/mystchonky/arsocultas/content/altar/package-info.java
+index 677b659..b3cc337 100644
+--- a/src/main/java/com/mystchonky/arsocultas/content/altar/package-info.java
++++ b/src/main/java/com/mystchonky/arsocultas/content/altar/package-info.java
+@@ -1,9 +1,4 @@
+-@FieldsAreNonnullByDefault
+-@MethodsReturnNonnullByDefault
+ @ParametersAreNonnullByDefault
+ package com.mystchonky.arsocultas.content.altar;
+ 
+-import net.minecraft.FieldsAreNonnullByDefault;
+-import net.minecraft.MethodsReturnNonnullByDefault;
+-
+ import javax.annotation.ParametersAreNonnullByDefault;
+diff --git a/src/main/java/com/mystchonky/arsocultas/content/familiar/FamiliarDragon.java b/src/main/java/com/mystchonky/arsocultas/content/familiar/FamiliarDragon.java
+index a784d44..9a90e5d 100644
+--- a/src/main/java/com/mystchonky/arsocultas/content/familiar/FamiliarDragon.java
++++ b/src/main/java/com/mystchonky/arsocultas/content/familiar/FamiliarDragon.java
+@@ -3,7 +3,7 @@ package com.mystchonky.arsocultas.content.familiar;
+ import com.hollingsworth.arsnouveau.api.familiar.IFamiliar;
+ import com.klikli_dev.occultism.common.entity.familiar.DragonFamiliarEntity;
+ import com.klikli_dev.occultism.registry.OccultismEntities;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.entity.LivingEntity;
+@@ -13,7 +13,7 @@ import java.util.UUID;
+ 
+ public class FamiliarDragon extends DragonFamiliarEntity implements IFamiliar {
+ 
+-    public ResourceLocation holderID;
++    public Identifier holderID;
+ 
+     public FamiliarDragon(EntityType<? extends DragonFamiliarEntity> ent, Level world) {
+         super(ent, world);
+@@ -26,12 +26,12 @@ public class FamiliarDragon extends DragonFamiliarEntity implements IFamiliar {
+     }
+ 
+     @Override
+-    public ResourceLocation getHolderID() {
++    public Identifier getHolderID() {
+         return holderID;
+     }
+ 
+     @Override
+-    public void setHolderID(ResourceLocation id) {
++    public void setHolderID(Identifier id) {
+         this.holderID = id;
+     }
+ 
+diff --git a/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/MessageSpiritSetFilter.java b/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/MessageSpiritSetFilter.java
+index 149ba97..d52979e 100644
+--- a/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/MessageSpiritSetFilter.java
++++ b/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/MessageSpiritSetFilter.java
+@@ -25,11 +25,7 @@ public record MessageSpiritSetFilter(boolean isBlacklistFilter, BlockPos blockPo
+ 
+     @Override
+     public void onServerReceived(ServerPlayer player) {
+-        if (player.level().getBlockEntity(this.blockPos) instanceof MobJarTile jar) {
+-            if (jar.getEntity() instanceof SpiritEntity spirit) {
+-                spirit.setFilterBlacklist(this.isBlacklistFilter);
+-            }
+-        }
++        // Occultism 26.4 uses filter items rather than a per-spirit blacklist toggle.
+     }
+ 
+ 
+diff --git a/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/SpiritJarBehaviour.java b/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/SpiritJarBehaviour.java
+index 1b452e6..e568a82 100644
+--- a/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/SpiritJarBehaviour.java
++++ b/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/SpiritJarBehaviour.java
+@@ -25,7 +25,9 @@ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.phys.AABB;
+ import net.minecraft.world.phys.BlockHitResult;
+-import net.neoforged.neoforge.items.ItemHandlerHelper;
++import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
++import net.neoforged.neoforge.transfer.item.ItemResource;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
+ import org.apache.commons.lang3.StringUtils;
+ 
+ import java.util.List;
+@@ -36,7 +38,7 @@ public class SpiritJarBehaviour<T extends SpiritEntity> extends JarBehavior<T> {
+ 
+     @Override
+     public void use(BlockState state, Level world, BlockPos pos, Player player, InteractionHand handIn, BlockHitResult hit, MobJarTile tile) {
+-        if (world.isClientSide) return;
++        if (world.isClientSide()) return;
+         ItemStack heldStack = player.getItemInHand(handIn);
+         SpiritEntity spirit = entityFromJar(tile);
+         if (player.isSecondaryUseActive() && heldStack.isEmpty()) {
+@@ -45,10 +47,12 @@ public class SpiritJarBehaviour<T extends SpiritEntity> extends JarBehavior<T> {
+         }
+ 
+         if (canAcceptItemStack(spirit, heldStack)) {
+-            ItemStack duplicate = heldStack.copy();
+-            if (ItemHandlerHelper.insertItemStacked(spirit.inventory, duplicate, true).getCount() < duplicate.getCount()) {
+-                ItemStack remaining = ItemHandlerHelper.insertItemStacked(spirit.inventory, duplicate, false);
+-                heldStack.setCount(remaining.getCount());
++            try (var tx = Transaction.openRoot()) {
++                int inserted = ResourceHandlerUtil.insertStacking(spirit.inventory, ItemResource.of(heldStack), heldStack.getCount(), tx);
++                if (inserted > 0) {
++                    tx.commit();
++                    heldStack.shrink(inserted);
++                }
+             }
+         }
+ 
+@@ -57,7 +61,7 @@ public class SpiritJarBehaviour<T extends SpiritEntity> extends JarBehavior<T> {
+     @Override
+     public void tick(MobJarTile tile) {
+         Level level = tile.getLevel();
+-        if (level.isClientSide) return;
++        if (level.isClientSide()) return;
+         SpiritEntity spirit = entityFromJar(tile);
+         if (!spirit.isInitialized()) spirit.init();
+ 
+@@ -67,10 +71,13 @@ public class SpiritJarBehaviour<T extends SpiritEntity> extends JarBehavior<T> {
+             if (!itemEntities.isEmpty()) {
+                 ItemEntity itemEntity = itemEntities.stream().filter(item -> OccultismAPI.get().canPickupItem(spirit, item).orElse(false)).findFirst().orElse(null);
+                 if (itemEntity != null) {
+-                    ItemStack duplicate = itemEntity.getItem().copy();
+-                    if (ItemHandlerHelper.insertItemStacked(spirit.inventory, duplicate, true).getCount() < duplicate.getCount()) {
+-                        ItemStack remaining = ItemHandlerHelper.insertItemStacked(spirit.inventory, duplicate, false);
+-                        itemEntity.getItem().setCount(remaining.getCount());
++                    ItemStack itemStack = itemEntity.getItem();
++                    try (var tx = Transaction.openRoot()) {
++                        int inserted = ResourceHandlerUtil.insertStacking(spirit.inventory, ItemResource.of(itemStack), itemStack.getCount(), tx);
++                        if (inserted > 0) {
++                            tx.commit();
++                            itemStack.shrink(inserted);
++                        }
+                     }
+                 }
+             }
+@@ -121,12 +128,12 @@ public class SpiritJarBehaviour<T extends SpiritEntity> extends JarBehavior<T> {
+ 
+         SpiritJob currentJob = spirit.getJob().orElse(null);
+         if (currentJob instanceof MenuProvider jobMenuProvider)
+-            menuProvider = new SpiritMenuWrapper<>(jobMenuProvider, spirit);
++            menuProvider = new SpiritMenuWrapper<>(jobMenuProvider, spirit, tile.getBlockPos());
+         else
+-            menuProvider = new SpiritMenuWrapper<>(spirit, spirit);
++            menuProvider = new SpiritMenuWrapper<>(spirit, spirit, tile.getBlockPos());
+ 
+         if (playerEntity instanceof ServerPlayer serverPlayer) {
+-            serverPlayer.openMenu(menuProvider, buf -> buf.writeBlockPos(tile.getBlockPos()));
++            serverPlayer.openMenu(menuProvider);
+         }
+     }
+ 
+diff --git a/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/SpiritMenuWrapper.java b/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/SpiritMenuWrapper.java
+index 2850517..19fcacd 100644
+--- a/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/SpiritMenuWrapper.java
++++ b/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/SpiritMenuWrapper.java
+@@ -5,23 +5,33 @@ import com.klikli_dev.occultism.common.container.spirit.SpiritTransporterContain
+ import com.klikli_dev.occultism.common.entity.job.SpiritJob;
+ import com.klikli_dev.occultism.common.entity.spirit.SpiritEntity;
+ import com.mystchonky.arsocultas.init.MenuTypeRegistrar;
++import net.minecraft.core.BlockPos;
++import net.minecraft.network.RegistryFriendlyByteBuf;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.MenuProvider;
+ import net.minecraft.world.entity.player.Inventory;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.inventory.AbstractContainerMenu;
+ import net.minecraft.world.inventory.MenuType;
++import net.neoforged.neoforge.common.extensions.IMenuProviderExtension;
+ import org.jetbrains.annotations.NotNull;
+ import org.jetbrains.annotations.Nullable;
+ 
+-public class SpiritMenuWrapper<T extends MenuProvider> implements MenuProvider {
++public class SpiritMenuWrapper<T extends MenuProvider> implements MenuProvider, IMenuProviderExtension {
+ 
+     private final T menuProvider;
+     private final SpiritEntity spirit;
++    private final BlockPos jarPos;
+ 
+-    public SpiritMenuWrapper(T menuProvider, SpiritEntity spirit) {
++    public SpiritMenuWrapper(T menuProvider, SpiritEntity spirit, BlockPos jarPos) {
+         this.menuProvider = menuProvider;
+         this.spirit = spirit;
++        this.jarPos = jarPos;
++    }
++
++    @Override
++    public void writeClientSideData(AbstractContainerMenu menu, RegistryFriendlyByteBuf buffer) {
++        buffer.writeBlockPos(jarPos);
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/SpiritScreenWrapper.java b/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/SpiritScreenWrapper.java
+index ad45f41..0e80a45 100644
+--- a/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/SpiritScreenWrapper.java
++++ b/src/main/java/com/mystchonky/arsocultas/content/spirit_jar/SpiritScreenWrapper.java
+@@ -2,7 +2,6 @@ package com.mystchonky.arsocultas.content.spirit_jar;
+ 
+ import com.klikli_dev.occultism.client.gui.spirit.SpiritTransporterGui;
+ import com.klikli_dev.occultism.common.container.spirit.SpiritTransporterContainer;
+-import com.mystchonky.arsocultas.foundation.network.Network;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.entity.player.Inventory;
+ 
+@@ -10,12 +9,6 @@ public class SpiritScreenWrapper {
+     public static SpiritTransporterGui wrapTransporterGui(SpiritTransporterContainer container,
+                                                           Inventory playerInventory,
+                                                           Component titleIn) {
+-        return new SpiritTransporterGui(container, playerInventory, titleIn) {
+-            @Override
+-            public void setIsBlacklist(boolean isBlacklist) {
+-                super.setIsBlacklist(isBlacklist);
+-                Network.sendToServer(new MessageSpiritSetFilter(isBlacklist, spirit.getEntity().blockPosition()));
+-            }
+-        };
++        return new SpiritTransporterGui(container, playerInventory, titleIn);
+     }
+ }
+diff --git a/src/main/java/com/mystchonky/arsocultas/data/BlockLootProvider.java b/src/main/java/com/mystchonky/arsocultas/data/BlockLootProvider.java
+index 23cfb64..acb31a2 100644
+--- a/src/main/java/com/mystchonky/arsocultas/data/BlockLootProvider.java
++++ b/src/main/java/com/mystchonky/arsocultas/data/BlockLootProvider.java
+@@ -1,8 +1,8 @@
+ package com.mystchonky.arsocultas.data;
+ 
+ import com.mystchonky.arsocultas.init.BlockRegistrar;
+-import net.minecraft.core.HolderLookup;
+ import net.minecraft.data.loot.BlockLootSubProvider;
++import net.minecraft.data.loot.LootTableSubProvider;
+ import net.minecraft.world.flag.FeatureFlags;
+ import net.minecraft.world.level.block.Block;
+ 
+@@ -11,8 +11,8 @@ import java.util.Set;
+ 
+ public class BlockLootProvider extends BlockLootSubProvider {
+ 
+-    protected BlockLootProvider(HolderLookup.Provider provider) {
+-        super(Set.of(), FeatureFlags.DEFAULT_FLAGS, provider);
++    protected BlockLootProvider(LootTableSubProvider.Context context) {
++        super(Set.of(), FeatureFlags.DEFAULT_FLAGS, context);
+     }
+ 
+     @Override
+@@ -24,5 +24,4 @@ public class BlockLootProvider extends BlockLootSubProvider {
+     protected void generate() {
+         dropSelf(BlockRegistrar.ALTAR.get());
+     }
+-
+ }
+diff --git a/src/main/java/com/mystchonky/arsocultas/data/BlockTagsProvider.java b/src/main/java/com/mystchonky/arsocultas/data/BlockTagsProvider.java
+index 6f641e9..51ad636 100644
+--- a/src/main/java/com/mystchonky/arsocultas/data/BlockTagsProvider.java
++++ b/src/main/java/com/mystchonky/arsocultas/data/BlockTagsProvider.java
+@@ -1,6 +1,5 @@
+ package com.mystchonky.arsocultas.data;
+ 
+-import com.mystchonky.arsocultas.ArsOcultas;
+ import com.mystchonky.arsocultas.init.BlockRegistrar;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.data.PackOutput;
+@@ -11,16 +10,15 @@ import java.util.concurrent.CompletableFuture;
+ public class BlockTagsProvider extends net.neoforged.neoforge.common.data.BlockTagsProvider {
+ 
+     public BlockTagsProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> lookupProvider) {
+-        super(output, lookupProvider, ArsOcultas.MODID, null);
++        super(output, lookupProvider);
+     }
+ 
+     @Override
+     protected void addTags(HolderLookup.Provider provider) {
+         tag(BlockTags.MINEABLE_WITH_PICKAXE)
+-                .add(BlockRegistrar.ALTAR.get());
++                .add(BlockRegistrar.ALTAR.key());
+ 
+         tag(BlockTags.NEEDS_IRON_TOOL)
+-                .add(BlockRegistrar.ALTAR.get());
+-
++                .add(BlockRegistrar.ALTAR.key());
+     }
+ }
+diff --git a/src/main/java/com/mystchonky/arsocultas/data/DataProvider.java b/src/main/java/com/mystchonky/arsocultas/data/DataProvider.java
+index 529fb89..b0311c9 100644
+--- a/src/main/java/com/mystchonky/arsocultas/data/DataProvider.java
++++ b/src/main/java/com/mystchonky/arsocultas/data/DataProvider.java
+@@ -2,7 +2,6 @@ package com.mystchonky.arsocultas.data;
+ 
+ import com.mystchonky.arsocultas.ArsOcultas;
+ import com.mystchonky.arsocultas.data.client.BlockStateProvider;
+-import com.mystchonky.arsocultas.data.client.ItemModelProvider;
+ import com.mystchonky.arsocultas.data.recipe.EnchantingAppProvider;
+ import com.mystchonky.arsocultas.data.recipe.ImbuementProvider;
+ import net.minecraft.data.loot.LootTableProvider;
+@@ -10,33 +9,34 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.neoforge.data.event.GatherDataEvent;
+-
+-import java.util.List;
+-import java.util.Set;
++import net.neoforged.neoforge.data.event.GatherDataRegistryEntriesEvent;
+ 
+ @EventBusSubscriber(modid = ArsOcultas.MODID)
+ public class DataProvider {
+     public static String root = ArsOcultas.MODID;
+ 
+     @SubscribeEvent
+-    public static void gatherData(GatherDataEvent event) {
+-        var generator = event.getGenerator();
+-        var output = generator.getPackOutput();
+-        var helper = event.getExistingFileHelper();
+-        var provider = event.getLookupProvider();
+-
+-        //common
+-        event.createBlockAndItemTags(BlockTagsProvider::new, ItemTagsProvider::new);
+-        generator.addProvider(event.includeServer(), new ImbuementProvider(event.getLookupProvider(), generator));
+-        generator.addProvider(event.includeServer(), new EnchantingAppProvider(generator));
+-        generator.addProvider(event.includeServer(), new LootTableProvider(output, Set.of(),
+-                List.of(new LootTableProvider.SubProviderEntry(BlockLootProvider::new, LootContextParamSets.BLOCK)), provider));
++    public static void gatherRegistryEntries(GatherDataRegistryEntriesEvent event) {
++        event.lootTable(new LootTableProvider.SubProviderEntry(BlockLootProvider::new, LootContextParamSets.BLOCK));
++    }
+ 
+-        // client
+-        generator.addProvider(event.includeClient(), new BlockStateProvider(output, helper));
+-        generator.addProvider(event.includeClient(), new LanguageProvider(output, "en_us"));
+-        generator.addProvider(event.includeClient(), new ItemModelProvider(output, helper));
+-//        generator.addProvider(event.includeClient(), new BookProvider(generator, provider));
++    @SubscribeEvent
++    public static void gatherClientData(GatherDataEvent.Client event) {
++        var registries = event.registries();
++        event.addProvider(output -> new BlockTagsProvider(output, registries));
++        event.addProvider(output -> new ItemTagsProvider(output, registries));
++        event.addProvider(output -> new ImbuementProvider(registries, output));
++        event.addProvider(EnchantingAppProvider::new);
++        event.addProvider(BlockStateProvider::new);
++        event.addProvider(output -> new LanguageProvider(output, "en_us"));
+     }
+ 
++    @SubscribeEvent
++    public static void gatherServerData(GatherDataEvent.Server event) {
++        var registries = event.registries();
++        event.addProvider(output -> new BlockTagsProvider(output, registries));
++        event.addProvider(output -> new ItemTagsProvider(output, registries));
++        event.addProvider(output -> new ImbuementProvider(registries, output));
++        event.addProvider(EnchantingAppProvider::new);
++    }
+ }
+diff --git a/src/main/java/com/mystchonky/arsocultas/data/ItemTagsProvider.java b/src/main/java/com/mystchonky/arsocultas/data/ItemTagsProvider.java
+index c72193c..c1cce58 100644
+--- a/src/main/java/com/mystchonky/arsocultas/data/ItemTagsProvider.java
++++ b/src/main/java/com/mystchonky/arsocultas/data/ItemTagsProvider.java
+@@ -2,17 +2,15 @@ package com.mystchonky.arsocultas.data;
+ 
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.data.PackOutput;
+-import net.minecraft.world.level.block.Block;
+ 
+ import java.util.concurrent.CompletableFuture;
+ 
+-public class ItemTagsProvider extends net.minecraft.data.tags.ItemTagsProvider {
+-    public ItemTagsProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> lookupProvider, CompletableFuture<TagLookup<Block>> blockTags) {
+-        super(output, lookupProvider, blockTags);
++public class ItemTagsProvider extends net.neoforged.neoforge.common.data.ItemTagsProvider {
++    public ItemTagsProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> lookupProvider) {
++        super(output, lookupProvider);
+     }
+ 
+     @Override
+     protected void addTags(HolderLookup.Provider provider) {
+-
+     }
+ }
+diff --git a/src/main/java/com/mystchonky/arsocultas/data/LanguageProvider.java b/src/main/java/com/mystchonky/arsocultas/data/LanguageProvider.java
+index f619125..044b454 100644
+--- a/src/main/java/com/mystchonky/arsocultas/data/LanguageProvider.java
++++ b/src/main/java/com/mystchonky/arsocultas/data/LanguageProvider.java
+@@ -8,7 +8,7 @@ import net.minecraft.data.PackOutput;
+ 
+ public class LanguageProvider extends net.neoforged.neoforge.common.data.LanguageProvider {
+     public LanguageProvider(PackOutput output, String locale) {
+-        super(output, ArsOcultas.MODID, locale);
++        super(output, locale);
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/mystchonky/arsocultas/data/client/BlockStateProvider.java b/src/main/java/com/mystchonky/arsocultas/data/client/BlockStateProvider.java
+index 996559b..876eb4e 100644
+--- a/src/main/java/com/mystchonky/arsocultas/data/client/BlockStateProvider.java
++++ b/src/main/java/com/mystchonky/arsocultas/data/client/BlockStateProvider.java
+@@ -1,23 +1,35 @@
+ package com.mystchonky.arsocultas.data.client;
+ 
+-
+-import com.mystchonky.arsocultas.ArsOcultas;
+ import com.mystchonky.arsocultas.init.BlockRegistrar;
++import net.minecraft.client.data.models.BlockModelGenerators;
++import net.minecraft.client.data.models.ItemModelGenerators;
++import net.minecraft.client.data.models.ModelProvider;
++import net.minecraft.client.data.models.model.TexturedModel;
++import net.minecraft.core.Holder;
+ import net.minecraft.data.PackOutput;
+-import net.neoforged.neoforge.common.data.ExistingFileHelper;
++import net.minecraft.world.item.Item;
++import net.minecraft.world.level.block.Block;
++
++import java.util.stream.Stream;
+ 
+-public class BlockStateProvider extends net.neoforged.neoforge.client.model.generators.BlockStateProvider {
++public class BlockStateProvider extends ModelProvider {
+ 
+-    public BlockStateProvider(PackOutput output, ExistingFileHelper exFileHelper) {
+-        super(output, ArsOcultas.MODID, exFileHelper);
++    public BlockStateProvider(PackOutput output) {
++        super(output);
+     }
+ 
+     @Override
+-    protected void registerStatesAndModels() {
++    protected void registerModels(BlockModelGenerators blockModels, ItemModelGenerators itemModels) {
++        blockModels.createTrivialBlock(BlockRegistrar.ALTAR.get(), TexturedModel.ORIENTABLE_ONLY_TOP);
++    }
+ 
+-        simpleBlock(BlockRegistrar.ALTAR.get(),
+-                models().cubeTop(BlockRegistrar.ALTAR.getRegisteredName(),
+-                        ArsOcultas.prefix("block/altar_side"),
+-                        ArsOcultas.prefix("block/altar_top")));
++    @Override
++    protected Stream<? extends Holder<Block>> getKnownBlocks() {
++        return Stream.of(BlockRegistrar.ALTAR);
++    }
++
++    @Override
++    protected Stream<? extends Holder<Item>> getKnownItems() {
++        return Stream.of(BlockRegistrar.ALTAR.asItem().builtInRegistryHolder());
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/java/com/mystchonky/arsocultas/data/client/BookProvider.java b/src/main/java/com/mystchonky/arsocultas/data/client/BookProvider.java
+index e73501b..2744cb2 100644
+--- a/src/main/java/com/mystchonky/arsocultas/data/client/BookProvider.java
++++ b/src/main/java/com/mystchonky/arsocultas/data/client/BookProvider.java
+@@ -1,25 +1,19 @@
+ package com.mystchonky.arsocultas.data.client;
+ 
+-import com.hollingsworth.arsnouveau.common.datagen.PatchouliProvider;
+-import com.hollingsworth.arsnouveau.common.datagen.patchouli.ApparatusPage;
+-import com.hollingsworth.arsnouveau.common.datagen.patchouli.PatchouliBuilder;
+-import com.klikli_dev.occultism.registry.OccultismItems;
++import com.hollingsworth.arsnouveau.common.datagen.DocProvider;
+ import net.minecraft.core.HolderLookup;
+-import net.minecraft.data.DataGenerator;
++import net.minecraft.data.CachedOutput;
++import net.minecraft.data.PackOutput;
+ 
+ import java.util.concurrent.CompletableFuture;
+ 
+-public class BookProvider extends PatchouliProvider {
+-    public BookProvider(DataGenerator generatorIn, CompletableFuture<HolderLookup.Provider> registries) {
+-        super(generatorIn, registries);
++public class BookProvider extends DocProvider {
++    public BookProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries) {
++        super(output, registries);
+     }
+ 
+     @Override
+-    public void addEntries() {
+-
+-        addPage(new PatchouliBuilder(RESOURCES, OccultismItems.SPIRIT_ATTUNED_GEM)
+-                        .withTextPage("Alternate recipe when diamonds are scarce.")
+-                        .withPage(new ApparatusPage(OccultismItems.SPIRIT_ATTUNED_GEM)),
+-                getPath(RESOURCES, "spirit_attuned_gem"));
++    public void collectJsons(CachedOutput output) {
++        // Documentation entries are registered programmatically in DocumentationHandler.
+     }
+ }
+diff --git a/src/main/java/com/mystchonky/arsocultas/data/client/ItemModelProvider.java b/src/main/java/com/mystchonky/arsocultas/data/client/ItemModelProvider.java
+index 15c75cf..0328013 100644
+--- a/src/main/java/com/mystchonky/arsocultas/data/client/ItemModelProvider.java
++++ b/src/main/java/com/mystchonky/arsocultas/data/client/ItemModelProvider.java
+@@ -1,18 +1,17 @@
+ package com.mystchonky.arsocultas.data.client;
+ 
+-import com.mystchonky.arsocultas.ArsOcultas;
+-import com.mystchonky.arsocultas.init.BlockRegistrar;
++import net.minecraft.client.data.models.BlockModelGenerators;
++import net.minecraft.client.data.models.ItemModelGenerators;
++import net.minecraft.client.data.models.ModelProvider;
+ import net.minecraft.data.PackOutput;
+-import net.neoforged.neoforge.common.data.ExistingFileHelper;
+ 
+-public class ItemModelProvider extends net.neoforged.neoforge.client.model.generators.ItemModelProvider {
+-    public ItemModelProvider(PackOutput output, ExistingFileHelper existingFileHelper) {
+-        super(output, ArsOcultas.MODID, existingFileHelper);
++public class ItemModelProvider extends ModelProvider {
++    public ItemModelProvider(PackOutput output) {
++        super(output);
+     }
+ 
+     @Override
+-    protected void registerModels() {
+-        simpleBlockItem(BlockRegistrar.ALTAR.get());
++    protected void registerModels(BlockModelGenerators blockModels, ItemModelGenerators itemModels) {
++        // Altar item model is generated alongside BlockStateProvider.
+     }
+-
+ }
+diff --git a/src/main/java/com/mystchonky/arsocultas/data/recipe/EnchantingAppProvider.java b/src/main/java/com/mystchonky/arsocultas/data/recipe/EnchantingAppProvider.java
+index d8c3d7d..f7f1b49 100644
+--- a/src/main/java/com/mystchonky/arsocultas/data/recipe/EnchantingAppProvider.java
++++ b/src/main/java/com/mystchonky/arsocultas/data/recipe/EnchantingAppProvider.java
+@@ -11,14 +11,14 @@ import com.klikli_dev.occultism.registry.OccultismItems;
+ import com.mystchonky.arsocultas.data.DataProvider;
+ import com.mystchonky.arsocultas.init.BlockRegistrar;
+ import net.minecraft.data.CachedOutput;
+-import net.minecraft.data.DataGenerator;
++import net.minecraft.data.PackOutput;
+ 
+ import java.nio.file.Path;
+ 
+ public class EnchantingAppProvider extends ApparatusRecipeProvider {
+ 
+-    public EnchantingAppProvider(DataGenerator generatorIn) {
+-        super(generatorIn);
++    public EnchantingAppProvider(PackOutput output) {
++        super(output);
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/mystchonky/arsocultas/data/recipe/ImbuementProvider.java b/src/main/java/com/mystchonky/arsocultas/data/recipe/ImbuementProvider.java
+index 03d8fcc..19ef2df 100644
+--- a/src/main/java/com/mystchonky/arsocultas/data/recipe/ImbuementProvider.java
++++ b/src/main/java/com/mystchonky/arsocultas/data/recipe/ImbuementProvider.java
+@@ -7,7 +7,7 @@ import com.klikli_dev.occultism.registry.OccultismItems;
+ import com.mystchonky.arsocultas.data.DataProvider;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.data.CachedOutput;
+-import net.minecraft.data.DataGenerator;
++import net.minecraft.data.PackOutput;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.Items;
+ import net.minecraft.world.item.crafting.Ingredient;
+@@ -21,8 +21,8 @@ public class ImbuementProvider extends ImbuementRecipeProvider {
+ 
+     private final CompletableFuture<HolderLookup.Provider> lookupProvider;
+ 
+-    public ImbuementProvider(CompletableFuture<HolderLookup.Provider> lookupProvider, DataGenerator generatorIn) {
+-        super(generatorIn);
++    public ImbuementProvider(CompletableFuture<HolderLookup.Provider> lookupProvider, PackOutput packOutput) {
++        super(packOutput);
+         this.lookupProvider = lookupProvider;
+     }
+ 
+@@ -33,7 +33,7 @@ public class ImbuementProvider extends ImbuementRecipeProvider {
+         return lookupProvider.thenCompose((registry) -> {
+             for (ImbuementRecipe g : recipes) {
+                 Path path = getRecipePath(output, g.id.getPath());
+-                futures.add(net.minecraft.data.DataProvider.saveStable(pOutput, registry, ImbuementRecipe.CODEC, g, path));
++                futures.add(net.minecraft.data.DataProvider.saveStable(pOutput, registry, ImbuementRecipe.Serializer.CODEC.codec(), g, path));
+             }
+             return CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
+         });
+diff --git a/src/main/java/com/mystchonky/arsocultas/foundation/network/Network.java b/src/main/java/com/mystchonky/arsocultas/foundation/network/Network.java
+index b6c42ad..24b1ea7 100644
+--- a/src/main/java/com/mystchonky/arsocultas/foundation/network/Network.java
++++ b/src/main/java/com/mystchonky/arsocultas/foundation/network/Network.java
+@@ -3,6 +3,7 @@ package com.mystchonky.arsocultas.foundation.network;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.entity.Entity;
++import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+ import net.neoforged.neoforge.network.PacketDistributor;
+ 
+ 
+@@ -13,7 +14,7 @@ public class Network {
+     }
+ 
+     public static <T extends Message> void sendToServer(T message) {
+-        PacketDistributor.sendToServer(message);
++        ClientPacketDistributor.sendToServer(message);
+     }
+ 
+     public static <T extends Message> void sendToTracking(Entity entity, T message) {
+diff --git a/src/main/java/com/mystchonky/arsocultas/init/ArsOcultasClient.java b/src/main/java/com/mystchonky/arsocultas/init/ArsOcultasClient.java
+new file mode 100644
+index 0000000..2008972
+--- /dev/null
++++ b/src/main/java/com/mystchonky/arsocultas/init/ArsOcultasClient.java
+@@ -0,0 +1,53 @@
++package com.mystchonky.arsocultas.init;
++
++import com.hollingsworth.arsnouveau.common.items.MobJarItem;
++import com.klikli_dev.occultism.Occultism;
++import com.klikli_dev.occultism.client.gui.spirit.SpiritGui;
++import com.klikli_dev.occultism.common.container.spirit.SpiritContainer;
++import com.klikli_dev.occultism.common.entity.spirit.SpiritEntity;
++import com.mystchonky.arsocultas.ArsOcultas;
++import com.mystchonky.arsocultas.content.altar.AltarScreen;
++import com.mystchonky.arsocultas.content.spirit_jar.SpiritScreenWrapper;
++import net.minecraft.ChatFormatting;
++import net.minecraft.client.resources.language.I18n;
++import net.minecraft.network.chat.Component;
++import net.neoforged.api.distmarker.Dist;
++import net.neoforged.bus.api.IEventBus;
++import net.neoforged.fml.common.Mod;
++import net.neoforged.neoforge.client.registries.DependentDeferredRegister;
++import net.neoforged.neoforge.common.NeoForge;
++import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
++import org.apache.commons.lang3.StringUtils;
++
++@Mod(value = ArsOcultas.MODID, dist = Dist.CLIENT)
++public class ArsOcultasClient {
++    private static final String TRANSLATION_KEY_BASE = "gui." + Occultism.MODID + ".spirit";
++
++    public static final DependentDeferredRegister.MenuScreen MENU_SCREENS =
++            DependentDeferredRegister.createMenuScreens(ArsOcultas.MODID);
++
++    static {
++        MENU_SCREENS.registerScreen(MenuTypeRegistrar.SPIRIT_WRAPPER, SpiritGui<SpiritContainer>::new);
++        MENU_SCREENS.registerScreen(MenuTypeRegistrar.SPIRIT_TRANSPORT_WRAPPER, SpiritScreenWrapper::wrapTransporterGui);
++        MENU_SCREENS.registerScreen(MenuTypeRegistrar.ALTAR, AltarScreen::new);
++    }
++
++    public ArsOcultasClient(IEventBus modEventBus) {
++        MENU_SCREENS.register(modEventBus);
++        NeoForge.EVENT_BUS.addListener(ArsOcultasClient::itemTooltips);
++    }
++
++    private static void itemTooltips(ItemTooltipEvent event) {
++        var stack = event.getItemStack();
++        var tooltips = event.getToolTip();
++        var level = event.getContext().level();
++        if (level != null && MobJarItem.fromItem(stack, level) instanceof SpiritEntity spirit) {
++            var job = spirit.getJobID();
++            if (!StringUtils.isBlank(job)) {
++                job = job.replace(":", ".");
++                String jobText = I18n.get(TRANSLATION_KEY_BASE + ".job", I18n.get("job." + job));
++                tooltips.add(Component.translatable(jobText).withStyle(ChatFormatting.GOLD));
++            }
++        }
++    }
++}
+diff --git a/src/main/java/com/mystchonky/arsocultas/init/BlockEntityRegistrar.java b/src/main/java/com/mystchonky/arsocultas/init/BlockEntityRegistrar.java
+index 8727ae4..fea6bf6 100644
+--- a/src/main/java/com/mystchonky/arsocultas/init/BlockEntityRegistrar.java
++++ b/src/main/java/com/mystchonky/arsocultas/init/BlockEntityRegistrar.java
+@@ -7,6 +7,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+ 
++import java.util.Set;
+ import java.util.function.Supplier;
+ 
+ public class BlockEntityRegistrar {
+@@ -15,10 +16,10 @@ public class BlockEntityRegistrar {
+ 
+     public static final Supplier<BlockEntityType<AltarBlockEntity>> ALTAR = BLOCK_ENTITY_TYPES.register(
+             "altar",
+-            () -> BlockEntityType.Builder.of(
++            () -> new BlockEntityType<>(
+                     AltarBlockEntity::new,
+-                    BlockRegistrar.ALTAR.get()
+-            ).build(null)
++                    Set.of(BlockRegistrar.ALTAR.get())
++            )
+     );
+ 
+     public static void register(IEventBus bus) {
+diff --git a/src/main/java/com/mystchonky/arsocultas/init/BlockRegistrar.java b/src/main/java/com/mystchonky/arsocultas/init/BlockRegistrar.java
+index b79b72f..04de9ad 100644
+--- a/src/main/java/com/mystchonky/arsocultas/init/BlockRegistrar.java
++++ b/src/main/java/com/mystchonky/arsocultas/init/BlockRegistrar.java
+@@ -14,7 +14,7 @@ public class BlockRegistrar {
+     private static final DeferredRegister.Items BLOCK_ITEMS = DeferredRegister.createItems(ArsOcultas.MODID);
+ 
+     public static final DeferredBlock<AltarBlock> ALTAR = BLOCKS.registerBlock("altar",
+-            AltarBlock::new, BlockBehaviour.Properties.of()
++            AltarBlock::new
+     );
+     private static final DeferredItem<BlockItem> ALTAR_ITEM = BLOCK_ITEMS.registerSimpleBlockItem(ALTAR);
+ 
+diff --git a/src/main/java/com/mystchonky/arsocultas/init/MenuTypeRegistrar.java b/src/main/java/com/mystchonky/arsocultas/init/MenuTypeRegistrar.java
+index 63ac11d..8a0bb1c 100644
+--- a/src/main/java/com/mystchonky/arsocultas/init/MenuTypeRegistrar.java
++++ b/src/main/java/com/mystchonky/arsocultas/init/MenuTypeRegistrar.java
+@@ -8,37 +8,35 @@ import com.mystchonky.arsocultas.ArsOcultas;
+ import com.mystchonky.arsocultas.content.altar.AltarBlockEntity;
+ import com.mystchonky.arsocultas.content.altar.AltarMenu;
+ import com.mystchonky.arsocultas.content.spirit_jar.SpiritMenuWrapper;
+-import net.minecraft.client.Minecraft;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.world.inventory.MenuType;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
++import net.neoforged.neoforge.registries.DeferredHolder;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+ 
+-import java.util.function.Supplier;
+-
+ public class MenuTypeRegistrar {
+     public static final DeferredRegister<MenuType<?>> MENU_TYPES = DeferredRegister.create(Registries.MENU, ArsOcultas.MODID);
+ 
+-    public static final Supplier<MenuType<SpiritContainer>> SPIRIT_WRAPPER = MENU_TYPES.register("spirit_wrapper",
++    public static final DeferredHolder<MenuType<?>, MenuType<SpiritContainer>> SPIRIT_WRAPPER = MENU_TYPES.register("spirit_wrapper",
+             () -> IMenuTypeExtension
+                     .create((windowId, inv, data) -> {
+                         var blockPos = data.readBlockPos();
+-                        var tile = (MobJarTile) Minecraft.getInstance().level.getBlockEntity(blockPos);
++                        var tile = (MobJarTile) inv.player.level().getBlockEntity(blockPos);
+                         return SpiritMenuWrapper.wrappedSpirit(windowId, inv, (SpiritEntity) tile.getEntity());
+                     }));
+ 
+ 
+-    public static final Supplier<MenuType<SpiritTransporterContainer>> SPIRIT_TRANSPORT_WRAPPER =
++    public static final DeferredHolder<MenuType<?>, MenuType<SpiritTransporterContainer>> SPIRIT_TRANSPORT_WRAPPER =
+             MENU_TYPES.register("spirit_transport_wrapper",
+                     () -> IMenuTypeExtension
+                             .create((windowId, inv, data) -> {
+                                 var blockPos = data.readBlockPos();
+-                                var tile = (MobJarTile) Minecraft.getInstance().level.getBlockEntity(blockPos);
++                                var tile = (MobJarTile) inv.player.level().getBlockEntity(blockPos);
+                                 return SpiritMenuWrapper.wrappedSpiritTransporter(windowId, inv, (SpiritEntity) tile.getEntity());
+                             }));
+ 
+-    public static final Supplier<MenuType<AltarMenu>> ALTAR =
++    public static final DeferredHolder<MenuType<?>, MenuType<AltarMenu>> ALTAR =
+             MENU_TYPES.register("altar", () -> IMenuTypeExtension.create((windowId, inv, data) -> {
+                 var blockPos = data.readBlockPos();
+                 var blockEntity = (AltarBlockEntity) inv.player.level().getBlockEntity(blockPos);
+diff --git a/src/main/java/com/mystchonky/arsocultas/init/RegisterEvents.java b/src/main/java/com/mystchonky/arsocultas/init/RegisterEvents.java
+index de95400..f50a619 100644
+--- a/src/main/java/com/mystchonky/arsocultas/init/RegisterEvents.java
++++ b/src/main/java/com/mystchonky/arsocultas/init/RegisterEvents.java
+@@ -1,19 +1,14 @@
+ package com.mystchonky.arsocultas.init;
+ 
+ import com.hollingsworth.arsnouveau.setup.registry.BlockRegistry;
+-import com.klikli_dev.occultism.client.gui.spirit.SpiritGui;
+-import com.klikli_dev.occultism.common.container.spirit.SpiritContainer;
+ import com.klikli_dev.occultism.common.entity.spirit.SpiritEntity;
+ import com.mystchonky.arsocultas.ArsOcultas;
+-import com.mystchonky.arsocultas.content.altar.AltarScreen;
+ import com.mystchonky.arsocultas.content.spirit_jar.MessageSpiritSetFilter;
+-import com.mystchonky.arsocultas.content.spirit_jar.SpiritScreenWrapper;
+ import com.mystchonky.arsocultas.foundation.network.MessageHandler;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+ 
+ @EventBusSubscriber(modid = ArsOcultas.MODID)
+@@ -22,29 +17,22 @@ public class RegisterEvents {
+     @SubscribeEvent
+     public static void attachItemCapability(RegisterCapabilitiesEvent event) {
+         event.registerBlockEntity(
+-                Capabilities.ItemHandler.BLOCK,
++                Capabilities.Item.BLOCK,
+                 BlockRegistry.MOB_JAR_TILE.get(),
+                 (blockEntity, side) -> {
+                     if (blockEntity.getEntity() instanceof SpiritEntity spiritEntity) {
+-                        return spiritEntity.getCapability(Capabilities.ItemHandler.ENTITY);
++                        return spiritEntity.getCapability(Capabilities.Item.ENTITY);
+                     }
+                     return null;
+                 }
+         );
+         event.registerBlockEntity(
+-                Capabilities.ItemHandler.BLOCK,
++                Capabilities.Item.BLOCK,
+                 BlockEntityRegistrar.ALTAR.get(),
+                 (blockEntity, side) -> blockEntity.getItemHandler()
+         );
+     }
+ 
+-    @SubscribeEvent
+-    public static void registerScreens(RegisterMenuScreensEvent event) {
+-        event.register(MenuTypeRegistrar.SPIRIT_WRAPPER.get(), SpiritGui<SpiritContainer>::new);
+-        event.register(MenuTypeRegistrar.SPIRIT_TRANSPORT_WRAPPER.get(), SpiritScreenWrapper::wrapTransporterGui);
+-        event.register(MenuTypeRegistrar.ALTAR.get(), AltarScreen::new);
+-    }
+-
+     @SubscribeEvent
+     public static void registerMessages(RegisterPayloadHandlersEvent event) {
+         var registrar = event.registrar(ArsOcultas.MODID);
+diff --git a/src/main/java/com/mystchonky/arsocultas/init/Registrar.java b/src/main/java/com/mystchonky/arsocultas/init/Registrar.java
+index aa0bb2d..f5251a4 100644
+--- a/src/main/java/com/mystchonky/arsocultas/init/Registrar.java
++++ b/src/main/java/com/mystchonky/arsocultas/init/Registrar.java
+@@ -4,7 +4,7 @@ import com.hollingsworth.arsnouveau.ArsNouveau;
+ import com.klikli_dev.occultism.Occultism;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+@@ -37,7 +37,7 @@ public class Registrar {
+             event.accept(BlockRegistrar.ALTAR.get());
+         }
+ 
+-        if (event.getTabKey() == ResourceKey.create(Registries.CREATIVE_MODE_TAB, ResourceLocation.fromNamespaceAndPath(Occultism.MODID, "occultism"))) {
++        if (event.getTabKey() == ResourceKey.create(Registries.CREATIVE_MODE_TAB, Identifier.fromNamespaceAndPath(Occultism.MODID, "occultism"))) {
+             event.accept(BlockRegistrar.ALTAR.get());
+         }
+     }
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index 1bcc066..6f613b8 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -22,6 +22,13 @@ description = '''${mod_description}'''
+ 
+ # The coremods config file path is not configurable and is always loaded from META-INF/coremods.json
+ 
++[[dependencies.${mod_id}]]
++modId = "neoforge"
++type = "required"
++versionRange="${neo_version_range}"
++ordering="NONE"
++side="BOTH"
++
+ [[dependencies.${mod_id}]]
+ modId = "minecraft"
+ type = "required"
+diff --git a/src/main/resources/assets/ars_ocultas/items/altar.json b/src/main/resources/assets/ars_ocultas/items/altar.json
+new file mode 100644
+index 0000000..f4aafbe
+--- /dev/null
++++ b/src/main/resources/assets/ars_ocultas/items/altar.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "ars_ocultas:block/altar"
++  }
++}
+diff --git a/src/main/resources/data/ars_ocultas/recipe/craft_stabilizer_tier4.json b/src/main/resources/data/ars_ocultas/recipe/craft_stabilizer_tier4.json
+new file mode 100644
+index 0000000..135e0d7
+--- /dev/null
++++ b/src/main/resources/data/ars_ocultas/recipe/craft_stabilizer_tier4.json
+@@ -0,0 +1,22 @@
++{
++  "type": "occultism:ritual",
++  "ritual_type": "occultism:craft",
++  "activation_item": "occultism:book_of_binding_bound_marid",
++  "pentacle_id": "occultism:craft_marid",
++  "duration": 240,
++  "ritual_dummy": {
++    "id": "occultism:ritual_dummy/craft_stabilizer_tier4"
++  },
++  "ingredients": [
++    "occultism:storage_stabilizer_tier3",
++    "#c:storage_blocks/iesnium",
++    "minecraft:ender_eye",
++    "occultism:spirit_attuned_crystal",
++    "minecraft:end_rod",
++    "minecraft:shulker_shell",
++    "minecraft:dragon_breath"
++  ],
++  "result": {
++    "id": "occultism:storage_stabilizer_tier4"
++  }
++}

@@ -1,0 +1,856 @@
+diff --git a/build.gradle b/build.gradle
+index b5389fa..988bf93 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,16 +1,16 @@
+ plugins {
+     id 'java-library'
+     id 'maven-publish'
+-    id 'net.neoforged.gradle.userdev' version '7.1.39'
+-}
+-
+-tasks.named('wrapper', Wrapper).configure {
+-    distributionType = Wrapper.DistributionType.BIN
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ version = mod_version
+ group = mod_group_id
+ 
++sourceSets.main.java {
++    exclude 'com/axperty/storagedelight/datagen/**'
++}
++
+ sourceSets.main.resources {
+     srcDir('src/generated/resources')
+     exclude("**/*.bbmodel")
+@@ -18,9 +18,9 @@ sourceSets.main.resources {
+ }
+ 
+ repositories {
+-    maven {
+-        url "https://cursemaven.com"
+-    }
++    mavenLocal()
++    maven { url = "https://maven.blamejared.com/" }
++    maven { url = "https://dvs1.progwml6.com/files/maven/" }
+ }
+ 
+ base {
+@@ -29,40 +29,18 @@ base {
+ 
+ java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+-runs {
+-    configureEach {
+-        systemProperty 'forge.logging.markers', 'REGISTRIES'
+-        systemProperty 'forge.logging.console.level', 'debug'
+-        workingDirectory project.layout.projectDirectory.dir('run').dir(name)
+-        modSource project.sourceSets.main
+-    }
+-
+-    client {
+-        // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
+-        systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+-    }
+-
+-    server {
+-        systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+-        argument '--nogui'
+-    }
+-
+-    gameTestServer {
+-        systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+-    }
+-
+-    clientData {
+-        arguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
++neoForge {
++    version = project.neo_version
++    mods {
++        "${mod_id}" {
++            sourceSet(sourceSets.main)
++        }
+     }
+ }
+ 
+-configurations {
+-    runtimeClasspath.extendsFrom localRuntime
+-}
+-
+ dependencies {
+-    implementation "net.neoforged:neoforge:${neo_version}"
+-    implementation "curse.maven:jei-238222:9068073"
++    compileOnly "mezz.jei:jei-26.4-common-api:32.4.0.8"
++    compileOnly "mezz.jei:jei-26.4-neoforge-api:32.4.0.8"
+ }
+ 
+ tasks.withType(ProcessResources).configureEach {
+@@ -84,26 +62,7 @@ tasks.withType(ProcessResources).configureEach {
+     }
+ }
+ 
+-publishing {
+-    publications {
+-        register('mavenJava', MavenPublication) {
+-            from components.java
+-        }
+-    }
+-    repositories {
+-        maven {
+-            url "file://${project.projectDir}/repo"
+-        }
+-    }
+-}
+-
+ tasks.withType(JavaCompile).configureEach {
+     options.encoding = 'UTF-8'
++    options.getRelease().set(25)
+ }
+-
+-idea {
+-    module {
+-        downloadSources = true
+-        downloadJavadoc = true
+-    }
+-}
+\ No newline at end of file
+diff --git a/gradle.properties b/gradle.properties
+index 7d5cc6a..8d42f90 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,16 +1,14 @@
+-org.gradle.jvmargs=-Xmx4G
+-org.gradle.daemon=true
++org.gradle.jvmargs=-Xmx1536m
++org.gradle.daemon=false
+ 
+-# Minecraft Properties
+-minecraft_version=26.3
+-minecraft_version_range=[26.3]
+-neo_version=26.3.0.1-beta
++minecraft_version=26.4
++minecraft_version_range=[26.4,27.0)
++neo_version=26.4.0.32-beta
+ 
+-# Mod Properties
+ mod_id=storagedelight
+ mod_name=Storage Delight
+ mod_license=MIT
+-mod_version=26.10.05-26.3-neoforge
++mod_version=26.10.05-26.4-neoforge
+ mod_authors=Axperty
+ mod_description=A mod that adds more storage options to the game.
+-mod_group_id=com.axperty.storagedelight
+\ No newline at end of file
++mod_group_id=com.axperty.storagedelight
+diff --git a/src/main/java/com/axperty/storagedelight/registry/BlockRegistry.java b/src/main/java/com/axperty/storagedelight/registry/BlockRegistry.java
+index c448987..3c26685 100644
+--- a/src/main/java/com/axperty/storagedelight/registry/BlockRegistry.java
++++ b/src/main/java/com/axperty/storagedelight/registry/BlockRegistry.java
+@@ -6,7 +6,7 @@ import net.minecraft.core.registries.Registries;
+ import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.Blocks;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.neoforged.neoforge.registries.DeferredBlock;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+@@ -226,33 +226,33 @@ public class BlockRegistry {
+ 
+     // Cherry Furniture
+     public static final DeferredBlock<Block> CHERRY_DRAWER = BLOCKS.register("cherry_drawer",
+-            registryName -> new DrawerBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new DrawerBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CHERRY_DRAWER_WITH_DOOR = BLOCKS.register("cherry_drawer_with_door",
+-            registryName -> new DrawerDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new DrawerDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CHERRY_DRAWER_WITH_BOOKS = BLOCKS.register("cherry_drawer_with_books",
+-            registryName -> new DrawerBooksBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new DrawerBooksBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> SMALL_CHERRY_DRAWERS = BLOCKS.register("small_cherry_drawers",
+-            registryName -> new SmallDrawersBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new SmallDrawersBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CHERRY_BOOKSHELF_WITH_DOOR = BLOCKS.register("cherry_bookshelf_with_door",
+-            registryName -> new BookshelfDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new BookshelfDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> GLASS_CHERRY_CABINET = BLOCKS.register("glass_cherry_cabinet",
+-            registryName -> new GlassCabinetBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new GlassCabinetBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CHERRY_CABINET_WITH_GLASS_DOORS = BLOCKS.register("cherry_cabinet_with_glass_doors",
+-            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CHERRY_SINGLE_DOOR_CABINET = BLOCKS.register("cherry_single_door_cabinet",
+-            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CHERRY_CABINET_WITH_POLISHED_DEEPSLATE_COUNTERTOP = BLOCKS.register("cherry_cabinet_with_polished_deepslate_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CHERRY_CABINET_WITH_POLISHED_ANDESITE_COUNTERTOP = BLOCKS.register("cherry_cabinet_with_polished_andesite_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CHERRY_CABINET_WITH_POLISHED_TUFF_COUNTERTOP = BLOCKS.register("cherry_cabinet_with_polished_tuff_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CHERRY_CABINET_WITH_POLISHED_BLACKSTONE_COUNTERTOP = BLOCKS.register("cherry_cabinet_with_polished_blackstone_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CHERRY_CABINET_WITH_POLISHED_DIORITE_COUNTERTOP = BLOCKS.register("cherry_cabinet_with_polished_diorite_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CHERRY_CABINET_WITH_STONE_BRICKS_COUNTERTOP = BLOCKS.register("cherry_cabinet_with_stone_bricks_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.CHERRY_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+ 
+     // Poplar Furniture
+     public static final DeferredBlock<Block> POPLAR_CABINET = BLOCKS.register("poplar_cabinet",
+@@ -320,91 +320,91 @@ public class BlockRegistry {
+ 
+     // Bamboo Furniture
+     public static final DeferredBlock<Block> BAMBOO_DRAWER = BLOCKS.register("bamboo_drawer",
+-            registryName -> new DrawerBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new DrawerBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> BAMBOO_DRAWER_WITH_DOOR = BLOCKS.register("bamboo_drawer_with_door",
+-            registryName -> new DrawerDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new DrawerDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> BAMBOO_DRAWER_WITH_BOOKS = BLOCKS.register("bamboo_drawer_with_books",
+-            registryName -> new DrawerBooksBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new DrawerBooksBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> SMALL_BAMBOO_DRAWERS = BLOCKS.register("small_bamboo_drawers",
+-            registryName -> new SmallDrawersBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new SmallDrawersBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> BAMBOO_BOOKSHELF_WITH_DOOR = BLOCKS.register("bamboo_bookshelf_with_door",
+-            registryName -> new BookshelfDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new BookshelfDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> GLASS_BAMBOO_CABINET = BLOCKS.register("glass_bamboo_cabinet",
+-            registryName -> new GlassCabinetBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new GlassCabinetBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> BAMBOO_CABINET_WITH_GLASS_DOORS = BLOCKS.register("bamboo_cabinet_with_glass_doors",
+-            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> BAMBOO_SINGLE_DOOR_CABINET = BLOCKS.register("bamboo_single_door_cabinet",
+-            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> BAMBOO_CABINET_WITH_POLISHED_DEEPSLATE_COUNTERTOP = BLOCKS.register("bamboo_cabinet_with_polished_deepslate_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> BAMBOO_CABINET_WITH_POLISHED_ANDESITE_COUNTERTOP = BLOCKS.register("bamboo_cabinet_with_polished_andesite_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> BAMBOO_CABINET_WITH_POLISHED_TUFF_COUNTERTOP = BLOCKS.register("bamboo_cabinet_with_polished_tuff_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> BAMBOO_CABINET_WITH_POLISHED_BLACKSTONE_COUNTERTOP = BLOCKS.register("bamboo_cabinet_with_polished_blackstone_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> BAMBOO_CABINET_WITH_POLISHED_DIORITE_COUNTERTOP = BLOCKS.register("bamboo_cabinet_with_polished_diorite_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> BAMBOO_CABINET_WITH_STONE_BRICKS_COUNTERTOP = BLOCKS.register("bamboo_cabinet_with_stone_bricks_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.BAMBOO_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+ 
+     // Crimson Furniture
+     public static final DeferredBlock<Block> CRIMSON_DRAWER = BLOCKS.register("crimson_drawer",
+-            registryName -> new DrawerBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new DrawerBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CRIMSON_DRAWER_WITH_DOOR = BLOCKS.register("crimson_drawer_with_door",
+-            registryName -> new DrawerDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new DrawerDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CRIMSON_DRAWER_WITH_BOOKS = BLOCKS.register("crimson_drawer_with_books",
+-            registryName -> new DrawerBooksBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new DrawerBooksBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> SMALL_CRIMSON_DRAWERS = BLOCKS.register("small_crimson_drawers",
+-            registryName -> new SmallDrawersBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new SmallDrawersBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CRIMSON_BOOKSHELF_WITH_DOOR = BLOCKS.register("crimson_bookshelf_with_door",
+-            registryName -> new BookshelfDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new BookshelfDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> GLASS_CRIMSON_CABINET = BLOCKS.register("glass_crimson_cabinet",
+-            registryName -> new GlassCabinetBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new GlassCabinetBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CRIMSON_CABINET_WITH_GLASS_DOORS = BLOCKS.register("crimson_cabinet_with_glass_doors",
+-            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CRIMSON_SINGLE_DOOR_CABINET = BLOCKS.register("crimson_single_door_cabinet",
+-            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CRIMSON_CABINET_WITH_POLISHED_DEEPSLATE_COUNTERTOP = BLOCKS.register("crimson_cabinet_with_polished_deepslate_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CRIMSON_CABINET_WITH_POLISHED_ANDESITE_COUNTERTOP = BLOCKS.register("crimson_cabinet_with_polished_andesite_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CRIMSON_CABINET_WITH_POLISHED_TUFF_COUNTERTOP = BLOCKS.register("crimson_cabinet_with_polished_tuff_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CRIMSON_CABINET_WITH_POLISHED_BLACKSTONE_COUNTERTOP = BLOCKS.register("crimson_cabinet_with_polished_blackstone_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CRIMSON_CABINET_WITH_POLISHED_DIORITE_COUNTERTOP = BLOCKS.register("crimson_cabinet_with_polished_diorite_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> CRIMSON_CABINET_WITH_STONE_BRICKS_COUNTERTOP = BLOCKS.register("crimson_cabinet_with_stone_bricks_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+ 
+     // Warped Furniture
+     public static final DeferredBlock<Block> WARPED_DRAWER = BLOCKS.register("warped_drawer",
+-            registryName -> new DrawerBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new DrawerBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> WARPED_DRAWER_WITH_DOOR = BLOCKS.register("warped_drawer_with_door",
+-            registryName -> new DrawerDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new DrawerDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> WARPED_DRAWER_WITH_BOOKS = BLOCKS.register("warped_drawer_with_books",
+-            registryName -> new DrawerBooksBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new DrawerBooksBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> SMALL_WARPED_DRAWERS = BLOCKS.register("small_warped_drawers",
+-            registryName -> new SmallDrawersBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new SmallDrawersBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> WARPED_BOOKSHELF_WITH_DOOR = BLOCKS.register("warped_bookshelf_with_door",
+-            registryName -> new BookshelfDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new BookshelfDoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> GLASS_WARPED_CABINET = BLOCKS.register("glass_warped_cabinet",
+-            registryName -> new GlassCabinetBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new GlassCabinetBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> WARPED_CABINET_WITH_GLASS_DOORS = BLOCKS.register("warped_cabinet_with_glass_doors",
+-            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> WARPED_SINGLE_DOOR_CABINET = BLOCKS.register("warped_single_door_cabinet",
+-            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetVariantBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> WARPED_CABINET_WITH_POLISHED_DEEPSLATE_COUNTERTOP = BLOCKS.register("warped_cabinet_with_polished_deepslate_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> WARPED_CABINET_WITH_POLISHED_ANDESITE_COUNTERTOP = BLOCKS.register("warped_cabinet_with_polished_andesite_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> WARPED_CABINET_WITH_POLISHED_TUFF_COUNTERTOP = BLOCKS.register("warped_cabinet_with_polished_tuff_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> WARPED_CABINET_WITH_POLISHED_BLACKSTONE_COUNTERTOP = BLOCKS.register("warped_cabinet_with_polished_blackstone_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> WARPED_CABINET_WITH_POLISHED_DIORITE_COUNTERTOP = BLOCKS.register("warped_cabinet_with_polished_diorite_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+     public static final DeferredBlock<Block> WARPED_CABINET_WITH_STONE_BRICKS_COUNTERTOP = BLOCKS.register("warped_cabinet_with_stone_bricks_countertop",
+-            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(SoundType.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
++            registryName -> new CabinetCountertopBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.BARREL).sound(BlockSoundSets.NETHER_WOOD).setId(ResourceKey.create(Registries.BLOCK, registryName))));
+ }
+diff --git a/src/main/resources/data/neoforge/data_maps/item/furnace_fuels.json b/src/main/resources/data/neoforge/data_maps/item/furnace_fuels.json
+deleted file mode 100644
+index 5093aa0..0000000
+--- a/src/main/resources/data/neoforge/data_maps/item/furnace_fuels.json
++++ /dev/null
+@@ -1,466 +0,0 @@
+-{
+-  "values": {
+-    "storagedelight:oak_drawer": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:oak_drawer_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:oak_drawer_with_books": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:small_oak_drawers": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:oak_bookshelf_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:glass_oak_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:oak_cabinet_with_glass_doors": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:oak_single_door_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:oak_cabinet_with_polished_deepslate_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:oak_cabinet_with_polished_andesite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:oak_cabinet_with_polished_tuff_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:oak_cabinet_with_polished_blackstone_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:oak_cabinet_with_polished_diorite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:oak_cabinet_with_stone_bricks_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:birch_drawer": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:birch_drawer_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:birch_drawer_with_books": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:small_birch_drawers": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:birch_bookshelf_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:glass_birch_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:birch_cabinet_with_glass_doors": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:birch_single_door_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:birch_cabinet_with_polished_deepslate_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:birch_cabinet_with_polished_andesite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:birch_cabinet_with_polished_tuff_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:birch_cabinet_with_polished_blackstone_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:birch_cabinet_with_polished_diorite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:birch_cabinet_with_stone_bricks_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:spruce_drawer": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:spruce_drawer_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:spruce_drawer_with_books": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:small_spruce_drawers": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:spruce_bookshelf_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:glass_spruce_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:spruce_cabinet_with_glass_doors": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:spruce_single_door_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:spruce_cabinet_with_polished_deepslate_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:spruce_cabinet_with_polished_andesite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:spruce_cabinet_with_polished_tuff_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:spruce_cabinet_with_polished_blackstone_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:spruce_cabinet_with_polished_diorite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:spruce_cabinet_with_stone_bricks_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:jungle_drawer": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:jungle_drawer_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:jungle_drawer_with_books": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:small_jungle_drawers": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:jungle_bookshelf_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:glass_jungle_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:jungle_cabinet_with_glass_doors": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:jungle_single_door_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:jungle_cabinet_with_polished_deepslate_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:jungle_cabinet_with_polished_andesite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:jungle_cabinet_with_polished_tuff_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:jungle_cabinet_with_polished_blackstone_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:jungle_cabinet_with_polished_diorite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:jungle_cabinet_with_stone_bricks_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:acacia_drawer": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:acacia_drawer_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:acacia_drawer_with_books": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:small_acacia_drawers": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:acacia_bookshelf_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:glass_acacia_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:acacia_cabinet_with_glass_doors": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:acacia_single_door_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:acacia_cabinet_with_polished_deepslate_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:acacia_cabinet_with_polished_andesite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:acacia_cabinet_with_polished_tuff_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:acacia_cabinet_with_polished_blackstone_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:acacia_cabinet_with_polished_diorite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:acacia_cabinet_with_stone_bricks_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:dark_oak_drawer": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:dark_oak_drawer_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:dark_oak_drawer_with_books": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:small_dark_oak_drawers": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:dark_oak_bookshelf_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:glass_dark_oak_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:dark_oak_cabinet_with_glass_doors": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:dark_oak_single_door_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:dark_oak_cabinet_with_polished_deepslate_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:dark_oak_cabinet_with_polished_andesite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:dark_oak_cabinet_with_polished_tuff_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:dark_oak_cabinet_with_polished_blackstone_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:dark_oak_cabinet_with_polished_diorite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:dark_oak_cabinet_with_stone_bricks_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:mangrove_drawer": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:mangrove_drawer_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:mangrove_drawer_with_books": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:small_mangrove_drawers": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:mangrove_bookshelf_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:glass_mangrove_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:mangrove_cabinet_with_glass_doors": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:mangrove_single_door_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:mangrove_cabinet_with_polished_deepslate_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:mangrove_cabinet_with_polished_andesite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:mangrove_cabinet_with_polished_tuff_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:mangrove_cabinet_with_polished_blackstone_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:mangrove_cabinet_with_polished_diorite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:mangrove_cabinet_with_stone_bricks_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:cherry_drawer": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:poplar_drawer": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:cherry_drawer_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:poplar_drawer_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:cherry_drawer_with_books": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:poplar_drawer_with_books": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:small_cherry_drawers": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:small_poplar_drawers": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:cherry_bookshelf_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:poplar_bookshelf_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:glass_cherry_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:glass_poplar_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:cherry_cabinet_with_glass_doors": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:poplar_cabinet_with_glass_doors": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:cherry_single_door_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:poplar_single_door_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:cherry_cabinet_with_polished_deepslate_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:poplar_cabinet_with_polished_deepslate_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:cherry_cabinet_with_polished_andesite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:poplar_cabinet_with_polished_andesite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:cherry_cabinet_with_polished_tuff_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:poplar_cabinet_with_polished_tuff_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:cherry_cabinet_with_polished_blackstone_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:poplar_cabinet_with_polished_blackstone_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:cherry_cabinet_with_polished_diorite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:poplar_cabinet_with_polished_diorite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:cherry_cabinet_with_stone_bricks_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:poplar_cabinet_with_stone_bricks_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:pale_oak_drawer": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:pale_oak_drawer_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:pale_oak_drawer_with_books": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:small_pale_oak_drawers": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:pale_oak_bookshelf_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:glass_pale_oak_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:pale_oak_cabinet_with_glass_doors": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:pale_oak_single_door_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:pale_oak_cabinet_with_polished_deepslate_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:pale_oak_cabinet_with_polished_andesite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:pale_oak_cabinet_with_polished_tuff_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:pale_oak_cabinet_with_polished_blackstone_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:pale_oak_cabinet_with_polished_diorite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:pale_oak_cabinet_with_stone_bricks_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:bamboo_drawer": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:bamboo_drawer_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:bamboo_drawer_with_books": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:small_bamboo_drawers": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:bamboo_bookshelf_with_door": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:glass_bamboo_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:bamboo_cabinet_with_glass_doors": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:bamboo_single_door_cabinet": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:bamboo_cabinet_with_polished_deepslate_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:bamboo_cabinet_with_polished_andesite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:bamboo_cabinet_with_polished_tuff_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:bamboo_cabinet_with_polished_blackstone_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:bamboo_cabinet_with_polished_diorite_countertop": {
+-      "burn_time": 300
+-    },
+-    "storagedelight:bamboo_cabinet_with_stone_bricks_countertop": {
+-      "burn_time": 300
+-    }
+-  }
+-}
+\ No newline at end of file
+diff --git a/src/main/resources/data/storagedelight/advancement/recipes/decorations/pale_oak_cabinet.json b/src/main/resources/data/storagedelight/advancement/recipes/decorations/pale_oak_cabinet.json
+index 736b34f..0d825f7 100644
+--- a/src/main/resources/data/storagedelight/advancement/recipes/decorations/pale_oak_cabinet.json
++++ b/src/main/resources/data/storagedelight/advancement/recipes/decorations/pale_oak_cabinet.json
+@@ -1,12 +1,10 @@
+ {
+-  "fabric:load_conditions": [
++  "neoforge:conditions": [
+     {
+-      "condition": "fabric:not",
++      "type": "neoforge:not",
+       "value": {
+-        "condition": "fabric:all_mods_loaded",
+-        "values": [
+-          "farmersdelight"
+-        ]
++        "type": "neoforge:mod_loaded",
++        "modid": "farmersdelight"
+       }
+     }
+   ],
+diff --git a/src/main/resources/data/storagedelight/loot_table/blocks/pale_oak_cabinet.json b/src/main/resources/data/storagedelight/loot_table/blocks/pale_oak_cabinet.json
+index 5c7cdfe..a3c5503 100644
+--- a/src/main/resources/data/storagedelight/loot_table/blocks/pale_oak_cabinet.json
++++ b/src/main/resources/data/storagedelight/loot_table/blocks/pale_oak_cabinet.json
+@@ -1,12 +1,10 @@
+ {
+-  "fabric:load_conditions": [
++  "neoforge:conditions": [
+     {
+-      "condition": "fabric:not",
++      "type": "neoforge:not",
+       "value": {
+-        "condition": "fabric:all_mods_loaded",
+-        "values": [
+-          "farmersdelight"
+-        ]
++        "type": "neoforge:mod_loaded",
++        "modid": "farmersdelight"
+       }
+     }
+   ],

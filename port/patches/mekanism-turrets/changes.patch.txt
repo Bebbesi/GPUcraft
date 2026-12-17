@@ -1,0 +1,3233 @@
+diff --git a/build.gradle b/build.gradle
+index 35bcda4..3c4330a 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,7 +1,9 @@
+ plugins {
+     id 'java-library'
++    id 'eclipse'
++    id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.gradle.userdev' version '7.0.185'
++    id 'net.neoforged.moddev' version '2.0.150'
+ }
+ 
+ tasks.named('wrapper', Wrapper).configure {
+@@ -12,61 +14,40 @@ version = mod_version
+ group = mod_group_id
+ 
+ repositories {
+-
++    mavenLocal()
++    maven { url 'https://modmaven.dev/' }
++    maven { url 'https://maven.neoforged.net/releases' }
++    mavenCentral()
+ }
+ 
+ base {
+     archivesName = mod_id
+ }
+ 
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+-
+-minecraft.accessTransformers.file rootProject.file('src/main/resources/META-INF/accesstransformer.cfg')
+-
+-runs {
+-    configureEach {
+-        systemProperty 'forge.logging.markers', 'REGISTRIES'
+-        systemProperty 'forge.logging.console.level', 'debug'
+-
+-        modSource project.sourceSets.main
+-    }
+-
+-    client {
+-        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+-    }
+-
+-    server {
+-        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+-        programArgument '--nogui'
+-    }
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+-    gameTestServer {
+-        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
++neoForge {
++    version = project.neo_version
++    accessTransformers {
++        file('src/main/resources/META-INF/accesstransformer.cfg')
+     }
+-
+-    data {
+-        programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
++    mods {
++        "${mod_id}" {
++            sourceSet(sourceSets.main)
++        }
+     }
+ }
+ 
+ sourceSets.main.resources { srcDir 'src/generated/resources' }
+ 
+-repositories {
+-    maven { url 'https://modmaven.dev/' }
+-    maven { url 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/' }
+-    maven { url 'https://www.cursemaven.com' }
+-}
+-
+ configurations {
+     runtimeClasspath.extendsFrom localRuntime
+ }
+ 
+ dependencies {
+-
+-    implementation "net.neoforged:neoforge:${neo_version}"
+-    implementation "mekanism:Mekanism:${minecraft_version}-${mekanism_version}"
+-    implementation "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
+-    localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:19.21.0.247"
++    def depsDir = file(findProperty('modsDir') ?: System.getenv('MODS_DIR') ?: '../../port-26-jars')
++    compileOnly fileTree(dir: depsDir, includes: ['Mekanism-Suite-*.jar', 'geckolib-neoforge-*.jar', 'Jade-mc26.4-NeoForge-*.jar'])
++    compileOnly fileTree(dir: 'libs', include: ['*.jar'])
+ }
+ 
+ tasks.withType(ProcessResources).configureEach {
+diff --git a/gradle.properties b/gradle.properties
+index f68e486..8eca364 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,27 +1,23 @@
+-org.gradle.jvmargs=-Xmx1G
+-org.gradle.daemon=true
++org.gradle.jvmargs=-Xmx1536m
++org.gradle.daemon=false
+ org.gradle.parallel=true
+ org.gradle.caching=true
+-org.gradle.configuration-cache=true
+ 
+-neogradle.subsystems.parchment.minecraftVersion=1.21.1
+-neogradle.subsystems.parchment.mappingsVersion=2024.11.17
+-
+-minecraft_version=1.21.1
+-minecraft_version_range=[1.21,1.21.2)
+-neo_version=21.1.194
+-neo_version_range=[21.1.0,)
++minecraft_version=26.4
++minecraft_version_range=[26.4,26.5)
++neo_version=26.4.0.32-beta
++neo_version_range=[26.4.0,)
+ loader_version_range=[4,)
+ 
+ mod_id=mekanism_turrets
+ mod_name=Mekanism Turrets
+ mod_license=LGPL-3.0
+-mod_version=2.2.4
++mod_version=26.4-2.2.4
+ mod_group_id=com.github.x3r
+ mod_authors=x3r
+ mod_description=An addon for Mekanism that adds turrets
+ 
+-mekanism_version=10.7.18.84
+-mekanism_version_range=[10.7.18,)
+-geckolib_version=4.8.4
+-geckolib_version_range=[4.8,)
++mekanism_version=10.8.0
++mekanism_version_range=[10.8,)
++geckolib_version=5.6-alpha-1
++geckolib_version_range=[5.6-alpha-1,)
+diff --git a/settings.gradle b/settings.gradle
+index 6c74b3a..73a0081 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -1,9 +1,13 @@
+ pluginManagement {
+     repositories {
++        mavenLocal()
+         gradlePluginPortal()
+         maven { url = 'https://maven.neoforged.net/releases' }
+     }
+ }
++
+ plugins {
+     id 'org.gradle.toolchains.foojay-resolver-convention' version '0.9.0'
+-}
+\ No newline at end of file
++}
++
++rootProject.name = 'mekanism_turrets'
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/MekanismTurrets.java b/src/main/java/com/github/x3r/mekanism_turrets/MekanismTurrets.java
+index fc82d17..7b6023e 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/MekanismTurrets.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/MekanismTurrets.java
+@@ -1,28 +1,19 @@
+ package com.github.x3r.mekanism_turrets;
+ 
+ import com.github.x3r.mekanism_turrets.common.block_entity.ElectricFenceBlockEntity;
+-import com.github.x3r.mekanism_turrets.common.block_entity.LaserTurretBlockEntity;
+ import com.github.x3r.mekanism_turrets.common.block_entity.LaserTurretTier;
+-import com.github.x3r.mekanism_turrets.common.capability.MTEnergyStorage;
+-import com.github.x3r.mekanism_turrets.common.entity.LaserEntity;
+ import com.github.x3r.mekanism_turrets.common.packet.MekanismTurretsPacketHandler;
+ import com.github.x3r.mekanism_turrets.common.registry.*;
+-import com.github.x3r.mekanism_turrets.common.scheduler.Scheduler;
+ import com.mojang.logging.LogUtils;
+-import net.minecraft.resources.ResourceLocation;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
+-import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.ModContainer;
+ import net.neoforged.fml.common.Mod;
+ import net.neoforged.fml.config.ModConfig;
+ import net.neoforged.fml.event.config.ModConfigEvent;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+-import net.neoforged.neoforge.common.NeoForge;
+ import org.slf4j.Logger;
+-import software.bernie.geckolib.constant.dataticket.SerializableDataTicket;
+-import software.bernie.geckolib.util.GeckoLibUtil;
+ 
+ @Mod(MekanismTurrets.MOD_ID)
+ public class MekanismTurrets {
+@@ -31,8 +22,6 @@ public class MekanismTurrets {
+     private static final Logger LOGGER = LogUtils.getLogger();
+ 
+     public MekanismTurrets(IEventBus modEventBus, Dist dist, ModContainer container) {
+-        IEventBus neoEventBus = NeoForge.EVENT_BUS;
+-
+         BlockRegistry.BLOCKS.register(modEventBus);
+         BlockEntityTypeRegistry.BLOCK_ENTITY_TYPES.register(modEventBus);
+         ContainerTypeRegistry.CONTAINER_TYPES.register(modEventBus);
+@@ -41,35 +30,39 @@ public class MekanismTurrets {
+         ItemRegistry.ModItemTab.CREATIVE_MODE_TABS.register(modEventBus);
+         SoundRegistry.SOUNDS.register(modEventBus);
+ 
+-        container.registerConfig(ModConfig.Type.COMMON, MekanismTurretsConfig.SPEC);
++        container.registerConfig(ModConfig.Type.LOCAL, MekanismTurretsConfig.SPEC);
+ 
+         modEventBus.addListener(this::registerCapabilities);
+-        modEventBus.addListener(this::loadConfig);
++        modEventBus.addListener(this::onConfigLoad);
++        modEventBus.addListener(this::onConfigReload);
+         modEventBus.addListener(MekanismTurretsPacketHandler::registerPayloadHandler);
++    }
++
++    private void registerCapabilities(RegisterCapabilitiesEvent event) {
++        event.registerBlockEntity(
++                Capabilities.Energy.BLOCK,
++                BlockEntityTypeRegistry.ELECTRIC_FENCE.get(),
++                (blockEntity, context) -> blockEntity.energyStorage
++        );
++    }
+ 
+-        registerDataTickets();
++    private void onConfigLoad(ModConfigEvent.Loading event) {
++        if (event.getConfig().getSpec() == MekanismTurretsConfig.SPEC) {
++            applyConfig();
++        }
+     }
+ 
+-    @SubscribeEvent
+-    public void registerCapabilities(RegisterCapabilitiesEvent event) {
+-        event.registerBlock(
+-                Capabilities.EnergyStorage.BLOCK,
+-                (level, pos, state, blockEntity, context) -> ((ElectricFenceBlockEntity) blockEntity).energyStorage,
+-                BlockRegistry.ELECTRIC_FENCE.get());
++    private void onConfigReload(ModConfigEvent.Reloading event) {
++        if (event.getConfig().getSpec() == MekanismTurretsConfig.SPEC) {
++            applyConfig();
++        }
+     }
+ 
+-    @SubscribeEvent
+-    public void loadConfig(ModConfigEvent.Loading event) {
++    private static void applyConfig() {
++        MekanismTurretsConfig.rebuildCache();
+         LaserTurretTier.BASIC.setConfigReference(MekanismTurretsConfig.basicLaserTurretCooldown, MekanismTurretsConfig.basicLaserTurretDamage, MekanismTurretsConfig.basicLaserTurretEnergyCapacity, MekanismTurretsConfig.basicLaserTurretRange);
+         LaserTurretTier.ADVANCED.setConfigReference(MekanismTurretsConfig.advancedLaserTurretCooldown, MekanismTurretsConfig.advancedLaserTurretDamage, MekanismTurretsConfig.advancedLaserTurretEnergyCapacity, MekanismTurretsConfig.advancedLaserTurretRange);
+         LaserTurretTier.ELITE.setConfigReference(MekanismTurretsConfig.eliteLaserTurretCooldown, MekanismTurretsConfig.eliteLaserTurretDamage, MekanismTurretsConfig.eliteLaserTurretEnergyCapacity, MekanismTurretsConfig.eliteLaserTurretRange);
+         LaserTurretTier.ULTIMATE.setConfigReference(MekanismTurretsConfig.ultimateLaserTurretCooldown, MekanismTurretsConfig.ultimateLaserTurretDamage, MekanismTurretsConfig.ultimateLaserTurretEnergyCapacity, MekanismTurretsConfig.ultimateLaserTurretRange);
+     }
+-
+-    private void registerDataTickets() {
+-        LaserTurretBlockEntity.HAS_TARGET = GeckoLibUtil.addDataTicket(SerializableDataTicket.ofBoolean(ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "has_target")));
+-        LaserTurretBlockEntity.TARGET_POS_X = GeckoLibUtil.addDataTicket(SerializableDataTicket.ofDouble(ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "target_pos_x")));
+-        LaserTurretBlockEntity.TARGET_POS_Y = GeckoLibUtil.addDataTicket(SerializableDataTicket.ofDouble(ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "target_pos_y")));
+-        LaserTurretBlockEntity.TARGET_POS_Z = GeckoLibUtil.addDataTicket(SerializableDataTicket.ofDouble(ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "target_pos_z")));
+-    }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/MekanismTurretsConfig.java b/src/main/java/com/github/x3r/mekanism_turrets/MekanismTurretsConfig.java
+index 7a986e5..a80f89a 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/MekanismTurretsConfig.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/MekanismTurretsConfig.java
+@@ -1,12 +1,13 @@
+ package com.github.x3r.mekanism_turrets;
+ 
+-import com.github.x3r.mekanism_turrets.common.block_entity.LaserTurretTier;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.EntityType;
+ import net.neoforged.neoforge.common.ModConfigSpec;
+ 
++import java.util.HashSet;
+ import java.util.List;
++import java.util.Set;
+ 
+ public class MekanismTurretsConfig {
+ 
+@@ -35,17 +36,18 @@ public class MekanismTurretsConfig {
+     public static final ModConfigSpec.IntValue ultimateLaserTurretEnergyCapacity;
+     public static final ModConfigSpec.DoubleValue ultimateLaserTurretRange;
+ 
++    private static volatile Set<EntityType<?>> cachedBlacklistedTypes;
+ 
+-
+-    static  {
++    static {
+         BUILDER.push("Mekanism Turrets Config");
+ 
+         List<String> defaultBlacklistedEntities = List.of(
+-                BuiltInRegistries.ENTITY_TYPE.getKey(EntityType.ENDER_DRAGON).toString(),
+-                BuiltInRegistries.ENTITY_TYPE.getKey(EntityType.IRON_GOLEM).toString()
++                "minecraft:ender_dragon",
++                "minecraft:iron_golem"
+         );
+ 
+-        blacklistedEntities = BUILDER.comment("Entities which will never be targeted by turrets").defineListAllowEmpty("blacklistedEntities", defaultBlacklistedEntities, MekanismTurretsConfig::isEntityId);
++        blacklistedEntities = BUILDER.comment("Entities which will never be targeted by turrets")
++                .defineListAllowEmpty("blacklistedEntities", defaultBlacklistedEntities, () -> "", MekanismTurretsConfig::isEntityId);
+ 
+         basicLaserTurretCooldown = BUILDER.comment("Cooldown of the Basic Laser Turret").defineInRange("basicLaserTurretCooldown", 50, 0, Integer.MAX_VALUE);
+         basicLaserTurretDamage = BUILDER.comment("Damage of the Basic Laser Turret").defineInRange("basicLaserTurretDamage", 1F, 0F, Float.MAX_VALUE);
+@@ -69,12 +71,33 @@ public class MekanismTurretsConfig {
+ 
+         BUILDER.pop();
+         SPEC = BUILDER.build();
+-
+     }
+ 
++    public static void rebuildCache() {
++        Set<EntityType<?>> set = new HashSet<>();
++        for (String idStr : blacklistedEntities.get()) {
++            Identifier id = Identifier.tryParse(idStr);
++            if (id != null && BuiltInRegistries.ENTITY_TYPE.containsKey(id)) {
++                set.add(BuiltInRegistries.ENTITY_TYPE.getValue(id));
++            }
++        }
++        cachedBlacklistedTypes = Set.copyOf(set);
++    }
+ 
++    public static boolean isBlacklisted(EntityType<?> type) {
++        Set<EntityType<?>> cache = cachedBlacklistedTypes;
++        if (cache == null) {
++            rebuildCache();
++            cache = cachedBlacklistedTypes;
++        }
++        return cache.contains(type);
++    }
+ 
+     private static boolean isEntityId(Object o) {
+-        return o instanceof String string && BuiltInRegistries.ENTITY_TYPE.containsKey(ResourceLocation.parse(string));
++        if (!(o instanceof String string)) {
++            return false;
++        }
++        Identifier id = Identifier.tryParse(string);
++        return id != null && BuiltInRegistries.ENTITY_TYPE.containsKey(id);
+     }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/client/ClientSetup.java b/src/main/java/com/github/x3r/mekanism_turrets/client/ClientSetup.java
+index 0481df5..c3a7627 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/client/ClientSetup.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/client/ClientSetup.java
+@@ -7,27 +7,34 @@ import com.github.x3r.mekanism_turrets.client.renderer.LaserTurretRenderer;
+ import com.github.x3r.mekanism_turrets.common.registry.BlockEntityTypeRegistry;
+ import com.github.x3r.mekanism_turrets.common.registry.ContainerTypeRegistry;
+ import com.github.x3r.mekanism_turrets.common.registry.EntityRegistry;
+-import mekanism.client.ClientRegistrationUtil;
++import mekanism.client.registration.BlockEntityRendererDeferredRegister;
++import mekanism.client.registration.MenuScreenDeferredRegister;
+ import net.neoforged.api.distmarker.Dist;
+-import net.neoforged.bus.api.SubscribeEvent;
+-import net.neoforged.fml.common.EventBusSubscriber;
+-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.bus.api.IEventBus;
++import net.neoforged.fml.common.Mod;
++import net.neoforged.neoforge.client.registries.DependentDeferredRegister;
+ 
+-@EventBusSubscriber(modid = MekanismTurrets.MOD_ID, value = Dist.CLIENT)
++@Mod(value = MekanismTurrets.MOD_ID, dist = Dist.CLIENT)
+ public class ClientSetup {
+ 
+-    @SubscribeEvent
+-    public static void registerRenderers(final EntityRenderersEvent.RegisterRenderers event) {
+-        event.registerBlockEntityRenderer(BlockEntityTypeRegistry.BASIC_LASER_TURRET.get(), pContext -> new LaserTurretRenderer());
+-        event.registerBlockEntityRenderer(BlockEntityTypeRegistry.ADVANCED_LASER_TURRET.get(), pContext -> new LaserTurretRenderer());
+-        event.registerBlockEntityRenderer(BlockEntityTypeRegistry.ELITE_LASER_TURRET.get(), pContext -> new LaserTurretRenderer());
+-        event.registerBlockEntityRenderer(BlockEntityTypeRegistry.ULTIMATE_LASER_TURRET.get(), pContext -> new LaserTurretRenderer());
+-        event.registerEntityRenderer(EntityRegistry.LASER.get(), LaserRenderer::new);
++    public static final BlockEntityRendererDeferredRegister BLOCK_ENTITY_RENDERERS = new BlockEntityRendererDeferredRegister(MekanismTurrets.MOD_ID);
++    public static final MenuScreenDeferredRegister SCREENS = new MenuScreenDeferredRegister(MekanismTurrets.MOD_ID);
++    public static final DependentDeferredRegister.EntityRenderers ENTITY_RENDERERS = DependentDeferredRegister.createEntityRenderers(MekanismTurrets.MOD_ID);
++
++    static {
++        BLOCK_ENTITY_RENDERERS.register(BlockEntityTypeRegistry.BASIC_LASER_TURRET, LaserTurretRenderer::new);
++        BLOCK_ENTITY_RENDERERS.register(BlockEntityTypeRegistry.ADVANCED_LASER_TURRET, LaserTurretRenderer::new);
++        BLOCK_ENTITY_RENDERERS.register(BlockEntityTypeRegistry.ELITE_LASER_TURRET, LaserTurretRenderer::new);
++        BLOCK_ENTITY_RENDERERS.register(BlockEntityTypeRegistry.ULTIMATE_LASER_TURRET, LaserTurretRenderer::new);
++
++        ENTITY_RENDERERS.registerRenderer(EntityRegistry.LASER, LaserRenderer::new);
++
++        SCREENS.register(ContainerTypeRegistry.LASER_TURRET, LaserTurretScreen::new);
+     }
+ 
+-    @SubscribeEvent
+-    public static void registerContainers(RegisterMenuScreensEvent event) {
+-        ClientRegistrationUtil.registerScreen(event, ContainerTypeRegistry.LASER_TURRET, LaserTurretScreen::new);
++    public ClientSetup(IEventBus modEventBus) {
++        BLOCK_ENTITY_RENDERERS.register(modEventBus);
++        ENTITY_RENDERERS.register(modEventBus);
++        SCREENS.register(modEventBus);
+     }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/client/gui/LaserTurretScreen.java b/src/main/java/com/github/x3r/mekanism_turrets/client/gui/LaserTurretScreen.java
+index 7e42379..0c4d1b9 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/client/gui/LaserTurretScreen.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/client/gui/LaserTurretScreen.java
+@@ -12,27 +12,26 @@ import mekanism.common.capabilities.energy.MachineEnergyContainer;
+ import mekanism.common.inventory.container.tile.MekanismTileContainer;
+ import mekanism.common.inventory.warning.WarningTracker;
+ import mekanism.common.util.text.EnergyDisplay;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
++import net.minecraft.client.input.MouseButtonInfo;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Inventory;
+-import net.neoforged.neoforge.network.PacketDistributor;
++import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+ import org.jetbrains.annotations.NotNull;
+ 
+ import java.util.List;
+ 
+ public class LaserTurretScreen extends GuiMekanismTile<LaserTurretBlockEntity, MekanismTileContainer<LaserTurretBlockEntity>> {
+ 
+-    private static final ResourceLocation TARGET_HOSTILE_OFF = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_hostile_off.png");
+-    private static final ResourceLocation TARGET_HOSTILE_ON = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_hostile_on.png");
+-    private static final ResourceLocation TARGET_PASSIVE_OFF = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_passive_off.png");
+-    private static final ResourceLocation TARGET_PASSIVE_ON = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_passive_on.png");
+-    private static final ResourceLocation TARGET_PLAYER_OFF = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_players_off.png");
+-    private static final ResourceLocation TARGET_PLAYER_ON = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_players_on.png");
+-    private static final ResourceLocation TARGET_TRUSTED_OFF = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_trusted_off.png");
+-    private static final ResourceLocation TARGET_TRUSTED_ON = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_trusted_on.png");
+-
+-
++    private static final Identifier TARGET_HOSTILE_OFF = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_hostile_off.png");
++    private static final Identifier TARGET_HOSTILE_ON = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_hostile_on.png");
++    private static final Identifier TARGET_PASSIVE_OFF = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_passive_off.png");
++    private static final Identifier TARGET_PASSIVE_ON = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_passive_on.png");
++    private static final Identifier TARGET_PLAYER_OFF = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_players_off.png");
++    private static final Identifier TARGET_PLAYER_ON = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_players_on.png");
++    private static final Identifier TARGET_TRUSTED_OFF = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_trusted_off.png");
++    private static final Identifier TARGET_TRUSTED_ON = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/gui/target_trusted_on.png");
+ 
+     public LaserTurretScreen(MekanismTileContainer<LaserTurretBlockEntity> container, Inventory inv, Component title) {
+         super(container, inv, title);
+@@ -42,76 +41,75 @@ public class LaserTurretScreen extends GuiMekanismTile<LaserTurretBlockEntity, M
+     @Override
+     protected void addGuiElements() {
+         super.addGuiElements();
+-        addRenderableWidget(new GuiVerticalPowerBar(this, tile.getEnergyContainer(), 164, 15))
++        addRenderableWidget(new GuiVerticalPowerBar(this, tile.getMachineEnergyContainer(), 164, 15))
+                 .warning(WarningTracker.WarningType.NOT_ENOUGH_ENERGY, () -> {
+-                    MachineEnergyContainer<LaserTurretBlockEntity> energyContainer = tile.getEnergyContainer();
+-                    return energyContainer.getEnergyPerTick() > energyContainer.getEnergy();
++                    MachineEnergyContainer<LaserTurretBlockEntity> energyContainer = tile.getMachineEnergyContainer();
++                    return energyContainer.getEnergyPerTick() > energyContainer.getAmountAsLong();
+                 });
+-        long energyPerTick = tile.getEnergyContainer().getEnergyPerTick();
+-        addRenderableWidget(new GuiEnergyTab(this, () -> List.of(
+-                Component.translatable("gui.turret.energy_per_shot").append(EnergyDisplay.of(energyPerTick).getTextComponent()),
+-                MekanismLang.NEEDED.translate(EnergyDisplay.of(energyPerTick - tile.getEnergyContainer().getEnergy())))
+-        ));
++        addRenderableWidget(new GuiEnergyTab(this, gui -> {
++            long energyPerTick = tile.getMachineEnergyContainer().getEnergyPerTick();
++            return List.of(
++                    Component.translatable("gui.turret.energy_per_shot").append(EnergyDisplay.of(energyPerTick, false).getTextComponent()),
++                    MekanismLang.NEEDED.translate(EnergyDisplay.of(Math.max(0L, energyPerTick - tile.getMachineEnergyContainer().getAmountAsLong()), false)));
++        }));
+         int i = 25;
+-        //Component.translatable("gui.turret.target_hostile")
+         addRenderableWidget(new ToggleButton(this, 40, 33, 20, 20, TARGET_HOSTILE_OFF, TARGET_HOSTILE_ON, tile::targetsHostile,
+                 (element, mouseX, mouseY) -> {
+-                    PacketDistributor.sendToServer(new ModifyTurretTargetPayload(tile.getBlockPos(), (byte) 0, !tile.targetsHostile()));
++                    ClientPacketDistributor.sendToServer(new ModifyTurretTargetPayload(tile.getBlockPos(), (byte) 0, !tile.targetsHostile()));
+                     return true;
+                 },
+                 Component.translatable("gui.turret.stop_targeting_hostile"),
+                 Component.translatable("gui.turret.start_targeting_hostile")
+         ));
+-        addRenderableWidget(new ToggleButton(this, 40+i, 33, 20, 20, TARGET_PASSIVE_OFF, TARGET_PASSIVE_ON, tile::targetsPassive,
++        addRenderableWidget(new ToggleButton(this, 40 + i, 33, 20, 20, TARGET_PASSIVE_OFF, TARGET_PASSIVE_ON, tile::targetsPassive,
+                 (element, mouseX, mouseY) -> {
+-                    PacketDistributor.sendToServer(new ModifyTurretTargetPayload(tile.getBlockPos(), (byte) 1, !tile.targetsPassive()));
++                    ClientPacketDistributor.sendToServer(new ModifyTurretTargetPayload(tile.getBlockPos(), (byte) 1, !tile.targetsPassive()));
+                     return true;
+                 },
+                 Component.translatable("gui.turret.stop_targeting_passive"),
+                 Component.translatable("gui.turret.start_targeting_passive")
+         ));
+-        addRenderableWidget(new ToggleButton(this, 40+2*i, 33, 20, 20, TARGET_PLAYER_OFF, TARGET_PLAYER_ON, tile::targetsPlayers,
++        addRenderableWidget(new ToggleButton(this, 40 + 2 * i, 33, 20, 20, TARGET_PLAYER_OFF, TARGET_PLAYER_ON, tile::targetsPlayers,
+                 (element, mouseX, mouseY) -> {
+-                    PacketDistributor.sendToServer(new ModifyTurretTargetPayload(tile.getBlockPos(), (byte) 2, !tile.targetsPlayers()));
++                    ClientPacketDistributor.sendToServer(new ModifyTurretTargetPayload(tile.getBlockPos(), (byte) 2, !tile.targetsPlayers()));
+                     return true;
+                 },
+                 Component.translatable("gui.turret.stop_targeting_players"),
+                 Component.translatable("gui.turret.start_targeting_players")
+         ));
+-        addRenderableWidget(new ToggleButton(this, 40+3*i, 33, 20, 20, TARGET_TRUSTED_OFF, TARGET_TRUSTED_ON, tile::targetsTrusted,
++        addRenderableWidget(new ToggleButton(this, 40 + 3 * i, 33, 20, 20, TARGET_TRUSTED_OFF, TARGET_TRUSTED_ON, tile::targetsTrusted,
+                 (element, mouseX, mouseY) -> {
+-                    PacketDistributor.sendToServer(new ModifyTurretTargetPayload(tile.getBlockPos(), (byte) 3, !tile.targetsTrusted()));
++                    ClientPacketDistributor.sendToServer(new ModifyTurretTargetPayload(tile.getBlockPos(), (byte) 3, !tile.targetsTrusted()));
+                     return true;
+                 },
+                 Component.translatable("gui.turret.stop_targeting_trusted"),
+                 Component.translatable("gui.turret.start_targeting_trusted")
+-        ){
++        ) {
+             @Override
+-            public void drawBackground(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
+-                if(tile.targetsPlayers()){
+-                    super.drawBackground(guiGraphics, mouseX, mouseY, partialTicks);
++            public void drawBackground(@NotNull GuiGraphicsExtractor guiGraphics) {
++                if (tile.targetsPlayers()) {
++                    super.drawBackground(guiGraphics);
+                 }
+             }
+ 
+             @Override
+-            public boolean isValidClickButton(int button) {
++            public boolean isValidClickButton(@NotNull MouseButtonInfo button) {
+                 return tile.targetsPlayers() && super.isValidClickButton(button);
+             }
+ 
+             @Override
+-            public void renderToolTip(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY) {
+-                if(tile.targetsPlayers()){
+-                    super.renderToolTip(guiGraphics, mouseX, mouseY);
++            public void renderToolTip(@NotNull GuiGraphicsExtractor guiGraphics) {
++                if (tile.targetsPlayers()) {
++                    super.renderToolTip(guiGraphics);
+                 }
+             }
+         });
+     }
+ 
+     @Override
+-    protected void drawForegroundText(@NotNull GuiGraphics guiGraphics, int mouseX, int mouseY) {
++    protected void drawForegroundText(@NotNull GuiGraphicsExtractor guiGraphics) {
+         renderTitleText(guiGraphics);
+-
+         drawTitleText(guiGraphics, playerInventoryTitle, titleTextColor());
+-        super.drawForegroundText(guiGraphics, mouseX, mouseY);
++        super.drawForegroundText(guiGraphics);
+     }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/client/model/DefaultedBlockItemGeoModel.java b/src/main/java/com/github/x3r/mekanism_turrets/client/model/DefaultedBlockItemGeoModel.java
+index bdd5248..ec342d6 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/client/model/DefaultedBlockItemGeoModel.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/client/model/DefaultedBlockItemGeoModel.java
+@@ -1,12 +1,12 @@
+ package com.github.x3r.mekanism_turrets.client.model;
+ 
+-import net.minecraft.resources.ResourceLocation;
+-import software.bernie.geckolib.animatable.GeoAnimatable;
+-import software.bernie.geckolib.model.DefaultedItemGeoModel;
++import com.geckolib.animatable.GeoAnimatable;
++import com.geckolib.model.DefaultedItemGeoModel;
++import net.minecraft.resources.Identifier;
+ 
+ public class DefaultedBlockItemGeoModel<T extends GeoAnimatable> extends DefaultedItemGeoModel<T> {
+ 
+-    public DefaultedBlockItemGeoModel(ResourceLocation assetSubpath) {
++    public DefaultedBlockItemGeoModel(Identifier assetSubpath) {
+         super(assetSubpath);
+     }
+ 
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/client/model/LaserTurretModel.java b/src/main/java/com/github/x3r/mekanism_turrets/client/model/LaserTurretModel.java
+index 3665288..410ef96 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/client/model/LaserTurretModel.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/client/model/LaserTurretModel.java
+@@ -1,41 +1,62 @@
+ package com.github.x3r.mekanism_turrets.client.model;
+ 
++import com.geckolib.constant.dataticket.DataTicket;
++import com.geckolib.model.DefaultedBlockGeoModel;
++import com.geckolib.renderer.base.GeoRenderState;
+ import com.github.x3r.mekanism_turrets.MekanismTurrets;
+ import com.github.x3r.mekanism_turrets.common.block.LaserTurretBlock;
+ import com.github.x3r.mekanism_turrets.common.block_entity.LaserTurretBlockEntity;
++import com.github.x3r.mekanism_turrets.common.block_entity.LaserTurretTier;
+ import net.minecraft.core.Direction;
+-import net.minecraft.resources.ResourceLocation;
+-import net.minecraft.util.Mth;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.phys.Vec3;
+-import org.joml.Quaternionf;
+-import org.joml.Vector3f;
+-import software.bernie.geckolib.animation.AnimationState;
+-import software.bernie.geckolib.cache.object.GeoBone;
+-import software.bernie.geckolib.model.DefaultedBlockGeoModel;
+ 
+ public class LaserTurretModel extends DefaultedBlockGeoModel<LaserTurretBlockEntity> {
+ 
+-    private static final ResourceLocation MODEL_BASIC = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "geo/block/basic_laser_turret.geo.json");
+-    private static final ResourceLocation MODEL_ADVANCED = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "geo/block/advanced_laser_turret.geo.json");
+-    private static final ResourceLocation MODEL_ELITE = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "geo/block/elite_laser_turret.geo.json");
+-    private static final ResourceLocation MODEL_ULTIMATE = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "geo/block/ultimate_laser_turret.geo.json");
++    public static final DataTicket<LaserTurretTier> TIER = DataTicket.create(MekanismTurrets.MOD_ID + ":tier", LaserTurretTier.class);
++    public static final DataTicket<Boolean> HAS_TARGET = DataTicket.create(MekanismTurrets.MOD_ID + ":has_target", Boolean.class);
++    public static final DataTicket<Double> TARGET_POS_X = DataTicket.create(MekanismTurrets.MOD_ID + ":target_pos_x", Double.class);
++    public static final DataTicket<Double> TARGET_POS_Y = DataTicket.create(MekanismTurrets.MOD_ID + ":target_pos_y", Double.class);
++    public static final DataTicket<Double> TARGET_POS_Z = DataTicket.create(MekanismTurrets.MOD_ID + ":target_pos_z", Double.class);
++    public static final DataTicket<Direction> FACING = DataTicket.create(MekanismTurrets.MOD_ID + ":facing", Direction.class);
++    public static final DataTicket<Vec3> BLOCK_CENTER = DataTicket.create(MekanismTurrets.MOD_ID + ":block_center", Vec3.class);
++    public static final DataTicket<LaserTurretBlockEntity> BLOCK_ENTITY_REF = DataTicket.create(MekanismTurrets.MOD_ID + ":be_ref", LaserTurretBlockEntity.class);
+ 
+-    private static final ResourceLocation TEXTURE_BASIC = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/block/basic_laser_turret.png");
+-    private static final ResourceLocation TEXTURE_ADVANCED = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/block/advanced_laser_turret.png");
+-    private static final ResourceLocation TEXTURE_ELITE = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/block/elite_laser_turret.png");
+-    private static final ResourceLocation TEXTURE_ULTIMATE = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/block/ultimate_laser_turret.png");
++    private static final Identifier MODEL_BASIC = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "geo/block/basic_laser_turret.geo.json");
++    private static final Identifier MODEL_ADVANCED = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "geo/block/advanced_laser_turret.geo.json");
++    private static final Identifier MODEL_ELITE = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "geo/block/elite_laser_turret.geo.json");
++    private static final Identifier MODEL_ULTIMATE = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "geo/block/ultimate_laser_turret.geo.json");
++
++    private static final Identifier TEXTURE_BASIC = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/block/basic_laser_turret.png");
++    private static final Identifier TEXTURE_ADVANCED = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/block/advanced_laser_turret.png");
++    private static final Identifier TEXTURE_ELITE = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/block/elite_laser_turret.png");
++    private static final Identifier TEXTURE_ULTIMATE = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/block/ultimate_laser_turret.png");
++
++    private static final Identifier ANIMATION_BASIC = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "animations/block/basic_laser_turret.animation.json");
++    private static final Identifier ANIMATION_ADVANCED = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "animations/block/advanced_laser_turret.animation.json");
++    private static final Identifier ANIMATION_ELITE = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "animations/block/elite_laser_turret.animation.json");
++    private static final Identifier ANIMATION_ULTIMATE = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "animations/block/ultimate_laser_turret.animation.json");
+ 
+-    private static final ResourceLocation ANIMATION_BASIC = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "animations/block/basic_laser_turret.animation.json");
+-    private static final ResourceLocation ANIMATION_ADVANCED = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "animations/block/advanced_laser_turret.animation.json");
+-    private static final ResourceLocation ANIMATION_ELITE = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "animations/block/elite_laser_turret.animation.json");
+-    private static final ResourceLocation ANIMATION_ULTIMATE = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "animations/block/ultimate_laser_turret.animation.json");
+     public LaserTurretModel() {
+-        super(ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "laser_turret"));
++        super(Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "laser_turret"));
+     }
+ 
+     @Override
+-    public ResourceLocation getModelResource(LaserTurretBlockEntity animatable) {
+-        return switch (animatable.getTier()) {
++    public void addAdditionalStateData(LaserTurretBlockEntity animatable, Object relatedObject, GeoRenderState renderState) {
++        renderState.addGeckolibData(TIER, animatable.getTier());
++        renderState.addGeckolibData(HAS_TARGET, animatable.hasSyncedTarget());
++        renderState.addGeckolibData(TARGET_POS_X, animatable.getSyncedTargetX());
++        renderState.addGeckolibData(TARGET_POS_Y, animatable.getSyncedTargetY());
++        renderState.addGeckolibData(TARGET_POS_Z, animatable.getSyncedTargetZ());
++        renderState.addGeckolibData(FACING, animatable.getBlockState().getValue(LaserTurretBlock.FACING));
++        renderState.addGeckolibData(BLOCK_CENTER, Vec3.atCenterOf(animatable.getBlockPos()));
++        renderState.addGeckolibData(BLOCK_ENTITY_REF, animatable);
++    }
++
++    @Override
++    public Identifier getModelResource(GeoRenderState renderState) {
++        LaserTurretTier tier = renderState.getOrDefaultGeckolibData(TIER, LaserTurretTier.BASIC);
++        return switch (tier) {
+             case BASIC -> MODEL_BASIC;
+             case ADVANCED -> MODEL_ADVANCED;
+             case ELITE -> MODEL_ELITE;
+@@ -44,8 +65,9 @@ public class LaserTurretModel extends DefaultedBlockGeoModel<LaserTurretBlockEnt
+     }
+ 
+     @Override
+-    public ResourceLocation getTextureResource(LaserTurretBlockEntity animatable) {
+-        return switch (animatable.getTier()) {
++    public Identifier getTextureResource(GeoRenderState renderState) {
++        LaserTurretTier tier = renderState.getOrDefaultGeckolibData(TIER, LaserTurretTier.BASIC);
++        return switch (tier) {
+             case BASIC -> TEXTURE_BASIC;
+             case ADVANCED -> TEXTURE_ADVANCED;
+             case ELITE -> TEXTURE_ELITE;
+@@ -54,7 +76,7 @@ public class LaserTurretModel extends DefaultedBlockGeoModel<LaserTurretBlockEnt
+     }
+ 
+     @Override
+-    public ResourceLocation getAnimationResource(LaserTurretBlockEntity animatable) {
++    public Identifier getAnimationResource(LaserTurretBlockEntity animatable) {
+         return switch (animatable.getTier()) {
+             case BASIC -> ANIMATION_BASIC;
+             case ADVANCED -> ANIMATION_ADVANCED;
+@@ -62,86 +84,4 @@ public class LaserTurretModel extends DefaultedBlockGeoModel<LaserTurretBlockEnt
+             case ULTIMATE -> ANIMATION_ULTIMATE;
+         };
+     }
+-
+-    @Override
+-    public void setCustomAnimations(LaserTurretBlockEntity animatable, long instanceId, AnimationState<LaserTurretBlockEntity> animationState) {
+-        GeoBone turret = getAnimationProcessor().getBone("turret");
+-        GeoBone cannon = getAnimationProcessor().getBone("cannon");
+-        if(turret != null && cannon != null) {
+-            if(hasTarget(animatable)) {
+-                Vec3 targetPos = new Vec3(targetX(animatable), targetY(animatable), targetZ(animatable));
+-                Direction direction = animatable.getBlockState().getValue(LaserTurretBlock.FACING);
+-                Vec3 center = animatable.getBlockPos().getCenter();
+-                Vector3f deltaPos = getTransform(direction).transform(new Vec3(targetPos.x - center.x, targetPos.y - center.y, targetPos.z - center.z).toVector3f());
+-                double deltaHorizontal = Math.sqrt(deltaPos.x * deltaPos.x + deltaPos.z * deltaPos.z);
+-                float xRot = lerp(animatable.xRot0, (float) ((3 * Mth.HALF_PI) + Math.atan2(deltaPos.y, deltaHorizontal)));
+-                float yRot = lerp(animatable.yRot0, (float) ((3 * Mth.HALF_PI) - Math.atan2(deltaPos.z, deltaPos.x)));
+-                animatable.xRot0 = xRot;
+-                animatable.yRot0 = yRot;
+-                cannon.setRotX(xRot);
+-                turret.setRotY(yRot);
+-            } else {
+-                float xRot = lerp(animatable.xRot0, -Mth.HALF_PI);
+-                float yRot = lerp(animatable.yRot0, 0);
+-                animatable.xRot0 = xRot;
+-                animatable.yRot0 = yRot;
+-                cannon.setRotX(xRot);
+-                turret.setRotY(yRot);
+-            }
+-        }
+-    }
+-
+-
+-    private Quaternionf getTransform(Direction direction) {
+-        switch (direction) {
+-            case NORTH -> {
+-                return new Quaternionf().rotationX((float) (-Math.PI/2));
+-            }
+-            case EAST -> {
+-                return new Quaternionf().rotationZ((float) (-Math.PI/2));
+-            }
+-            case SOUTH -> {
+-                return new Quaternionf().rotationX((float) (Math.PI/2));
+-            }
+-            case WEST -> {
+-                return new Quaternionf().rotationZ((float) (Math.PI/2));
+-            }
+-            case UP -> {
+-                return new Quaternionf().rotationZ((float) Math.PI);
+-            }
+-            case DOWN -> {
+-                return new Quaternionf();
+-            }
+-        }
+-        return new Quaternionf();
+-    }
+-    private float lerp(float start, float end) {
+-        return Mth.rotLerp(0.1F, start * Mth.RAD_TO_DEG, end * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD;
+-    }
+-
+-    private boolean hasTarget(LaserTurretBlockEntity animatable) {
+-        return Boolean.TRUE.equals(animatable.getAnimData(LaserTurretBlockEntity.HAS_TARGET));
+-    }
+-
+-    private double targetX(LaserTurretBlockEntity animatable) {
+-        Double targetX = animatable.getAnimData(LaserTurretBlockEntity.TARGET_POS_X);
+-        if(targetX != null) {
+-            return targetX;
+-        }
+-        return 0;
+-    }
+-    private double targetY(LaserTurretBlockEntity animatable) {
+-        Double targetY = animatable.getAnimData(LaserTurretBlockEntity.TARGET_POS_Y);
+-        if(targetY != null) {
+-            return targetY;
+-        }
+-        return 0;
+-    }
+-    private double targetZ(LaserTurretBlockEntity animatable) {
+-        Double targetZ = animatable.getAnimData(LaserTurretBlockEntity.TARGET_POS_Z);
+-        if(targetZ != null) {
+-            return targetZ;
+-        }
+-        return 0;
+-    }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/client/renderer/LaserRenderer.java b/src/main/java/com/github/x3r/mekanism_turrets/client/renderer/LaserRenderer.java
+index c556f50..27bbc58 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/client/renderer/LaserRenderer.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/client/renderer/LaserRenderer.java
+@@ -5,51 +5,67 @@ import com.github.x3r.mekanism_turrets.common.entity.LaserEntity;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.mojang.blaze3d.vertex.VertexConsumer;
+ import com.mojang.math.Axis;
+-import net.minecraft.client.renderer.MultiBufferSource;
+-import net.minecraft.client.renderer.RenderType;
++import net.minecraft.client.renderer.SubmitNodeCollector;
+ import net.minecraft.client.renderer.entity.EntityRenderer;
+ import net.minecraft.client.renderer.entity.EntityRendererProvider;
++import net.minecraft.client.renderer.entity.state.EntityRenderState;
++import net.minecraft.client.renderer.rendertype.RenderTypes;
++import net.minecraft.client.renderer.state.level.CameraRenderState;
+ import net.minecraft.client.renderer.texture.OverlayTexture;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.phys.Vec3;
+-import org.joml.Matrix3f;
+-import org.joml.Matrix4f;
+ 
+-public class LaserRenderer<T extends LaserEntity> extends EntityRenderer<T> {
++public class LaserRenderer<T extends LaserEntity> extends EntityRenderer<T, LaserRenderer.LaserRenderState> {
++
++    public static final Identifier LASER_TEXTURE = Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/entity/laser.png");
+ 
+-    public static final ResourceLocation LASER_TEXTURE = ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "textures/entity/laser.png");
+     public LaserRenderer(EntityRendererProvider.Context pContext) {
+         super(pContext);
+     }
+ 
+     @Override
+-    public void render(T pEntity, float pEntityYaw, float pPartialTick, PoseStack pPoseStack, MultiBufferSource pBuffer, int pPackedLight) {
+-        fixRotation(pEntity);
+-        pPoseStack.pushPose();
+-        pPoseStack.mulPose(Axis.YP.rotationDegrees(Mth.lerp(pPartialTick, pEntity.yRotO, pEntity.getYRot()) - 90.0F));
+-        pPoseStack.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(pPartialTick, pEntity.xRotO, pEntity.getXRot())));
++    public LaserRenderState createRenderState() {
++        return new LaserRenderState();
++    }
+ 
+-        pPoseStack.scale(0.05625F, 0.05625F, 0.05625F);
+-        pPoseStack.translate(0F, 2.5F, 0F);
+-        VertexConsumer vertexconsumer = pBuffer.getBuffer(RenderType.eyes(this.getTextureLocation(pEntity)));
+-        PoseStack.Pose pose = pPoseStack.last();
++    @Override
++    public void extractRenderState(T entity, LaserRenderState state, float partialTick) {
++        super.extractRenderState(entity, state, partialTick);
++        Vec3 vec = entity.getDeltaMovement();
++        state.yRot = (float) Math.atan2(vec.x, vec.z) * Mth.RAD_TO_DEG;
++        state.xRot = (float) Math.atan2(vec.y, Math.sqrt(vec.x * vec.x + vec.z * vec.z)) * Mth.RAD_TO_DEG;
++    }
+ 
+-        for (int i = 0; i < 4; i++) {
+-            longFace(pose, vertexconsumer, pPackedLight);
+-            pPoseStack.translate(0F, 2F, -2F);
+-            pPoseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
+-        }
+-        pPoseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
+-        pPoseStack.translate(-8F, 0F, -2F);
+-        for (int i = 0; i < 2; i++) {
+-            shortFace(pose, vertexconsumer, pPackedLight);
+-            pPoseStack.translate(16F, 0F, 0F);
+-            pPoseStack.mulPose(Axis.ZP.rotationDegrees(180.0F));
+-        }
++    @Override
++    public void submit(LaserRenderState state, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, CameraRenderState camera) {
++        poseStack.pushPose();
++        poseStack.rotateDegrees(Axis.YP, state.yRot - 90.0F);
++        poseStack.rotateDegrees(Axis.ZP, state.xRot);
++        poseStack.scale(0.05625F, 0.05625F, 0.05625F);
++        poseStack.translate(0F, 2.5F, 0F);
+ 
+-        pPoseStack.popPose();
+-        super.render(pEntity, pEntityYaw, pPartialTick, pPoseStack, pBuffer, pPackedLight);
++        int light = state.lightCoords;
++        submitNodeCollector.submitCustomGeometry(poseStack, RenderTypes.eyes(LASER_TEXTURE), (pose, vertexconsumer) -> {
++            PoseStack localStack = new PoseStack();
++            localStack.last().pose().set(pose.pose());
++            localStack.last().normal().set(pose.normal());
++            for (int i = 0; i < 4; i++) {
++                longFace(localStack.last(), vertexconsumer, light);
++                localStack.translate(0F, 2F, -2F);
++                localStack.rotateDegrees(Axis.XP, 90.0F);
++            }
++            localStack.rotateDegrees(Axis.XP, 90.0F);
++            localStack.translate(-8F, 0F, -2F);
++            for (int i = 0; i < 2; i++) {
++                shortFace(localStack.last(), vertexconsumer, light);
++                localStack.translate(16F, 0F, 0F);
++                localStack.rotateDegrees(Axis.ZP, 180.0F);
++            }
++        });
++
++        poseStack.popPose();
++        super.submit(state, poseStack, submitNodeCollector, camera);
+     }
+ 
+     private void shortFace(PoseStack.Pose pose, VertexConsumer vertexconsumer, int pPackedLight) {
+@@ -66,18 +82,17 @@ public class LaserRenderer<T extends LaserEntity> extends EntityRenderer<T> {
+         this.vertex(pose, vertexconsumer, -8, 0, 2, 0.0F, 0.125F, 0, -1, 0, pPackedLight);
+     }
+ 
+-    public void vertex(PoseStack.Pose pose, VertexConsumer pConsumer, int pX, int pY, int pZ, float pU, float pV, int pNormalX, int pNormalZ, int pNormalY, int pPackedLight) {
+-        pConsumer.addVertex(pose, pX, pY, pZ).setColor(255, 255, 255, 255).setUv(pU, pV).setOverlay(OverlayTexture.NO_OVERLAY).setLight(pPackedLight).setNormal(pose, (float)pNormalX, (float)pNormalY, (float)pNormalZ);
++    private void vertex(PoseStack.Pose pose, VertexConsumer pConsumer, int pX, int pY, int pZ, float pU, float pV, int pNormalX, int pNormalZ, int pNormalY, int pPackedLight) {
++        pConsumer.addVertex(pose, pX, pY, pZ)
++                .setColor(255, 255, 255, 255)
++                .setUv(pU, pV)
++                .setOverlay(OverlayTexture.NO_OVERLAY)
++                .setLight(pPackedLight)
++                .setNormal(pose, (float) pNormalX, (float) pNormalY, (float) pNormalZ);
+     }
+ 
+-    private void fixRotation(T entity) {
+-        Vec3 vec = entity.getDeltaMovement();
+-        entity.setYRot((float) Math.atan2(vec.x, vec.z) * Mth.RAD_TO_DEG);
+-        entity.setXRot((float) Math.atan2(vec.y, Math.sqrt(vec.x * vec.x + vec.z * vec.z)) * Mth.RAD_TO_DEG);
+-    }
+-
+-    @Override
+-    public ResourceLocation getTextureLocation(LaserEntity pEntity) {
+-        return LASER_TEXTURE;
++    public static class LaserRenderState extends EntityRenderState {
++        public float yRot;
++        public float xRot;
+     }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/client/renderer/LaserTurretRenderer.java b/src/main/java/com/github/x3r/mekanism_turrets/client/renderer/LaserTurretRenderer.java
+index 44e2d1d..5f19beb 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/client/renderer/LaserTurretRenderer.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/client/renderer/LaserTurretRenderer.java
+@@ -1,44 +1,118 @@
+ package com.github.x3r.mekanism_turrets.client.renderer;
+ 
++import com.geckolib.constant.dataticket.DataTicket;
++import com.geckolib.renderer.GeoBlockRenderer;
++import com.geckolib.renderer.base.BoneSnapshots;
++import com.geckolib.renderer.base.GeoRenderState;
++import com.geckolib.renderer.base.RenderPassInfo;
+ import com.github.x3r.mekanism_turrets.client.model.LaserTurretModel;
+ import com.github.x3r.mekanism_turrets.common.block_entity.LaserTurretBlockEntity;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.mojang.math.Axis;
++import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
++import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
++import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+ import net.minecraft.core.Direction;
+-import software.bernie.geckolib.renderer.GeoBlockRenderer;
++import net.minecraft.util.Mth;
++import net.minecraft.world.phys.Vec3;
++import org.joml.Quaternionf;
++import org.joml.Vector3f;
+ 
+-public class LaserTurretRenderer extends GeoBlockRenderer<LaserTurretBlockEntity> {
++import java.util.Map;
+ 
+-    public LaserTurretRenderer() {
+-        super(new LaserTurretModel());
++public class LaserTurretRenderer extends GeoBlockRenderer<LaserTurretBlockEntity, LaserTurretRenderer.LaserTurretRenderState> {
++
++    public LaserTurretRenderer(BlockEntityRendererProvider.Context context) {
++        super(context, new LaserTurretModel());
+     }
+ 
+     @Override
+-    protected void rotateBlock(Direction facing, PoseStack poseStack) {
++    public LaserTurretRenderState createRenderState() {
++        return new LaserTurretRenderState();
++    }
++
++    @Override
++    protected void tryRotateByBlockstate(RenderPassInfo<LaserTurretRenderState> renderPassInfo, PoseStack poseStack) {
++        Direction facing = renderPassInfo.renderState().getOrDefaultGeckolibData(LaserTurretModel.FACING, Direction.NORTH);
+         switch (facing) {
+             case SOUTH -> {
+                 poseStack.translate(0, 0.5, 0.5);
+-                poseStack.mulPose(Axis.XP.rotationDegrees(270));
++                poseStack.rotateDegrees(Axis.XP, 270);
+             }
+             case WEST -> {
+                 poseStack.translate(-0.5, 0.5, 0);
+-                poseStack.mulPose(Axis.ZP.rotationDegrees(-90));
++                poseStack.rotateDegrees(Axis.ZP, -90);
+             }
+             case NORTH -> {
+                 poseStack.translate(0, 0.5, -0.5);
+-                poseStack.mulPose(Axis.XP.rotationDegrees(90));
++                poseStack.rotateDegrees(Axis.XP, 90);
+             }
+             case EAST -> {
+                 poseStack.translate(0.5, 0.5, 0);
+-                poseStack.mulPose(Axis.ZP.rotationDegrees(90));
++                poseStack.rotateDegrees(Axis.ZP, 90);
+             }
+             case UP -> {
+                 poseStack.translate(0, 1, 0);
+-                poseStack.mulPose(Axis.ZP.rotationDegrees(180));
++                poseStack.rotateDegrees(Axis.ZP, 180);
+             }
+             case DOWN -> {
+-
+             }
+         }
+     }
++
++    @Override
++    public void adjustModelBonesForRender(RenderPassInfo<LaserTurretRenderState> renderPassInfo, BoneSnapshots snapshots) {
++        LaserTurretRenderState state = renderPassInfo.renderState();
++        LaserTurretBlockEntity be = state.getGeckolibData(LaserTurretModel.BLOCK_ENTITY_REF);
++        if (be == null) {
++            return;
++        }
++        boolean hasTarget = Boolean.TRUE.equals(state.getGeckolibData(LaserTurretModel.HAS_TARGET));
++        float targetXRot;
++        float targetYRot;
++        if (hasTarget) {
++            double tx = state.getOrDefaultGeckolibData(LaserTurretModel.TARGET_POS_X, 0.0D);
++            double ty = state.getOrDefaultGeckolibData(LaserTurretModel.TARGET_POS_Y, 0.0D);
++            double tz = state.getOrDefaultGeckolibData(LaserTurretModel.TARGET_POS_Z, 0.0D);
++            Direction direction = state.getOrDefaultGeckolibData(LaserTurretModel.FACING, Direction.NORTH);
++            Vec3 center = state.getOrDefaultGeckolibData(LaserTurretModel.BLOCK_CENTER, Vec3.ZERO);
++            Vector3f deltaPos = getTransform(direction).transform(new Vector3f((float) (tx - center.x), (float) (ty - center.y), (float) (tz - center.z)));
++            double deltaHorizontal = Math.sqrt(deltaPos.x * deltaPos.x + deltaPos.z * deltaPos.z);
++            targetXRot = (float) ((3 * Mth.HALF_PI) + Math.atan2(deltaPos.y, deltaHorizontal));
++            targetYRot = (float) ((3 * Mth.HALF_PI) - Math.atan2(deltaPos.z, deltaPos.x));
++        } else {
++            targetXRot = -Mth.HALF_PI;
++            targetYRot = 0.0F;
++        }
++        float xRot = lerp(be.xRot0, targetXRot);
++        float yRot = lerp(be.yRot0, targetYRot);
++        be.xRot0 = xRot;
++        be.yRot0 = yRot;
++        snapshots.ifPresent("cannon", bone -> bone.setRotX(xRot));
++        snapshots.ifPresent("turret", bone -> bone.setRotY(yRot));
++    }
++
++    private static Quaternionf getTransform(Direction direction) {
++        return switch (direction) {
++            case NORTH -> new Quaternionf().rotationX((float) (-Math.PI / 2));
++            case EAST -> new Quaternionf().rotationZ((float) (-Math.PI / 2));
++            case SOUTH -> new Quaternionf().rotationX((float) (Math.PI / 2));
++            case WEST -> new Quaternionf().rotationZ((float) (Math.PI / 2));
++            case UP -> new Quaternionf().rotationZ((float) Math.PI);
++            case DOWN -> new Quaternionf();
++        };
++    }
++
++    private static float lerp(float start, float end) {
++        return Mth.rotLerp(0.1F, start * Mth.RAD_TO_DEG, end * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD;
++    }
++
++    public static class LaserTurretRenderState extends BlockEntityRenderState implements GeoRenderState {
++        private final Map<DataTicket<?>, Object> geckolibData = new Reference2ObjectOpenHashMap<>();
++
++        @Override
++        public Map<DataTicket<?>, Object> getDataMap() {
++            return geckolibData;
++        }
++    }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/block/ElectricFenceBlock.java b/src/main/java/com/github/x3r/mekanism_turrets/common/block/ElectricFenceBlock.java
+index d94a04c..a13fdce 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/block/ElectricFenceBlock.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/block/ElectricFenceBlock.java
+@@ -1,18 +1,19 @@
+ package com.github.x3r.mekanism_turrets.common.block;
+ 
+ import com.github.x3r.mekanism_turrets.common.block_entity.ElectricFenceBlockEntity;
++import com.github.x3r.mekanism_turrets.common.capability.MTEnergyStorage;
+ import com.github.x3r.mekanism_turrets.common.registry.BlockEntityTypeRegistry;
+ import com.github.x3r.mekanism_turrets.common.registry.DamageTypeRegistry;
+ import mekanism.common.block.interfaces.IHasTileEntity;
+ import mekanism.common.registration.impl.TileEntityTypeRegistryObject;
+ import mekanism.common.tile.base.TileEntityMekanism;
+-import mekanism.common.tile.base.WrenchResult;
+ import mekanism.common.util.WorldUtils;
+ import net.minecraft.core.BlockPos;
++import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.InteractionResult;
+-import net.minecraft.world.ItemInteractionResult;
+ import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.InsideBlockEffectApplier;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+@@ -23,7 +24,7 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker;
+ import net.minecraft.world.level.block.entity.BlockEntityType;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.phys.BlockHitResult;
+-import net.neoforged.neoforge.energy.IEnergyStorage;
++import net.minecraft.world.phys.Vec3;
+ import org.jetbrains.annotations.Nullable;
+ 
+ public class ElectricFenceBlock extends IronBarsBlock implements IHasTileEntity<ElectricFenceBlockEntity> {
+@@ -32,36 +33,43 @@ public class ElectricFenceBlock extends IronBarsBlock implements IHasTileEntity<
+     }
+ 
+     @Override
+-    protected ItemInteractionResult useItemOn(ItemStack pStack, BlockState pState, Level pLevel, BlockPos pPos, Player pPlayer, InteractionHand pHand, BlockHitResult pHitResult) {
++    protected InteractionResult useItemOn(ItemStack pStack, BlockState pState, Level pLevel, BlockPos pPos, Player pPlayer, InteractionHand pHand, BlockHitResult pHitResult) {
+         TileEntityMekanism tile = WorldUtils.getTileEntity(TileEntityMekanism.class, pLevel, pPos);
+         if (tile == null) {
+-            return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+-        } else if (pLevel.isClientSide) {
+-            return ItemInteractionResult.sidedSuccess(pLevel.isClientSide());
++            return InteractionResult.TRY_WITH_EMPTY_HAND;
++        } else if (pLevel.isClientSide()) {
++            return InteractionResult.SUCCESS;
+         }
+-        return tile.tryWrench(pState, pPlayer, pStack).getInteractionResult();
++        return tile.tryWrench(pLevel, pState, pPlayer, pStack).getInteractionResult();
+     }
+ 
+     @Override
+-    public void entityInside(BlockState pState, Level pLevel, BlockPos pPos, Entity pEntity) {
++    protected void entityInside(BlockState pState, Level pLevel, BlockPos pPos, Entity pEntity, InsideBlockEffectApplier applier, boolean isPrecise) {
++        shockEntity(pLevel, pPos, pEntity);
++    }
++
++    @Override
++    public void stepOn(Level pLevel, BlockPos pPos, BlockState pState, Entity pEntity) {
++        shockEntity(pLevel, pPos, pEntity);
++    }
++
++    private static void shockEntity(Level pLevel, BlockPos pPos, Entity pEntity) {
++        if (!(pLevel instanceof ServerLevel serverLevel) || !(pEntity instanceof LivingEntity) || !pEntity.isAlive()) {
++            return;
++        }
+         pLevel.getBlockEntity(pPos, BlockEntityTypeRegistry.ELECTRIC_FENCE.get()).ifPresent(electricFence -> {
+-            IEnergyStorage energyStorage = electricFence.energyStorage;
++            MTEnergyStorage energyStorage = electricFence.energyStorage;
+             int total = energyStorage.getEnergyStored();
+-            if(total > 0 && pEntity instanceof LivingEntity && pEntity.isAlive()) {
+-                float ratio = (float) energyStorage.getEnergyStored() / energyStorage.getMaxEnergyStored();
+-                boolean b = pEntity.hurt(DamageTypeRegistry.electricFence(pLevel.registryAccess(), pPos.getCenter()), ratio * 10.0F);
+-                if(b) {
+-                    energyStorage.extractEnergy((int) (energyStorage.getEnergyStored() * 0.1F), false);
++            if (total > 0) {
++                float ratio = (float) total / energyStorage.getMaxEnergyStored();
++                if (pEntity.hurtServer(serverLevel, DamageTypeRegistry.electricFence(serverLevel.registryAccess(), Vec3.atCenterOf(pPos)), ratio * 10.0F)) {
++                    energyStorage.extractEnergy(Math.max(1, (int) (total * 0.1F)), false);
++                    electricFence.setChanged();
+                 }
+             }
+         });
+     }
+ 
+-    @Override
+-    public void stepOn(Level pLevel, BlockPos pPos, BlockState pState, Entity pEntity) {
+-        entityInside(pState, pLevel, pPos, pEntity);
+-    }
+-
+     @Override
+     public TileEntityTypeRegistryObject<? extends ElectricFenceBlockEntity> getTileType() {
+         return BlockEntityTypeRegistry.ELECTRIC_FENCE;
+@@ -72,6 +80,4 @@ public class ElectricFenceBlock extends IronBarsBlock implements IHasTileEntity<
+     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level pLevel, BlockState pState, BlockEntityType<T> pBlockEntityType) {
+         return pLevel.isClientSide() ? null : (pLevel1, pPos, pState1, pBlockEntity) -> ElectricFenceBlockEntity.serverTick(pLevel1, pPos, pState1, (ElectricFenceBlockEntity) pBlockEntity);
+     }
+-
+-
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/block/LaserTurretBlock.java b/src/main/java/com/github/x3r/mekanism_turrets/common/block/LaserTurretBlock.java
+index 29521c0..e071d24 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/block/LaserTurretBlock.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/block/LaserTurretBlock.java
+@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.Rotation;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+-import net.minecraft.world.level.block.state.properties.DirectionProperty;
++import net.minecraft.world.level.block.state.properties.EnumProperty;
+ import net.minecraft.world.phys.AABB;
+ import net.minecraft.world.phys.BlockHitResult;
+ import net.minecraft.world.phys.shapes.BooleanOp;
+@@ -33,15 +33,16 @@ import java.util.stream.Stream;
+ 
+ public class LaserTurretBlock extends BlockTile.BlockTileModel<LaserTurretBlockEntity, BlockTypeTile<LaserTurretBlockEntity>> {
+ 
+-    public static final DirectionProperty FACING = BlockStateProperties.FACING;
++    public static final EnumProperty<Direction> FACING = BlockStateProperties.FACING;
+     private static VoxelShape SHAPE_NORTH;
+     private static VoxelShape SHAPE_EAST;
+     private static VoxelShape SHAPE_SOUTH;
+     private static VoxelShape SHAPE_WEST;
+     private static VoxelShape SHAPE_UP;
+     private static VoxelShape SHAPE_DOWN;
+-    public LaserTurretBlock(BlockTypeTile<LaserTurretBlockEntity> type) {
+-        super(type, properties -> properties.mapColor(BlockResourceInfo.STEEL.getMapColor()).noOcclusion());
++
++    public LaserTurretBlock(BlockTypeTile<LaserTurretBlockEntity> type, Properties properties) {
++        super(type, properties.mapColor(BlockResourceInfo.STEEL.getMapColor()).noOcclusion());
+         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
+     }
+ 
+@@ -51,10 +52,12 @@ public class LaserTurretBlock extends BlockTile.BlockTileModel<LaserTurretBlockE
+         builder.add(FACING);
+     }
+ 
++    @Override
+     public BlockState rotate(BlockState pState, Rotation pRot) {
+         return pState.setValue(FACING, pRot.rotate(pState.getValue(FACING)));
+     }
+ 
++    @Override
+     public BlockState mirror(BlockState pState, Mirror pMirror) {
+         return pState.rotate(pMirror.getRotation(pState.getValue(FACING)));
+     }
+@@ -65,10 +68,10 @@ public class LaserTurretBlock extends BlockTile.BlockTileModel<LaserTurretBlockE
+         if (tile == null) {
+             return InteractionResult.PASS;
+         }
+-        if (world.isClientSide) {
+-            return InteractionResult.SUCCESS_NO_ITEM_USED;
++        if (world.isClientSide()) {
++            return InteractionResult.SUCCESS;
+         }
+-        return tile.openGui(player);
++        return tile.openGui(world, player);
+     }
+ 
+     @Override
+@@ -77,9 +80,9 @@ public class LaserTurretBlock extends BlockTile.BlockTileModel<LaserTurretBlockE
+     }
+ 
+     @Override
+-    public int getAnalogOutputSignal(@NotNull BlockState blockState, @NotNull Level world, @NotNull BlockPos pos) {
++    protected int getAnalogOutputSignal(@NotNull BlockState blockState, @NotNull Level world, @NotNull BlockPos pos, @NotNull Direction side) {
+         LaserTurretBlockEntity tile = WorldUtils.getTileEntity(LaserTurretBlockEntity.class, world, pos, true);
+-        return tile.hasTarget() ? 15 : 0;
++        return tile != null && tile.hasTarget() ? 15 : 0;
+     }
+ 
+     @Override
+@@ -89,14 +92,14 @@ public class LaserTurretBlock extends BlockTile.BlockTileModel<LaserTurretBlockE
+ 
+     @Override
+     public RenderShape getRenderShape(BlockState pState) {
+-        return RenderShape.ENTITYBLOCK_ANIMATED;
++        return RenderShape.INVISIBLE;
+     }
+ 
+     @Override
+     protected VoxelShape getCollisionShape(BlockState pState, BlockGetter pLevel, BlockPos pPos, CollisionContext pContext) {
+         switch (pState.getValue(FACING)) {
+             case NORTH -> {
+-                if(SHAPE_NORTH == null) {
++                if (SHAPE_NORTH == null) {
+                     SHAPE_NORTH = Stream.of(
+                             Block.box(2, 2, 0, 14, 14, 1),
+                             Block.box(5, 5, 1, 11, 11, 2),
+@@ -109,7 +112,7 @@ public class LaserTurretBlock extends BlockTile.BlockTileModel<LaserTurretBlockE
+                 return SHAPE_NORTH;
+             }
+             case EAST -> {
+-                if(SHAPE_EAST == null) {
++                if (SHAPE_EAST == null) {
+                     SHAPE_EAST = Stream.of(
+                             Block.box(15, 2, 2, 16, 14, 14),
+                             Block.box(14, 5, 5, 15, 11, 11),
+@@ -122,7 +125,7 @@ public class LaserTurretBlock extends BlockTile.BlockTileModel<LaserTurretBlockE
+                 return SHAPE_EAST;
+             }
+             case SOUTH -> {
+-                if(SHAPE_SOUTH == null) {
++                if (SHAPE_SOUTH == null) {
+                     SHAPE_SOUTH = Stream.of(
+                             Block.box(2, 2, 15, 14, 14, 16),
+                             Block.box(5, 5, 14, 11, 11, 15),
+@@ -135,7 +138,7 @@ public class LaserTurretBlock extends BlockTile.BlockTileModel<LaserTurretBlockE
+                 return SHAPE_SOUTH;
+             }
+             case WEST -> {
+-                if(SHAPE_WEST == null) {
++                if (SHAPE_WEST == null) {
+                     SHAPE_WEST = Stream.of(
+                             Block.box(0, 2, 2, 1, 14, 14),
+                             Block.box(1, 5, 5, 2, 11, 11),
+@@ -148,7 +151,7 @@ public class LaserTurretBlock extends BlockTile.BlockTileModel<LaserTurretBlockE
+                 return SHAPE_WEST;
+             }
+             case UP -> {
+-                if(SHAPE_UP == null) {
++                if (SHAPE_UP == null) {
+                     SHAPE_UP = Stream.of(
+                             Block.box(2, 15, 2, 14, 16, 14),
+                             Block.box(5, 14, 5, 11, 15, 11),
+@@ -161,7 +164,7 @@ public class LaserTurretBlock extends BlockTile.BlockTileModel<LaserTurretBlockE
+                 return SHAPE_UP;
+             }
+             case DOWN -> {
+-                if(SHAPE_DOWN == null) {
++                if (SHAPE_DOWN == null) {
+                     SHAPE_DOWN = Stream.of(
+                             Block.box(2, 0, 2, 14, 1, 14),
+                             Block.box(5, 1, 5, 11, 2, 11),
+@@ -183,12 +186,7 @@ public class LaserTurretBlock extends BlockTile.BlockTileModel<LaserTurretBlockE
+     }
+ 
+     @Override
+-    protected VoxelShape getVisualShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+-        return super.getVisualShape(state, level, pos, context);
+-    }
+-
+-    @Override
+-    public VoxelShape getOcclusionShape(BlockState pState, BlockGetter pLevel, BlockPos pPos) {
+-        return Shapes.create(AABB.ofSize(pPos.getCenter(), 2, 2, 2));
++    protected VoxelShape getOcclusionShape(BlockState pState) {
++        return Shapes.empty();
+     }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/ElectricFenceBlockEntity.java b/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/ElectricFenceBlockEntity.java
+index 79dc202..5078722 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/ElectricFenceBlockEntity.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/ElectricFenceBlockEntity.java
+@@ -8,36 +8,76 @@ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.storage.ValueInput;
++import net.minecraft.world.level.storage.ValueOutput;
+ import net.neoforged.neoforge.capabilities.Capabilities;
+-import net.neoforged.neoforge.energy.IEnergyStorage;
+-
+-import java.util.Optional;
++import net.neoforged.neoforge.transfer.energy.EnergyHandler;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
++import org.jetbrains.annotations.NotNull;
+ 
+ public class ElectricFenceBlockEntity extends TileEntityMekanism {
+ 
++    private static final Direction[] DIRECTIONS = Direction.values();
+     public final MTEnergyStorage energyStorage = new MTEnergyStorage(1000, 1000, 10000);
++
+     public ElectricFenceBlockEntity(BlockPos pPos, BlockState pBlockState) {
+         super(BlockRegistry.ELECTRIC_FENCE, pPos, pBlockState);
+     }
+ 
+     public static void serverTick(Level pLevel, BlockPos pPos, BlockState pState, ElectricFenceBlockEntity blockEntity) {
+-        for (Direction dir : Direction.values()) {
+-            Optional<ElectricFenceBlockEntity> otherBlockEntity = pLevel.getBlockEntity(pPos.relative(dir), BlockEntityTypeRegistry.ELECTRIC_FENCE.get());
+-            otherBlockEntity.ifPresent(otherFence -> {
+-                IEnergyStorage otherEnergyStorage = pLevel.getCapability(Capabilities.EnergyStorage.BLOCK, otherFence.getBlockPos(), dir);
+-                if(blockEntity.energyStorage.getEnergyStored() > otherEnergyStorage.getEnergyStored() &&
+-                        otherEnergyStorage.getEnergyStored() < otherEnergyStorage.getMaxEnergyStored()) {
+-                    int a = blockEntity.energyStorage.extractEnergy(750, true);
+-                    int b = otherEnergyStorage.receiveEnergy(750, true);
+-                    blockEntity.energyStorage.extractEnergy(otherEnergyStorage.receiveEnergy(Math.min(a, b), false), false);
++        int stored = blockEntity.energyStorage.getEnergyStored();
++        if (stored <= 0) {
++            return;
++        }
++        boolean changed = false;
++        BlockPos.MutableBlockPos neighborPos = new BlockPos.MutableBlockPos();
++        for (Direction dir : DIRECTIONS) {
++            neighborPos.setWithOffset(pPos, dir);
++            if (!pLevel.isLoaded(neighborPos)) {
++                continue;
++            }
++            ElectricFenceBlockEntity otherFence = pLevel.getBlockEntity(neighborPos, BlockEntityTypeRegistry.ELECTRIC_FENCE.get()).orElse(null);
++            if (otherFence == null) {
++                continue;
++            }
++            EnergyHandler otherEnergyStorage = pLevel.getCapability(Capabilities.Energy.BLOCK, neighborPos, dir.getOpposite());
++            if (otherEnergyStorage == null) {
++                otherEnergyStorage = otherFence.energyStorage;
++            }
++            int currentStored = blockEntity.energyStorage.getEnergyStored();
++            int otherStored = otherEnergyStorage.getAmountAsInt();
++            int otherMax = otherEnergyStorage.getCapacityAsInt();
++            if (currentStored > otherStored && otherStored < otherMax) {
++                int toShare = Math.min(750, (currentStored - otherStored) / 2);
++                if (toShare <= 0) {
++                    continue;
++                }
++                try (Transaction tx = Transaction.openRoot()) {
++                    int accepted = otherEnergyStorage.insert(toShare, tx);
++                    if (accepted > 0) {
++                        int taken = blockEntity.energyStorage.extract(accepted, tx);
++                        if (taken == accepted) {
++                            tx.commit();
++                            changed = true;
++                        }
++                    }
+                 }
+-            });
++            }
+         }
+-        blockEntity.markUpdated();
++        if (changed) {
++            blockEntity.setChanged();
++        }
++    }
++
++    @Override
++    public void saveAdditional(@NotNull ValueOutput output) {
++        super.saveAdditional(output);
++        energyStorage.serialize(output.child(MTEnergyStorage.TAG_KEY));
+     }
+ 
+-    protected void markUpdated() {
+-        this.setChanged();
+-        this.getLevel().sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
++    @Override
++    public void loadAdditional(@NotNull ValueInput input) {
++        super.loadAdditional(input);
++        input.child(MTEnergyStorage.TAG_KEY).ifPresent(energyStorage::deserialize);
+     }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/LaserTurretBlockEntity.java b/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/LaserTurretBlockEntity.java
+index 246e5f5..d69a23a 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/LaserTurretBlockEntity.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/LaserTurretBlockEntity.java
+@@ -1,16 +1,28 @@
+ package com.github.x3r.mekanism_turrets.common.block_entity;
+ 
++import com.geckolib.animatable.GeoBlockEntity;
++import com.geckolib.animatable.instance.AnimatableInstanceCache;
++import com.geckolib.animatable.manager.AnimatableManager;
++import com.geckolib.animation.AnimationController;
++import com.geckolib.animation.RawAnimation;
++import com.geckolib.animation.object.PlayState;
++import com.geckolib.util.GeckoLibUtil;
+ import com.github.x3r.mekanism_turrets.MekanismTurretsConfig;
+ import com.github.x3r.mekanism_turrets.common.entity.LaserEntity;
+ import com.github.x3r.mekanism_turrets.common.registry.SoundRegistry;
+ import com.github.x3r.mekanism_turrets.common.scheduler.Scheduler;
+-import mekanism.api.*;
++import mekanism.api.AutomationType;
++import mekanism.api.IContentsListener;
++import mekanism.api.RelativeSide;
++import mekanism.api.inventory.IInventorySlot;
++import mekanism.api.upgrade.Upgrade;
++import mekanism.api.upgrade.UpgradeIds;
+ import mekanism.common.block.attribute.Attribute;
+ import mekanism.common.capabilities.energy.MachineEnergyContainer;
+-import mekanism.common.capabilities.holder.energy.EnergyContainerHelper;
+-import mekanism.common.capabilities.holder.energy.IEnergyContainerHolder;
+-import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
+-import mekanism.common.capabilities.holder.slot.InventorySlotHelper;
++import mekanism.common.capabilities.holder.container.IContainerHolder;
++import mekanism.common.capabilities.holder.container.MekContainerHelper;
++import mekanism.common.capabilities.holder.single.BasicSingleHolder;
++import mekanism.common.capabilities.holder.single.ISingleContainerHolder;
+ import mekanism.common.integration.computer.SpecialComputerMethodWrapper;
+ import mekanism.common.integration.computer.annotation.WrappingComputerMethod;
+ import mekanism.common.inventory.slot.EnergyInventorySlot;
+@@ -18,17 +30,15 @@ import mekanism.common.lib.security.SecurityFrequency;
+ import mekanism.common.tile.base.TileEntityMekanism;
+ import mekanism.common.tile.component.ITileComponent;
+ import mekanism.common.upgrade.IUpgradeData;
+-import mekanism.common.util.NBTUtils;
+ import mekanism.common.util.UpgradeUtils;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Holder;
+ import net.minecraft.core.HolderLookup;
+-import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.nbt.CompoundTag;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.core.Registry;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.sounds.SoundSource;
+ import net.minecraft.util.Mth;
++import net.minecraft.util.ProblemReporter;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.entity.MobCategory;
+ import net.minecraft.world.entity.item.ItemEntity;
+@@ -36,31 +46,29 @@ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.level.ClipContext;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.storage.TagValueInput;
++import net.minecraft.world.level.storage.ValueInput;
++import net.minecraft.world.level.storage.ValueOutput;
+ import net.minecraft.world.phys.AABB;
+ import net.minecraft.world.phys.HitResult;
+ import net.minecraft.world.phys.Vec3;
+ import net.minecraft.world.phys.shapes.CollisionContext;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
++import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+ import org.jetbrains.annotations.NotNull;
+ import org.jetbrains.annotations.Nullable;
+-import software.bernie.geckolib.animatable.GeoBlockEntity;
+-import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+-import software.bernie.geckolib.animation.*;
+-import software.bernie.geckolib.constant.dataticket.SerializableDataTicket;
+-import software.bernie.geckolib.util.GeckoLibUtil;
+ 
+-import java.util.Optional;
++import java.util.EnumSet;
++import java.util.List;
+ import java.util.UUID;
+ 
+-
+ public class LaserTurretBlockEntity extends TileEntityMekanism implements GeoBlockEntity {
+     @WrappingComputerMethod(wrapper = SpecialComputerMethodWrapper.ComputerIInventorySlotWrapper.class, methodNames = "getEnergyItem", docPlaceholder = "energy slot")
+     EnergyInventorySlot energySlot;
+-    public static SerializableDataTicket<Boolean> HAS_TARGET;
+-    public static SerializableDataTicket<Double> TARGET_POS_X;
+-    public static SerializableDataTicket<Double> TARGET_POS_Y;
+-    public static SerializableDataTicket<Double> TARGET_POS_Z;
+-    private static final RawAnimation SHOOT_ANIMATION = RawAnimation.begin().then("shoot", Animation.LoopType.PLAY_ONCE);
+-    private final AABB targetBox = AABB.ofSize(getBlockPos().getCenter(), getTier().getRange()*2, getTier().getRange()*2, getTier().getRange()*2);
++
++    private static final RawAnimation SHOOT_ANIMATION = RawAnimation.begin().thenPlay("shoot");
++    private static final double LASER_SPEED = 0.75D * 3.0D;
++
+     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+     private LaserTurretTier tier;
+     private MachineEnergyContainer<LaserTurretBlockEntity> energyContainer;
+@@ -68,7 +76,19 @@ public class LaserTurretBlockEntity extends TileEntityMekanism implements GeoBlo
+     private boolean targetsPassive = false;
+     private boolean targetsPlayers = false;
+     private boolean targetsTrusted = true;
++
+     private @Nullable LivingEntity target;
++    private @Nullable AABB cachedTargetBox;
++    private double cachedRange = -1.0D;
++    private double cachedRangeSqr = -1.0D;
++
++    // Synced to client for turret head tracking without per-tick animData packet storms
++    private boolean syncedHasTarget = false;
++    private double syncedTargetX = 0.0D;
++    private double syncedTargetY = 0.0D;
++    private double syncedTargetZ = 0.0D;
++    private int syncCooldown = 0;
++
+     public float xRot0 = 0;
+     public float yRot0 = 0;
+     private int coolDown = 0;
+@@ -79,31 +99,31 @@ public class LaserTurretBlockEntity extends TileEntityMekanism implements GeoBlo
+     }
+ 
+     @Override
+-    public void blockRemoved() {
+-        Vec3 pos = getBlockPos().getCenter();
+-        for (Upgrade upgrade : upgradeComponent.getInstalledTypes()) {
+-            level.addFreshEntity(new ItemEntity(level, pos.x, pos.y, pos.z,
+-                    UpgradeUtils.getStack(upgrade, upgradeComponent.getUpgrades(upgrade))));
++    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
++        if (level != null && !level.isClientSide()) {
++            Vec3 center = Vec3.atCenterOf(pos);
++            UpgradeUtils upgradeUtils = new UpgradeUtils();
++            for (Holder<Upgrade> upgrade : getComponent().getInstalledTypes()) {
++                level.addFreshEntity(new ItemEntity(level, center.x, center.y, center.z,
++                        upgradeUtils.asStack(upgrade, getComponent().getUpgrades(upgrade))));
++            }
+         }
+-        super.blockRemoved();
++        super.preRemoveSideEffects(pos, state);
+     }
+ 
+     @Override
+-    protected @Nullable IEnergyContainerHolder getInitialEnergyContainers(IContentsListener listener) {
+-        EnergyContainerHelper builder = EnergyContainerHelper.forSide(this::getDirection);
+-        builder.addContainer(energyContainer = MachineEnergyContainer.input(this, listener));
+-
+-        return builder.build();
++    protected @Nullable ISingleContainerHolder<mekanism.api.energy.IEnergyContainer> getInitialEnergyContainer(IContentsListener listener) {
++        return new BasicSingleHolder<>(energyContainer = MachineEnergyContainer.input(this, listener), this::getDirection, EnumSet.allOf(RelativeSide.class));
+     }
+ 
+-    public MachineEnergyContainer<LaserTurretBlockEntity> getEnergyContainer() {
++    public MachineEnergyContainer<LaserTurretBlockEntity> getMachineEnergyContainer() {
+         return energyContainer;
+     }
+ 
+     @Override
+-    protected @Nullable IInventorySlotHolder getInitialInventory(IContentsListener listener) {
+-        InventorySlotHelper builder = InventorySlotHelper.forSide(this::getDirection);
+-        builder.addSlot(energySlot = EnergyInventorySlot.fillOrConvert(energyContainer, this::getLevel, listener, 143, 35), RelativeSide.BACK);
++    protected @Nullable IContainerHolder<IInventorySlot> getInitialInventory(IContentsListener listener) {
++        MekContainerHelper<IInventorySlot> builder = MekContainerHelper.forSide(this::getDirection);
++        builder.addContainer(energySlot = EnergyInventorySlot.fillOrConvert(energyContainer, this::getLevel, listener, 143, 35), RelativeSide.BACK);
+         return builder.build();
+     }
+ 
+@@ -147,238 +167,370 @@ public class LaserTurretBlockEntity extends TileEntityMekanism implements GeoBlo
+         return target != null;
+     }
+ 
++    public boolean hasSyncedTarget() {
++        return syncedHasTarget;
++    }
++
++    public double getSyncedTargetX() {
++        return syncedTargetX;
++    }
++
++    public double getSyncedTargetY() {
++        return syncedTargetY;
++    }
++
++    public double getSyncedTargetZ() {
++        return syncedTargetZ;
++    }
++
++    private int getSpeedUpgrades() {
++        Registry<Upgrade> reg = getUpgradeRegistry();
++        return reg != null ? getComponent().getUpgrades(reg.getOrThrow(UpgradeIds.SPEED)) : 0;
++    }
++
++    private int getMufflingUpgrades() {
++        Registry<Upgrade> reg = getUpgradeRegistry();
++        return reg != null ? getComponent().getUpgrades(reg.getOrThrow(UpgradeIds.MUFFLING)) : 0;
++    }
++
++    private int getMaxMufflingUpgrades() {
++        Registry<Upgrade> reg = getUpgradeRegistry();
++        if (reg == null) {
++            return 4;
++        }
++        return Math.max(1, reg.getOrThrow(UpgradeIds.MUFFLING).value().max());
++    }
++
+     @Override
+-    protected boolean onUpdateServer() {
+-        energySlot.fillContainerOrConvert();
+-        tryInvalidateTarget();
+-        tryFindTarget();
+-        energyContainer.setEnergyPerTick(laserShotEnergy());
+-        if(level != null && target != null) {
+-            Vec3 targetPos = getShootLocation(target);
+-            setAnimData(TARGET_POS_X, targetPos.x);
+-            setAnimData(TARGET_POS_Y, targetPos.y);
+-            setAnimData(TARGET_POS_Z, targetPos.z);
+-            setAnimData(HAS_TARGET, target != null);
+-            if(coolDown == 0) {
+-                coolDown = Math.max(2, tier.getCooldown()-(2*upgradeComponent.getUpgrades(Upgrade.SPEED)));
+-                if(energyContainer.getEnergy() >= laserShotEnergy()) {
++    protected boolean onUpdateServer(ServerLevel serverLevel) {
++        try (Transaction tx = Transaction.openRoot()) {
++            energySlot.fillContainerOrConvert(tx);
++            tx.commit();
++        }
++        Vec3 center = Vec3.atCenterOf(getBlockPos());
++        tryInvalidateTarget(serverLevel, center);
++        tryFindTarget(serverLevel, center);
++        int shotEnergy = laserShotEnergy();
++        energyContainer.setEnergyPerTick(shotEnergy);
++
++        if (target != null) {
++            Vec3 targetPos = getShootLocation(target, center);
++            syncTargetTracking(true, targetPos.x, targetPos.y, targetPos.z);
++            if (coolDown <= 0) {
++                coolDown = Math.max(2, tier.getCooldown() - (2 * getSpeedUpgrades()));
++                if (energyContainer.getAmountAsLong() >= shotEnergy) {
+                     shootLaser();
+-                    if(tier.equals(LaserTurretTier.ULTIMATE)) {
+-                        Scheduler.schedule(this::shootLaser, coolDown/2);
++                    if (tier == LaserTurretTier.ULTIMATE) {
++                        Scheduler.schedule(this::shootLaser, coolDown / 2);
+                     }
+                 }
+             } else {
+                 coolDown--;
+             }
++        } else {
++            syncTargetTracking(false, 0.0D, 0.0D, 0.0D);
+         }
+-        return super.onUpdateServer();
++        return super.onUpdateServer(serverLevel);
+     }
+ 
+-    private static Vec3 getShootLocation(LivingEntity entity) {
+-        Vec3 targetPos = new Vec3(entity.getX(), entity.getY(), entity.getZ());
+-        double laserSpeed = 0.75F*3F; //Laser speed is constant
+-        for (int i = 1; i < 21; i++) { //Tries to predict the path of the entity one second into the future
+-            Vec3 deltaMovement = entity.getDeltaMovement().multiply(0.95, 0, 0.95);
+-            Vec3 nextPos = targetPos.add(deltaMovement.scale(i-1));
+-            if(nextPos.length() <= laserSpeed*i || i == 20) {
+-                return new Vec3(nextPos.x, nextPos.y+(entity.getBbHeight()*0.75), nextPos.z);
++    private void syncTargetTracking(boolean hasTarget, double x, double y, double z) {
++        if (hasTarget != syncedHasTarget) {
++            syncedHasTarget = hasTarget;
++            syncedTargetX = x;
++            syncedTargetY = y;
++            syncedTargetZ = z;
++            syncCooldown = 2;
++            sendUpdatePacket();
++            return;
++        }
++        if (hasTarget) {
++            if (syncCooldown > 0) {
++                syncCooldown--;
++                return;
++            }
++            double dx = x - syncedTargetX;
++            double dy = y - syncedTargetY;
++            double dz = z - syncedTargetZ;
++            if ((dx * dx + dy * dy + dz * dz) > 0.01D) {
++                syncedTargetX = x;
++                syncedTargetY = y;
++                syncedTargetZ = z;
++                syncCooldown = 2;
++                sendUpdatePacket();
++            }
++        }
++    }
++
++    private static Vec3 getShootLocation(LivingEntity entity, Vec3 turretCenter) {
++        double ex = entity.getX();
++        double ey = entity.getY();
++        double ez = entity.getZ();
++        Vec3 vel = entity.getDeltaMovement();
++        double vx = vel.x * 0.95D;
++        double vz = vel.z * 0.95D;
++        double aimYOffset = entity.getBbHeight() * 0.75D;
++
++        for (int i = 1; i < 21; i++) {
++            double px = ex + vx * (i - 1);
++            double pz = ez + vz * (i - 1);
++            double py = ey + aimYOffset;
++            double dx = px - turretCenter.x;
++            double dy = py - turretCenter.y;
++            double dz = pz - turretCenter.z;
++            double maxDist = LASER_SPEED * i;
++            if ((dx * dx + dy * dy + dz * dz) <= maxDist * maxDist || i == 20) {
++                return new Vec3(px, py, pz);
+             }
+         }
+-        return targetPos;
++        return new Vec3(ex, ey + aimYOffset, ez);
+     }
+ 
+-    private boolean canLaserTick() {
+-        return !isRemoved() && level instanceof ServerLevel serverLevel && serverLevel.isPositionEntityTicking(getBlockPos());
++    private boolean canLaserTick(ServerLevel serverLevel) {
++        return !isRemoved() && serverLevel.isPositionEntityTicking(getBlockPos());
+     }
+ 
+     private void shootLaser() {
+-        if(target != null && canLaserTick()) { // Needed for scheduled shot
+-            int mufflerCount = getComponent().getUpgrades(Upgrade.MUFFLING);
+-            float volume = 1.0F - (mufflerCount / (float) Upgrade.MUFFLING.getMax());
+-            level.playSound(null, getBlockPos(), SoundRegistry.TURRET_SHOOT.get(), SoundSource.BLOCKS, volume, 1.0F);
++        if (!(level instanceof ServerLevel serverLevel) || target == null || !target.isAlive() || target.isRemoved()) {
++            return;
++        }
++        if (!canLaserTick(serverLevel) || !serverLevel.isPositionEntityTicking(target.blockPosition())) {
++            return;
++        }
++        Vec3 center = Vec3.atCenterOf(getBlockPos());
++        if (!canSeeTarget(target, center)) {
++            return;
++        }
++        int mufflerCount = getMufflingUpgrades();
++        float volume = Math.max(0.0F, 1.0F - (mufflerCount / (float) getMaxMufflingUpgrades()));
++        if (volume > 0.0F) {
++            serverLevel.playSound(null, getBlockPos(), SoundRegistry.TURRET_SHOOT.get(), SoundSource.BLOCKS, volume, 1.0F);
++        }
+ 
+-            triggerAnim("controller", "shoot");
++        triggerAnim("controller", "shoot");
+ 
+-            Vec3 center = getBlockPos().getCenter();
+-            Vec3 targetPos = getShootLocation(target);
+-            LaserEntity laser = new LaserEntity(level, center.add(0, -0.15, 0), tier.getDamage());
+-            laser.setDeltaMovement(center.vectorTo(targetPos).normalize().scale(2.25F));
+-            level.addFreshEntity(laser);
+-            energyContainer.extract(laserShotEnergy(), Action.EXECUTE, AutomationType.INTERNAL);
++        Vec3 targetPos = getShootLocation(target, center);
++        LaserEntity laser = new LaserEntity(serverLevel, center.add(0, -0.15, 0), tier.getDamage());
++        laser.setDeltaMovement(center.vectorTo(targetPos).normalize().scale(LASER_SPEED));
++        serverLevel.addFreshEntity(laser);
++        try (Transaction tx = Transaction.openRoot()) {
++            energyContainer.extract(laserShotEnergy(), tx, AutomationType.INTERNAL);
++            tx.commit();
+         }
+     }
+ 
+     private int laserShotEnergy() {
+-        return 1000*(tier.ordinal()+1)*Mth.square(upgradeComponent.getUpgrades(Upgrade.SPEED)+1);
++        return 1000 * (tier.ordinal() + 1) * Mth.square(getSpeedUpgrades() + 1);
+     }
+ 
+     public void tryInvalidateTarget() {
+-        if(!isValidTarget(target)) {
+-            setAnimData(HAS_TARGET, false);
++        if (target != null && level instanceof ServerLevel serverLevel) {
++            tryInvalidateTarget(serverLevel, Vec3.atCenterOf(getBlockPos()));
++        } else if (target != null) {
+             target = null;
++            syncTargetTracking(false, 0.0D, 0.0D, 0.0D);
+         }
+     }
+ 
+-    private void tryFindTarget() {
+-        if(idleTicks-- > 0) {
++    private void tryInvalidateTarget(ServerLevel serverLevel, Vec3 center) {
++        if (target == null) {
+             return;
+         }
+-        if(target == null && (level.getGameTime()+this.hashCode()) % 3 == 0) {
+-            Optional<LivingEntity> optional = level.getEntitiesOfClass(LivingEntity.class, targetBox, this::isValidTarget).stream()
+-                    .min((o1, o2) -> Double.compare(
+-                            o1.distanceToSqr(this.getBlockPos().getCenter()),
+-                            o2.distanceToSqr(this.getBlockPos().getCenter())
+-                    ));
+-            if(optional.isPresent()) {
+-                this.target = optional.get();
+-                setAnimData(HAS_TARGET, true);
+-            } else {
+-                idleTicks = 20 * 4;
+-            }
++        boolean checkLos = (serverLevel.getGameTime() + getBlockPos().hashCode()) % 4 == 0;
++        if (!isValidTarget(serverLevel, center, target, checkLos)) {
++            target = null;
++            syncTargetTracking(false, 0.0D, 0.0D, 0.0D);
+         }
+     }
+ 
+-    private boolean isValidTarget(LivingEntity e) {
+-        if(e == null) {
+-            return false;
++    private void ensureTargetBox(Vec3 center) {
++        double range = tier.getRange();
++        if (cachedTargetBox == null || cachedRange != range) {
++            cachedRange = range;
++            cachedRangeSqr = range * range;
++            cachedTargetBox = AABB.ofSize(center, range * 2.0D, range * 2.0D, range * 2.0D);
++        }
++    }
++
++    private void tryFindTarget(ServerLevel serverLevel, Vec3 center) {
++        if (target != null) {
++            return;
++        }
++        if (idleTicks > 0) {
++            idleTicks--;
++            return;
++        }
++        if (energyContainer.getAmountAsLong() < laserShotEnergy()) {
++            idleTicks = 40;
++            return;
++        }
++        if ((serverLevel.getGameTime() + getBlockPos().hashCode()) % 3 != 0) {
++            return;
+         }
+-        if(!e.canBeSeenAsEnemy()) {
++
++        ensureTargetBox(center);
++        List<LivingEntity> candidates = serverLevel.getEntitiesOfClass(LivingEntity.class, cachedTargetBox);
++        LivingEntity best = null;
++        double bestDistSqr = Double.MAX_VALUE;
++        for (int i = 0; i < candidates.size(); i++) {
++            LivingEntity candidate = candidates.get(i);
++            double distSqr = candidate.distanceToSqr(center);
++            if (distSqr < bestDistSqr && isValidTarget(serverLevel, center, candidate, true)) {
++                best = candidate;
++                bestDistSqr = distSqr;
++            }
++        }
++        if (best != null) {
++            this.target = best;
++        } else {
++            idleTicks = 80;
++        }
++    }
++
++    private boolean isValidTarget(ServerLevel serverLevel, Vec3 center, LivingEntity e, boolean checkLos) {
++        if (e == null || !e.isAlive() || e.isRemoved()) {
+             return false;
+         }
+-        if(e.distanceToSqr(this.getBlockPos().getCenter()) > getTier().getRange()*getTier().getRange()) {
++        ensureTargetBox(center);
++        if (e.distanceToSqr(center) > cachedRangeSqr) {
+             return false;
+         }
+-        if(MekanismTurretsConfig.blacklistedEntities == null) {
++        if (!turretFlagsAllowTargeting(e)) {
+             return false;
+         }
+-        if(MekanismTurretsConfig.blacklistedEntities.get().stream().map(s -> BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(s))).anyMatch(entityType -> e.getType().equals(entityType))) {
++        if (MekanismTurretsConfig.isBlacklisted(e.getType())) {
+             return false;
+         }
+-        if(!turretFlagsAllowTargeting(e)) {
++        if (!e.canBeSeenAsEnemy()) {
+             return false;
+         }
+-        if(!canSeeTarget(e)) {
++        if (!serverLevel.isPositionEntityTicking(e.blockPosition())) {
+             return false;
+         }
+-        return true;
++        return !checkLos || canSeeTarget(e, center);
+     }
+ 
+     private boolean turretFlagsAllowTargeting(LivingEntity e) {
+         MobCategory category = e.getType().getCategory();
+-        if(this.targetsHostile && !category.isFriendly()) {
++        if (this.targetsHostile && !category.isFriendly()) {
+             return true;
+         }
+-        if(this.targetsPassive && category.isFriendly() && !category.equals(MobCategory.MISC)) {
++        if (this.targetsPassive && category.isFriendly() && category != MobCategory.MISC) {
+             return true;
+         }
+-        UUID owner = getOwnerUUID();
+-
+-        if(this.targetsPlayers && e instanceof Player player) {
+-            if(!player.getUUID().equals(owner)) {
+-                if(this.targetsTrusted) {
+-                    // turret targets ALL players
++        if (this.targetsPlayers && e instanceof Player player) {
++            UUID owner = getOwnerUUID();
++            if (!player.getUUID().equals(owner)) {
++                if (this.targetsTrusted) {
+                     return true;
+-                } else {
+-                    SecurityFrequency frequency = getSecurity().getFrequency();
+-                    if(frequency == null) {
+-                        // if frequency is null, the owner has not "trusted" any players, return true
+-                        return true;
+-                    }
+-                    if(!frequency.isTrusted(player.getUUID())) {
+-                        return true;
+-                    }
+                 }
++                SecurityFrequency frequency = getSecurity().getFrequency();
++                return frequency == null || !frequency.isTrusted(player.getUUID());
+             }
+         }
+         return false;
+     }
+ 
+-    private boolean canSeeTarget(LivingEntity e) {
+-        Vec3 center = getBlockPos().getCenter();
+-        Vec3 targetPos = e.position().add(0, (e.getBbHeight()*0.75), 0);
+-        Vec3 lookVec = center.vectorTo(targetPos).normalize().scale(0.75F);
++    private boolean canSeeTarget(LivingEntity e, Vec3 center) {
++        Vec3 targetPos = e.position().add(0, e.getBbHeight() * 0.75D, 0);
++        Vec3 lookVec = center.vectorTo(targetPos).normalize().scale(0.75D);
+         ClipContext ctx = new ClipContext(center.add(lookVec), targetPos, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, CollisionContext.empty());
+-        return level.clip(ctx).getType().equals(HitResult.Type.MISS);
++        return level != null && level.clip(ctx).getType() == HitResult.Type.MISS;
+     }
+ 
+     @Override
+-    public void parseUpgradeData(HolderLookup.Provider provider, @NotNull IUpgradeData data) {
+-        if(data instanceof LaserTurretUpgradeData upgradeData) {
++    public void parseUpgradeData(@NotNull IUpgradeData data, @NotNull HolderLookup.Provider provider, @NotNull TransactionContext transaction) {
++        if (data instanceof LaserTurretUpgradeData upgradeData) {
+             this.targetsHostile = upgradeData.targetsHostile();
+             this.targetsPassive = upgradeData.targetsPassive();
+             this.targetsPlayers = upgradeData.targetsPlayers();
+             this.targetsTrusted = upgradeData.targetsTrusted();
++            ValueInput input = TagValueInput.create(ProblemReporter.DISCARDING, provider, upgradeData.components());
+             for (ITileComponent component : getComponents()) {
+-                component.read(upgradeData.components(), provider);
++                component.read(input);
+             }
+         } else {
+-            super.parseUpgradeData(provider, data);
++            super.parseUpgradeData(data, provider, transaction);
+         }
+     }
+ 
+     @Override
+-    public @Nullable IUpgradeData getUpgradeData(HolderLookup.Provider provider) {
++    public @Nullable IUpgradeData getUpgradeData(@NotNull HolderLookup.Provider provider) {
+         return new LaserTurretUpgradeData(targetsHostile, targetsPassive, targetsPlayers, targetsTrusted, getComponents(), provider);
+     }
+ 
+     @Override
+     public void onLoad() {
+         super.onLoad();
+-        markUpdated();
++        if (level != null && !level.isClientSide()) {
++            markUpdated();
++        }
+     }
+ 
+     @Override
+-    public void saveAdditional(@NotNull CompoundTag tag, @NotNull HolderLookup.Provider provider) {
+-        super.saveAdditional(tag, provider);
+-        tag.putBoolean("targetsHostile", targetsHostile);
+-        tag.putBoolean("targetsPassive", targetsPassive);
+-        tag.putBoolean("targetsPlayers", targetsPlayers);
+-        tag.putBoolean("targetsTrusted", targetsTrusted);
++    public void saveAdditional(@NotNull ValueOutput output) {
++        super.saveAdditional(output);
++        output.putBoolean("targetsHostile", targetsHostile);
++        output.putBoolean("targetsPassive", targetsPassive);
++        output.putBoolean("targetsPlayers", targetsPlayers);
++        output.putBoolean("targetsTrusted", targetsTrusted);
+     }
+ 
+     @Override
+-    public void loadAdditional(@NotNull CompoundTag tag, @NotNull HolderLookup.Provider provider) {
+-        super.loadAdditional(tag, provider);
+-        NBTUtils.setBooleanIfPresent(tag, "targetsHostile", value -> targetsHostile = value);
+-        NBTUtils.setBooleanIfPresent(tag, "targetsPassive", value -> targetsPassive = value);
+-        NBTUtils.setBooleanIfPresent(tag, "targetsPlayers", value -> targetsPlayers = value);
+-        NBTUtils.setBooleanIfPresent(tag, "targetsTrusted", value -> targetsTrusted = value);
++    public void loadAdditional(@NotNull ValueInput input) {
++        super.loadAdditional(input);
++        targetsHostile = input.getBooleanOr("targetsHostile", true);
++        targetsPassive = input.getBooleanOr("targetsPassive", false);
++        targetsPlayers = input.getBooleanOr("targetsPlayers", false);
++        targetsTrusted = input.getBooleanOr("targetsTrusted", true);
+     }
+ 
+     @Override
+-    public @NotNull CompoundTag getReducedUpdateTag(@NotNull HolderLookup.Provider provider) {
+-        CompoundTag tag = super.getReducedUpdateTag(provider);
+-        tag.putBoolean("targetsHostile", targetsHostile);
+-        tag.putBoolean("targetsPassive", targetsPassive);
+-        tag.putBoolean("targetsPlayers", targetsPlayers);
+-        tag.putBoolean("targetsTrusted", targetsTrusted);
+-        return tag;
++    public void writeReducedUpdatedTag(@NotNull ValueOutput output) {
++        super.writeReducedUpdatedTag(output);
++        output.putBoolean("targetsHostile", targetsHostile);
++        output.putBoolean("targetsPassive", targetsPassive);
++        output.putBoolean("targetsPlayers", targetsPlayers);
++        output.putBoolean("targetsTrusted", targetsTrusted);
++        output.putBoolean("syncedHasTarget", syncedHasTarget);
++        if (syncedHasTarget) {
++            output.putDouble("syncedTargetX", syncedTargetX);
++            output.putDouble("syncedTargetY", syncedTargetY);
++            output.putDouble("syncedTargetZ", syncedTargetZ);
++        }
+     }
+ 
+     @Override
+-    public void handleUpdateTag(@NotNull CompoundTag tag, @NotNull HolderLookup.Provider provider) {
+-        super.handleUpdateTag(tag, provider);
+-        NBTUtils.setBooleanIfPresent(tag, "targetsHostile", value -> targetsHostile = value);
+-        NBTUtils.setBooleanIfPresent(tag, "targetsPassive", value -> targetsPassive = value);
+-        NBTUtils.setBooleanIfPresent(tag, "targetsPlayers", value -> targetsPlayers = value);
+-        NBTUtils.setBooleanIfPresent(tag, "targetsTrusted", value -> targetsTrusted = value);
++    public void handleUpdateTag(@NotNull ValueInput input) {
++        super.handleUpdateTag(input);
++        targetsHostile = input.getBooleanOr("targetsHostile", true);
++        targetsPassive = input.getBooleanOr("targetsPassive", false);
++        targetsPlayers = input.getBooleanOr("targetsPlayers", false);
++        targetsTrusted = input.getBooleanOr("targetsTrusted", true);
++        syncedHasTarget = input.getBooleanOr("syncedHasTarget", false);
++        syncedTargetX = input.getDoubleOr("syncedTargetX", 0.0D);
++        syncedTargetY = input.getDoubleOr("syncedTargetY", 0.0D);
++        syncedTargetZ = input.getDoubleOr("syncedTargetZ", 0.0D);
+     }
+ 
+     public void markUpdated() {
+         this.setChanged();
+-        this.getLevel().sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
+-        if(!this.level.isClientSide()) sendUpdatePacket();
++        if (this.level != null) {
++            this.level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
++            if (!this.level.isClientSide()) {
++                sendUpdatePacket();
++            }
++        }
+     }
+ 
+     @Override
+     protected void presetVariables() {
+         super.presetVariables();
+-        tier = Attribute.getTier(getBlockHolder(), LaserTurretTier.class);
++        tier = Attribute.getTierNN(getBlockHolder(), LaserTurretTier.class);
+     }
+ 
+     @Override
+     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+-        controllers.add(new AnimationController<>(this, "controller", 0, state -> PlayState.CONTINUE)
++        controllers.add(new AnimationController<>("controller", 0, state -> PlayState.CONTINUE)
+                 .triggerableAnim("shoot", SHOOT_ANIMATION));
+     }
+ 
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/LaserTurretTier.java b/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/LaserTurretTier.java
+index a9d26a3..19af3ca 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/LaserTurretTier.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/LaserTurretTier.java
+@@ -37,6 +37,11 @@ public enum LaserTurretTier implements ITier {
+         return baseTier;
+     }
+ 
++    @Override
++    public String getSerializedName() {
++        return baseTier.getLowerName();
++    }
++
+     public int getCooldown() {
+         return cooldownReference == null ? getBaseCooldown() : cooldownReference;
+     }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/LaserTurretUpgradeData.java b/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/LaserTurretUpgradeData.java
+index 7f47e0d..8545d53 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/LaserTurretUpgradeData.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/block_entity/LaserTurretUpgradeData.java
+@@ -4,6 +4,8 @@ import mekanism.common.tile.component.ITileComponent;
+ import mekanism.common.upgrade.IUpgradeData;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.nbt.CompoundTag;
++import net.minecraft.util.ProblemReporter;
++import net.minecraft.world.level.storage.TagValueOutput;
+ 
+ import java.util.List;
+ import java.util.Objects;
+@@ -20,10 +22,11 @@ public final class LaserTurretUpgradeData implements IUpgradeData {
+         this.targetsPassive = targetsPassive;
+         this.targetsPlayers = targetsPlayers;
+         this.targetsTrusted = targetsTrusted;
+-        this.components = new CompoundTag();
++        TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, provider);
+         for (ITileComponent component : components) {
+-            component.write(this.components, provider);
++            component.write(output);
+         }
++        this.components = output.buildResult();
+     }
+ 
+     public boolean targetsHostile() {
+@@ -72,6 +75,4 @@ public final class LaserTurretUpgradeData implements IUpgradeData {
+                 "targetsTrusted=" + targetsTrusted + ", " +
+                 "components=" + components + ']';
+     }
+-
+-
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/capability/MTEnergyStorage.java b/src/main/java/com/github/x3r/mekanism_turrets/common/capability/MTEnergyStorage.java
+index a066d49..cb23792 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/capability/MTEnergyStorage.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/capability/MTEnergyStorage.java
+@@ -1,99 +1,41 @@
+ package com.github.x3r.mekanism_turrets.common.capability;
+ 
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.nbt.CompoundTag;
+-import net.neoforged.neoforge.common.util.INBTSerializable;
+-import net.neoforged.neoforge.energy.IEnergyStorage;
+-import org.jetbrains.annotations.UnknownNullability;
++import net.neoforged.neoforge.transfer.energy.SimpleEnergyHandler;
++import net.neoforged.neoforge.transfer.transaction.Transaction;
+ 
+-public class MTEnergyStorage implements IEnergyStorage, INBTSerializable<CompoundTag> {
++public class MTEnergyStorage extends SimpleEnergyHandler {
+ 
+     public static final String TAG_KEY = "EnergyStorage";
+-    private int maxReceive;
+-    private int maxExtract;
+-    private int maxEnergy;
+-    private int energy = 0;
+ 
+     public MTEnergyStorage(int maxReceive, int maxExtract, int maxEnergy) {
+-        this.maxReceive = maxReceive;
+-        this.maxExtract = maxExtract;
+-        this.maxEnergy = maxEnergy;
++        super(maxEnergy, maxReceive, maxExtract);
+     }
+ 
+-    @Override
+-    public int receiveEnergy(int maxReceive, boolean simulate) {
+-        int amount = Math.min(Math.min(this.maxReceive, maxReceive), getMaxEnergyStored() - getEnergyStored());
+-        if(!simulate) {
+-            energy += amount;
+-        }
+-        return amount;
+-    }
+-
+-    public int forceReceiveEnergy(int maxReceive, boolean simulate) {
+-        int amount = Math.min(maxReceive, getMaxEnergyStored() - getEnergyStored());
+-        if(!simulate) {
+-            energy += amount;
+-        }
+-        return amount;
+-    }
+-
+-    @Override
+-    public int extractEnergy(int maxExtract, boolean simulate) {
+-        int amount = Math.min(Math.min(this.maxExtract, maxExtract), getEnergyStored());
+-        if(!simulate) {
+-            energy -= amount;
+-        }
+-        return amount;
+-    }
+-
+-    public int forceExtractEnergy(int maxExtract, boolean simulate) {
+-        int amount = Math.min(maxExtract, getEnergyStored());
+-        if(!simulate) {
+-            energy -= amount;
+-        }
+-        return amount;
+-    }
+-
+-    @Override
+     public int getEnergyStored() {
+-        return energy;
+-    }
+-
+-    public void setEnergyStored(int energy) {
+-        this.energy = Math.min(this.getMaxEnergyStored(), energy);
++        return getAmountAsInt();
+     }
+ 
+-    @Override
+     public int getMaxEnergyStored() {
+-        return maxEnergy;
+-    }
+-
+-    @Override
+-    public boolean canExtract() {
+-        return maxExtract > 0;
++        return getCapacityAsInt();
+     }
+ 
+-    @Override
+-    public boolean canReceive() {
+-        return maxReceive > 0;
+-    }
+-
+-    @Override
+-    public @UnknownNullability CompoundTag serializeNBT(HolderLookup.Provider provider) {
+-        CompoundTag tag = new CompoundTag();
+-        tag.putInt("MaxReceive", maxReceive);
+-        tag.putInt("MaxExtract", maxExtract);
+-        tag.putInt("MaxEnergy", maxEnergy);
+-        tag.putInt("Energy", energy);
+-        return tag;
++    public int receiveEnergy(int maxReceive, boolean simulate) {
++        try (Transaction tx = Transaction.openRoot()) {
++            int inserted = insert(maxReceive, tx);
++            if (!simulate) {
++                tx.commit();
++            }
++            return inserted;
++        }
+     }
+ 
+-    @Override
+-    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
+-        CompoundTag tag = nbt.getCompound(MTEnergyStorage.TAG_KEY);
+-        this.maxReceive = tag.getInt("MaxReceive");
+-        this.maxExtract = tag.getInt("MaxExtract");
+-        this.maxEnergy = tag.getInt("MaxEnergy");
+-        this.energy = tag.getInt("Energy");
++    public int extractEnergy(int maxExtract, boolean simulate) {
++        try (Transaction tx = Transaction.openRoot()) {
++            int extracted = extract(maxExtract, tx);
++            if (!simulate) {
++                tx.commit();
++            }
++            return extracted;
++        }
+     }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/entity/LaserEntity.java b/src/main/java/com/github/x3r/mekanism_turrets/common/entity/LaserEntity.java
+index 6d59d1a..9f7d5d4 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/entity/LaserEntity.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/entity/LaserEntity.java
+@@ -3,28 +3,28 @@ package com.github.x3r.mekanism_turrets.common.entity;
+ import com.github.x3r.mekanism_turrets.common.block.LaserTurretBlock;
+ import com.github.x3r.mekanism_turrets.common.registry.DamageTypeRegistry;
+ import com.github.x3r.mekanism_turrets.common.registry.EntityRegistry;
+-import net.minecraft.client.multiplayer.ClientLevel;
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.core.SectionPos;
+ import net.minecraft.network.syncher.SynchedEntityData;
+ import net.minecraft.server.level.ServerLevel;
++import net.minecraft.world.damagesource.DamageSource;
++import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.entity.projectile.Projectile;
+ import net.minecraft.world.entity.projectile.ProjectileUtil;
+-import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.phys.BlockHitResult;
+-import net.minecraft.world.phys.EntityHitResult;
+ import net.minecraft.world.phys.HitResult;
+ import net.minecraft.world.phys.Vec3;
+-import net.neoforged.bus.api.SubscribeEvent;
+-import net.neoforged.neoforge.event.entity.EntityEvent;
++
++import java.util.List;
+ 
+ public class LaserEntity extends Projectile {
+ 
++    private static final int MAX_LIFETIME_TICKS = 200;
+     private int lifeTime = 0;
+-    private double damage = 1.0F;
++    private double damage = 1.0D;
++
+     public LaserEntity(EntityType<? extends Projectile> pEntityType, Level pLevel) {
+         super(pEntityType, pLevel);
+         this.noPhysics = true;
+@@ -38,37 +38,77 @@ public class LaserEntity extends Projectile {
+ 
+     @Override
+     protected void defineSynchedData(SynchedEntityData.Builder pBuilder) {
+-
+     }
+ 
+     @Override
+     public void tick() {
+         super.tick();
+-        if(!level().isClientSide()) {
+-            if (lifeTime++ > 10 * 20) {
++        Vec3 movement = this.getDeltaMovement();
++        Vec3 currentPos = this.position();
++        Vec3 nextPos = currentPos.add(movement);
++
++        if (level() instanceof ServerLevel serverLevel) {
++            if (++lifeTime > MAX_LIFETIME_TICKS) {
+                 this.discard();
+                 return;
+             }
+-            if(this.position().y > level().getMaxBuildHeight()+100) {
++            if (currentPos.y > serverLevel.getMaxY() + 100 || currentPos.y < serverLevel.getMinY() - 64) {
+                 this.discard();
+                 return;
+             }
+-            level().getEntities(this, getBoundingBox().inflate(0.5)).forEach(entity -> {
+-                entity.hurt(DamageTypeRegistry.laser(registryAccess(), this), (float) this.damage);
+-            });
++            if (!serverLevel.isPositionEntityTicking(this.blockPosition()) || !isPathEntityTicking(serverLevel, currentPos, nextPos, movement)) {
++                this.discard();
++                return;
++            }
++
++            List<Entity> hits = serverLevel.getEntities(this, this.getBoundingBox().inflate(0.5), this::canHitEntity);
++            if (!hits.isEmpty()) {
++                DamageSource source = DamageTypeRegistry.laser(serverLevel.registryAccess(), this);
++                float dmg = (float) this.damage;
++                for (int i = 0; i < hits.size(); i++) {
++                    hits.get(i).hurtServer(serverLevel, source, dmg);
++                }
++            }
++
+             HitResult hitResult = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
+-            if(hitResult.getType().equals(HitResult.Type.BLOCK)) {
++            if (hitResult.getType() == HitResult.Type.BLOCK) {
+                 onHitBlock((BlockHitResult) hitResult);
++                if (this.isRemoved()) {
++                    return;
++                }
+             }
+         }
+-        this.setPos(this.position().add(this.getDeltaMovement()));
++        this.setPos(nextPos);
++    }
++
++    private static boolean isPathEntityTicking(ServerLevel serverLevel, Vec3 start, Vec3 end, Vec3 movement) {
++        if (!serverLevel.isPositionEntityTicking(BlockPos.containing(end))) {
++            return false;
++        }
++        double lenSqr = movement.lengthSqr();
++        if (lenSqr > 256.0D) {
++            int steps = (int) Math.ceil(Math.sqrt(lenSqr) / 16.0D);
++            for (int i = 1; i < steps; i++) {
++                double t = (double) i / steps;
++                Vec3 sample = start.lerp(end, t);
++                if (!serverLevel.isPositionEntityTicking(BlockPos.containing(sample))) {
++                    return false;
++                }
++            }
++        }
++        return true;
+     }
+ 
+     @Override
+     protected void onHitBlock(BlockHitResult pResult) {
+         super.onHitBlock(pResult);
+-        BlockState state = (level().getBlockState(pResult.getBlockPos()));
+-        if(!(state.getBlock() instanceof LaserTurretBlock) && state.isCollisionShapeFullBlock(level(), pResult.getBlockPos())) {
++        BlockPos hitPos = pResult.getBlockPos();
++        if (!level().isLoaded(hitPos)) {
++            this.discard();
++            return;
++        }
++        BlockState state = level().getBlockState(hitPos);
++        if (!(state.getBlock() instanceof LaserTurretBlock) && state.isCollisionShapeFullBlock(level(), hitPos)) {
+             this.discard();
+         }
+     }
+@@ -77,4 +117,9 @@ public class LaserEntity extends Projectile {
+     public boolean canUsePortal(boolean allowPassengers) {
+         return false;
+     }
++
++    @Override
++    public boolean shouldBeSaved() {
++        return false;
++    }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/item/GeckoBlockItem.java b/src/main/java/com/github/x3r/mekanism_turrets/common/item/GeckoBlockItem.java
+index 80a396c..3b22139 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/item/GeckoBlockItem.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/item/GeckoBlockItem.java
+@@ -1,23 +1,23 @@
+ package com.github.x3r.mekanism_turrets.common.item;
+ 
++import com.geckolib.animatable.GeoItem;
++import com.geckolib.animatable.client.GeoRenderProvider;
++import com.geckolib.animatable.instance.AnimatableInstanceCache;
++import com.geckolib.animatable.manager.AnimatableManager;
++import com.geckolib.model.GeoModel;
++import com.geckolib.renderer.GeoItemRenderer;
++import com.geckolib.util.GeckoLibUtil;
+ import com.github.x3r.mekanism_turrets.client.model.DefaultedBlockItemGeoModel;
+-import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.level.block.Block;
+ import org.jetbrains.annotations.Nullable;
+-import software.bernie.geckolib.animatable.GeoItem;
+-import software.bernie.geckolib.animatable.client.GeoRenderProvider;
+-import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+-import software.bernie.geckolib.animation.AnimatableManager;
+-import software.bernie.geckolib.renderer.GeoItemRenderer;
+-import software.bernie.geckolib.util.GeckoLibUtil;
+ 
+ import java.util.function.Consumer;
+ 
+ public class GeckoBlockItem extends BlockItem implements GeoItem {
+ 
+-    private BlockEntityWithoutLevelRenderer renderer;
++    private GeoItemRenderer<?> renderer;
+     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+ 
+     public GeckoBlockItem(Block pBlock, Properties pProperties) {
+@@ -28,10 +28,10 @@ public class GeckoBlockItem extends BlockItem implements GeoItem {
+     public void createGeoRenderer(Consumer<GeoRenderProvider> consumer) {
+         consumer.accept(new GeoRenderProvider() {
+             @Override
+-            public @Nullable BlockEntityWithoutLevelRenderer getGeoItemRenderer() {
+-                if(renderer == null) {
+-
+-                    renderer = new GeoItemRenderer<GeckoBlockItem>(new DefaultedBlockItemGeoModel<>(BuiltInRegistries.ITEM.getKey(GeckoBlockItem.this.asItem())));
++            public @Nullable GeoItemRenderer<?> getGeoItemRenderer() {
++                if (renderer == null) {
++                    GeoModel<GeckoBlockItem> model = new DefaultedBlockItemGeoModel<>(BuiltInRegistries.ITEM.getKey(GeckoBlockItem.this.asItem()));
++                    renderer = new GeoItemRenderer<>(model);
+                 }
+                 return renderer;
+             }
+@@ -40,7 +40,6 @@ public class GeckoBlockItem extends BlockItem implements GeoItem {
+ 
+     @Override
+     public void registerControllers(AnimatableManager.ControllerRegistrar controllerRegistrar) {
+-
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/item/LaserTurretBlockItem.java b/src/main/java/com/github/x3r/mekanism_turrets/common/item/LaserTurretBlockItem.java
+index 60427db..384ab41 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/item/LaserTurretBlockItem.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/item/LaserTurretBlockItem.java
+@@ -1,23 +1,22 @@
+ package com.github.x3r.mekanism_turrets.common.item;
+ 
++import com.geckolib.animatable.GeoItem;
++import com.geckolib.animatable.client.GeoRenderProvider;
++import com.geckolib.animatable.instance.AnimatableInstanceCache;
++import com.geckolib.animatable.manager.AnimatableManager;
++import com.geckolib.model.GeoModel;
++import com.geckolib.renderer.GeoItemRenderer;
++import com.geckolib.util.GeckoLibUtil;
+ import com.github.x3r.mekanism_turrets.client.model.DefaultedBlockItemGeoModel;
+-import com.github.x3r.mekanism_turrets.client.renderer.LaserTurretRenderer;
+ import mekanism.common.block.prefab.BlockTile;
+-import mekanism.common.item.block.ItemBlockTooltip;
+-import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
++import mekanism.common.item.block.MekanismBlockItem;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import org.jetbrains.annotations.Nullable;
+-import software.bernie.geckolib.animatable.GeoItem;
+-import software.bernie.geckolib.animatable.client.GeoRenderProvider;
+-import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+-import software.bernie.geckolib.animation.AnimatableManager;
+-import software.bernie.geckolib.renderer.GeoItemRenderer;
+-import software.bernie.geckolib.util.GeckoLibUtil;
+ 
+ import java.util.function.Consumer;
+ 
+-public class LaserTurretBlockItem extends ItemBlockTooltip<BlockTile<?, ?>> implements GeoItem {
+-    private BlockEntityWithoutLevelRenderer renderer;
++public class LaserTurretBlockItem extends MekanismBlockItem implements GeoItem {
++    private GeoItemRenderer<?> renderer;
+     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+ 
+     public LaserTurretBlockItem(BlockTile<?, ?> block, Properties properties) {
+@@ -28,17 +27,18 @@ public class LaserTurretBlockItem extends ItemBlockTooltip<BlockTile<?, ?>> impl
+     public void createGeoRenderer(Consumer<GeoRenderProvider> consumer) {
+         consumer.accept(new GeoRenderProvider() {
+             @Override
+-            public @Nullable BlockEntityWithoutLevelRenderer getGeoItemRenderer() {
+-                if(renderer == null) {
+-                    renderer = new GeoItemRenderer<GeckoBlockItem>(new DefaultedBlockItemGeoModel<>(BuiltInRegistries.ITEM.getKey(LaserTurretBlockItem.this)));
++            public @Nullable GeoItemRenderer<?> getGeoItemRenderer() {
++                if (renderer == null) {
++                    GeoModel<LaserTurretBlockItem> model = new DefaultedBlockItemGeoModel<>(BuiltInRegistries.ITEM.getKey(LaserTurretBlockItem.this));
++                    renderer = new GeoItemRenderer<>(model);
+                 }
+                 return renderer;
+             }
+         });
+     }
++
+     @Override
+     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+-
+     }
+ 
+     @Override
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/lang/MekanismTurretsLang.java b/src/main/java/com/github/x3r/mekanism_turrets/common/lang/MekanismTurretsLang.java
+index 24e34a0..3f9569f 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/lang/MekanismTurretsLang.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/lang/MekanismTurretsLang.java
+@@ -2,11 +2,7 @@ package com.github.x3r.mekanism_turrets.common.lang;
+ 
+ import mekanism.api.text.ILangEntry;
+ import mekanism.common.Mekanism;
+-import mekanism.common.MekanismLang;
+-import net.minecraft.Util;
+-import net.minecraft.world.entity.EquipmentSlot;
+-
+-import static mekanism.common.MekanismLang.*;
++import net.minecraft.util.Util;
+ 
+ public enum MekanismTurretsLang implements ILangEntry {
+ 
+@@ -26,15 +22,4 @@ public enum MekanismTurretsLang implements ILangEntry {
+     public String getTranslationKey() {
+         return key;
+     }
+-
+-    public static MekanismLang get(EquipmentSlot type) {
+-        return switch (type) {
+-            case HEAD -> HEAD;
+-            case CHEST, BODY -> BODY;
+-            case LEGS -> LEGS;
+-            case FEET -> FEET;
+-            case MAINHAND -> MAINHAND;
+-            case OFFHAND -> OFFHAND;
+-        };
+-    }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/packet/ModifyTurretTargetPayload.java b/src/main/java/com/github/x3r/mekanism_turrets/common/packet/ModifyTurretTargetPayload.java
+index fec318d..43553a7 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/packet/ModifyTurretTargetPayload.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/packet/ModifyTurretTargetPayload.java
+@@ -6,23 +6,15 @@ import io.netty.buffer.ByteBuf;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.network.codec.ByteBufCodecs;
+ import net.minecraft.network.codec.StreamCodec;
+-import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+-import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
+ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+-import net.minecraft.network.protocol.configuration.ServerConfigurationPacketListener;
+-import net.minecraft.network.protocol.game.ServerPacketListener;
+-import net.minecraft.resources.ResourceLocation;
+-import net.minecraft.server.level.ServerPlayer;
+-import net.minecraft.server.network.ConfigurationTask;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+-import net.neoforged.neoforge.network.configuration.ICustomConfigurationTask;
+ import net.neoforged.neoforge.network.handling.IPayloadContext;
+ 
+-import java.util.function.Consumer;
+-
+ public record ModifyTurretTargetPayload(BlockPos blockEntityPos, byte index, boolean value) implements CustomPacketPayload {
+-    public static final CustomPacketPayload.Type<ModifyTurretTargetPayload> TYPE = new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "modify_turret_target"));
++    public static final CustomPacketPayload.Type<ModifyTurretTargetPayload> TYPE =
++            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "modify_turret_target"));
+     public static final StreamCodec<ByteBuf, ModifyTurretTargetPayload> STREAM_CODEC = StreamCodec.composite(
+             BlockPos.STREAM_CODEC,
+             ModifyTurretTargetPayload::blockEntityPos,
+@@ -32,6 +24,7 @@ public record ModifyTurretTargetPayload(BlockPos blockEntityPos, byte index, boo
+             ModifyTurretTargetPayload::value,
+             ModifyTurretTargetPayload::new
+     );
++
+     @Override
+     public Type<? extends CustomPacketPayload> type() {
+         return TYPE;
+@@ -40,8 +33,11 @@ public record ModifyTurretTargetPayload(BlockPos blockEntityPos, byte index, boo
+     public static void handleServer(final ModifyTurretTargetPayload payload, final IPayloadContext context) {
+         context.enqueueWork(() -> {
+             Player player = context.player();
++            if (!player.level().isLoaded(payload.blockEntityPos)) {
++                return;
++            }
+             BlockEntity be = player.level().getBlockEntity(payload.blockEntityPos);
+-            if(be instanceof LaserTurretBlockEntity turret) {
++            if (be instanceof LaserTurretBlockEntity turret) {
+                 switch (payload.index) {
+                     case 0 -> turret.setTargetsHostile(payload.value);
+                     case 1 -> turret.setTargetsPassive(payload.value);
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/registry/BlockRegistry.java b/src/main/java/com/github/x3r/mekanism_turrets/common/registry/BlockRegistry.java
+index 1573052..ffe66a6 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/registry/BlockRegistry.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/registry/BlockRegistry.java
+@@ -14,19 +14,18 @@ import mekanism.common.registration.impl.BlockRegistryObject;
+ import net.minecraft.world.item.BlockItem;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SoundType;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ 
+ import java.util.function.BiFunction;
+ import java.util.function.Function;
+-import java.util.function.Supplier;
+ 
+ public class BlockRegistry {
+ 
+     public static final BlockDeferredRegister BLOCKS = new BlockDeferredRegister(MekanismTurrets.MOD_ID);
+ 
+     public static final BlockRegistryObject<ElectricFenceBlock, BlockItem> ELECTRIC_FENCE = BLOCKS.register("electric_fence",
+-            () -> new ElectricFenceBlock(BlockBehaviour.Properties.of().requiresCorrectToolForDrops().strength(5.0F, 6.0F).sound(SoundType.METAL).noOcclusion()));
++            properties -> new ElectricFenceBlock(properties.requiresCorrectToolForDrops().strength(5.0F, 6.0F).sound(BlockSoundSets.METAL).noOcclusion()));
+ 
+     public static final BlockRegistryObject<LaserTurretBlock, LaserTurretBlockItem> BASIC_LASER_TURRET = registerLaserTurret(BlockTypeRegistry.BASIC_LASER_TURRET);
+     public static final BlockRegistryObject<LaserTurretBlock, LaserTurretBlockItem> ADVANCED_LASER_TURRET = registerLaserTurret(BlockTypeRegistry.ADVANCED_LASER_TURRET);
+@@ -34,16 +33,16 @@ public class BlockRegistry {
+     public static final BlockRegistryObject<LaserTurretBlock, LaserTurretBlockItem> ULTIMATE_LASER_TURRET = registerLaserTurret(BlockTypeRegistry.ULTIMATE_LASER_TURRET);
+ 
+     private static BlockRegistryObject<LaserTurretBlock, LaserTurretBlockItem> registerLaserTurret(BlockTypeTile<LaserTurretBlockEntity> type) {
+-        return registerTieredBlock(type, "_laser_turret", () -> new LaserTurretBlock(type), LaserTurretBlockItem::new);
++        return registerTieredBlock(type, "_laser_turret", properties -> new LaserTurretBlock(type, properties), LaserTurretBlockItem::new);
+     }
+ 
+     private static <BLOCK extends Block, ITEM extends BlockItem> BlockRegistryObject<BLOCK, ITEM> registerTieredBlock(BlockType type, String suffix,
+-                                                                                                                      Supplier<? extends BLOCK> blockSupplier, BiFunction<BLOCK, Item.Properties, ITEM> itemCreator) {
+-        return registerTieredBlock(type.get(AttributeTier.class).tier(), suffix, blockSupplier, itemCreator);
++                                                                                                                      Function<BlockBehaviour.Properties, ? extends BLOCK> blockFactory, BiFunction<BLOCK, Item.Properties, ITEM> itemCreator) {
++        return registerTieredBlock(type.get(AttributeTier.class).tier(), suffix, blockFactory, itemCreator);
+     }
+ 
+     private static <BLOCK extends Block, ITEM extends BlockItem> BlockRegistryObject<BLOCK, ITEM> registerTieredBlock(ITier tier, String suffix,
+-                                                                                                                      Supplier<? extends BLOCK> blockSupplier, BiFunction<BLOCK, Item.Properties, ITEM> itemCreator) {
+-        return BLOCKS.register(tier.getBaseTier().getLowerName() + suffix, blockSupplier, itemCreator);
++                                                                                                                      Function<BlockBehaviour.Properties, ? extends BLOCK> blockFactory, BiFunction<BLOCK, Item.Properties, ITEM> itemCreator) {
++        return BLOCKS.register(tier.getBaseTier().getLowerName() + suffix, blockFactory, itemCreator);
+     }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/registry/BlockTypeRegistry.java b/src/main/java/com/github/x3r/mekanism_turrets/common/registry/BlockTypeRegistry.java
+index 096474c..0e7ca24 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/registry/BlockTypeRegistry.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/registry/BlockTypeRegistry.java
+@@ -3,7 +3,6 @@ package com.github.x3r.mekanism_turrets.common.registry;
+ import com.github.x3r.mekanism_turrets.common.block_entity.LaserTurretBlockEntity;
+ import com.github.x3r.mekanism_turrets.common.block_entity.LaserTurretTier;
+ import com.github.x3r.mekanism_turrets.common.lang.MekanismTurretsLang;
+-import mekanism.api.Upgrade;
+ import mekanism.common.block.attribute.*;
+ import mekanism.common.content.blocktype.BlockTypeTile;
+ import mekanism.common.registration.impl.BlockRegistryObject;
+@@ -17,15 +16,14 @@ public class BlockTypeRegistry {
+     public static final BlockTypeTile<LaserTurretBlockEntity> ADVANCED_LASER_TURRET = createLaserTurret(LaserTurretTier.ADVANCED, () -> BlockEntityTypeRegistry.ADVANCED_LASER_TURRET, () -> BlockRegistry.ELITE_LASER_TURRET);
+     public static final BlockTypeTile<LaserTurretBlockEntity> ELITE_LASER_TURRET = createLaserTurret(LaserTurretTier.ELITE, () -> BlockEntityTypeRegistry.ELITE_LASER_TURRET, () -> BlockRegistry.ULTIMATE_LASER_TURRET);
+     public static final BlockTypeTile<LaserTurretBlockEntity> ULTIMATE_LASER_TURRET = createLaserTurret(LaserTurretTier.ULTIMATE, () -> BlockEntityTypeRegistry.ULTIMATE_LASER_TURRET, null);
++
+     private static <TILE extends LaserTurretBlockEntity> BlockTypeTile<TILE> createLaserTurret(LaserTurretTier tier, Supplier<TileEntityTypeRegistryObject<TILE>> tile, Supplier<BlockRegistryObject<?, ?>> upgradeBlock) {
+         return BlockTypeTile.BlockTileBuilder.createBlock(tile, MekanismTurretsLang.DESCRIPTION_LASER_TURRET)
+                 .withGui(() -> ContainerTypeRegistry.LASER_TURRET)
+-                .with(new AttributeTier<>(tier), new AttributeUpgradeable(upgradeBlock), Attributes.SECURITY)
++                .with(new AttributeTier<>(tier), new AttributeUpgradeable(upgradeBlock), Attributes.SECURITY, AttributeUpgradeSupport.DEFAULT_MACHINE_UPGRADES)
+                 .without(AttributeParticleFX.class, AttributeStateFacing.class, Attributes.AttributeRedstone.class)
+-                .withEnergyConfig(tier::getEnergyCapacity)
+-                .withSupportedUpgrades(Upgrade.SPEED, Upgrade.ENERGY, Upgrade.MUFFLING)
++                .withEnergyUsage(() -> 0, tier::getEnergyCapacity)
+                 .withComputerSupport(tier, "LaserTurret")
+                 .build();
+     }
+-
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/registry/DamageTypeRegistry.java b/src/main/java/com/github/x3r/mekanism_turrets/common/registry/DamageTypeRegistry.java
+index 72245c2..b249810 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/registry/DamageTypeRegistry.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/registry/DamageTypeRegistry.java
+@@ -4,27 +4,27 @@ import com.github.x3r.mekanism_turrets.MekanismTurrets;
+ import com.github.x3r.mekanism_turrets.common.entity.LaserEntity;
+ import net.minecraft.core.RegistryAccess;
+ import net.minecraft.core.registries.Registries;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.resources.ResourceLocation;
+ import net.minecraft.world.damagesource.DamageSource;
+ import net.minecraft.world.damagesource.DamageType;
+ import net.minecraft.world.phys.Vec3;
+ 
+ public class DamageTypeRegistry {
+ 
+-    private static final ResourceKey<DamageType> ELECTRIC_FENCE = ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "electric_fence"));
+-    private static final ResourceKey<DamageType> LASER = ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "laser"));
+-
++    private static final ResourceKey<DamageType> ELECTRIC_FENCE = ResourceKey.create(Registries.DAMAGE_TYPE, Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "electric_fence"));
++    private static final ResourceKey<DamageType> LASER = ResourceKey.create(Registries.DAMAGE_TYPE, Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "laser"));
+ 
+     public static DamageSource electricFence(RegistryAccess registryAccess, Vec3 location) {
+         return new DamageSource(
+-                registryAccess.registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(ELECTRIC_FENCE),
++                registryAccess.lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(ELECTRIC_FENCE),
+                 location
+         );
+     }
++
+     public static DamageSource laser(RegistryAccess registryAccess, LaserEntity laser) {
+         return new DamageSource(
+-                registryAccess.registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(LASER),
++                registryAccess.lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(LASER),
+                 laser
+         );
+     }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/registry/EntityRegistry.java b/src/main/java/com/github/x3r/mekanism_turrets/common/registry/EntityRegistry.java
+index 5a0f865..d5b29bf 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/registry/EntityRegistry.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/registry/EntityRegistry.java
+@@ -2,8 +2,10 @@ package com.github.x3r.mekanism_turrets.common.registry;
+ 
+ import com.github.x3r.mekanism_turrets.MekanismTurrets;
+ import com.github.x3r.mekanism_turrets.common.entity.LaserEntity;
+-import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.resources.Identifier;
++import net.minecraft.resources.ResourceKey;
+ import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.entity.MobCategory;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+@@ -11,10 +13,11 @@ import net.neoforged.neoforge.registries.DeferredRegister;
+ 
+ public class EntityRegistry {
+ 
+-    public static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(BuiltInRegistries.ENTITY_TYPE, MekanismTurrets.MOD_ID);
++    public static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, MekanismTurrets.MOD_ID);
++    public static final ResourceKey<EntityType<?>> LASER_KEY = ResourceKey.create(Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "laser"));
+     public static final DeferredHolder<EntityType<?>, EntityType<LaserEntity>> LASER = ENTITY_TYPES.register("laser",
+             () -> EntityType.Builder.<LaserEntity>of(LaserEntity::new, MobCategory.MISC)
+                     .sized(0.5F, 0.5F)
+                     .noSave()
+-                    .build(ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "laser").toString()));
++                    .build(LASER_KEY));
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/registry/ItemRegistry.java b/src/main/java/com/github/x3r/mekanism_turrets/common/registry/ItemRegistry.java
+index 2ff6c5e..ddd0376 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/registry/ItemRegistry.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/registry/ItemRegistry.java
+@@ -1,7 +1,6 @@
+ package com.github.x3r.mekanism_turrets.common.registry;
+ 
+ import com.github.x3r.mekanism_turrets.MekanismTurrets;
+-import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.world.item.CreativeModeTab;
+@@ -11,7 +10,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
+ 
+ public class ItemRegistry {
+ 
+-    public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(BuiltInRegistries.ITEM, MekanismTurrets.MOD_ID);
++    public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, MekanismTurrets.MOD_ID);
+ 
+     public static class ModItemTab {
+ 
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/registry/SoundRegistry.java b/src/main/java/com/github/x3r/mekanism_turrets/common/registry/SoundRegistry.java
+index d4949ad..a784963 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/registry/SoundRegistry.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/registry/SoundRegistry.java
+@@ -1,16 +1,16 @@
+ package com.github.x3r.mekanism_turrets.common.registry;
+ 
+ import com.github.x3r.mekanism_turrets.MekanismTurrets;
+-import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.sounds.SoundEvent;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+ 
+ public class SoundRegistry {
+ 
+-    public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(BuiltInRegistries.SOUND_EVENT, MekanismTurrets.MOD_ID);
++    public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, MekanismTurrets.MOD_ID);
+ 
+     public static final DeferredHolder<SoundEvent, SoundEvent> TURRET_SHOOT = SOUNDS.register("turret_shoot",
+-            () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "turret_shoot")));
++            () -> SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(MekanismTurrets.MOD_ID, "turret_shoot")));
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/common/scheduler/Scheduler.java b/src/main/java/com/github/x3r/mekanism_turrets/common/scheduler/Scheduler.java
+index 482a110..5dbfbcb 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/common/scheduler/Scheduler.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/common/scheduler/Scheduler.java
+@@ -1,44 +1,62 @@
+ package com.github.x3r.mekanism_turrets.common.scheduler;
+ 
+-
+ import com.github.x3r.mekanism_turrets.MekanismTurrets;
+ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+-import net.neoforged.api.distmarker.Dist;
++import net.minecraft.server.MinecraftServer;
+ import net.neoforged.bus.api.SubscribeEvent;
+ import net.neoforged.fml.common.EventBusSubscriber;
++import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+ import net.neoforged.neoforge.event.tick.ServerTickEvent;
+ import net.neoforged.neoforge.server.ServerLifecycleHooks;
+ 
+ import java.util.List;
+-import java.util.concurrent.ConcurrentHashMap;
+-import java.util.concurrent.ConcurrentMap;
++import java.util.Map;
++import java.util.NavigableMap;
++import java.util.concurrent.ConcurrentSkipListMap;
+ 
+-@EventBusSubscriber(modid = MekanismTurrets.MOD_ID, value = Dist.DEDICATED_SERVER)
++@EventBusSubscriber(modid = MekanismTurrets.MOD_ID)
+ public final class Scheduler {
+ 
+-    static final ConcurrentMap<Integer, List<Runnable>> SERVER_SCHEDULE = new ConcurrentHashMap<>();
++    static final ConcurrentSkipListMap<Integer, List<Runnable>> SERVER_SCHEDULE = new ConcurrentSkipListMap<>();
+ 
+     private Scheduler() {
+-
+     }
+ 
+     public static void schedule(Runnable task, int delay) {
+-        SERVER_SCHEDULE.compute(ServerLifecycleHooks.getCurrentServer().getTickCount() + delay,
+-                (integer, runnables) -> {
+-                    if(runnables == null) {
+-                        runnables = new ObjectArrayList<>();
+-                    }
+-                    runnables.add(task);
+-                    return runnables;
+-                });
++        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
++        if (server == null) {
++            return;
++        }
++        int targetTick = server.getTickCount() + Math.max(0, delay);
++        SERVER_SCHEDULE.compute(targetTick, (tick, runnables) -> {
++            if (runnables == null) {
++                runnables = new ObjectArrayList<>();
++            }
++            runnables.add(task);
++            return runnables;
++        });
+     }
++
+     @SubscribeEvent
+     public static void serverTick(ServerTickEvent.Pre event) {
+-        int ticks = ServerLifecycleHooks.getCurrentServer().getTickCount();
+-        List<Runnable> tasks = SERVER_SCHEDULE.get(ticks);
+-        if(tasks != null) {
+-            tasks.forEach(Runnable::run);
+-            SERVER_SCHEDULE.remove(ticks);
++        if (SERVER_SCHEDULE.isEmpty()) {
++            return;
+         }
++        int ticks = event.getServer().getTickCount();
++        NavigableMap<Integer, List<Runnable>> due = SERVER_SCHEDULE.headMap(ticks, true);
++        while (!due.isEmpty()) {
++            Map.Entry<Integer, List<Runnable>> entry = due.pollFirstEntry();
++            if (entry != null && entry.getValue() != null) {
++                List<Runnable> tasks = entry.getValue();
++                for (int i = 0; i < tasks.size(); i++) {
++                    tasks.get(i).run();
++                }
++            }
++        }
++    }
++
++    @SubscribeEvent
++    public static void onServerStopped(ServerStoppedEvent event) {
++        SERVER_SCHEDULE.clear();
+     }
+ }
+diff --git a/src/main/java/com/github/x3r/mekanism_turrets/mixin/EntityMixin.java b/src/main/java/com/github/x3r/mekanism_turrets/mixin/EntityMixin.java
+index c0fffa4..108e545 100644
+--- a/src/main/java/com/github/x3r/mekanism_turrets/mixin/EntityMixin.java
++++ b/src/main/java/com/github/x3r/mekanism_turrets/mixin/EntityMixin.java
+@@ -10,12 +10,11 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
+ public abstract class EntityMixin {
+     @ModifyVariable(method = "setRemoved", at = @At("HEAD"), argsOnly = true)
+     private Entity.RemovalReason setRemoved(Entity.RemovalReason reason) {
+-        if ((Object)(this) instanceof LaserEntity) {
++        if ((Object) this instanceof LaserEntity) {
+             if (!reason.shouldDestroy()) {
+-                System.out.println("discarded");
+                 return Entity.RemovalReason.DISCARDED;
+             }
+         }
+         return reason;
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/META-INF/accesstransformer.cfg b/src/main/resources/META-INF/accesstransformer.cfg
+index 4168ed4..8bd1791 100644
+--- a/src/main/resources/META-INF/accesstransformer.cfg
++++ b/src/main/resources/META-INF/accesstransformer.cfg
+@@ -1 +1 @@
+-public net.minecraft.world.level.block.BaseEntityBlock m_152132_(Lnet/minecraft/world/level/block/entity/BlockEntityType;Lnet/minecraft/world/level/block/entity/BlockEntityType;Lnet/minecraft/world/level/block/entity/BlockEntityTicker;)Lnet/minecraft/world/level/block/entity/BlockEntityTicker; # createTickerHelper
+\ No newline at end of file
++public net.minecraft.world.level.block.BaseEntityBlock createTickerHelper(Lnet/minecraft/world/level/block/entity/BlockEntityType;Lnet/minecraft/world/level/block/entity/BlockEntityType;Lnet/minecraft/world/level/block/entity/BlockEntityTicker;)Lnet/minecraft/world/level/block/entity/BlockEntityTicker;
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index 170d0ab..907f442 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -11,25 +11,25 @@ description='''${mod_description}'''
+ config="mixins.mekanism_turrets.json"
+ [[dependencies.${mod_id}]]
+    modId="neoforge"
+-   mandatory=true
++   type="required"
+    versionRange="${neo_version_range}"
+    ordering="NONE"
+    side="BOTH"
+ [[dependencies.${mod_id}]]
+    modId="minecraft"
+-   mandatory=true
++   type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"
+ [[dependencies.${mod_id}]]
+    modId="mekanism"
+-   mandatory=true
++   type="required"
+    versionRange="${mekanism_version_range}"
+-   ordering="NONE"
++   ordering="AFTER"
+    side="BOTH"
+ [[dependencies.${mod_id}]]
+    modId="geckolib"
+-   mandatory=true
++   type="required"
+    versionRange="${geckolib_version_range}"
+-   ordering="NONE"
++   ordering="AFTER"
+    side="BOTH"
+diff --git a/src/main/resources/assets/mekanism_turrets/items/advanced_laser_turret.json b/src/main/resources/assets/mekanism_turrets/items/advanced_laser_turret.json
+new file mode 100644
+index 0000000..e9f6e6c
+--- /dev/null
++++ b/src/main/resources/assets/mekanism_turrets/items/advanced_laser_turret.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "mekanism_turrets:item/advanced_laser_turret"
++  }
++}
+diff --git a/src/main/resources/assets/mekanism_turrets/items/basic_laser_turret.json b/src/main/resources/assets/mekanism_turrets/items/basic_laser_turret.json
+new file mode 100644
+index 0000000..7e6c930
+--- /dev/null
++++ b/src/main/resources/assets/mekanism_turrets/items/basic_laser_turret.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "mekanism_turrets:item/basic_laser_turret"
++  }
++}
+diff --git a/src/main/resources/assets/mekanism_turrets/items/electric_fence.json b/src/main/resources/assets/mekanism_turrets/items/electric_fence.json
+new file mode 100644
+index 0000000..24938ae
+--- /dev/null
++++ b/src/main/resources/assets/mekanism_turrets/items/electric_fence.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "mekanism_turrets:item/electric_fence"
++  }
++}
+diff --git a/src/main/resources/assets/mekanism_turrets/items/elite_laser_turret.json b/src/main/resources/assets/mekanism_turrets/items/elite_laser_turret.json
+new file mode 100644
+index 0000000..a50d0ae
+--- /dev/null
++++ b/src/main/resources/assets/mekanism_turrets/items/elite_laser_turret.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "mekanism_turrets:item/elite_laser_turret"
++  }
++}
+diff --git a/src/main/resources/assets/mekanism_turrets/items/ultimate_laser_turret.json b/src/main/resources/assets/mekanism_turrets/items/ultimate_laser_turret.json
+new file mode 100644
+index 0000000..bf0b89f
+--- /dev/null
++++ b/src/main/resources/assets/mekanism_turrets/items/ultimate_laser_turret.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "mekanism_turrets:item/ultimate_laser_turret"
++  }
++}
+diff --git a/src/main/resources/data/mekanism_turrets/recipe/advanced_laser_turret.json b/src/main/resources/data/mekanism_turrets/recipe/advanced_laser_turret.json
+index aa45e40..58a8317 100644
+--- a/src/main/resources/data/mekanism_turrets/recipe/advanced_laser_turret.json
++++ b/src/main/resources/data/mekanism_turrets/recipe/advanced_laser_turret.json
+@@ -1,29 +1,19 @@
+ {
+-  "type": "minecraft:crafting_shaped",
+-  "pattern": [
+-    " # ",
+-    "BOB",
+-    "RTR"
+-  ],
+-  "key": {
+-    "#": {
+-      "item": "mekanism:alloy_infused"
+-    },
+-    "B": {
+-      "item": "mekanism:advanced_control_circuit"
+-    },
+-    "O": {
+-      "item": "mekanism_turrets:basic_laser_turret"
+-    },
+-    "R": {
+-      "tag": "c:ingots/steel"
+-    },
+-    "T": {
+-      "item": "mekanism:energy_tablet"
+-    }
+-  },
+-  "result": {
+-    "id": "mekanism_turrets:advanced_laser_turret",
+-    "count": 1
+-  }
+-}
+\ No newline at end of file
++    "type":  "minecraft:crafting_shaped",
++    "pattern":  [
++                    " # ",
++                    "BOB",
++                    "RTR"
++                ],
++    "key":  {
++                "#":  "mekanism:alloy_infused",
++                "B":  "mekanism:advanced_control_circuit",
++                "O":  "mekanism_turrets:basic_laser_turret",
++                "R":  "#c:ingots/steel",
++                "T":  "mekanism:energy_tablet"
++            },
++    "result":  {
++                   "id":  "mekanism_turrets:advanced_laser_turret",
++                   "count":  1
++               }
++}
+diff --git a/src/main/resources/data/mekanism_turrets/recipe/basic_laser_turret.json b/src/main/resources/data/mekanism_turrets/recipe/basic_laser_turret.json
+index ec697a9..4a4f414 100644
+--- a/src/main/resources/data/mekanism_turrets/recipe/basic_laser_turret.json
++++ b/src/main/resources/data/mekanism_turrets/recipe/basic_laser_turret.json
+@@ -1,32 +1,20 @@
+ {
+-  "type": "minecraft:crafting_shaped",
+-  "pattern": [
+-    " # ",
+-    "BOK",
+-    "RTR"
+-  ],
+-  "key": {
+-    "#": {
+-      "item": "minecraft:redstone"
+-    },
+-    "B": {
+-      "item": "mekanism:basic_control_circuit"
+-    },
+-    "O": {
+-      "item": "mekanism:steel_casing"
+-    },
+-    "K": {
+-      "item": "mekanism:electric_bow"
+-    },
+-    "R": {
+-      "tag": "c:ingots/steel"
+-    },
+-    "T": {
+-      "item": "mekanism:energy_tablet"
+-    }
+-  },
+-  "result": {
+-    "id": "mekanism_turrets:basic_laser_turret",
+-    "count": 1
+-  }
+-}
+\ No newline at end of file
++    "type":  "minecraft:crafting_shaped",
++    "pattern":  [
++                    " # ",
++                    "BOK",
++                    "RTR"
++                ],
++    "key":  {
++                "#":  "minecraft:redstone",
++                "B":  "mekanism:basic_control_circuit",
++                "O":  "mekanism:steel_casing",
++                "K":  "mekanism:electric_bow",
++                "R":  "#c:ingots/steel",
++                "T":  "mekanism:energy_tablet"
++            },
++    "result":  {
++                   "id":  "mekanism_turrets:basic_laser_turret",
++                   "count":  1
++               }
++}
+diff --git a/src/main/resources/data/mekanism_turrets/recipe/electric_fence.json b/src/main/resources/data/mekanism_turrets/recipe/electric_fence.json
+index a422951..1e75874 100644
+--- a/src/main/resources/data/mekanism_turrets/recipe/electric_fence.json
++++ b/src/main/resources/data/mekanism_turrets/recipe/electric_fence.json
+@@ -1,23 +1,17 @@
+ {
+-  "type": "minecraft:crafting_shaped",
+-  "pattern": [
+-    "   ",
+-    "BOB",
+-    "ROR"
+-  ],
+-  "key": {
+-    "B": {
+-      "item": "mekanism:alloy_infused"
+-    },
+-    "O": {
+-      "item": "minecraft:iron_bars"
+-    },
+-    "R": {
+-      "tag": "c:ingots/steel"
+-    }
+-  },
+-  "result": {
+-    "id": "mekanism_turrets:electric_fence",
+-    "count": 1
+-  }
+-}
+\ No newline at end of file
++    "type":  "minecraft:crafting_shaped",
++    "pattern":  [
++                    "   ",
++                    "BOB",
++                    "ROR"
++                ],
++    "key":  {
++                "B":  "mekanism:alloy_infused",
++                "O":  "minecraft:iron_bars",
++                "R":  "#c:ingots/steel"
++            },
++    "result":  {
++                   "id":  "mekanism_turrets:electric_fence",
++                   "count":  1
++               }
++}
+diff --git a/src/main/resources/data/mekanism_turrets/recipe/elite_laser_turret.json b/src/main/resources/data/mekanism_turrets/recipe/elite_laser_turret.json
+index 6639e6f..722f17c 100644
+--- a/src/main/resources/data/mekanism_turrets/recipe/elite_laser_turret.json
++++ b/src/main/resources/data/mekanism_turrets/recipe/elite_laser_turret.json
+@@ -1,29 +1,19 @@
+ {
+-  "type": "minecraft:crafting_shaped",
+-  "pattern": [
+-    " # ",
+-    "BOB",
+-    "RTR"
+-  ],
+-  "key": {
+-    "#": {
+-      "item": "mekanism:alloy_reinforced"
+-    },
+-    "B": {
+-      "item": "mekanism:elite_control_circuit"
+-    },
+-    "O": {
+-      "item": "mekanism_turrets:advanced_laser_turret"
+-    },
+-    "R": {
+-      "tag": "c:ingots/steel"
+-    },
+-    "T": {
+-      "item": "mekanism:energy_tablet"
+-    }
+-  },
+-  "result": {
+-    "id": "mekanism_turrets:elite_laser_turret",
+-    "count": 1
+-  }
+-}
+\ No newline at end of file
++    "type":  "minecraft:crafting_shaped",
++    "pattern":  [
++                    " # ",
++                    "BOB",
++                    "RTR"
++                ],
++    "key":  {
++                "#":  "mekanism:alloy_reinforced",
++                "B":  "mekanism:elite_control_circuit",
++                "O":  "mekanism_turrets:advanced_laser_turret",
++                "R":  "#c:ingots/steel",
++                "T":  "mekanism:energy_tablet"
++            },
++    "result":  {
++                   "id":  "mekanism_turrets:elite_laser_turret",
++                   "count":  1
++               }
++}
+diff --git a/src/main/resources/data/mekanism_turrets/recipe/ultimate_laser_turret.json b/src/main/resources/data/mekanism_turrets/recipe/ultimate_laser_turret.json
+index 8d24d1b..49e3541 100644
+--- a/src/main/resources/data/mekanism_turrets/recipe/ultimate_laser_turret.json
++++ b/src/main/resources/data/mekanism_turrets/recipe/ultimate_laser_turret.json
+@@ -1,29 +1,19 @@
+ {
+-  "type": "minecraft:crafting_shaped",
+-  "pattern": [
+-    " # ",
+-    "BOB",
+-    "RTR"
+-  ],
+-  "key": {
+-    "#": {
+-      "item": "mekanism:alloy_atomic"
+-    },
+-    "B": {
+-      "item": "mekanism:ultimate_control_circuit"
+-    },
+-    "O": {
+-      "item": "mekanism_turrets:elite_laser_turret"
+-    },
+-    "R": {
+-      "tag": "c:ingots/steel"
+-    },
+-    "T": {
+-      "item": "mekanism:energy_tablet"
+-    }
+-  },
+-  "result": {
+-    "id": "mekanism_turrets:ultimate_laser_turret",
+-    "count": 1
+-  }
+-}
+\ No newline at end of file
++    "type":  "minecraft:crafting_shaped",
++    "pattern":  [
++                    " # ",
++                    "BOB",
++                    "RTR"
++                ],
++    "key":  {
++                "#":  "mekanism:alloy_atomic",
++                "B":  "mekanism:ultimate_control_circuit",
++                "O":  "mekanism_turrets:elite_laser_turret",
++                "R":  "#c:ingots/steel",
++                "T":  "mekanism:energy_tablet"
++            },
++    "result":  {
++                   "id":  "mekanism_turrets:ultimate_laser_turret",
++                   "count":  1
++               }
++}
+diff --git a/src/main/resources/mixins.mekanism_turrets.json b/src/main/resources/mixins.mekanism_turrets.json
+index f3850c9..e8ed41c 100644
+--- a/src/main/resources/mixins.mekanism_turrets.json
++++ b/src/main/resources/mixins.mekanism_turrets.json
+@@ -2,8 +2,7 @@
+   "required": true,
+   "minVersion": "0.8",
+   "package": "com.github.x3r.mekanism_turrets.mixin",
+-  "compatibilityLevel": "JAVA_17",
+-  "refmap": "mixins.mekanism_turrets.refmap.json",
++  "compatibilityLevel": "JAVA_21",
+   "mixins": [
+     "EntityMixin"
+   ],
