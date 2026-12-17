@@ -27,3 +27,6 @@
 
 ## Client Vulkan Boot Fix (2026-12-17)
 - `BeachpartyClientNeoForge.beforeClientSetup(RegisterEvent)`: guarded on `Registries.BLOCK` so `preInitClient()` registers entity renderers and model layers once instead of re-registering duplicate `ClientRegistryEntries` on every `RegisterEvent`.
+
+## Client HumanoidModel `hat` Layer Fix (2026-12-17)
+- `BeachHatModel`, `BikiniModel`, `CrocsModel`, `RubberRingAxolotlModel`, `RubberRingColoredModel`, `RubberRingPelicanModel`, `SunglassesModel`, `SwimWingsModel`, `TrunksModel`: moved `"hat"` child definition in `createBodyLayer()` from `root` onto `head` (`head.addOrReplaceChild("hat", CubeListBuilder.create(), PartPose.ZERO)`) to satisfy MC 26.4 `HumanoidModel.<init>` (`this.head.getChild("hat")`).

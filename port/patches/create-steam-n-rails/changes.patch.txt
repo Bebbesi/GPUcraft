@@ -126076,7 +126076,7 @@ index 2603ad76..fbcad485 100644
  	}
  }
 diff --git a/src/main/java/com/railwayteam/railways/content/conductor/ConductorCapModel.java b/src/main/java/com/railwayteam/railways/content/conductor/ConductorCapModel.java
-index c29bae5e..42c2980a 100644
+index c29bae5e..88f43886 100644
 --- a/src/main/java/com/railwayteam/railways/content/conductor/ConductorCapModel.java
 +++ b/src/main/java/com/railwayteam/railways/content/conductor/ConductorCapModel.java
 @@ -19,18 +19,18 @@
@@ -126116,7 +126116,7 @@ index c29bae5e..42c2980a 100644
  import net.minecraft.world.item.ItemStack;
  import net.minecraft.world.level.block.Blocks;
  import org.jetbrains.annotations.Nullable;
-@@ -50,7 +53,7 @@ import org.joml.Vector3f;
+@@ -50,17 +53,18 @@ import org.joml.Vector3f;
  import java.util.HashMap;
  import java.util.Map;
  
@@ -126125,7 +126125,10 @@ index c29bae5e..42c2980a 100644
  	// This layer location should be baked with EntityRendererProvider.Context in the entity renderer and passed into this model's constructor
  	public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(Railways.asResource("conductor_cap"), "main");
  
-@@ -60,7 +63,7 @@ public class ConductorCapModel<T extends LivingEntity> extends Model implements
+ 	private final ModelPart cap;
++	private final ModelPart headTransform = new ModelPart(java.util.List.of(), java.util.Map.of());
+ 	@Nullable
+ 	private final PartialModel override;
  	private final boolean doNotTilt;
  
  	public ConductorCapModel(ModelPart root, @Nullable PartialModel override, boolean doNotTilt) {
@@ -126134,7 +126137,7 @@ index c29bae5e..42c2980a 100644
  		this.cap = root.getChild("cap");
  		this.override = override;
  		this.doNotTilt = doNotTilt;
-@@ -74,7 +77,8 @@ public class ConductorCapModel<T extends LivingEntity> extends Model implements
+@@ -74,7 +78,8 @@ public class ConductorCapModel<T extends LivingEntity> extends Model implements
  		customModels.clear();
  	}
  
@@ -126144,7 +126147,7 @@ index c29bae5e..42c2980a 100644
  		if (defaultModel == null) {
  			EntityModelSet set = Minecraft.getInstance().getEntityModels();
  			ModelPart root = set.bakeLayer(ConductorCapModel.LAYER_LOCATION);
-@@ -93,9 +97,9 @@ public class ConductorCapModel<T extends LivingEntity> extends Model implements
+@@ -93,9 +98,9 @@ public class ConductorCapModel<T extends LivingEntity> extends Model implements
  			defaultModel = new ConductorCapModel<>(root, null, false);
  		}
  		String name = CRBlockPartials.normalizeCustomCapName(stack.getHoverName().getString());
@@ -126156,7 +126159,7 @@ index c29bae5e..42c2980a 100644
  	}
  
  	public static LayerDefinition createBodyLayer () {
-@@ -115,43 +119,23 @@ public class ConductorCapModel<T extends LivingEntity> extends Model implements
+@@ -115,44 +120,25 @@ public class ConductorCapModel<T extends LivingEntity> extends Model implements
  		return LayerDefinition.create(meshdefinition, 64, 64);
  	}
  
@@ -126173,8 +126176,10 @@ index c29bae5e..42c2980a 100644
 -	@SuppressWarnings("deprecation")
 -	private void renderToBufferRGBA(PoseStack poseStack, VertexConsumer vertexConsumer, int packedLight, int packedOverlay, float red, float green, float blue, float alpha) {
 +	public void submitCap(S state, PoseStack poseStack, SubmitNodeCollector collector, Identifier texture, int packedLight, int packedOverlay) {
++		poseStack.pushPose();
++		headTransform.translateAndRotate(poseStack);
  		if (override != null) {
- 			poseStack.pushPose();
+-			poseStack.pushPose();
  			cap.translateAndRotate(poseStack);
 -//			poseStack.mulPose(Quaternion.fromXYZDegrees(new Vector3f(0, 0, 180)));
  			poseStack.translate(0, -0.25d, 0);
@@ -126191,9 +126196,9 @@ index c29bae5e..42c2980a 100644
  				.light(packedLight)
  				.overlay(packedOverlay)
 -				.renderInto(poseStack, Minecraft.getInstance().renderBuffers().bufferSource().getBuffer(RenderType.translucent()));
+-			poseStack.popPose();
 +				.renderInto(poseStack, buffer.getBuffer(RenderTypes.translucentMovingBlock()));
 +			buffer.flush();
- 			poseStack.popPose();
  		} else {
 -			// ModelPart now renders using a packed ARGB color int rather than RGBA floats
 -			int ri = (int) (red * 255.0f) & 0xFF;
@@ -126204,15 +126209,21 @@ index c29bae5e..42c2980a 100644
 -			cap.render(poseStack, vertexConsumer, packedLight, packedOverlay, argb);
 +			collector.submitModel(this, state, poseStack, this.renderType(texture), packedLight, packedOverlay, state.outlineColor);
  		}
++		poseStack.popPose();
  	}
  
-@@ -161,8 +145,8 @@ public class ConductorCapModel<T extends LivingEntity> extends Model implements
+ 	@Override
+@@ -161,8 +147,12 @@ public class ConductorCapModel<T extends LivingEntity> extends Model implements
  	}
  
  	public void setProperties (HumanoidModel<?> base) {
 -		this.cap.copyFrom(doNotTilt ? base.head : base.hat);
 -		if (base instanceof PlayerModel<?> && override == null) {
-+		this.cap.loadPose((doNotTilt ? base.head : base.hat).storePose());
++		this.headTransform.loadPose(base.head.storePose());
++		this.headTransform.xScale = base.head.xScale;
++		this.headTransform.yScale = base.head.yScale;
++		this.headTransform.zScale = base.head.zScale;
++		this.cap.loadPose(doNotTilt ? PartPose.ZERO : base.hat.storePose());
 +		if (base instanceof PlayerModel && override == null) {
  			float s = 1 / 16f;
  			this.cap.offsetScale(new Vector3f(s, s, s));
@@ -126713,7 +126724,7 @@ index a9e89b4b..2e7da255 100644
      }
    }
 diff --git a/src/main/java/com/railwayteam/railways/content/conductor/ConductorEntityModel.java b/src/main/java/com/railwayteam/railways/content/conductor/ConductorEntityModel.java
-index 17703655..143dc75e 100644
+index 17703655..c7303e0a 100644
 --- a/src/main/java/com/railwayteam/railways/content/conductor/ConductorEntityModel.java
 +++ b/src/main/java/com/railwayteam/railways/content/conductor/ConductorEntityModel.java
 @@ -19,7 +19,6 @@
@@ -126738,7 +126749,20 @@ index 17703655..143dc75e 100644
    // This layer location should be baked with EntityRendererProvider.Context in the entity renderer and passed into this model's constructor
    public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(Railways.asResource("conductor"), "main");
  
-@@ -69,13 +69,24 @@ public class ConductorEntityModel<T extends ConductorEntity> extends HumanoidMod
+@@ -46,10 +46,10 @@ public class ConductorEntityModel<T extends ConductorEntity> extends HumanoidMod
+     MeshDefinition meshdefinition = new MeshDefinition();
+     PartDefinition partdefinition = meshdefinition.getRoot();
+ 
+-    PartDefinition hat = partdefinition.addOrReplaceChild("hat", CubeListBuilder.create().texOffs(0, 48).addBox(-4.0F, -8.0F, -4.0F, 8.0F, 8.0F, 8.0F, new CubeDeformation(0.5F)), PartPose.offsetAndRotation(0.0F, 10.0F, 0.0F, 0.1745F, 0.0F, 0.0F));
+-
+     PartDefinition head = partdefinition.addOrReplaceChild("head", CubeListBuilder.create().texOffs(0, 0).addBox(-4.0F, -8.0F, -4.0F, 8.0F, 8.0F, 8.0F, new CubeDeformation(0.0F)), PartPose.offset(0.0F, 10.0F, 0.0F));
+ 
++    PartDefinition hat = head.addOrReplaceChild("hat", CubeListBuilder.create().texOffs(0, 48).addBox(-4.0F, -8.0F, -4.0F, 8.0F, 8.0F, 8.0F, new CubeDeformation(0.5F)), PartPose.offsetAndRotation(0.0F, 0.0F, -1.6F, -0.17453292F, 0.0F, 0.0F));
++
+     PartDefinition left_arm = partdefinition.addOrReplaceChild("left_arm", CubeListBuilder.create().texOffs(50, 0).addBox(0.0F, -2.0F, -2.0F, 3.0F, 9.0F, 4.0F, new CubeDeformation(0.0F)), PartPose.offset(4.0F, 12.0F, 0.0F));
+ 
+     PartDefinition right_arm = partdefinition.addOrReplaceChild("right_arm", CubeListBuilder.create().texOffs(34, 0).addBox(-3.0F, -2.0F, -2.0F, 3.0F, 9.0F, 4.0F, new CubeDeformation(0.0F)), PartPose.offset(-4.0F, 12.0F, 0.0F));
+@@ -69,22 +69,35 @@ public class ConductorEntityModel<T extends ConductorEntity> extends HumanoidMod
  //    return -65.0f * limbSwing + limbSwing * limbSwing;
    }
  
@@ -126769,16 +126793,24 @@ index 17703655..143dc75e 100644
      this.head.xRot = fallFlying ? -0.7853982f : (swimAmount > 0.0f ? (visuallySwimming ? this.rotlerpRad(swimAmount, this.head.xRot, -0.7853982f) : this.rotlerpRad(swimAmount, this.head.xRot, headPitch * ((float)Math.PI / 180))) : headPitch * ((float)Math.PI / 180));
      this.head.yRot = netHeadYaw * ((float)Math.PI / 180F);
  
-@@ -84,7 +95,7 @@ public class ConductorEntityModel<T extends ConductorEntity> extends HumanoidMod
-     float amt = -0.1f*16;
-     this.hat.x = (float) (Math.cos(this.head.xRot) * amt * Math.sin(this.head.yRot));
-     this.hat.z = (float) (Math.cos(this.head.xRot) * amt * Math.cos(this.head.yRot));
+-    this.hat.xRot = (float) (this.head.xRot + (-10 * (Math.PI / 180)));
+-    this.hat.yRot = this.head.yRot;
+-    float amt = -0.1f*16;
+-    this.hat.x = (float) (Math.cos(this.head.xRot) * amt * Math.sin(this.head.yRot));
+-    this.hat.z = (float) (Math.cos(this.head.xRot) * amt * Math.cos(this.head.yRot));
 -    this.hat.y = ((entity.visualBaseModel != null && entity.visualBaseModel.crouching) ? 14.2f : 10.0f) - (float) (Math.sin(this.head.xRot) * amt);
-+    this.hat.y = (crouching ? 14.2f : 10.0f) - (float) (Math.sin(this.head.xRot) * amt);
++    // hat is a child of head in MC 26.4 HumanoidModel, so its pose is relative to head
++    this.hat.xRot = (float) (-10 * (Math.PI / 180));
++    this.hat.yRot = 0.0f;
++    this.hat.zRot = 0.0f;
++    float amt = -0.1f * 16;
++    this.hat.x = 0.0f;
++    this.hat.y = 0.0f;
++    this.hat.z = amt;
  
      this.rightArm.xRot = Mth.cos(limbSwing * 0.6662F * 2 + (float)Math.PI) * 2.0F * limbSwingAmount * 0.5F;
      this.leftArm.xRot = Mth.cos(limbSwing * 0.6662F * 2) * 2.0F * limbSwingAmount * 0.5F;
-@@ -97,7 +108,7 @@ public class ConductorEntityModel<T extends ConductorEntity> extends HumanoidMod
+@@ -97,7 +110,7 @@ public class ConductorEntityModel<T extends ConductorEntity> extends HumanoidMod
      this.leftLeg.yRot = 0.0F;
      this.rightLeg.zRot = 0.0F;
      this.leftLeg.zRot = 0.0F;
@@ -126787,7 +126819,7 @@ index 17703655..143dc75e 100644
        this.rightArm.xRot += (-(float)Math.PI / 2f);
        this.leftArm.xRot += (-(float)Math.PI / 2f);
        this.rightLeg.xRot = -1.4137167F;
-@@ -110,32 +121,32 @@ public class ConductorEntityModel<T extends ConductorEntity> extends HumanoidMod
+@@ -110,32 +123,32 @@ public class ConductorEntityModel<T extends ConductorEntity> extends HumanoidMod
      this.rightArm.yRot = 0.0f;
      this.leftArm.yRot = 0.0f;
  
@@ -126839,7 +126871,7 @@ index 17703655..143dc75e 100644
      }
  
      if (swimAmount > 0.0f) {
-@@ -173,7 +184,7 @@ public class ConductorEntityModel<T extends ConductorEntity> extends HumanoidMod
+@@ -173,7 +186,7 @@ public class ConductorEntityModel<T extends ConductorEntity> extends HumanoidMod
    }
  
    @Override
@@ -126848,7 +126880,7 @@ index 17703655..143dc75e 100644
      (arm == HumanoidArm.LEFT ? this.leftArm : this.rightArm).translateAndRotate(stack);
    }
  
-@@ -181,14 +192,4 @@ public class ConductorEntityModel<T extends ConductorEntity> extends HumanoidMod
+@@ -181,14 +194,4 @@ public class ConductorEntityModel<T extends ConductorEntity> extends HumanoidMod
    public @NotNull ModelPart getHead() {
      return this.head;
    }

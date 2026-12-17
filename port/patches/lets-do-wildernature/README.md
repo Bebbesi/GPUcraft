@@ -31,3 +31,8 @@
 
 ## Client Vulkan Boot Batch 2 Fix (2026-12-17)
 - `WilderNatureClient`: moved all 11 `ParticleProviderRegistry.register(...)` calls (`SLEEPING`, `ALERT`, `QUESTION`, `DENY`, `TRUST_POSITIVE`, `TRUST_NEGATIVE`, `LOVE`, `CACHE_OPEN`, `CACHE_CLOSE`, `SHEARED_WOOL`, `BURST_OF_EXPERIENCE`) out of `onInitializeClient()` (`FMLClientSetupEvent`, which runs after `ClientRegistries.PARTICLE_PROVIDER` freezes) into `registerParticles()` called from `preInitClient()` (`RegisterEvent(Registries.BLOCK)`), ensuring `ParticleResources.instantiateSpriteParticleRegistration` registers all 11 providers into `ClientRegistries.PARTICLE_PROVIDER`.
+
+## Client EntityRenderDispatcher Animation Bake Fix (2026-12-17)
+- Added `AnimationHelper.bake(AnimationDefinition, ModelPart)` using `root.createPartLookup()` to filter `definition.boneAnimations()` to bones present in the baked `ModelPart` before calling `AnimationDefinition.bake(root)`.
+- Updated `TermiteModel` (`booty` absent from model), `SwiftFoxModel` (`leftEar`/`rightEar` cubes merged into `head`), and `SquirrelModel` (`base` unused legacy root bone) to bake animations via `AnimationHelper.bake(...)`, preventing MC 26.4 `KeyframeAnimation.bake` `IllegalArgumentException: Cannot animate ..., which does not exist in model`.
+- Verified all `23/23` `wildernature` entity models (`getTexturedModelData().bakeRoot()` + constructor) pass live JVM bake verification against MC 26.4.

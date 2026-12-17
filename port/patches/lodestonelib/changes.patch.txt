@@ -3075,6 +3075,31 @@ index 0e405a04..e044c39c 100644
      public static void cleanup() {
          MODELS.forEach(IRenderableModel::cleanup);
      }
+diff --git a/src/main/java/team/lodestar/lodestone/registry/client/LodestonePostProcessEffects.java b/src/main/java/team/lodestar/lodestone/registry/client/LodestonePostProcessEffects.java
+index e008fc97..144917f9 100644
+--- a/src/main/java/team/lodestar/lodestone/registry/client/LodestonePostProcessEffects.java
++++ b/src/main/java/team/lodestar/lodestone/registry/client/LodestonePostProcessEffects.java
+@@ -18,13 +18,17 @@ public class LodestonePostProcessEffects {
+     public static final PhysicallyBasedBloomPostProcessor PB_BLOOM = register(PhysicallyBasedBloomPostProcessor::new);
+ 
+     private static <T extends PostProcessor> T register(Supplier<T> supplier) {
+-        return Minecraft.getInstance() == null ? null : supplier.get();
++        return supplier.get();
+     }
+ 
+     @SubscribeEvent
+     public static void setupPostProcessEffects(FMLClientSetupEvent event) {
+-        PostProcessHandler.addInstance(BLOOM);
+-        PostProcessHandler.addInstance(PB_BLOOM);
++        if (BLOOM != null) {
++            PostProcessHandler.addInstance(BLOOM);
++        }
++        if (PB_BLOOM != null) {
++            PostProcessHandler.addInstance(PB_BLOOM);
++        }
+     }
+ 
+     /**
 diff --git a/src/main/java/team/lodestar/lodestone/registry/client/LodestoneRenderTypes.java b/src/main/java/team/lodestar/lodestone/registry/client/LodestoneRenderTypes.java
 index 7f8af06e..7cd8d5f9 100644
 --- a/src/main/java/team/lodestar/lodestone/registry/client/LodestoneRenderTypes.java
@@ -9907,7 +9932,7 @@ index 65f79a19..5b69f61f 100644
          } catch (IOException ioexception) {
              LodestoneLib.LOGGER.error("Could not open GLSL import {}: {}", pDirectory, ioexception.getMessage());
 diff --git a/src/main/java/team/lodestar/lodestone/systems/postprocess/MultiInstancePostProcessor.java b/src/main/java/team/lodestar/lodestone/systems/postprocess/MultiInstancePostProcessor.java
-index f09213b0..a9b9e611 100644
+index f09213b0..d2dbbbcc 100644
 --- a/src/main/java/team/lodestar/lodestone/systems/postprocess/MultiInstancePostProcessor.java
 +++ b/src/main/java/team/lodestar/lodestone/systems/postprocess/MultiInstancePostProcessor.java
 @@ -1,7 +1,7 @@
@@ -9957,7 +9982,7 @@ index f09213b0..a9b9e611 100644
          for (int i = instances.size() - 1; i >= 0; i--) {
              DynamicShaderFxInstance instance = instances.get(i);
 -            instance.update(MC.getTimer().getGameTimeDeltaPartialTick(false));
-+            instance.update(MC.getDeltaTracker().getGameTimeDeltaPartialTick(false));
++            instance.update(mc().getDeltaTracker().getGameTimeDeltaPartialTick(false));
              if (instance.isRemoved()) {
                  instances.remove(i);
              }
@@ -9984,10 +10009,10 @@ index f09213b0..a9b9e611 100644
  
      public ImmutableList<DynamicShaderFxInstance> getInstances() {
 diff --git a/src/main/java/team/lodestar/lodestone/systems/postprocess/PostProcessHandler.java b/src/main/java/team/lodestar/lodestone/systems/postprocess/PostProcessHandler.java
-index 72ca0a1d..eee021eb 100644
+index 72ca0a1d..6874822a 100644
 --- a/src/main/java/team/lodestar/lodestone/systems/postprocess/PostProcessHandler.java
 +++ b/src/main/java/team/lodestar/lodestone/systems/postprocess/PostProcessHandler.java
-@@ -1,40 +1,30 @@
+@@ -1,68 +1,76 @@
  package team.lodestar.lodestone.systems.postprocess;
  
 -import com.mojang.blaze3d.systems.RenderSystem;
@@ -10014,7 +10039,14 @@ index 72ca0a1d..eee021eb 100644
  public class PostProcessHandler {
      private static final List<PostProcessor> instances = new ArrayList<>();
      private static boolean didCopyDepth = false;
-     private static final ReloadListener reloadListener = new ReloadListener(() -> instances.forEach(PostProcessor::init));
+-    private static final ReloadListener reloadListener = new ReloadListener(() -> instances.forEach(PostProcessor::init));
++    private static final ReloadListener reloadListener = new ReloadListener(() -> {
++        for (PostProcessor instance : instances) {
++            if (instance != null) {
++                instance.init();
++            }
++        }
++    });
  
 -    /**
 -     * Add an {@link PostProcessor} for it to be handled automatically.
@@ -10022,16 +10054,40 @@ index 72ca0a1d..eee021eb 100644
 -     * There's no way of getting an instance, so you need to keep the instance yourself.
 -     */
      public static void addInstance(PostProcessor instance) {
-         instances.add(instance);
+-        instances.add(instance);
++        if (instance != null && !instances.contains(instance)) {
++            instances.add(instance);
++        }
      }
  
      public static void render() {
-         instances.forEach(PostProcessor::applyPostProcess);
+-        instances.forEach(PostProcessor::applyPostProcess);
 -        Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
++        for (PostProcessor instance : instances) {
++            if (instance != null) {
++                instance.applyPostProcess();
++            }
++        }
      }
  
      public static void copyDepthBuffer() {
-@@ -48,21 +38,19 @@ public class PostProcessHandler {
+         if (didCopyDepth) return;
+-        instances.forEach(PostProcessor::copyDepthBuffer);
++        for (PostProcessor instance : instances) {
++            if (instance != null) {
++                instance.copyDepthBuffer();
++            }
++        }
+         didCopyDepth = true;
+     }
+ 
+     public static void resize(int width, int height) {
+-        instances.forEach(i -> i.resize(width, height));
++        for (PostProcessor instance : instances) {
++            if (instance != null) {
++                instance.resize(width, height);
++            }
++        }
      }
  
      @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -10064,10 +10120,10 @@ index 72ca0a1d..eee021eb 100644
      }
  }
 diff --git a/src/main/java/team/lodestar/lodestone/systems/postprocess/PostProcessor.java b/src/main/java/team/lodestar/lodestone/systems/postprocess/PostProcessor.java
-index 7fa437d4..7fdff141 100644
+index 7fa437d4..77f05f6c 100644
 --- a/src/main/java/team/lodestar/lodestone/systems/postprocess/PostProcessor.java
 +++ b/src/main/java/team/lodestar/lodestone/systems/postprocess/PostProcessor.java
-@@ -1,178 +1,135 @@
+@@ -1,178 +1,154 @@
  package team.lodestar.lodestone.systems.postprocess;
  
 -import com.google.common.collect.Lists;
@@ -10113,9 +10169,8 @@ index 7fa437d4..7fdff141 100644
 - * @see <a href="https://github.com/LodestarMC/Lodestone/wiki/Post-Processing-Shaders">Lodestone Post Processing Wiki</a>
 - */
  public abstract class PostProcessor {
-     protected static final Minecraft MC = Minecraft.getInstance();
-+    public static final Identifier DEPTH_MAIN_TARGET_ID = LodestoneLib.lodestonePath("depth_main");
- 
+-    protected static final Minecraft MC = Minecraft.getInstance();
+-
 -    public static final Collection<Pair<String, Consumer<Uniform>>> COMMON_UNIFORMS = Lists.newArrayList(
 -            Pair.of("cameraPos", u -> u.set(new Vector3f(MC.gameRenderer.getMainCamera().getPosition().toVector3f()))),
 -            Pair.of("lookVector", u -> u.set(MC.gameRenderer.getMainCamera().getLookVector())),
@@ -10134,6 +10189,16 @@ index 7fa437d4..7fdff141 100644
 -     * Being updated every frame before calling applyPostProcess() by PostProcessHandler
 -     */
 -    public static Matrix4f viewModelMatrix;
++    protected static @Nullable Minecraft MC = Minecraft.getInstance();
++    public static final Identifier DEPTH_MAIN_TARGET_ID = LodestoneLib.lodestonePath("depth_main");
++
++    protected static Minecraft mc() {
++        if (MC == null) {
++            MC = Minecraft.getInstance();
++        }
++        return MC;
++    }
++
 +    public static Matrix4f viewModelMatrix = new Matrix4f();
  
      private boolean initialized = false;
@@ -10182,11 +10247,15 @@ index 7fa437d4..7fdff141 100644
 +    }
  
 +    public void init() {
++        Minecraft mc = mc();
++        if (mc == null || mc.gameRenderer == null || mc.gameRenderer.mainRenderTarget() == null) {
++            return;
++        }
 +        loadPostChain();
 +        if (tempDepthBuffer != null) {
 +            tempDepthBuffer.destroyBuffers();
 +        }
-+        RenderTarget main = MC.gameRenderer.mainRenderTarget();
++        RenderTarget main = mc.gameRenderer.mainRenderTarget();
 +        GpuFormat depthFmt = main.getDepthTexture() != null ? main.getDepthTexture().getFormat() : GpuFormat.D32_FLOAT;
 +        tempDepthBuffer = new TextureTarget("LodestonePostDepth", main.width, main.height, GpuFormat.RGBA8_UNORM, depthFmt);
          initialized = true;
@@ -10213,8 +10282,12 @@ index 7fa437d4..7fdff141 100644
 -            postChain.resize(MC.getWindow().getWidth(), MC.getWindow().getHeight());
 -            effects = postChain.passes.stream().map(PostPass::getEffect).toArray(EffectInstance[]::new);
 -        } catch (IOException | JsonParseException e) {
++            Minecraft mc = mc();
++            if (mc == null || mc.getShaderManager() == null) {
++                return;
++            }
 +            Identifier file = getPostChainLocation();
-+            postChain = MC.getShaderManager().getPostChain(file, getAllowedTargets());
++            postChain = mc.getShaderManager().getPostChain(file, getAllowedTargets());
 +        } catch (Exception e) {
              LodestoneLib.LOGGER.error("Failed to load post-processing shader: ", e);
 +            postChain = null;
@@ -10230,7 +10303,9 @@ index 7fa437d4..7fdff141 100644
 -            // rebind the main framebuffer so that we don't mess up other things
 -            GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, MC.getMainRenderTarget().frameBufferId);
 +        if (!isActive || postChain == null || tempDepthBuffer == null) return;
-+        RenderTarget main = MC.gameRenderer.mainRenderTarget();
++        Minecraft mc = mc();
++        if (mc == null || mc.gameRenderer == null || mc.gameRenderer.mainRenderTarget() == null) return;
++        RenderTarget main = mc.gameRenderer.mainRenderTarget();
 +        if (tempDepthBuffer.width != main.width || tempDepthBuffer.height != main.height) {
 +            tempDepthBuffer.resize(main.width, main.height);
 +        }
@@ -10265,6 +10340,8 @@ index 7fa437d4..7fdff141 100644
 -
 -                beforeProcess(viewModelMatrix);
 +        if (!isActive) return;
++        Minecraft mc = mc();
++        if (mc == null || mc.gameRenderer == null || mc.gameRenderer.mainRenderTarget() == null) return;
 +        if (!initialized) {
 +            init();
 +        }
@@ -10272,11 +10349,11 @@ index 7fa437d4..7fdff141 100644
 +            loadPostChain();
 +        }
 +        if (postChain != null) {
-+            time += MC.getDeltaTracker().getGameTimeDeltaPartialTick(false) / 20.0;
++            time += mc.getDeltaTracker().getGameTimeDeltaPartialTick(false) / 20.0;
 +            beforeProcess(viewModelMatrix);
 +            if (!isActive) return;
 +
-+            RenderTarget main = MC.gameRenderer.mainRenderTarget();
++            RenderTarget main = mc.gameRenderer.mainRenderTarget();
 +            FrameGraphBuilder frame = new FrameGraphBuilder();
 +            Map<Identifier, ResourceHandle<RenderTarget>> externalTargets = new HashMap<>();
 +            externalTargets.put(PostChain.MAIN_TARGET_ID, frame.importExternal("main", main));
@@ -10424,10 +10501,10 @@ index 6b47dbc6..6ecebaa0 100644
      }
  }
 diff --git a/src/main/java/team/lodestar/lodestone/systems/postprocess/effects/BloomPostProcessor.java b/src/main/java/team/lodestar/lodestone/systems/postprocess/effects/BloomPostProcessor.java
-index 7701d4c2..f041b80b 100644
+index 7701d4c2..d79fb221 100644
 --- a/src/main/java/team/lodestar/lodestone/systems/postprocess/effects/BloomPostProcessor.java
 +++ b/src/main/java/team/lodestar/lodestone/systems/postprocess/effects/BloomPostProcessor.java
-@@ -1,40 +1,63 @@
+@@ -1,40 +1,67 @@
  package team.lodestar.lodestone.systems.postprocess.effects;
  
 +import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
@@ -10496,16 +10573,20 @@ index 7701d4c2..f041b80b 100644
 -        if (this.postChain != null) {
 -            this.bloomTarget = this.postChain.getTempTarget("bloomColor");
 -            this.bloomTarget.setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
++        var mc = mc();
++        if (mc == null || mc.gameRenderer == null || mc.gameRenderer.mainRenderTarget() == null) {
++            return;
++        }
 +        if (this.bloomTarget != null) {
 +            this.bloomTarget.destroyBuffers();
          }
-+        RenderTarget main = MC.gameRenderer.mainRenderTarget();
++        RenderTarget main = mc.gameRenderer.mainRenderTarget();
 +        GpuFormat depthFmt = main.getDepthTexture() != null ? main.getDepthTexture().getFormat() : GpuFormat.D32_FLOAT;
 +        this.bloomTarget = new TextureTarget("LodestoneBloom", main.width, main.height, GpuFormat.RGBA8_UNORM, depthFmt);
      }
  
      @Override
-@@ -43,14 +66,17 @@ public class BloomPostProcessor extends PostProcessor {
+@@ -43,14 +70,17 @@ public class BloomPostProcessor extends PostProcessor {
  
      @Override
      public void afterProcess() {
@@ -10526,7 +10607,7 @@ index 7701d4c2..f041b80b 100644
      }
  
      public void forceDisable() {
-@@ -64,7 +90,7 @@ public class BloomPostProcessor extends PostProcessor {
+@@ -64,7 +94,7 @@ public class BloomPostProcessor extends PostProcessor {
          super.setActive(active);
      }
  
@@ -10535,12 +10616,15 @@ index 7701d4c2..f041b80b 100644
          return bloomOutput;
      }
  
-@@ -73,12 +99,11 @@ public class BloomPostProcessor extends PostProcessor {
+@@ -73,12 +103,14 @@ public class BloomPostProcessor extends PostProcessor {
      }
  
      public void copyDepthFromMain() {
 -        this.copyDepthFrom(Minecraft.getInstance().getMainRenderTarget());
-+        this.copyDepthFrom(MC.gameRenderer.mainRenderTarget());
++        var mc = mc();
++        if (mc != null && mc.gameRenderer != null && mc.gameRenderer.mainRenderTarget() != null) {
++            this.copyDepthFrom(mc.gameRenderer.mainRenderTarget());
++        }
      }
  
      public void copyDepthFrom(RenderTarget src) {
@@ -10551,10 +10635,10 @@ index 7701d4c2..f041b80b 100644
      }
  }
 diff --git a/src/main/java/team/lodestar/lodestone/systems/postprocess/effects/PhysicallyBasedBloomPostProcessor.java b/src/main/java/team/lodestar/lodestone/systems/postprocess/effects/PhysicallyBasedBloomPostProcessor.java
-index e608ca6e..f2e04a5c 100644
+index e608ca6e..75814a17 100644
 --- a/src/main/java/team/lodestar/lodestone/systems/postprocess/effects/PhysicallyBasedBloomPostProcessor.java
 +++ b/src/main/java/team/lodestar/lodestone/systems/postprocess/effects/PhysicallyBasedBloomPostProcessor.java
-@@ -1,50 +1,63 @@
+@@ -1,50 +1,67 @@
  package team.lodestar.lodestone.systems.postprocess.effects;
  
 +import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
@@ -10632,16 +10716,20 @@ index e608ca6e..f2e04a5c 100644
 -            this.BLURY8 = this.postChain.getTempTarget("blurY8");
 -            var window = Minecraft.getInstance().getWindow();
 -            this.resize(window.getWidth(), window.getHeight());
++        var mc = mc();
++        if (mc == null || mc.gameRenderer == null || mc.gameRenderer.mainRenderTarget() == null) {
++            return;
++        }
 +        if (this.bloomTarget != null) {
 +            this.bloomTarget.destroyBuffers();
          }
-+        RenderTarget main = MC.gameRenderer.mainRenderTarget();
++        RenderTarget main = mc.gameRenderer.mainRenderTarget();
 +        GpuFormat depthFmt = main.getDepthTexture() != null ? main.getDepthTexture().getFormat() : GpuFormat.D32_FLOAT;
 +        this.bloomTarget = new TextureTarget("LodestonePBBloom", main.width, main.height, GpuFormat.RGBA8_UNORM, depthFmt);
      }
  
      @Override
-@@ -53,35 +66,17 @@ public class PhysicallyBasedBloomPostProcessor extends PostProcessor {
+@@ -53,35 +70,17 @@ public class PhysicallyBasedBloomPostProcessor extends PostProcessor {
  
      @Override
      public void afterProcess() {
@@ -10683,7 +10771,7 @@ index e608ca6e..f2e04a5c 100644
      }
  
      public void forceDisable() {
-@@ -95,7 +90,7 @@ public class PhysicallyBasedBloomPostProcessor extends PostProcessor {
+@@ -95,7 +94,7 @@ public class PhysicallyBasedBloomPostProcessor extends PostProcessor {
          super.setActive(active);
      }
  
@@ -10692,12 +10780,15 @@ index e608ca6e..f2e04a5c 100644
          return bloomOutput;
      }
  
-@@ -104,12 +99,11 @@ public class PhysicallyBasedBloomPostProcessor extends PostProcessor {
+@@ -104,12 +103,14 @@ public class PhysicallyBasedBloomPostProcessor extends PostProcessor {
      }
  
      public void copyDepthFromMain() {
 -        this.copyDepthFrom(Minecraft.getInstance().getMainRenderTarget());
-+        this.copyDepthFrom(MC.gameRenderer.mainRenderTarget());
++        var mc = mc();
++        if (mc != null && mc.gameRenderer != null && mc.gameRenderer.mainRenderTarget() != null) {
++            this.copyDepthFrom(mc.gameRenderer.mainRenderTarget());
++        }
      }
  
      public void copyDepthFrom(RenderTarget src) {

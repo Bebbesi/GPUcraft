@@ -7287,10 +7287,10 @@ index 31623733..bc6ccc59 100644
    }
  }
 diff --git a/mantle-port/src/main/java/slimeknights/mantle/client/model/util/ModelHelper.java b/mantle-port/src/main/java/slimeknights/mantle/client/model/util/ModelHelper.java
-index d582d3e6..7dc50cce 100644
+index d582d3e6..f031f24a 100644
 --- a/mantle-port/src/main/java/slimeknights/mantle/client/model/util/ModelHelper.java
 +++ b/mantle-port/src/main/java/slimeknights/mantle/client/model/util/ModelHelper.java
-@@ -1,115 +1,295 @@
+@@ -1,115 +1,310 @@
  package slimeknights.mantle.client.model.util;
  
 -import com.google.gson.JsonArray;
@@ -7436,8 +7436,9 @@ index d582d3e6..7dc50cce 100644
 +  /** Wraps baked block state models and item models that originated from dynamic Mantle/TConstruct geometries. */
 +  public static void modifyBakingResult(ModelEvent.ModifyBakingResult event) {
 +    var result = event.getBakingResult();
-+    RandomSource rand = RandomSource.create(42L);
-+    List<BlockStateModelPart> scratchParts = new ArrayList<>();
++    if (!DYNAMIC_BLOCK_MODELS.isEmpty()) {
++      RandomSource rand = RandomSource.create(42L);
++      List<BlockStateModelPart> scratchParts = new ArrayList<>();
  
 -  /**
 -   * Converts a JSON float array to the specified object
@@ -7455,45 +7456,59 @@ index d582d3e6..7dc50cce 100644
 -    JsonArray array = GsonHelper.getAsJsonArray(json, name);
 -    if (array.size() != size) {
 -      throw new JsonParseException("Expected " + size + " " + name + " values, found: " + array.size());
-+    for (Map.Entry<BlockState, BlockStateModel> entry : result.blockStateModels().entrySet()) {
-+      BlockStateModel original = entry.getValue();
-+      scratchParts.clear();
-+      original.collectParts(rand, scratchParts);
-+      if (scratchParts.isEmpty()) {
-+        continue;
-+      }
-+      boolean hasDynamic = false;
-+      for (BlockStateModelPart part : scratchParts) {
-+        if (part instanceof SimpleModelWrapper wrapper && DYNAMIC_BLOCK_MODELS.containsKey(wrapper.quads())) {
-+          hasDynamic = true;
-+          break;
++      for (Map.Entry<BlockState, BlockStateModel> entry : result.blockStateModels().entrySet()) {
++        BlockStateModel original = entry.getValue();
++        String className = original.getClass().getName();
++        if (!className.startsWith("net.minecraft.")
++          && !className.startsWith("net.neoforged.neoforge.client.model.")
++          && !className.startsWith("slimeknights.")) {
++          continue;
 +        }
-+      }
-+      if (hasDynamic) {
-+        Object[] resolvedParts = new Object[scratchParts.size()];
-+        for (int i = 0; i < scratchParts.size(); i++) {
-+          BlockStateModelPart part = scratchParts.get(i);
-+          if (part instanceof SimpleModelWrapper wrapper) {
-+            DynamicBlockPartFactory factory = DYNAMIC_BLOCK_MODELS.get(wrapper.quads());
-+            if (factory != null) {
-+              resolvedParts[i] = factory.create(wrapper);
-+              continue;
-+            }
++        scratchParts.clear();
++        try {
++          original.collectParts(rand, scratchParts);
++        } catch (RuntimeException ignored) {
++          // Guard against lazy BlockStateModel wrappers that query uninitialized ModelManager state.
++          continue;
++        }
++        if (scratchParts.isEmpty()) {
++          continue;
++        }
++        boolean hasDynamic = false;
++        for (BlockStateModelPart part : scratchParts) {
++          if (part instanceof SimpleModelWrapper wrapper && DYNAMIC_BLOCK_MODELS.containsKey(wrapper.quads())) {
++            hasDynamic = true;
++            break;
 +          }
-+          resolvedParts[i] = part;
 +        }
-+        entry.setValue(new CompositeDynamicBlockStateModel(original, resolvedParts));
++        if (hasDynamic) {
++          Object[] resolvedParts = new Object[scratchParts.size()];
++          for (int i = 0; i < scratchParts.size(); i++) {
++            BlockStateModelPart part = scratchParts.get(i);
++            if (part instanceof SimpleModelWrapper wrapper) {
++              DynamicBlockPartFactory factory = DYNAMIC_BLOCK_MODELS.get(wrapper.quads());
++              if (factory != null) {
++                resolvedParts[i] = factory.create(wrapper);
++                continue;
++              }
++            }
++            resolvedParts[i] = part;
++          }
++          entry.setValue(new CompositeDynamicBlockStateModel(original, resolvedParts));
++        }
 +      }
      }
 -    float[] vec = new float[size];
 -    for(int i = 0; i < size; ++i) {
 -      vec[i] = GsonHelper.convertToFloat(array.get(i), name + "[" + i + "]");
 +
-+    for (Map.Entry<Identifier, ItemModel> entry : result.itemStackModels().entrySet()) {
-+      ItemModel original = entry.getValue();
-+      ItemModel wrapped = wrapItemModel(original);
-+      if (wrapped != original) {
-+        entry.setValue(wrapped);
++    if (!DYNAMIC_ITEM_MODELS.isEmpty()) {
++      for (Map.Entry<Identifier, ItemModel> entry : result.itemStackModels().entrySet()) {
++        ItemModel original = entry.getValue();
++        ItemModel wrapped = wrapItemModel(original);
++        if (wrapped != original) {
++          entry.setValue(wrapped);
++        }
 +      }
      }
 -    return mapper.apply(vec);
@@ -7659,7 +7674,7 @@ index d582d3e6..7dc50cce 100644
    public static int getRotation(JsonObject json, String key) {
      int i = GsonHelper.getAsInt(json, key, 0);
      if (checkRotation(i)) {
-@@ -118,4 +298,92 @@ public class ModelHelper {
+@@ -118,4 +313,92 @@ public class ModelHelper {
        throw new JsonParseException("Invalid '" + key + "' " + i + " found, only 0/90/180/270 allowed");
      }
    }

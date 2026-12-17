@@ -1,9 +1,10 @@
 # cataclysm-spellbooks (Cataclysm: Spellbooks) — Minecraft 26.4 / NeoForge 26.4.0.32-beta Port
 
-- **Upstream source:** `cataclysm_spellbooks-1.1.11-1.21.jar` decompiled (`modId = "cataclysm_spellbooks"`, authors `StarOcean, Ace The Eldritch King`, license: `LGPL-2.1-only`)
+- **Upstream source:** `https://github.com/AceTheEldritchKing/Cataclysm_Spellbooks.git` (`modId = "cataclysm_spellbooks"`, version `1.1.11-1.21.1`, authors `StarOcean, Ace The Eldritch King`)
+- **License:** Upstream `LICENSE.txt` @ commit `3c9047f` (`2026-03-29`) specifies `PolyForm Shield License 1.0.0` (while `neoforge.mods.toml` still declares `LGPL-2.1-only`)
 - **Artifact:** `cataclysm_spellbooks-26.4-1.1.11.jar` (`net.acetheeldritchking.cataclysm_spellbooks:cataclysm_spellbooks:26.4-1.1.11`, published to `mavenLocal()`)
 - **GL/GLFW scan (`scan_gl.py`):** `0/0/0/0/0 GL11=0`
-- **Patch diff:** `changes.patch.txt`
+- **License note:** `README.md`-only documentation — no `changes.patch.txt` diff committed due to upstream `PolyForm Shield License 1.0.0` in `LICENSE.txt`.
 
 ## Summary of 26.4 Changes
 - Built against `net.neoforged.moddev:2.0.150`, NeoForge `26.4.0.32-beta`, Java 25, Gradle `8.14.2`, `irons_lib:26.4-2.4.0`, `irons_spellbooks:26.4-3.16.4`, `aces_spell_utils:26.4-1.2.7.5`, `lionfishapi:26.4-3.1`, `cataclysm:26.4-3.33`, `azurelib-neo-26.4-4.1.12.jar`, `geckolib-neoforge-26.4-5.6-alpha-1.jar`, and `curios-neoforge-18.0.0-beta.2+26.4.jar`.

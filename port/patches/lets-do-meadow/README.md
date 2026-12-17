@@ -27,3 +27,6 @@
 
 ## Batch 4 Runtime Repair (2026-12-16)
 - `SurfaceSystemMixin`: added `cancellable = true` to `@Inject(method = "buildTerrain", at = @At("RETURN"), cancellable = true, require = 0)` so `cir.setReturnValue(...)` does not throw `CancellationException: The call buildTerrain is not cancellable.` during chunk terrain generation.
+
+## Client HumanoidModel `hat` Layer Fix (2026-12-17)
+- `FurBootsModel`, `FurChestplateModel`, `FurHelmetModel`, `FurLeggingsModel`: moved `"hat"` child definition in `createBodyLayer()` from `root` onto `head` (`head.addOrReplaceChild("hat", CubeListBuilder.create(), PartPose.ZERO)`) to satisfy MC 26.4 `HumanoidModel.<init>` (`this.head.getChild("hat")`).

@@ -28,3 +28,6 @@
 ### Live REBOOT_W31_BATCH3 Fixes
 - `recipe/apple_fermenting/*.json` & `recipe/apple_mashing/*.json`: Updated serializer `type` from `vinery:apple_fermenting` / `vinery:apple_mashing` to registered `vinery:apple_press_fermenting` / `vinery:apple_press_mashing`.
 - `recipe/`, `loot_table/blocks/`, & `advancement/recipes/`: Removed dead upstream 1.4 leftovers referencing non-existent blocks/recipes (`loam`, `loam_slab`, `loam_stairs`, `flower_box`, `flower_pot_big`, `basket`, `vinemaker_*`, `grapevine_lattice`, `apple_press`) and remapped `big_table` / `dark_cherry_shelf` advancements to `vinery:dark_cherry_big_table` / `vinery:dark_cherry_shelf`.
+
+## Client HumanoidModel `hat` Layer Fix (2026-12-17)
+- `StrawHatModel`, `WinemakerBootsModel`, `WinemakerChestplateModel`, `WinemakerLeggingsModel`: moved `"hat"` child definition in `createBodyLayer()` from `root` onto `head` (`head.addOrReplaceChild("hat", CubeListBuilder.create(), PartPose.ZERO)`) to satisfy MC 26.4 `HumanoidModel.<init>` (`this.head.getChild("hat")`).

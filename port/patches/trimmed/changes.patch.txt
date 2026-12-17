@@ -2806,7 +2806,7 @@ index e3f7765..97f88ba 100644
      }
  }
 diff --git a/src/main/java/dev/dhyces/trimmed/impl/client/maps/manager/ClientMapManager.java b/src/main/java/dev/dhyces/trimmed/impl/client/maps/manager/ClientMapManager.java
-index 5320693..fb87330 100644
+index 5320693..524da39 100644
 --- a/src/main/java/dev/dhyces/trimmed/impl/client/maps/manager/ClientMapManager.java
 +++ b/src/main/java/dev/dhyces/trimmed/impl/client/maps/manager/ClientMapManager.java
 @@ -11,7 +11,7 @@ import dev.dhyces.trimmed.api.maps.KeyResolvers;
@@ -2818,7 +2818,37 @@ index 5320693..fb87330 100644
  import net.minecraft.server.packs.resources.PreparableReloadListener;
  import net.minecraft.server.packs.resources.ResourceManager;
  import net.minecraft.util.Unit;
-@@ -65,7 +65,7 @@ public class ClientMapManager implements PreparableReloadListener {
+@@ -24,7 +24,7 @@ import java.util.concurrent.Executor;
+ // Getting a map from a key before maps have been loaded should return the MapAccess which is then later filled when
+ // data is loaded. All map types support groups, where the subdirectories are the same as the names.
+ public class ClientMapManager implements PreparableReloadListener {
+-    private static CompletableFuture<Unit> completable = new CompletableFuture<>();
++    private static volatile CompletableFuture<Unit> completable = new CompletableFuture<>();
+     private static final Map<MapKey<?, ?>, MapHandler<?, ?>> REGISTRY = new Reference2ObjectOpenHashMap<>();
+ 
+     public static <K, V> void registerBaseKey(MapKey<K, V> key) {
+@@ -53,19 +53,26 @@ public class ClientMapManager implements PreparableReloadListener {
+ 
+     private static void finishReload() {
+         Trimmed.logInDev("Client maps loaded!");
+-        // Reset this instance to complete for the next reload
++    }
++
++    @Override
++    public void prepareSharedState(SharedState pSharedState) {
+         completable = new CompletableFuture<>();
+     }
+ 
+     @Override
+     public CompletableFuture<Void> reload(SharedState pSharedState, Executor pBackgroundExecutor, PreparationBarrier pPreparationBarrier, Executor pGameExecutor) {
++        CompletableFuture<Unit> reloadFuture = completable;
+         REGISTRY.values().forEach(MapHandler::clear);
+-        return load(pSharedState.resourceManager(), TrimmedClient.getStaticHolder(), false).thenApply(completable::complete).thenCompose(pPreparationBarrier::wait).thenRun(ClientMapManager::finishReload);
++        return load(pSharedState.resourceManager(), TrimmedClient.getStaticHolder(), false)
++                .whenComplete((unit, throwable) -> reloadFuture.complete(Unit.INSTANCE))
++                .thenCompose(pPreparationBarrier::wait)
++                .thenRun(ClientMapManager::finishReload);
+     }
  
      private static CompletableFuture<Unit> load(ResourceManager resourceManager, GameRegistryHolder registryHolder, boolean onlyLoadSynced) {
          for (Map.Entry<MapKey<?, ?>, MapHandler<?, ?>> entry : REGISTRY.entrySet()) {

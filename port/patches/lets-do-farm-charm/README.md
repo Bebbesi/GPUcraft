@@ -36,3 +36,9 @@
 
 ## Client Vulkan Boot Fix (2026-12-17)
 - `FarmAndCharmClientForge.beforeClientSetup(RegisterEvent)`: guarded on `Registries.BLOCK` so `preInitClient()` registers entity renderers, model layers, and mimic models once instead of re-registering duplicate `ClientRegistryEntries` on every `RegisterEvent`.
+
+## Client HumanoidModel `hat` Layer Fix (2026-12-17)
+- `DungareesLeggingsModel`: moved `"hat"` child definition in `createBodyLayer()` from `root` onto `head` (`head.addOrReplaceChild("hat", CubeListBuilder.create(), PartPose.ZERO)`) to satisfy MC 26.4 `HumanoidModel.<init>` (`this.head.getChild("hat")`).
+
+## Client SplashManager `List<Component>` Fix (2026-12-17)
+- `SplashManagerMixin`: updated `farm_and_charm$addSplashes` from `CallbackInfoReturnable<List<String>>` to `CallbackInfoReturnable<List<Component>>` and wrapped each line from `texts/splashes.txt` via `@Shadow SplashManager.literalSplash(String)`, preventing `ClassCastException: String cannot be cast to Component` in MC 26.4 `SplashManager`.
