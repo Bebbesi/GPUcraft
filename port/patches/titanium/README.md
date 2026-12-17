@@ -1,13 +1,9 @@
-# titanium (`InnovativeOnlineIndustries/Titanium`) — MC 26.4 / NeoForge Port (Blocked)
+# titanium (`InnovativeOnlineIndustries/Titanium`) — MC 26.4 / NeoForge Port
 
 - **Source:** `https://github.com/InnovativeOnlineIndustries/Titanium` (`26.1.2` branch)
 - **Modrinth 26.4:** None (latest NeoForge: `26.1.2-4.0.19`)
-- **Status:** `BLOCKED_API_REWRITE` (**139 compiler errors** after build migration + mechanical MC 26.4 codemod)
-- **Key blockers:**
-  - Direct `org.lwjgl.glfw` imports (6 errors)
-  - `net.minecraft.advancements.criterion` / `InventoryChangeTrigger` removed/relocated
-  - `KeyEvent` constructor signature changed
-  - `SavedDataType<>` generics changed
-  - `IdentifierArgument()` constructor is now private
-  - `Commands.argument(...)`, `AbstractWidget.extractRenderState`, `Screen.extractBackground`, `ResourceHandlerSlot` (`Slot.Section`)
-- **Downstream impact:** Blocks `industrial-foregoing` (`26.1` branch).
+- **License:** GNU Lesser General Public License
+- **Status:** `BUILT` (`titanium-26.4-4.0.jar`, `Implementation-Version: 4.0.19`, `version = "4.0.19"`; bundled into `Titanium-Suite-26.4.jar`, `9,484,748` bytes; `GL_SCAN=0/0/0/0/0 GL11=0`)
+
+## Notes
+- `Titanium-Suite-26.4.jar` merges `titanium-26.4-4.0.jar`, `industrialforegoing-26.4-3.7.jar`, and `functionalstorage-26.4-1.6.6.jar` via `port/tools/merge_mod_jars.py --store-classes` (`3,548` entries, `0` split packages, `0` resource collisions).

@@ -1,0 +1,5392 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index cf1c0ac..beca6f8 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -1,130 +1,138 @@
+-plugins {
+-    eclipse
+-    idea
+-    id("net.neoforged.moddev")
+-    id("com.diffplug.spotless")
+-}
+-
+-val modId = "arseng"
+-
+-base.archivesName = modId
+-version = System.getenv("ARSENG_VERSION") ?: "0.0.0"
+-group = "gripe.90"
+-
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+-
+-dependencies {
+-    implementation(libs.ae2)
+-    implementation(libs.ars)
+-}
+-
+-sourceSets {
+-    main {
+-        resources.srcDir("src/generated/resources")
+-    }
+-
+-    create("data") {
+-        val main = main.get()
+-        compileClasspath += main.compileClasspath + main.output
+-        runtimeClasspath += main.runtimeClasspath + main.output
+-    }
+-}
+-
+-neoForge {
+-    version = libs.versions.neoforge.get()
+-
+-    parchment {
+-        minecraftVersion = libs.versions.minecraft.get()
+-        mappingsVersion = libs.versions.parchment.get()
+-    }
+-
+-    mods {
+-        create(modId) {
+-            sourceSet(sourceSets.main.get())
+-            sourceSet(sourceSets.getByName("data"))
+-        }
+-    }
+-
+-    runs {
+-        configureEach {
+-            gameDirectory = file("run")
+-        }
+-
+-        create("client") {
+-            client()
+-        }
+-
+-        create("server") {
+-            server()
+-            gameDirectory = file("run/server")
+-        }
+-
+-        create("data") {
+-            data()
+-            programArguments.addAll(
+-                "--mod", modId,
+-                "--all",
+-                "--output", file("src/generated/resources/").absolutePath,
+-                "--existing", file("src/main/resources/").absolutePath,
+-                "--existing-mod", "ae2",
+-                "--existing-mod", "ars_nouveau"
+-            )
+-            sourceSet = sourceSets.getByName("data")
+-        }
+-    }
+-}
+-
+-tasks {
+-    processResources {
+-        exclude("**/.cache")
+-
+-        val props = mapOf("version" to version)
+-        inputs.properties(props)
+-
+-        filesMatching("META-INF/neoforge.mods.toml") {
+-            expand(props)
+-        }
+-    }
+-
+-    withType<JavaCompile> {
+-        options.encoding = "UTF-8"
+-    }
+-}
+-
+-spotless {
+-    kotlinGradle {
+-        target("*.kts")
+-        diktat()
+-    }
+-
+-    java {
+-        target("src/**/java/**/*.java")
+-        palantirJavaFormat()
+-        endWithNewline()
+-        indentWithSpaces(4)
+-        removeUnusedImports()
+-        toggleOffOn()
+-        trimTrailingWhitespace()
+-        importOrderFile(rootProject.file("codeformat/$modId.importorder"))
+-
+-        // courtesy of diffplug/spotless#240
+-        // https://github.com/diffplug/spotless/issues/240#issuecomment-385206606
+-        custom("noWildcardImports") {
+-            if (it.contains("*;\n")) {
+-                throw Error("No wildcard imports allowed")
+-            }
+-
+-            it
+-        }
+-
+-        bumpThisNumberIfACustomStepChanges(1)
+-    }
+-
+-    json {
+-        target("src/*/resources/**/*.json")
+-        targetExclude("src/generated/resources/**")
+-        biome()
+-        indentWithSpaces(2)
+-        endWithNewline()
+-    }
+-}
++plugins {
++    eclipse
++    idea
++    id("net.neoforged.moddev")
++    id("com.diffplug.spotless")
++}
++
++val modId = "arseng"
++
++base.archivesName = modId
++version = System.getenv("ARSENG_VERSION") ?: "2.1.1-beta"
++group = "gripe.90"
++
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
++
++val portJarsDir = (findProperty("oalgo.portJarsDir") as String?) ?: System.getenv("OALGO_PORT_JARS_DIR") ?: file("../port-26-jars").absolutePath
++val serverModsDir = (findProperty("oalgo.serverModsDir") as String?) ?: System.getenv("OALGO_SERVER_MODS_DIR") ?: file("libs").absolutePath
++
++dependencies {
++    implementation(
++        files(
++            "$serverModsDir/AE2-Suite-26.4.jar",
++            "$portJarsDir/ars_nouveau-26.4-5.14.0.jar",
++            "$serverModsDir/geckolib-neoforge-26.4-5.6-alpha-1.jar",
++            "$serverModsDir/curios-neoforge-18.0.0-beta.2+26.4.jar",
++            "$serverModsDir/guideme-26.4.1-alpha.jar"
++        )
++    )
++    compileOnly("com.hollingsworth.nuggets:nuggets-neoforge-26.4:1.1.1")
++}
++
++sourceSets {
++    main {
++        resources.srcDir("src/generated/resources")
++    }
++
++    create("data") {
++        val main = main.get()
++        compileClasspath += main.compileClasspath + main.output
++        runtimeClasspath += main.runtimeClasspath + main.output
++    }
++}
++
++neoForge {
++    version = libs.versions.neoforge.get()
++
++    mods {
++        create(modId) {
++            sourceSet(sourceSets.main.get())
++            sourceSet(sourceSets.getByName("data"))
++        }
++    }
++
++    runs {
++        configureEach {
++            gameDirectory = file("run")
++        }
++
++        create("client") {
++            client()
++        }
++
++        create("server") {
++            server()
++            gameDirectory = file("run/server")
++        }
++
++        create("data") {
++            data()
++            programArguments.addAll(
++                "--mod", modId,
++                "--all",
++                "--output", file("src/generated/resources/").absolutePath,
++                "--existing", file("src/main/resources/").absolutePath,
++                "--existing-mod", "ae2",
++                "--existing-mod", "ars_nouveau"
++            )
++            sourceSet = sourceSets.getByName("data")
++        }
++    }
++}
++
++tasks {
++    processResources {
++        exclude("**/.cache")
++
++        val props = mapOf("version" to version)
++        inputs.properties(props)
++
++        filesMatching("META-INF/neoforge.mods.toml") {
++            expand(props)
++        }
++    }
++
++    withType<JavaCompile> {
++        options.encoding = "UTF-8"
++        options.release = 25
++        options.compilerArgs.addAll(listOf("-Xmaxerrs", "500"))
++    }
++}
++
++spotless {
++    kotlinGradle {
++        target("*.kts")
++        diktat()
++    }
++
++    java {
++        target("src/**/java/**/*.java")
++        palantirJavaFormat()
++        endWithNewline()
++        indentWithSpaces(4)
++        removeUnusedImports()
++        toggleOffOn()
++        trimTrailingWhitespace()
++        importOrderFile(rootProject.file("codeformat/$modId.importorder"))
++
++        // courtesy of diffplug/spotless#240
++        // https://github.com/diffplug/spotless/issues/240#issuecomment-385206606
++        custom("noWildcardImports") {
++            if (it.contains("*;\n")) {
++                throw Error("No wildcard imports allowed")
++            }
++
++            it
++        }
++
++        bumpThisNumberIfACustomStepChanges(1)
++    }
++
++    json {
++        target("src/*/resources/**/*.json")
++        targetExclude("src/generated/resources/**")
++        biome()
++        indentWithSpaces(2)
++        endWithNewline()
++    }
++}
+diff --git a/gradle.properties b/gradle.properties
+index c085413..9e79bc9 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,7 +1,2 @@
+-org.gradle.daemon=false
+-org.gradle.jvmargs=-Xmx3G \
+-  --add-exports jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED \
+-  --add-exports jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED \
+-  --add-exports jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED \
+-  --add-exports jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED \
+-  --add-exports jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED
+\ No newline at end of file
++org.gradle.daemon=false
++org.gradle.jvmargs=-Xmx1536m
+\ No newline at end of file
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index 2fe5ccd..fca14ac 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -1,97 +1,89 @@
+-pluginManagement {
+-    plugins {
+-        id("net.neoforged.moddev") version "1.0.14"
+-        id("net.neoforged.moddev.repositories") version "1.0.14"
+-        id("com.diffplug.spotless") version "6.25.0"
+-    }
+-}
+-
+-plugins {
+-    id("net.neoforged.moddev.repositories")
+-    id("org.gradle.toolchains.foojay-resolver-convention") version "0.8.0"
+-}
+-
+-run {
+-    @Suppress("UnstableApiUsage")
+-    dependencyResolutionManagement {
+-        repositoriesMode = RepositoriesMode.PREFER_SETTINGS
+-        rulesMode = RulesMode.PREFER_SETTINGS
+-
+-        repositories {
+-            maven {
+-                name = "ModMaven (K4U-NL)"
+-                url = uri("https://modmaven.dev/")
+-                content {
+-                    includeGroup("mezz.jei")
+-                }
+-            }
+-
+-            maven {
+-                name = "BlameJared"
+-                url = uri("https://maven.blamejared.com")
+-                content {
+-                    includeGroup("com.hollingsworth.ars_nouveau")
+-                    includeGroup("com.hollingsworth.nuggets")
+-                    includeGroup("vazkii.patchouli")
+-                }
+-            }
+-
+-            maven {
+-                name = "CurseMaven"
+-                url = uri("https://cursemaven.com")
+-                content {
+-                    includeGroup("curse.maven")
+-                }
+-            }
+-
+-            maven {
+-                name = "GeckoLib"
+-                url = uri("https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/")
+-                content {
+-                    includeGroup("software.bernie.geckolib")
+-                }
+-            }
+-
+-            maven {
+-                name = "Illusive Soulworks"
+-                url = uri("https://maven.theillusivec4.top/")
+-                content {
+-                    includeGroup("com.illusivesoulworks.caelus")
+-                }
+-            }
+-
+-            maven {
+-                name = "Minecraft Forge"
+-                url = uri("https://maven.minecraftforge.net/")
+-                content {
+-                    includeGroup("com.github.glitchfiend")
+-                }
+-            }
+-
+-            maven {
+-                name = "OctoStudios"
+-                url = uri("https://maven.octo-studios.com/releases")
+-                content {
+-                    includeGroup("top.theillusivec4.curios")
+-                }
+-            }
+-        }
+-
+-        versionCatalogs {
+-            create("libs") {
+-                val mc = "1.21.1"
+-                version("minecraft", mc)
+-
+-                val nf = mc.substringAfter('.')
+-                version("neoforge", "${nf + (if (!nf.contains('.')) ".0" else "")}.113")
+-                version("parchment", "2024.11.17")
+-
+-                version("ae2", "19.2.2-beta")
+-                library("ae2", "org.appliedenergistics", "appliedenergistics2").versionRef("ae2")
+-
+-                version("ars", "5.4.2.938")
+-                library("ars", "com.hollingsworth.ars_nouveau", "ars_nouveau-$mc").versionRef("ars")
+-            }
+-        }
+-    }
+-}
++pluginManagement {
++    plugins {
++        id("net.neoforged.moddev") version "2.0.150"
++        id("net.neoforged.moddev.repositories") version "2.0.150"
++        id("com.diffplug.spotless") version "6.25.0"
++    }
++}
++
++plugins {
++    id("net.neoforged.moddev.repositories")
++    id("org.gradle.toolchains.foojay-resolver-convention") version "0.8.0"
++}
++
++run {
++    @Suppress("UnstableApiUsage")
++    dependencyResolutionManagement {
++        repositoriesMode = RepositoriesMode.PREFER_SETTINGS
++        rulesMode = RulesMode.PREFER_SETTINGS
++
++        repositories {
++            mavenLocal()
++            maven {
++                name = "ModMaven (K4U-NL)"
++                url = uri("https://modmaven.dev/")
++                content {
++                    includeGroup("mezz.jei")
++                }
++            }
++
++            maven {
++                name = "BlameJared"
++                url = uri("https://maven.blamejared.com")
++                content {
++                    includeGroup("com.hollingsworth.ars_nouveau")
++                    includeGroup("com.hollingsworth.nuggets")
++                    includeGroup("vazkii.patchouli")
++                }
++            }
++
++            maven {
++                name = "CurseMaven"
++                url = uri("https://cursemaven.com")
++                content {
++                    includeGroup("curse.maven")
++                }
++            }
++
++            maven {
++                name = "GeckoLib"
++                url = uri("https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/")
++                content {
++                    includeGroup("software.bernie.geckolib")
++                }
++            }
++
++            maven {
++                name = "Illusive Soulworks"
++                url = uri("https://maven.theillusivec4.top/")
++                content {
++                    includeGroup("com.illusivesoulworks.caelus")
++                }
++            }
++
++            maven {
++                name = "Minecraft Forge"
++                url = uri("https://maven.minecraftforge.net/")
++                content {
++                    includeGroup("com.github.glitchfiend")
++                }
++            }
++
++            maven {
++                name = "OctoStudios"
++                url = uri("https://maven.octo-studios.com/releases")
++                content {
++                    includeGroup("top.theillusivec4.curios")
++                }
++            }
++        }
++
++        versionCatalogs {
++            create("libs") {
++                val mc = "26.4"
++                version("minecraft", mc)
++                version("neoforge", "26.4.0.32-beta")
++            }
++        }
++    }
++}
+diff --git a/src/data/java/gripe/_90/arseng/data/ArsEngDataGenerators.java b/src/data/java/gripe/_90/arseng/data/ArsEngDataGenerators.java
+index be14e88..26732d4 100644
+--- a/src/data/java/gripe/_90/arseng/data/ArsEngDataGenerators.java
++++ b/src/data/java/gripe/_90/arseng/data/ArsEngDataGenerators.java
+@@ -4,7 +4,7 @@ import java.util.List;
+ import java.util.Set;
+ import java.util.concurrent.CompletableFuture;
+ 
+-import net.minecraft.Util;
++import net.minecraft.util.Util;
+ import net.minecraft.data.loot.LootTableProvider;
+ import net.minecraft.data.registries.VanillaRegistries;
+ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+@@ -16,7 +16,7 @@ import net.neoforged.neoforge.data.event.GatherDataEvent;
+ import gripe._90.arseng.ArsEnergistique;
+ 
+ @SuppressWarnings("unused")
+-@EventBusSubscriber(modid = ArsEnergistique.MODID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
++@EventBusSubscriber(modid = ArsEnergistique.MODID, value = Dist.CLIENT)
+ public final class ArsEngDataGenerators {
+     @SubscribeEvent
+     public static void onGatherData(GatherDataEvent event) {
+diff --git a/src/generated/resources/data/arseng/advancement/recipes/misc/cable_source_acceptor.json b/src/generated/resources/data/arseng/advancement/recipes/misc/cable_source_acceptor.json
+index b3cec34..59219db 100644
+--- a/src/generated/resources/data/arseng/advancement/recipes/misc/cable_source_acceptor.json
++++ b/src/generated/resources/data/arseng/advancement/recipes/misc/cable_source_acceptor.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "arseng:cable_source_acceptor"
++        "recipes": "arseng:cable_source_acceptor"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -29,4 +29,4 @@
+       "arseng:cable_source_acceptor"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_16k.json b/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_16k.json
+index cbfd185..6b53e25 100644
+--- a/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_16k.json
++++ b/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_16k.json
+@@ -23,7 +23,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "arseng:portable_source_cell_16k"
++        "recipes": "arseng:portable_source_cell_16k"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -40,4 +40,4 @@
+       "arseng:portable_source_cell_16k"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_1k.json b/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_1k.json
+index 33b1812..87f3bce 100644
+--- a/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_1k.json
++++ b/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_1k.json
+@@ -23,7 +23,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "arseng:portable_source_cell_1k"
++        "recipes": "arseng:portable_source_cell_1k"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -40,4 +40,4 @@
+       "arseng:portable_source_cell_1k"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_256k.json b/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_256k.json
+index 3e44e5e..b5e5b45 100644
+--- a/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_256k.json
++++ b/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_256k.json
+@@ -23,7 +23,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "arseng:portable_source_cell_256k"
++        "recipes": "arseng:portable_source_cell_256k"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -40,4 +40,4 @@
+       "arseng:portable_source_cell_256k"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_4k.json b/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_4k.json
+index 8106476..dba358b 100644
+--- a/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_4k.json
++++ b/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_4k.json
+@@ -23,7 +23,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "arseng:portable_source_cell_4k"
++        "recipes": "arseng:portable_source_cell_4k"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -40,4 +40,4 @@
+       "arseng:portable_source_cell_4k"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_64k.json b/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_64k.json
+index 08f2cf7..0c8cf68 100644
+--- a/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_64k.json
++++ b/src/generated/resources/data/arseng/advancement/recipes/misc/portable_source_cell_64k.json
+@@ -23,7 +23,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "arseng:portable_source_cell_64k"
++        "recipes": "arseng:portable_source_cell_64k"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -40,4 +40,4 @@
+       "arseng:portable_source_cell_64k"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/advancement/recipes/misc/source_acceptor_from_part.json b/src/generated/resources/data/arseng/advancement/recipes/misc/source_acceptor_from_part.json
+index 247704e..72ca890 100644
+--- a/src/generated/resources/data/arseng/advancement/recipes/misc/source_acceptor_from_part.json
++++ b/src/generated/resources/data/arseng/advancement/recipes/misc/source_acceptor_from_part.json
+@@ -13,7 +13,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "arseng:source_acceptor_from_part"
++        "recipes": "arseng:source_acceptor_from_part"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -29,4 +29,4 @@
+       "arseng:source_acceptor_from_part"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_16k.json b/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_16k.json
+index ff66842..8107dd7 100644
+--- a/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_16k.json
++++ b/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_16k.json
+@@ -23,7 +23,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "arseng:source_storage_cell_16k"
++        "recipes": "arseng:source_storage_cell_16k"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -40,4 +40,4 @@
+       "arseng:source_storage_cell_16k"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_1k.json b/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_1k.json
+index 390b734..d9bf278 100644
+--- a/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_1k.json
++++ b/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_1k.json
+@@ -23,7 +23,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "arseng:source_storage_cell_1k"
++        "recipes": "arseng:source_storage_cell_1k"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -40,4 +40,4 @@
+       "arseng:source_storage_cell_1k"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_256k.json b/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_256k.json
+index 9b523d3..a3aefc5 100644
+--- a/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_256k.json
++++ b/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_256k.json
+@@ -23,7 +23,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "arseng:source_storage_cell_256k"
++        "recipes": "arseng:source_storage_cell_256k"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -40,4 +40,4 @@
+       "arseng:source_storage_cell_256k"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_4k.json b/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_4k.json
+index b7c2f4a..7c04c62 100644
+--- a/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_4k.json
++++ b/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_4k.json
+@@ -23,7 +23,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "arseng:source_storage_cell_4k"
++        "recipes": "arseng:source_storage_cell_4k"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -40,4 +40,4 @@
+       "arseng:source_storage_cell_4k"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_64k.json b/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_64k.json
+index ba304c9..efb4398 100644
+--- a/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_64k.json
++++ b/src/generated/resources/data/arseng/advancement/recipes/misc/source_storage_cell_64k.json
+@@ -23,7 +23,7 @@
+     },
+     "has_the_recipe": {
+       "conditions": {
+-        "recipe": "arseng:source_storage_cell_64k"
++        "recipes": "arseng:source_storage_cell_64k"
+       },
+       "trigger": "minecraft:recipe_unlocked"
+     }
+@@ -40,4 +40,4 @@
+       "arseng:source_storage_cell_64k"
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/loot_table/blocks/me_source_jar.json b/src/generated/resources/data/arseng/loot_table/blocks/me_source_jar.json
+index 9d99bd4..0022bbb 100644
+--- a/src/generated/resources/data/arseng/loot_table/blocks/me_source_jar.json
++++ b/src/generated/resources/data/arseng/loot_table/blocks/me_source_jar.json
+@@ -3,11 +3,9 @@
+   "pools": [
+     {
+       "bonus_rolls": 0.0,
+-      "conditions": [
+-        {
+-          "condition": "minecraft:survives_explosion"
+-        }
+-      ],
++      "condition": {
++        "type": "minecraft:survives_explosion"
++      },
+       "entries": [
+         {
+           "type": "minecraft:item",
+diff --git a/src/generated/resources/data/arseng/loot_table/blocks/source_acceptor.json b/src/generated/resources/data/arseng/loot_table/blocks/source_acceptor.json
+index baa3f55..700bc2a 100644
+--- a/src/generated/resources/data/arseng/loot_table/blocks/source_acceptor.json
++++ b/src/generated/resources/data/arseng/loot_table/blocks/source_acceptor.json
+@@ -3,11 +3,9 @@
+   "pools": [
+     {
+       "bonus_rolls": 0.0,
+-      "conditions": [
+-        {
+-          "condition": "minecraft:survives_explosion"
+-        }
+-      ],
++      "condition": {
++        "type": "minecraft:survives_explosion"
++      },
+       "entries": [
+         {
+           "type": "minecraft:item",
+diff --git a/src/generated/resources/data/arseng/recipe/cable_source_acceptor.json b/src/generated/resources/data/arseng/recipe/cable_source_acceptor.json
+index 7b538c2..99011d0 100644
+--- a/src/generated/resources/data/arseng/recipe/cable_source_acceptor.json
++++ b/src/generated/resources/data/arseng/recipe/cable_source_acceptor.json
+@@ -2,12 +2,10 @@
+   "type": "minecraft:crafting_shapeless",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "item": "arseng:source_acceptor"
+-    }
++    "arseng:source_acceptor"
+   ],
+   "result": {
+     "count": 1,
+     "id": "arseng:cable_source_acceptor"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/me_source_jar.json b/src/generated/resources/data/arseng/recipe/me_source_jar.json
+index b452140..bc9cafb 100644
+--- a/src/generated/resources/data/arseng/recipe/me_source_jar.json
++++ b/src/generated/resources/data/arseng/recipe/me_source_jar.json
+@@ -2,19 +2,13 @@
+   "type": "ars_nouveau:enchanting_apparatus",
+   "keepNbtOfReagent": false,
+   "pedestalItems": [
+-    {
+-      "item": "ars_nouveau:manipulation_essence"
+-    },
+-    {
+-      "tag": "ae2:interface"
+-    }
++    "ars_nouveau:manipulation_essence",
++    "#ae2:interface"
+   ],
+-  "reagent": {
+-    "item": "ars_nouveau:source_jar"
+-  },
++  "reagent": "ars_nouveau:source_jar",
+   "result": {
+     "count": 1,
+     "id": "arseng:me_source_jar"
+   },
+   "sourceCost": 0
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/portable_source_cell_16k.json b/src/generated/resources/data/arseng/recipe/portable_source_cell_16k.json
+index aa5fc12..75dbc30 100644
+--- a/src/generated/resources/data/arseng/recipe/portable_source_cell_16k.json
++++ b/src/generated/resources/data/arseng/recipe/portable_source_cell_16k.json
+@@ -2,21 +2,13 @@
+   "type": "minecraft:crafting_shapeless",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "item": "ae2:chest"
+-    },
+-    {
+-      "item": "ae2:cell_component_16k"
+-    },
+-    {
+-      "item": "ae2:energy_cell"
+-    },
+-    {
+-      "item": "arseng:source_cell_housing"
+-    }
++    "ae2:me_chest",
++    "ae2:cell_component_16k",
++    "ae2:energy_cell",
++    "arseng:source_cell_housing"
+   ],
+   "result": {
+     "count": 1,
+     "id": "arseng:portable_source_cell_16k"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/portable_source_cell_16k_disassembly.json b/src/generated/resources/data/arseng/recipe/portable_source_cell_16k_disassembly.json
+index 6692d25..49f1df4 100644
+--- a/src/generated/resources/data/arseng/recipe/portable_source_cell_16k_disassembly.json
++++ b/src/generated/resources/data/arseng/recipe/portable_source_cell_16k_disassembly.json
+@@ -12,7 +12,7 @@
+     },
+     {
+       "count": 1,
+-      "id": "ae2:chest"
++      "id": "ae2:me_chest"
+     },
+     {
+       "count": 1,
+diff --git a/src/generated/resources/data/arseng/recipe/portable_source_cell_1k.json b/src/generated/resources/data/arseng/recipe/portable_source_cell_1k.json
+index 2b0e3a7..296721d 100644
+--- a/src/generated/resources/data/arseng/recipe/portable_source_cell_1k.json
++++ b/src/generated/resources/data/arseng/recipe/portable_source_cell_1k.json
+@@ -2,21 +2,13 @@
+   "type": "minecraft:crafting_shapeless",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "item": "ae2:chest"
+-    },
+-    {
+-      "item": "ae2:cell_component_1k"
+-    },
+-    {
+-      "item": "ae2:energy_cell"
+-    },
+-    {
+-      "item": "arseng:source_cell_housing"
+-    }
++    "ae2:me_chest",
++    "ae2:cell_component_1k",
++    "ae2:energy_cell",
++    "arseng:source_cell_housing"
+   ],
+   "result": {
+     "count": 1,
+     "id": "arseng:portable_source_cell_1k"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/portable_source_cell_1k_disassembly.json b/src/generated/resources/data/arseng/recipe/portable_source_cell_1k_disassembly.json
+index 4225a1c..66a257b 100644
+--- a/src/generated/resources/data/arseng/recipe/portable_source_cell_1k_disassembly.json
++++ b/src/generated/resources/data/arseng/recipe/portable_source_cell_1k_disassembly.json
+@@ -12,7 +12,7 @@
+     },
+     {
+       "count": 1,
+-      "id": "ae2:chest"
++      "id": "ae2:me_chest"
+     },
+     {
+       "count": 1,
+diff --git a/src/generated/resources/data/arseng/recipe/portable_source_cell_256k.json b/src/generated/resources/data/arseng/recipe/portable_source_cell_256k.json
+index 3aa398e..31705fa 100644
+--- a/src/generated/resources/data/arseng/recipe/portable_source_cell_256k.json
++++ b/src/generated/resources/data/arseng/recipe/portable_source_cell_256k.json
+@@ -2,21 +2,13 @@
+   "type": "minecraft:crafting_shapeless",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "item": "ae2:chest"
+-    },
+-    {
+-      "item": "ae2:cell_component_256k"
+-    },
+-    {
+-      "item": "ae2:energy_cell"
+-    },
+-    {
+-      "item": "arseng:source_cell_housing"
+-    }
++    "ae2:me_chest",
++    "ae2:cell_component_256k",
++    "ae2:energy_cell",
++    "arseng:source_cell_housing"
+   ],
+   "result": {
+     "count": 1,
+     "id": "arseng:portable_source_cell_256k"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/portable_source_cell_256k_disassembly.json b/src/generated/resources/data/arseng/recipe/portable_source_cell_256k_disassembly.json
+index eaadee4..a722d39 100644
+--- a/src/generated/resources/data/arseng/recipe/portable_source_cell_256k_disassembly.json
++++ b/src/generated/resources/data/arseng/recipe/portable_source_cell_256k_disassembly.json
+@@ -12,7 +12,7 @@
+     },
+     {
+       "count": 1,
+-      "id": "ae2:chest"
++      "id": "ae2:me_chest"
+     },
+     {
+       "count": 1,
+diff --git a/src/generated/resources/data/arseng/recipe/portable_source_cell_4k.json b/src/generated/resources/data/arseng/recipe/portable_source_cell_4k.json
+index 61467fa..02726aa 100644
+--- a/src/generated/resources/data/arseng/recipe/portable_source_cell_4k.json
++++ b/src/generated/resources/data/arseng/recipe/portable_source_cell_4k.json
+@@ -2,21 +2,13 @@
+   "type": "minecraft:crafting_shapeless",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "item": "ae2:chest"
+-    },
+-    {
+-      "item": "ae2:cell_component_4k"
+-    },
+-    {
+-      "item": "ae2:energy_cell"
+-    },
+-    {
+-      "item": "arseng:source_cell_housing"
+-    }
++    "ae2:me_chest",
++    "ae2:cell_component_4k",
++    "ae2:energy_cell",
++    "arseng:source_cell_housing"
+   ],
+   "result": {
+     "count": 1,
+     "id": "arseng:portable_source_cell_4k"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/portable_source_cell_4k_disassembly.json b/src/generated/resources/data/arseng/recipe/portable_source_cell_4k_disassembly.json
+index ec42360..8eb6276 100644
+--- a/src/generated/resources/data/arseng/recipe/portable_source_cell_4k_disassembly.json
++++ b/src/generated/resources/data/arseng/recipe/portable_source_cell_4k_disassembly.json
+@@ -12,7 +12,7 @@
+     },
+     {
+       "count": 1,
+-      "id": "ae2:chest"
++      "id": "ae2:me_chest"
+     },
+     {
+       "count": 1,
+diff --git a/src/generated/resources/data/arseng/recipe/portable_source_cell_64k.json b/src/generated/resources/data/arseng/recipe/portable_source_cell_64k.json
+index 0b64778..8f42d4b 100644
+--- a/src/generated/resources/data/arseng/recipe/portable_source_cell_64k.json
++++ b/src/generated/resources/data/arseng/recipe/portable_source_cell_64k.json
+@@ -2,21 +2,13 @@
+   "type": "minecraft:crafting_shapeless",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "item": "ae2:chest"
+-    },
+-    {
+-      "item": "ae2:cell_component_64k"
+-    },
+-    {
+-      "item": "ae2:energy_cell"
+-    },
+-    {
+-      "item": "arseng:source_cell_housing"
+-    }
++    "ae2:me_chest",
++    "ae2:cell_component_64k",
++    "ae2:energy_cell",
++    "arseng:source_cell_housing"
+   ],
+   "result": {
+     "count": 1,
+     "id": "arseng:portable_source_cell_64k"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/portable_source_cell_64k_disassembly.json b/src/generated/resources/data/arseng/recipe/portable_source_cell_64k_disassembly.json
+index 4e85efa..ba15073 100644
+--- a/src/generated/resources/data/arseng/recipe/portable_source_cell_64k_disassembly.json
++++ b/src/generated/resources/data/arseng/recipe/portable_source_cell_64k_disassembly.json
+@@ -12,7 +12,7 @@
+     },
+     {
+       "count": 1,
+-      "id": "ae2:chest"
++      "id": "ae2:me_chest"
+     },
+     {
+       "count": 1,
+diff --git a/src/generated/resources/data/arseng/recipe/source_acceptor.json b/src/generated/resources/data/arseng/recipe/source_acceptor.json
+index f323251..8df93bd 100644
+--- a/src/generated/resources/data/arseng/recipe/source_acceptor.json
++++ b/src/generated/resources/data/arseng/recipe/source_acceptor.json
+@@ -2,37 +2,19 @@
+   "type": "ars_nouveau:enchanting_apparatus",
+   "keepNbtOfReagent": false,
+   "pedestalItems": [
+-    {
+-      "item": "ars_nouveau:source_gem_block"
+-    },
+-    {
+-      "item": "ars_nouveau:source_gem_block"
+-    },
+-    {
+-      "item": "ars_nouveau:source_gem_block"
+-    },
+-    {
+-      "item": "ars_nouveau:source_gem_block"
+-    },
+-    {
+-      "item": "minecraft:gold_block"
+-    },
+-    {
+-      "item": "minecraft:gold_block"
+-    },
+-    {
+-      "item": "minecraft:gold_block"
+-    },
+-    {
+-      "item": "minecraft:gold_block"
+-    }
++    "ars_nouveau:source_gem_block",
++    "ars_nouveau:source_gem_block",
++    "ars_nouveau:source_gem_block",
++    "ars_nouveau:source_gem_block",
++    "minecraft:gold_block",
++    "minecraft:gold_block",
++    "minecraft:gold_block",
++    "minecraft:gold_block"
+   ],
+-  "reagent": {
+-    "item": "ae2:energy_acceptor"
+-  },
++  "reagent": "ae2:energy_acceptor",
+   "result": {
+     "count": 1,
+     "id": "arseng:source_acceptor"
+   },
+   "sourceCost": 10000
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/source_acceptor_from_part.json b/src/generated/resources/data/arseng/recipe/source_acceptor_from_part.json
+index 14c144f..3ee2b0c 100644
+--- a/src/generated/resources/data/arseng/recipe/source_acceptor_from_part.json
++++ b/src/generated/resources/data/arseng/recipe/source_acceptor_from_part.json
+@@ -2,12 +2,10 @@
+   "type": "minecraft:crafting_shapeless",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "item": "arseng:cable_source_acceptor"
+-    }
++    "arseng:cable_source_acceptor"
+   ],
+   "result": {
+     "count": 1,
+     "id": "arseng:source_acceptor"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/source_cell_housing.json b/src/generated/resources/data/arseng/recipe/source_cell_housing.json
+index bb9dfd0..ccec3eb 100644
+--- a/src/generated/resources/data/arseng/recipe/source_cell_housing.json
++++ b/src/generated/resources/data/arseng/recipe/source_cell_housing.json
+@@ -2,37 +2,19 @@
+   "type": "ars_nouveau:enchanting_apparatus",
+   "keepNbtOfReagent": false,
+   "pedestalItems": [
+-    {
+-      "item": "ars_nouveau:manipulation_essence"
+-    },
+-    {
+-      "item": "ars_nouveau:manipulation_essence"
+-    },
+-    {
+-      "item": "ars_nouveau:source_gem"
+-    },
+-    {
+-      "item": "ars_nouveau:source_gem"
+-    },
+-    {
+-      "item": "minecraft:gold_ingot"
+-    },
+-    {
+-      "item": "minecraft:gold_ingot"
+-    },
+-    {
+-      "item": "minecraft:gold_ingot"
+-    },
+-    {
+-      "item": "minecraft:gold_ingot"
+-    }
++    "ars_nouveau:manipulation_essence",
++    "ars_nouveau:manipulation_essence",
++    "ars_nouveau:source_gem",
++    "ars_nouveau:source_gem",
++    "minecraft:gold_ingot",
++    "minecraft:gold_ingot",
++    "minecraft:gold_ingot",
++    "minecraft:gold_ingot"
+   ],
+-  "reagent": {
+-    "item": "ae2:item_cell_housing"
+-  },
++  "reagent": "ae2:item_cell_housing",
+   "result": {
+     "count": 1,
+     "id": "arseng:source_cell_housing"
+   },
+   "sourceCost": 0
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/source_storage_cell_16k.json b/src/generated/resources/data/arseng/recipe/source_storage_cell_16k.json
+index d5ecce9..a06708b 100644
+--- a/src/generated/resources/data/arseng/recipe/source_storage_cell_16k.json
++++ b/src/generated/resources/data/arseng/recipe/source_storage_cell_16k.json
+@@ -2,15 +2,11 @@
+   "type": "minecraft:crafting_shapeless",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "item": "arseng:source_cell_housing"
+-    },
+-    {
+-      "item": "ae2:cell_component_16k"
+-    }
++    "arseng:source_cell_housing",
++    "ae2:cell_component_16k"
+   ],
+   "result": {
+     "count": 1,
+     "id": "arseng:source_storage_cell_16k"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/source_storage_cell_1k.json b/src/generated/resources/data/arseng/recipe/source_storage_cell_1k.json
+index 7120827..6827962 100644
+--- a/src/generated/resources/data/arseng/recipe/source_storage_cell_1k.json
++++ b/src/generated/resources/data/arseng/recipe/source_storage_cell_1k.json
+@@ -2,15 +2,11 @@
+   "type": "minecraft:crafting_shapeless",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "item": "arseng:source_cell_housing"
+-    },
+-    {
+-      "item": "ae2:cell_component_1k"
+-    }
++    "arseng:source_cell_housing",
++    "ae2:cell_component_1k"
+   ],
+   "result": {
+     "count": 1,
+     "id": "arseng:source_storage_cell_1k"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/source_storage_cell_256k.json b/src/generated/resources/data/arseng/recipe/source_storage_cell_256k.json
+index cc56e9f..0c57e5d 100644
+--- a/src/generated/resources/data/arseng/recipe/source_storage_cell_256k.json
++++ b/src/generated/resources/data/arseng/recipe/source_storage_cell_256k.json
+@@ -2,15 +2,11 @@
+   "type": "minecraft:crafting_shapeless",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "item": "arseng:source_cell_housing"
+-    },
+-    {
+-      "item": "ae2:cell_component_256k"
+-    }
++    "arseng:source_cell_housing",
++    "ae2:cell_component_256k"
+   ],
+   "result": {
+     "count": 1,
+     "id": "arseng:source_storage_cell_256k"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/source_storage_cell_4k.json b/src/generated/resources/data/arseng/recipe/source_storage_cell_4k.json
+index 331663a..372a008 100644
+--- a/src/generated/resources/data/arseng/recipe/source_storage_cell_4k.json
++++ b/src/generated/resources/data/arseng/recipe/source_storage_cell_4k.json
+@@ -2,15 +2,11 @@
+   "type": "minecraft:crafting_shapeless",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "item": "arseng:source_cell_housing"
+-    },
+-    {
+-      "item": "ae2:cell_component_4k"
+-    }
++    "arseng:source_cell_housing",
++    "ae2:cell_component_4k"
+   ],
+   "result": {
+     "count": 1,
+     "id": "arseng:source_storage_cell_4k"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/generated/resources/data/arseng/recipe/source_storage_cell_64k.json b/src/generated/resources/data/arseng/recipe/source_storage_cell_64k.json
+index 08c075e..113f41d 100644
+--- a/src/generated/resources/data/arseng/recipe/source_storage_cell_64k.json
++++ b/src/generated/resources/data/arseng/recipe/source_storage_cell_64k.json
+@@ -2,15 +2,11 @@
+   "type": "minecraft:crafting_shapeless",
+   "category": "misc",
+   "ingredients": [
+-    {
+-      "item": "arseng:source_cell_housing"
+-    },
+-    {
+-      "item": "ae2:cell_component_64k"
+-    }
++    "arseng:source_cell_housing",
++    "ae2:cell_component_64k"
+   ],
+   "result": {
+     "count": 1,
+     "id": "arseng:source_storage_cell_64k"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/java/gripe/_90/arseng/ArsEnergistique.java b/src/main/java/gripe/_90/arseng/ArsEnergistique.java
+index 6202c99..d734a98 100644
+--- a/src/main/java/gripe/_90/arseng/ArsEnergistique.java
++++ b/src/main/java/gripe/_90/arseng/ArsEnergistique.java
+@@ -1,71 +1,71 @@
+-package gripe._90.arseng;
+-
+-import net.minecraft.resources.ResourceLocation;
+-import net.neoforged.bus.api.IEventBus;
+-import net.neoforged.fml.ModContainer;
+-import net.neoforged.fml.common.Mod;
+-import net.neoforged.fml.config.ModConfig;
+-import net.neoforged.neoforge.common.NeoForge;
+-
+-import appeng.api.behaviors.ContainerItemStrategies;
+-import appeng.api.behaviors.GenericSlotCapacities;
+-import appeng.api.storage.StorageCells;
+-import appeng.parts.automation.StackWorldBehaviors;
+-
+-import gripe._90.arseng.block.entity.MESourceJarBlockEntity;
+-import gripe._90.arseng.block.entity.SourceConverterBlockEntity;
+-import gripe._90.arseng.definition.ArsEngBlockEntities;
+-import gripe._90.arseng.definition.ArsEngBlocks;
+-import gripe._90.arseng.definition.ArsEngComponents;
+-import gripe._90.arseng.definition.ArsEngConfig;
+-import gripe._90.arseng.definition.ArsEngCreativeTab;
+-import gripe._90.arseng.definition.ArsEngItems;
+-import gripe._90.arseng.me.cell.SourceCellHandler;
+-import gripe._90.arseng.me.key.SourceKey;
+-import gripe._90.arseng.me.key.SourceKeyType;
+-import gripe._90.arseng.me.misc.GenericStackSourceStorage;
+-import gripe._90.arseng.me.strategy.SourceContainerItemStrategy;
+-import gripe._90.arseng.me.strategy.SourceExternalStorageStrategy;
+-import gripe._90.arseng.me.strategy.SourceStorageExportStrategy;
+-import gripe._90.arseng.me.strategy.SourceStorageImportStrategy;
+-import gripe._90.arseng.part.SourceConverterPart;
+-import gripe._90.arseng.part.SpellP2PTunnelPart;
+-
+-@Mod(ArsEnergistique.MODID)
+-public class ArsEnergistique {
+-    public static final String MODID = "arseng";
+-
+-    public static ResourceLocation makeId(String id) {
+-        return ResourceLocation.fromNamespaceAndPath(MODID, id);
+-    }
+-
+-    @SuppressWarnings("UnstableApiUsage")
+-    public ArsEnergistique(ModContainer container, IEventBus modEventBus) {
+-        container.registerConfig(ModConfig.Type.COMMON, ArsEngConfig.SPEC);
+-
+-        ArsEngItems.DR.register(modEventBus);
+-        ArsEngBlockEntities.DR.register(modEventBus);
+-        ArsEngBlocks.DR.register(modEventBus);
+-        ArsEngComponents.DR.register(modEventBus);
+-        ArsEngCreativeTab.DR.register(modEventBus);
+-
+-        modEventBus.addListener(SourceKeyType::register);
+-        StorageCells.addCellHandler(SourceCellHandler.INSTANCE);
+-        modEventBus.addListener(ArsEngItems::initCellUpgrades);
+-
+-        StackWorldBehaviors.registerImportStrategy(SourceKeyType.TYPE, SourceStorageImportStrategy::new);
+-        StackWorldBehaviors.registerExportStrategy(SourceKeyType.TYPE, SourceStorageExportStrategy::new);
+-        StackWorldBehaviors.registerExternalStorageStrategy(SourceKeyType.TYPE, SourceExternalStorageStrategy::new);
+-
+-        ContainerItemStrategies.register(SourceKeyType.TYPE, SourceKey.class, SourceContainerItemStrategy.INSTANCE);
+-        GenericSlotCapacities.register(SourceKeyType.TYPE, (long) SourceKey.MAX_SOURCE);
+-
+-        modEventBus.addListener(GenericStackSourceStorage::registerCapability);
+-        modEventBus.addListener(MESourceJarBlockEntity::registerCapability);
+-        modEventBus.addListener(SourceConverterBlockEntity::registerCapability);
+-        modEventBus.addListener(SourceConverterPart::registerCapability);
+-
+-        modEventBus.addListener(ArsEngItems::initP2PAttunement);
+-        NeoForge.EVENT_BUS.addListener(SpellP2PTunnelPart::onSpellHit);
+-    }
+-}
++package gripe._90.arseng;
++
++import net.minecraft.resources.Identifier;
++import net.neoforged.bus.api.IEventBus;
++import net.neoforged.fml.ModContainer;
++import net.neoforged.fml.common.Mod;
++import net.neoforged.fml.config.ModConfig;
++import net.neoforged.neoforge.common.NeoForge;
++
++import appeng.api.behaviors.ContainerItemStrategies;
++import appeng.api.behaviors.GenericSlotCapacities;
++import appeng.api.storage.StorageCells;
++import appeng.parts.automation.StackWorldBehaviors;
++
++import gripe._90.arseng.block.entity.MESourceJarBlockEntity;
++import gripe._90.arseng.block.entity.SourceConverterBlockEntity;
++import gripe._90.arseng.definition.ArsEngBlockEntities;
++import gripe._90.arseng.definition.ArsEngBlocks;
++import gripe._90.arseng.definition.ArsEngComponents;
++import gripe._90.arseng.definition.ArsEngConfig;
++import gripe._90.arseng.definition.ArsEngCreativeTab;
++import gripe._90.arseng.definition.ArsEngItems;
++import gripe._90.arseng.me.cell.SourceCellHandler;
++import gripe._90.arseng.me.key.SourceKey;
++import gripe._90.arseng.me.key.SourceKeyType;
++import gripe._90.arseng.me.misc.GenericStackSourceStorage;
++import gripe._90.arseng.me.strategy.SourceContainerItemStrategy;
++import gripe._90.arseng.me.strategy.SourceExternalStorageStrategy;
++import gripe._90.arseng.me.strategy.SourceStorageExportStrategy;
++import gripe._90.arseng.me.strategy.SourceStorageImportStrategy;
++import gripe._90.arseng.part.SourceConverterPart;
++import gripe._90.arseng.part.SpellP2PTunnelPart;
++
++@Mod(ArsEnergistique.MODID)
++public class ArsEnergistique {
++    public static final String MODID = "arseng";
++
++    public static Identifier makeId(String id) {
++        return Identifier.fromNamespaceAndPath(MODID, id);
++    }
++
++    @SuppressWarnings("UnstableApiUsage")
++    public ArsEnergistique(ModContainer container, IEventBus modEventBus) {
++        container.registerConfig(ModConfig.Type.LOCAL, ArsEngConfig.SPEC);
++
++        ArsEngItems.DR.register(modEventBus);
++        ArsEngBlockEntities.DR.register(modEventBus);
++        ArsEngBlocks.DR.register(modEventBus);
++        ArsEngComponents.DR.register(modEventBus);
++        ArsEngCreativeTab.DR.register(modEventBus);
++
++        modEventBus.addListener(SourceKeyType::register);
++        StorageCells.addCellHandler(SourceCellHandler.INSTANCE);
++        modEventBus.addListener(ArsEngItems::initCellUpgrades);
++
++        StackWorldBehaviors.registerImportStrategy(SourceKeyType.TYPE, SourceStorageImportStrategy::new);
++        StackWorldBehaviors.registerExportStrategy(SourceKeyType.TYPE, SourceStorageExportStrategy::new);
++        StackWorldBehaviors.registerExternalStorageStrategy(SourceKeyType.TYPE, SourceExternalStorageStrategy::new);
++
++        ContainerItemStrategies.register(SourceKeyType.TYPE, SourceKey.class, SourceContainerItemStrategy.INSTANCE);
++        GenericSlotCapacities.register(SourceKeyType.TYPE, (long) SourceKey.MAX_SOURCE);
++
++        modEventBus.addListener(GenericStackSourceStorage::registerCapability);
++        modEventBus.addListener(MESourceJarBlockEntity::registerCapability);
++        modEventBus.addListener(SourceConverterBlockEntity::registerCapability);
++        modEventBus.addListener(SourceConverterPart::registerCapability);
++
++        modEventBus.addListener(ArsEngItems::initP2PAttunement);
++        NeoForge.EVENT_BUS.addListener(SpellP2PTunnelPart::onSpellHit);
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/block/MESourceJarBlock.java b/src/main/java/gripe/_90/arseng/block/MESourceJarBlock.java
+index 252ff3c..a4e6bd7 100644
+--- a/src/main/java/gripe/_90/arseng/block/MESourceJarBlock.java
++++ b/src/main/java/gripe/_90/arseng/block/MESourceJarBlock.java
+@@ -1,127 +1,131 @@
+-package gripe._90.arseng.block;
+-
+-import java.util.Objects;
+-import java.util.stream.Stream;
+-import javax.annotation.ParametersAreNonnullByDefault;
+-
+-import org.jetbrains.annotations.NotNull;
+-import org.jetbrains.annotations.Nullable;
+-
+-import net.minecraft.core.BlockPos;
+-import net.minecraft.core.Direction;
+-import net.minecraft.world.entity.player.Player;
+-import net.minecraft.world.item.context.BlockPlaceContext;
+-import net.minecraft.world.level.BlockGetter;
+-import net.minecraft.world.level.Level;
+-import net.minecraft.world.level.LevelAccessor;
+-import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+-import net.minecraft.world.level.block.SoundType;
+-import net.minecraft.world.level.block.state.BlockState;
+-import net.minecraft.world.level.block.state.StateDefinition;
+-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+-import net.minecraft.world.level.material.FluidState;
+-import net.minecraft.world.level.material.Fluids;
+-import net.minecraft.world.level.material.MapColor;
+-import net.minecraft.world.phys.shapes.BooleanOp;
+-import net.minecraft.world.phys.shapes.CollisionContext;
+-import net.minecraft.world.phys.shapes.Shapes;
+-import net.minecraft.world.phys.shapes.VoxelShape;
+-
+-import appeng.api.orientation.IOrientationStrategy;
+-import appeng.api.orientation.OrientationStrategies;
+-import appeng.block.AEBaseEntityBlock;
+-import appeng.hooks.WrenchHook;
+-
+-import gripe._90.arseng.block.entity.MESourceJarBlockEntity;
+-import gripe._90.arseng.me.key.SourceKey;
+-
+-@ParametersAreNonnullByDefault
+-public class MESourceJarBlock extends AEBaseEntityBlock<MESourceJarBlockEntity> implements SimpleWaterloggedBlock {
+-    private static final VoxelShape SHAPE = Stream.of(
+-                    Block.box(4, 13, 4, 12, 14, 12),
+-                    Block.box(0, 0, 0, 16, 1, 16),
+-                    Block.box(2, 1, 2, 14, 2, 14),
+-                    Block.box(3, 2, 3, 13, 13, 13),
+-                    Block.box(3, 14, 3, 13, 16, 13))
+-            .reduce((v1, v2) -> Shapes.join(v1, v2, BooleanOp.OR))
+-            .get();
+-
+-    public MESourceJarBlock() {
+-        super(Properties.of()
+-                .strength(2.2f, 11.f)
+-                .mapColor(MapColor.METAL)
+-                .sound(SoundType.GLASS)
+-                .noOcclusion());
+-        registerDefaultState(defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, false));
+-    }
+-
+-    @Override
+-    public boolean hasAnalogOutputSignal(BlockState pState) {
+-        return true;
+-    }
+-
+-    @Override
+-    public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+-        return level.getBlockEntity(pos) instanceof MESourceJarBlockEntity jar
+-                ? (int) Math.floor((double) jar.clampedFill() / SourceKey.MAX_SOURCE * 15)
+-                : 0;
+-    }
+-
+-    @NotNull
+-    @Override
+-    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+-        return SHAPE;
+-    }
+-
+-    @Override
+-    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+-        super.createBlockStateDefinition(builder);
+-        builder.add(BlockStateProperties.WATERLOGGED);
+-    }
+-
+-    @NotNull
+-    @Override
+-    public FluidState getFluidState(BlockState state) {
+-        return state.getValue(BlockStateProperties.WATERLOGGED)
+-                ? Fluids.WATER.getSource(false)
+-                : super.getFluidState(state);
+-    }
+-
+-    @Nullable
+-    @Override
+-    public BlockState getStateForPlacement(BlockPlaceContext context) {
+-        var fluidState = context.getLevel().getFluidState(context.getClickedPos());
+-        return Objects.requireNonNull(super.getStateForPlacement(context))
+-                .setValue(BlockStateProperties.WATERLOGGED, fluidState.getType() == Fluids.WATER);
+-    }
+-
+-    @NotNull
+-    @Override
+-    public BlockState updateShape(
+-            BlockState state,
+-            Direction dir,
+-            BlockState neighbourState,
+-            LevelAccessor level,
+-            BlockPos pos,
+-            BlockPos neighbourPos) {
+-        if (state.getValue(BlockStateProperties.WATERLOGGED)) {
+-            level.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
+-        }
+-
+-        return super.updateShape(state, dir, neighbourState, level, pos, neighbourPos);
+-    }
+-
+-    @Override
+-    public IOrientationStrategy getOrientationStrategy() {
+-        return OrientationStrategies.horizontalFacing();
+-    }
+-
+-    @Override
+-    protected void spawnDestroyParticles(Level level, Player player, BlockPos pos, BlockState state) {
+-        // Suppress break particles & sound when being disassembled by a wrench
+-        if (!WrenchHook.isDisassembling()) {
+-            super.spawnDestroyParticles(level, player, pos, state);
+-        }
+-    }
+-}
++package gripe._90.arseng.block;
++
++import java.util.Objects;
++import java.util.stream.Stream;
++import javax.annotation.ParametersAreNonnullByDefault;
++
++import org.jetbrains.annotations.NotNull;
++import org.jetbrains.annotations.Nullable;
++
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.util.RandomSource;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.item.context.BlockPlaceContext;
++import net.minecraft.world.level.BlockGetter;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.level.LevelReader;
++import net.minecraft.world.level.ScheduledTickAccess;
++import net.minecraft.world.level.block.Block;
++import net.minecraft.world.level.block.SimpleWaterloggedBlock;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.block.state.StateDefinition;
++import net.minecraft.world.level.block.state.properties.BlockStateProperties;
++import net.minecraft.world.level.material.FluidState;
++import net.minecraft.world.level.material.Fluids;
++import net.minecraft.world.level.material.MapColor;
++import net.minecraft.world.phys.shapes.BooleanOp;
++import net.minecraft.world.phys.shapes.CollisionContext;
++import net.minecraft.world.phys.shapes.Shapes;
++import net.minecraft.world.phys.shapes.VoxelShape;
++
++import appeng.api.orientation.IOrientationStrategy;
++import appeng.api.orientation.OrientationStrategies;
++import appeng.block.AEBaseEntityBlock;
++import appeng.hooks.WrenchHook;
++
++import gripe._90.arseng.block.entity.MESourceJarBlockEntity;
++import gripe._90.arseng.me.key.SourceKey;
++
++@ParametersAreNonnullByDefault
++public class MESourceJarBlock extends AEBaseEntityBlock<MESourceJarBlockEntity> implements SimpleWaterloggedBlock {
++    private static final VoxelShape SHAPE = Stream.of(
++                    Block.box(4, 13, 4, 12, 14, 12),
++                    Block.box(0, 0, 0, 16, 1, 16),
++                    Block.box(2, 1, 2, 14, 2, 14),
++                    Block.box(3, 2, 3, 13, 13, 13),
++                    Block.box(3, 14, 3, 13, 16, 13))
++            .reduce((v1, v2) -> Shapes.join(v1, v2, BooleanOp.OR))
++            .get();
++
++    public MESourceJarBlock(Properties properties) {
++        super(properties
++                .strength(2.2f, 11.f)
++                .mapColor(MapColor.METAL)
++                .sound(BlockSoundSets.GLASS)
++                .noOcclusion());
++        registerDefaultState(defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, false));
++    }
++
++    @Override
++    public boolean hasAnalogOutputSignal(BlockState pState) {
++        return true;
++    }
++
++    @Override
++    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction dir) {
++        return level.getBlockEntity(pos) instanceof MESourceJarBlockEntity jar
++                ? (int) Math.floor((double) jar.clampedFill() / SourceKey.MAX_SOURCE * 15)
++                : 0;
++    }
++
++    @NotNull
++    @Override
++    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
++        return SHAPE;
++    }
++
++    @Override
++    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
++        super.createBlockStateDefinition(builder);
++        builder.add(BlockStateProperties.WATERLOGGED);
++    }
++
++    @NotNull
++    @Override
++    public FluidState getFluidState(BlockState state) {
++        return state.getValue(BlockStateProperties.WATERLOGGED)
++                ? Fluids.WATER.getSource()
++                : super.getFluidState(state);
++    }
++
++    @Nullable
++    @Override
++    public BlockState getStateForPlacement(BlockPlaceContext context) {
++        var fluidState = context.getLevel().getFluidState(context.getClickedPos());
++        return Objects.requireNonNull(super.getStateForPlacement(context))
++                .setValue(BlockStateProperties.WATERLOGGED, fluidState.getType() == Fluids.WATER);
++    }
++
++    @NotNull
++    @Override
++    protected BlockState updateShape(
++            BlockState state,
++            LevelReader level,
++            ScheduledTickAccess scheduledTickAccess,
++            BlockPos pos,
++            Direction dir,
++            BlockPos neighbourPos,
++            BlockState neighbourState,
++            RandomSource random) {
++        if (state.getValue(BlockStateProperties.WATERLOGGED)) {
++            scheduledTickAccess.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
++        }
++
++        return super.updateShape(state, level, scheduledTickAccess, pos, dir, neighbourPos, neighbourState, random);
++    }
++
++    @Override
++    public IOrientationStrategy getOrientationStrategy() {
++        return OrientationStrategies.horizontalFacing();
++    }
++
++    @Override
++    public void spawnDestroyParticles(Level level, BlockPos pos, BlockState state) {
++        // Suppress break particles & sound when being disassembled by a wrench
++        if (!WrenchHook.isDisassembling()) {
++            super.spawnDestroyParticles(level, pos, state);
++        }
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/block/SourceConverterBlock.java b/src/main/java/gripe/_90/arseng/block/SourceConverterBlock.java
+index b72b6cf..9ae0184 100644
+--- a/src/main/java/gripe/_90/arseng/block/SourceConverterBlock.java
++++ b/src/main/java/gripe/_90/arseng/block/SourceConverterBlock.java
+@@ -1,15 +1,16 @@
+-package gripe._90.arseng.block;
+-
+-import net.minecraft.world.level.block.SoundType;
+-import net.minecraft.world.level.material.MapColor;
+-
+-import appeng.block.AEBaseBlock;
+-import appeng.block.AEBaseEntityBlock;
+-
+-import gripe._90.arseng.block.entity.SourceConverterBlockEntity;
+-
+-public class SourceConverterBlock extends AEBaseEntityBlock<SourceConverterBlockEntity> {
+-    public SourceConverterBlock() {
+-        super(AEBaseBlock.defaultProps(MapColor.METAL, SoundType.METAL));
+-    }
+-}
++package gripe._90.arseng.block;
++
++import net.minecraft.world.level.block.state.BlockBehaviour;
++import net.minecraft.world.level.block.sounds.BlockSoundSets;
++import net.minecraft.world.level.material.MapColor;
++
++import appeng.block.AEBaseBlock;
++import appeng.block.AEBaseEntityBlock;
++
++import gripe._90.arseng.block.entity.SourceConverterBlockEntity;
++
++public class SourceConverterBlock extends AEBaseEntityBlock<SourceConverterBlockEntity> {
++    public SourceConverterBlock(BlockBehaviour.Properties properties) {
++        super(AEBaseBlock.defaultProps(properties, MapColor.METAL, BlockSoundSets.METAL));
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/block/entity/MESourceJarBlockEntity.java b/src/main/java/gripe/_90/arseng/block/entity/MESourceJarBlockEntity.java
+index 8e52102..83a0490 100644
+--- a/src/main/java/gripe/_90/arseng/block/entity/MESourceJarBlockEntity.java
++++ b/src/main/java/gripe/_90/arseng/block/entity/MESourceJarBlockEntity.java
+@@ -1,178 +1,178 @@
+-package gripe._90.arseng.block.entity;
+-
+-import java.util.Set;
+-
+-import com.hollingsworth.arsnouveau.api.source.ISourceCap;
+-import com.hollingsworth.arsnouveau.setup.registry.CapabilityRegistry;
+-
+-import net.minecraft.core.BlockPos;
+-import net.minecraft.core.Direction;
+-import net.minecraft.nbt.CompoundTag;
+-import net.minecraft.network.RegistryFriendlyByteBuf;
+-import net.minecraft.world.level.block.state.BlockState;
+-import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+-
+-import appeng.api.AECapabilities;
+-import appeng.api.config.Actionable;
+-import appeng.api.networking.GridFlags;
+-import appeng.api.networking.security.IActionSource;
+-import appeng.api.orientation.BlockOrientation;
+-import appeng.api.orientation.RelativeSide;
+-import appeng.api.storage.StorageHelper;
+-import appeng.blockentity.ServerTickingBlockEntity;
+-import appeng.blockentity.grid.AENetworkedBlockEntity;
+-
+-import gripe._90.arseng.definition.ArsEngBlockEntities;
+-import gripe._90.arseng.me.key.SourceKey;
+-
+-public class MESourceJarBlockEntity extends AENetworkedBlockEntity implements ISourceCap, ServerTickingBlockEntity {
+-    private final IActionSource actionSource = IActionSource.ofMachine(this);
+-    private int clientSideFill;
+-
+-    public MESourceJarBlockEntity(BlockPos pos, BlockState blockState) {
+-        super(ArsEngBlockEntities.ME_SOURCE_JAR.get(), pos, blockState);
+-        getMainNode().setFlags(GridFlags.REQUIRE_CHANNEL);
+-    }
+-
+-    public static void registerCapability(RegisterCapabilitiesEvent event) {
+-        event.registerBlockEntity(
+-                AECapabilities.IN_WORLD_GRID_NODE_HOST, ArsEngBlockEntities.ME_SOURCE_JAR.get(), (be, ctx) -> be);
+-        event.registerBlockEntity(
+-                CapabilityRegistry.SOURCE_CAPABILITY, ArsEngBlockEntities.ME_SOURCE_JAR.get(), (be, ctx) -> be);
+-    }
+-
+-    @Override
+-    public int receiveSource(int source, boolean simulate) {
+-        var grid = getMainNode().getGrid();
+-        return grid != null && getMainNode().isActive()
+-                ? (int) StorageHelper.poweredInsert(
+-                        grid.getEnergyService(),
+-                        grid.getStorageService().getInventory(),
+-                        SourceKey.KEY,
+-                        source,
+-                        actionSource,
+-                        Actionable.ofSimulate(simulate))
+-                : 0;
+-    }
+-
+-    @Override
+-    public int extractSource(int source, boolean simulate) {
+-        var grid = getMainNode().getGrid();
+-        return grid != null && getMainNode().isActive()
+-                ? (int) StorageHelper.poweredExtraction(
+-                        grid.getEnergyService(),
+-                        grid.getStorageService().getInventory(),
+-                        SourceKey.KEY,
+-                        source,
+-                        actionSource,
+-                        Actionable.ofSimulate(simulate))
+-                : 0;
+-    }
+-
+-    @Override
+-    public boolean canAcceptSource(int source) {
+-        return receiveSource(source, true) > 0;
+-    }
+-
+-    @Override
+-    public boolean canProvideSource(int source) {
+-        return extractSource(source, true) > 0;
+-    }
+-
+-    @Override
+-    public int getMaxExtract() {
+-        return getMainNode().isActive() ? Integer.MAX_VALUE : 0;
+-    }
+-
+-    @Override
+-    public int getMaxReceive() {
+-        return getMainNode().isActive() ? Integer.MAX_VALUE : 0;
+-    }
+-
+-    @Override
+-    public int getSource() {
+-        var grid = getMainNode().getGrid();
+-
+-        if (grid == null) {
+-            return clientSideFill;
+-        }
+-
+-        return getMainNode().isActive()
+-                ? (int) grid.getStorageService()
+-                        .getInventory()
+-                        .extract(SourceKey.KEY, Integer.MAX_VALUE, Actionable.SIMULATE, actionSource)
+-                : 0;
+-    }
+-
+-    @Override
+-    public int getSourceCapacity() {
+-        var grid = getMainNode().getGrid();
+-
+-        if (grid == null) {
+-            return SourceKey.MAX_SOURCE;
+-        }
+-
+-        return getMainNode().isActive()
+-                ? (int) grid.getStorageService()
+-                        .getInventory()
+-                        .insert(SourceKey.KEY, Integer.MAX_VALUE, Actionable.SIMULATE, actionSource)
+-                : 0;
+-    }
+-
+-    @Override
+-    public void setSource(int source) {
+-        throw new UnsupportedOperationException();
+-    }
+-
+-    @Override
+-    public void setMaxSource(int max) {
+-        throw new UnsupportedOperationException();
+-    }
+-
+-    @Override
+-    protected void writeToStream(RegistryFriendlyByteBuf data) {
+-        super.writeToStream(data);
+-        data.writeVarInt(clampedFill());
+-    }
+-
+-    @Override
+-    protected boolean readFromStream(RegistryFriendlyByteBuf data) {
+-        var changed = super.readFromStream(data);
+-        var oldFill = clientSideFill;
+-        clientSideFill = data.readVarInt();
+-        return changed || oldFill != clientSideFill;
+-    }
+-
+-    @Override
+-    protected void saveVisualState(CompoundTag data) {
+-        super.saveVisualState(data);
+-        data.putInt("fill", clampedFill());
+-    }
+-
+-    @Override
+-    protected void loadVisualState(CompoundTag data) {
+-        super.loadVisualState(data);
+-        clientSideFill = data.getInt("fill");
+-    }
+-
+-    @Override
+-    public void serverTick() {
+-        // update client state
+-        var fill = clampedFill();
+-
+-        if (clientSideFill != fill) {
+-            clientSideFill = fill;
+-            saveChanges();
+-            markForUpdate();
+-        }
+-    }
+-
+-    public int clampedFill() {
+-        return Math.min(getSource(), SourceKey.MAX_SOURCE);
+-    }
+-
+-    @Override
+-    public Set<Direction> getGridConnectableSides(BlockOrientation orientation) {
+-        return Set.of(Direction.UP, Direction.DOWN, orientation.getSide(RelativeSide.BACK));
+-    }
+-}
++package gripe._90.arseng.block.entity;
++
++import java.util.Set;
++
++import com.hollingsworth.arsnouveau.api.source.ISourceCap;
++import com.hollingsworth.arsnouveau.setup.registry.CapabilityRegistry;
++
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.nbt.CompoundTag;
++import net.minecraft.network.RegistryFriendlyByteBuf;
++import net.minecraft.world.level.block.state.BlockState;
++import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
++
++import appeng.api.AECapabilities;
++import appeng.api.config.Actionable;
++import appeng.api.networking.GridFlags;
++import appeng.api.networking.security.IActionSource;
++import appeng.api.orientation.BlockOrientation;
++import appeng.api.orientation.RelativeSide;
++import appeng.api.storage.StorageHelper;
++import appeng.blockentity.ServerTickingBlockEntity;
++import appeng.blockentity.grid.AENetworkedBlockEntity;
++
++import gripe._90.arseng.definition.ArsEngBlockEntities;
++import gripe._90.arseng.me.key.SourceKey;
++
++public class MESourceJarBlockEntity extends AENetworkedBlockEntity implements ISourceCap, ServerTickingBlockEntity {
++    private final IActionSource actionSource = IActionSource.ofMachine(this);
++    private int clientSideFill;
++
++    public MESourceJarBlockEntity(BlockPos pos, BlockState blockState) {
++        super(ArsEngBlockEntities.ME_SOURCE_JAR.get(), pos, blockState);
++        getMainNode().setFlags(GridFlags.REQUIRE_CHANNEL);
++    }
++
++    public static void registerCapability(RegisterCapabilitiesEvent event) {
++        event.registerBlockEntity(
++                AECapabilities.IN_WORLD_GRID_NODE_HOST, ArsEngBlockEntities.ME_SOURCE_JAR.get(), (be, ctx) -> be);
++        event.registerBlockEntity(
++                CapabilityRegistry.SOURCE_CAPABILITY, ArsEngBlockEntities.ME_SOURCE_JAR.get(), (be, ctx) -> be);
++    }
++
++    @Override
++    public int receiveSource(int source, boolean simulate) {
++        var grid = getMainNode().getGrid();
++        return grid != null && getMainNode().isActive()
++                ? (int) StorageHelper.poweredInsert(
++                        grid.getEnergyService(),
++                        grid.getStorageService().getInventory(),
++                        SourceKey.KEY,
++                        source,
++                        actionSource,
++                        simulate ? Actionable.SIMULATE : Actionable.MODULATE)
++                : 0;
++    }
++
++    @Override
++    public int extractSource(int source, boolean simulate) {
++        var grid = getMainNode().getGrid();
++        return grid != null && getMainNode().isActive()
++                ? (int) StorageHelper.poweredExtraction(
++                        grid.getEnergyService(),
++                        grid.getStorageService().getInventory(),
++                        SourceKey.KEY,
++                        source,
++                        actionSource,
++                        simulate ? Actionable.SIMULATE : Actionable.MODULATE)
++                : 0;
++    }
++
++    @Override
++    public boolean canAcceptSource(int source) {
++        return receiveSource(source, true) > 0;
++    }
++
++    @Override
++    public boolean canProvideSource(int source) {
++        return extractSource(source, true) > 0;
++    }
++
++    @Override
++    public int getMaxExtract() {
++        return getMainNode().isActive() ? Integer.MAX_VALUE : 0;
++    }
++
++    @Override
++    public int getMaxReceive() {
++        return getMainNode().isActive() ? Integer.MAX_VALUE : 0;
++    }
++
++    @Override
++    public int getSource() {
++        var grid = getMainNode().getGrid();
++
++        if (grid == null) {
++            return clientSideFill;
++        }
++
++        return getMainNode().isActive()
++                ? (int) grid.getStorageService()
++                        .getInventory()
++                        .extract(SourceKey.KEY, Integer.MAX_VALUE, Actionable.SIMULATE, actionSource)
++                : 0;
++    }
++
++    @Override
++    public int getSourceCapacity() {
++        var grid = getMainNode().getGrid();
++
++        if (grid == null) {
++            return SourceKey.MAX_SOURCE;
++        }
++
++        return getMainNode().isActive()
++                ? (int) grid.getStorageService()
++                        .getInventory()
++                        .insert(SourceKey.KEY, Integer.MAX_VALUE, Actionable.SIMULATE, actionSource)
++                : 0;
++    }
++
++    @Override
++    public void setSource(int source) {
++        throw new UnsupportedOperationException();
++    }
++
++    @Override
++    public void setMaxSource(int max) {
++        throw new UnsupportedOperationException();
++    }
++
++    @Override
++    protected void writeToStream(RegistryFriendlyByteBuf data) {
++        super.writeToStream(data);
++        data.writeVarInt(clampedFill());
++    }
++
++    @Override
++    protected boolean readFromStream(RegistryFriendlyByteBuf data) {
++        var changed = super.readFromStream(data);
++        var oldFill = clientSideFill;
++        clientSideFill = data.readVarInt();
++        return changed || oldFill != clientSideFill;
++    }
++
++    @Override
++    protected void saveVisualState(net.minecraft.world.level.storage.ValueOutput data) {
++        super.saveVisualState(data);
++        data.putInt("fill", clampedFill());
++    }
++
++    @Override
++    protected void loadVisualState(net.minecraft.world.level.storage.ValueInput data) {
++        super.loadVisualState(data);
++        clientSideFill = data.getIntOr("fill", 0);
++    }
++
++    @Override
++    public void serverTick() {
++        // update client state
++        var fill = clampedFill();
++
++        if (clientSideFill != fill) {
++            clientSideFill = fill;
++            saveChanges();
++            markForUpdate();
++        }
++    }
++
++    public int clampedFill() {
++        return Math.min(getSource(), SourceKey.MAX_SOURCE);
++    }
++
++    @Override
++    public Set<Direction> getGridConnectableSides(BlockOrientation orientation) {
++        return Set.of(Direction.UP, Direction.DOWN, orientation.getSide(RelativeSide.BACK));
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/client/ArsEngClient.java b/src/main/java/gripe/_90/arseng/client/ArsEngClient.java
+index a5ecd4e..98fa1ca 100644
+--- a/src/main/java/gripe/_90/arseng/client/ArsEngClient.java
++++ b/src/main/java/gripe/_90/arseng/client/ArsEngClient.java
+@@ -1,17 +1,13 @@
+ package gripe._90.arseng.client;
+ 
+-import net.minecraft.util.FastColor;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.common.Mod;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+-import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
++import net.neoforged.neoforge.client.registries.DependentDeferredRegister;
+ 
+-import appeng.api.client.AEKeyRendering;
+ import appeng.api.client.StorageCellModels;
+-import appeng.items.storage.BasicStorageCell;
+-import appeng.items.tools.powered.PortableCellItem;
++import appeng.client.api.AEKeyRendering;
+ 
+ import gripe._90.arseng.ArsEnergistique;
+ import gripe._90.arseng.definition.ArsEngBlockEntities;
+@@ -22,11 +18,17 @@ import gripe._90.arseng.me.key.SourceKeyType;
+ @SuppressWarnings("unused")
+ @Mod(value = ArsEnergistique.MODID, dist = Dist.CLIENT)
+ public class ArsEngClient {
++    public static final DependentDeferredRegister.BlockEntityRenderers BLOCK_ENTITY_RENDERERS =
++            DependentDeferredRegister.createBlockEntityRenderers(ArsEnergistique.MODID);
++
++    static {
++        BLOCK_ENTITY_RENDERERS.registerRenderer(ArsEngBlockEntities.ME_SOURCE_JAR, MESourceJarBlockEntityRenderer::new);
++    }
++
+     public ArsEngClient(IEventBus modEventBus) {
+         AEKeyRendering.register(SourceKeyType.TYPE, SourceKey.class, SourceRenderer.INSTANCE);
+-        modEventBus.addListener(ArsEngClient::initItemColours);
++        BLOCK_ENTITY_RENDERERS.register(modEventBus);
+         modEventBus.addListener(ArsEngClient::initCellModels);
+-        modEventBus.addListener(ArsEngClient::initBlockEntityRenderer);
+     }
+ 
+     private static void initCellModels(FMLCommonSetupEvent event) {
+@@ -56,21 +58,4 @@ public class ArsEngClient {
+                     ArsEngItems.PORTABLE_SOURCE_CELL256K, ArsEnergistique.makeId(prefix + "256k_source_cell"));
+         });
+     }
+-
+-    private static void initBlockEntityRenderer(EntityRenderersEvent.RegisterRenderers event) {
+-        event.registerBlockEntityRenderer(ArsEngBlockEntities.ME_SOURCE_JAR.get(), MESourceJarBlockEntityRenderer::new);
+-    }
+-
+-    private static void initItemColours(RegisterColorHandlersEvent.Item event) {
+-        for (var cell : ArsEngItems.getCells()) {
+-            event.register(
+-                    (stack, tintIndex) -> FastColor.ARGB32.opaque(BasicStorageCell.getColor(stack, tintIndex)), cell);
+-        }
+-
+-        for (var portable : ArsEngItems.getPortables()) {
+-            event.register(
+-                    (stack, tintIndex) -> FastColor.ARGB32.opaque(PortableCellItem.getColor(stack, tintIndex)),
+-                    portable);
+-        }
+-    }
+ }
+diff --git a/src/main/java/gripe/_90/arseng/client/MESourceJarBlockEntityRenderer.java b/src/main/java/gripe/_90/arseng/client/MESourceJarBlockEntityRenderer.java
+index a230a8a..4fa0ca9 100644
+--- a/src/main/java/gripe/_90/arseng/client/MESourceJarBlockEntityRenderer.java
++++ b/src/main/java/gripe/_90/arseng/client/MESourceJarBlockEntityRenderer.java
+@@ -3,43 +3,67 @@ package gripe._90.arseng.client;
+ import org.jetbrains.annotations.NotNull;
+ 
+ import com.mojang.blaze3d.vertex.PoseStack;
++import com.mojang.blaze3d.vertex.QuadInstance;
+ 
+-import net.minecraft.client.renderer.MultiBufferSource;
+-import net.minecraft.client.renderer.RenderType;
++import net.minecraft.client.renderer.SubmitNodeCollector;
+ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
++import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
++import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
++import net.minecraft.client.renderer.rendertype.RenderTypes;
++import net.minecraft.client.renderer.state.level.CameraRenderState;
++import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+ import net.minecraft.util.Mth;
+-
+-import appeng.client.render.cablebus.CubeBuilder;
++import net.minecraft.world.phys.Vec3;
+ 
+ import gripe._90.arseng.block.entity.MESourceJarBlockEntity;
+ 
+-public class MESourceJarBlockEntityRenderer implements BlockEntityRenderer<MESourceJarBlockEntity> {
+-    public MESourceJarBlockEntityRenderer(BlockEntityRendererProvider.Context ignored) {}
++import appeng.client.render.CubeBuilder;
++
++public class MESourceJarBlockEntityRenderer
++        implements BlockEntityRenderer<MESourceJarBlockEntity, MESourceJarBlockEntityRenderer.RenderState> {
++    public MESourceJarBlockEntityRenderer(BlockEntityRendererProvider.Context context) {}
++
++    @Override
++    public RenderState createRenderState() {
++        return new RenderState();
++    }
+ 
+     @Override
+-    public void render(
+-            @NotNull MESourceJarBlockEntity jar,
++    public void extractRenderState(
++            MESourceJarBlockEntity jar,
++            RenderState state,
+             float partialTicks,
+-            @NotNull PoseStack poseStack,
+-            @NotNull MultiBufferSource buffers,
+-            int light,
+-            int overlay) {
++            Vec3 cameraPos,
++            ModelFeatureRenderer.CrumblingOverlay overlay) {
++        BlockEntityRenderer.super.extractRenderState(jar, state, partialTicks, cameraPos, overlay);
+         var amount = (float) jar.getSource() / jar.getSourceCapacity();
++        state.fill = amount > 0 ? Mth.lerp(Math.clamp(amount, 0, 1), 2 / 16F, 12 / 16F) : 0f;
++        state.sprite = SourceRenderer.sprite();
++    }
+ 
+-        if (amount <= 0) {
++    @Override
++    public void submit(
++            @NotNull RenderState state,
++            @NotNull PoseStack poseStack,
++            @NotNull SubmitNodeCollector collector,
++            @NotNull CameraRenderState cameraRenderState) {
++        if (state.fill <= 0 || state.sprite == null) {
+             return;
+         }
+ 
+-        var vertexConsumer = buffers.getBuffer(RenderType.translucentMovingBlock());
+-        var fill = Mth.lerp(Mth.clamp(amount, 0, 1), 2 / 16F, 12 / 16F);
+-
+-        var builder = new CubeBuilder();
+-        builder.setTexture(SourceRenderer.SOURCE.sprite());
+-        builder.addCube(4, 2, 4, 12, fill * 16, 12);
++        collector.submitCustomGeometry(poseStack, RenderTypes.translucentMovingBlock(), (pose, vc) -> {
++            QuadInstance qi = new QuadInstance();
++            qi.setColor(-1);
++            qi.setLightCoords(state.lightCoords);
++            CubeBuilder builder = new CubeBuilder(quad -> vc.putBakedQuad(pose, quad, qi));
++            builder.setTexture(state.sprite);
++            builder.addCube(4, 2, 4, 12, state.fill * 16, 12);
++        });
++    }
+ 
+-        for (var bakedQuad : builder.getOutput()) {
+-            vertexConsumer.putBulkData(poseStack.last(), bakedQuad, 1, 1, 1, 1, light, overlay);
+-        }
++    public static class RenderState extends BlockEntityRenderState {
++        public float fill;
++        public TextureAtlasSprite sprite;
+     }
+ }
+diff --git a/src/main/java/gripe/_90/arseng/client/SourceRenderer.java b/src/main/java/gripe/_90/arseng/client/SourceRenderer.java
+index 5862914..6ca2b96 100644
+--- a/src/main/java/gripe/_90/arseng/client/SourceRenderer.java
++++ b/src/main/java/gripe/_90/arseng/client/SourceRenderer.java
+@@ -1,96 +1,83 @@
+ package gripe._90.arseng.client;
+ 
++import java.util.List;
++
+ import com.mojang.blaze3d.vertex.PoseStack;
+ 
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.renderer.MultiBufferSource;
+-import net.minecraft.client.renderer.RenderType;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
++import net.minecraft.client.renderer.SubmitNodeCollector;
++import net.minecraft.client.renderer.rendertype.RenderTypes;
+ import net.minecraft.client.renderer.texture.OverlayTexture;
+-import net.minecraft.client.resources.model.Material;
++import net.minecraft.client.renderer.texture.TextureAtlasSprite;
++import net.minecraft.client.resources.model.sprite.SpriteId;
++import net.minecraft.data.AtlasIds;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
+-import net.minecraft.world.inventory.InventoryMenu;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.Level;
+ 
+-import appeng.api.client.AEKeyRenderHandler;
+-import appeng.client.gui.style.Blitter;
+-
+ import gripe._90.arseng.me.key.SourceKey;
+ import gripe._90.arseng.me.key.SourceKeyType;
+ 
+-public class SourceRenderer implements AEKeyRenderHandler<SourceKey> {
++import appeng.client.api.AEKeyRenderer;
++import appeng.client.gui.style.Blitter;
++
++public class SourceRenderer implements AEKeyRenderer<SourceKey, SourceRenderer.RenderState> {
+     public static final SourceRenderer INSTANCE = new SourceRenderer();
+-    static final Material SOURCE = new Material(
+-            InventoryMenu.BLOCK_ATLAS, ResourceLocation.fromNamespaceAndPath("ars_nouveau", "block/mana_still"));
+ 
+-    private SourceRenderer() {}
++    public static final SpriteId SOURCE_SPRITE =
++            new SpriteId(AtlasIds.BLOCKS, Identifier.fromNamespaceAndPath("ars_nouveau", "block/mana_still"));
+ 
+-    @Override
+-    public void drawInGui(Minecraft minecraft, GuiGraphics guiGraphics, int x, int y, SourceKey stack) {
+-        Blitter.sprite(SOURCE.sprite())
+-                // Most fluid texture have transparency, but we want an opaque slot
+-                .blending(false)
+-                .dest(x, y, 16, 16)
+-                .blit(guiGraphics);
++    public static TextureAtlasSprite sprite() {
++        return Minecraft.getInstance().getAtlasManager().get(SOURCE_SPRITE);
+     }
+ 
+     @Override
+-    public void drawOnBlockFace(
+-            PoseStack poseStack,
+-            MultiBufferSource buffers,
+-            SourceKey what,
+-            float scale,
+-            int combinedLight,
+-            Level level) {
+-        var sprite = SOURCE.sprite();
+-        poseStack.pushPose();
+-        // Push it out of the block face a bit to avoid z-fighting
+-        poseStack.translate(0, 0, 0.01f);
+-
+-        var buffer = buffers.getBuffer(RenderType.solid());
++    public void drawInGui(Minecraft minecraft, GuiGraphicsExtractor guiGraphics, int x, int y, SourceKey stack) {
++        Blitter.sprite(sprite()).blending(false).dest(x, y, 16, 16).blit(guiGraphics);
++    }
+ 
+-        // In comparison to items, make it _slightly_ smaller because item icons
+-        // usually don't extend to the full size.
+-        scale -= 0.05f;
++    @Override
++    public Class<RenderState> stateClass() {
++        return RenderState.class;
++    }
+ 
+-        // y is flipped here
+-        var x0 = -scale / 2;
+-        var y0 = scale / 2;
+-        var x1 = scale / 2;
+-        var y1 = -scale / 2;
++    @Override
++    public RenderState createState() {
++        return new RenderState();
++    }
+ 
+-        var transform = poseStack.last().pose();
+-        buffer.addVertex(transform, x0, y1, 0)
+-                .setColor(-1)
+-                .setUv(sprite.getU0(), sprite.getV1())
+-                .setOverlay(OverlayTexture.NO_OVERLAY)
+-                .setLight(combinedLight)
+-                .setNormal(0, 0, 1);
+-        buffer.addVertex(transform, x1, y1, 0)
+-                .setColor(-1)
+-                .setUv(sprite.getU1(), sprite.getV1())
+-                .setOverlay(OverlayTexture.NO_OVERLAY)
+-                .setLight(combinedLight)
+-                .setNormal(0, 0, 1);
+-        buffer.addVertex(transform, x1, y0, 0)
+-                .setColor(-1)
+-                .setUv(sprite.getU1(), sprite.getV0())
+-                .setOverlay(OverlayTexture.NO_OVERLAY)
+-                .setLight(combinedLight)
+-                .setNormal(0, 0, 1);
+-        buffer.addVertex(transform, x0, y0, 0)
+-                .setColor(-1)
+-                .setUv(sprite.getU0(), sprite.getV0())
+-                .setOverlay(OverlayTexture.NO_OVERLAY)
+-                .setLight(combinedLight)
+-                .setNormal(0, 0, 1);
++    @Override
++    public void extract(RenderState state, SourceKey what, Level level, int light) {
++        state.sprite = sprite();
++    }
+ 
++    @Override
++    public void submit(PoseStack poseStack, RenderState state, SubmitNodeCollector collector, int combinedLight) {
++        if (state.sprite == null) {
++            return;
++        }
++        poseStack.pushPose();
++        poseStack.translate(0, 0, 0.01f);
++        collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(state.sprite.atlasLocation()), (pose, buffer) -> {
++            float u0 = state.sprite.getU0();
++            float u1 = state.sprite.getU1();
++            float v0 = state.sprite.getV0();
++            float v1 = state.sprite.getV1();
++            buffer.addVertex(pose, -0.5f, -0.5f, 0).setColor(-1).setUv(u0, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(combinedLight).setNormal(pose, 0, 0, 1);
++            buffer.addVertex(pose, 0.5f, -0.5f, 0).setColor(-1).setUv(u1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(combinedLight).setNormal(pose, 0, 0, 1);
++            buffer.addVertex(pose, 0.5f, 0.5f, 0).setColor(-1).setUv(u1, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(combinedLight).setNormal(pose, 0, 0, 1);
++            buffer.addVertex(pose, -0.5f, 0.5f, 0).setColor(-1).setUv(u0, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(combinedLight).setNormal(pose, 0, 0, 1);
++        });
+         poseStack.popPose();
+     }
+ 
+     @Override
+-    public Component getDisplayName(SourceKey stack) {
+-        return SourceKeyType.SOURCE;
++    public List<Component> getTooltip(SourceKey key) {
++        return List.of(SourceKeyType.SOURCE);
++    }
++
++    public static class RenderState {
++        public TextureAtlasSprite sprite;
+     }
+ }
+diff --git a/src/main/java/gripe/_90/arseng/definition/ArsEngBlockEntities.java b/src/main/java/gripe/_90/arseng/definition/ArsEngBlockEntities.java
+index 0d1385d..cf25a6c 100644
+--- a/src/main/java/gripe/_90/arseng/definition/ArsEngBlockEntities.java
++++ b/src/main/java/gripe/_90/arseng/definition/ArsEngBlockEntities.java
+@@ -1,57 +1,58 @@
+-package gripe._90.arseng.definition;
+-
+-import java.util.function.Supplier;
+-
+-import net.minecraft.core.registries.Registries;
+-import net.minecraft.world.level.block.entity.BlockEntityTicker;
+-import net.minecraft.world.level.block.entity.BlockEntityType;
+-import net.neoforged.neoforge.registries.DeferredRegister;
+-
+-import appeng.block.AEBaseEntityBlock;
+-import appeng.blockentity.AEBaseBlockEntity;
+-import appeng.blockentity.ClientTickingBlockEntity;
+-import appeng.blockentity.ServerTickingBlockEntity;
+-import appeng.core.definitions.BlockDefinition;
+-
+-import gripe._90.arseng.ArsEnergistique;
+-import gripe._90.arseng.block.entity.MESourceJarBlockEntity;
+-import gripe._90.arseng.block.entity.SourceConverterBlockEntity;
+-
+-public final class ArsEngBlockEntities {
+-    public static final DeferredRegister<BlockEntityType<?>> DR =
+-            DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, ArsEnergistique.MODID);
+-
+-    public static final Supplier<BlockEntityType<MESourceJarBlockEntity>> ME_SOURCE_JAR = create(
+-            "me_source_jar", MESourceJarBlockEntity.class, MESourceJarBlockEntity::new, ArsEngBlocks.ME_SOURCE_JAR);
+-    public static final Supplier<BlockEntityType<SourceConverterBlockEntity>> SOURCE_CONVERTER = create(
+-            "source_converter",
+-            SourceConverterBlockEntity.class,
+-            SourceConverterBlockEntity::new,
+-            ArsEngBlocks.SOURCE_CONVERTER);
+-
+-    @SuppressWarnings("DataFlowIssue")
+-    private static <T extends AEBaseBlockEntity> Supplier<BlockEntityType<T>> create(
+-            String id,
+-            Class<T> entityClass,
+-            BlockEntityType.BlockEntitySupplier<T> supplier,
+-            BlockDefinition<? extends AEBaseEntityBlock<T>> block) {
+-        return DR.register(id, () -> {
+-            var type = BlockEntityType.Builder.of(supplier, block.block()).build(null);
+-
+-            BlockEntityTicker<T> clientTicker = null;
+-            BlockEntityTicker<T> serverTicker = null;
+-
+-            if (ClientTickingBlockEntity.class.isAssignableFrom(entityClass)) {
+-                clientTicker = (level, pos, state, entity) -> ((ClientTickingBlockEntity) entity).clientTick();
+-            }
+-
+-            if (ServerTickingBlockEntity.class.isAssignableFrom(entityClass)) {
+-                serverTicker = (level, pos, state, entity) -> ((ServerTickingBlockEntity) entity).serverTick();
+-            }
+-
+-            block.block().setBlockEntity(entityClass, type, clientTicker, serverTicker);
+-            AEBaseBlockEntity.registerBlockEntityItem(type, block.asItem());
+-            return type;
+-        });
+-    }
+-}
++package gripe._90.arseng.definition;
++
++import java.util.Set;
++
++import net.minecraft.core.registries.Registries;
++import net.minecraft.world.level.block.entity.BlockEntityTicker;
++import net.minecraft.world.level.block.entity.BlockEntityType;
++import net.neoforged.neoforge.registries.DeferredHolder;
++import net.neoforged.neoforge.registries.DeferredRegister;
++
++import appeng.block.AEBaseEntityBlock;
++import appeng.blockentity.AEBaseBlockEntity;
++import appeng.blockentity.ClientTickingBlockEntity;
++import appeng.blockentity.ServerTickingBlockEntity;
++import appeng.core.definitions.BlockDefinition;
++
++import gripe._90.arseng.ArsEnergistique;
++import gripe._90.arseng.block.entity.MESourceJarBlockEntity;
++import gripe._90.arseng.block.entity.SourceConverterBlockEntity;
++
++public final class ArsEngBlockEntities {
++    public static final DeferredRegister<BlockEntityType<?>> DR =
++            DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, ArsEnergistique.MODID);
++
++    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MESourceJarBlockEntity>> ME_SOURCE_JAR = create(
++            "me_source_jar", MESourceJarBlockEntity.class, MESourceJarBlockEntity::new, ArsEngBlocks.ME_SOURCE_JAR);
++    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SourceConverterBlockEntity>> SOURCE_CONVERTER = create(
++            "source_converter",
++            SourceConverterBlockEntity.class,
++            SourceConverterBlockEntity::new,
++            ArsEngBlocks.SOURCE_CONVERTER);
++
++    @SuppressWarnings("DataFlowIssue")
++    private static <T extends AEBaseBlockEntity> DeferredHolder<BlockEntityType<?>, BlockEntityType<T>> create(
++            String id,
++            Class<T> entityClass,
++            BlockEntityType.BlockEntitySupplier<T> supplier,
++            BlockDefinition<? extends AEBaseEntityBlock<T>> block) {
++        return DR.register(id, () -> {
++            var type = new BlockEntityType<>(supplier, Set.of(block.block()));
++
++            BlockEntityTicker<T> clientTicker = null;
++            BlockEntityTicker<T> serverTicker = null;
++
++            if (ClientTickingBlockEntity.class.isAssignableFrom(entityClass)) {
++                clientTicker = (level, pos, state, entity) -> ((ClientTickingBlockEntity) entity).clientTick();
++            }
++
++            if (ServerTickingBlockEntity.class.isAssignableFrom(entityClass)) {
++                serverTicker = (level, pos, state, entity) -> ((ServerTickingBlockEntity) entity).serverTick();
++            }
++
++            block.block().setBlockEntity(entityClass, type, clientTicker, serverTicker);
++            AEBaseBlockEntity.registerBlockEntityItem(type, block.asItem());
++            return type;
++        });
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/definition/ArsEngBlocks.java b/src/main/java/gripe/_90/arseng/definition/ArsEngBlocks.java
+index c9f9f85..441031c 100644
+--- a/src/main/java/gripe/_90/arseng/definition/ArsEngBlocks.java
++++ b/src/main/java/gripe/_90/arseng/definition/ArsEngBlocks.java
+@@ -1,41 +1,44 @@
+-package gripe._90.arseng.definition;
+-
+-import java.util.ArrayList;
+-import java.util.Collections;
+-import java.util.List;
+-import java.util.function.Supplier;
+-
+-import net.minecraft.world.item.BlockItem;
+-import net.minecraft.world.level.block.Block;
+-import net.neoforged.neoforge.registries.DeferredRegister;
+-
+-import appeng.core.definitions.BlockDefinition;
+-import appeng.core.definitions.ItemDefinition;
+-
+-import gripe._90.arseng.ArsEnergistique;
+-import gripe._90.arseng.block.MESourceJarBlock;
+-import gripe._90.arseng.block.SourceConverterBlock;
+-
+-public final class ArsEngBlocks {
+-    public static final DeferredRegister.Blocks DR = DeferredRegister.createBlocks(ArsEnergistique.MODID);
+-
+-    private static final List<BlockDefinition<?>> BLOCKS = new ArrayList<>();
+-
+-    public static List<BlockDefinition<?>> getBlocks() {
+-        return Collections.unmodifiableList(BLOCKS);
+-    }
+-
+-    public static final BlockDefinition<MESourceJarBlock> ME_SOURCE_JAR =
+-            block("ME Source Jar", "me_source_jar", MESourceJarBlock::new);
+-    public static final BlockDefinition<SourceConverterBlock> SOURCE_CONVERTER =
+-            block("ME Source Converter", "source_acceptor", SourceConverterBlock::new);
+-
+-    private static <T extends Block> BlockDefinition<T> block(
+-            String englishName, String id, Supplier<T> blockSupplier) {
+-        var block = DR.register(id, blockSupplier);
+-        var item = ArsEngItems.DR.registerItem(id, p -> new BlockItem(block.get(), p));
+-        var definition = new BlockDefinition<>(englishName, block, new ItemDefinition<>(englishName, item));
+-        BLOCKS.add(definition);
+-        return definition;
+-    }
+-}
++package gripe._90.arseng.definition;
++
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.List;
++import java.util.function.Function;
++import java.util.function.Supplier;
++
++import net.minecraft.world.item.BlockItem;
++import net.minecraft.world.level.block.Block;
++import net.minecraft.world.level.block.state.BlockBehaviour;
++import net.neoforged.neoforge.registries.DeferredBlock;
++import net.neoforged.neoforge.registries.DeferredRegister;
++
++import appeng.core.definitions.BlockDefinition;
++import appeng.core.definitions.ItemDefinition;
++
++import gripe._90.arseng.ArsEnergistique;
++import gripe._90.arseng.block.MESourceJarBlock;
++import gripe._90.arseng.block.SourceConverterBlock;
++
++public final class ArsEngBlocks {
++    public static final DeferredRegister.Blocks DR = DeferredRegister.createBlocks(ArsEnergistique.MODID);
++
++    private static final List<BlockDefinition<?>> BLOCKS = new ArrayList<>();
++
++    public static List<BlockDefinition<?>> getBlocks() {
++        return Collections.unmodifiableList(BLOCKS);
++    }
++
++    public static final BlockDefinition<MESourceJarBlock> ME_SOURCE_JAR =
++            block("ME Source Jar", "me_source_jar", MESourceJarBlock::new);
++    public static final BlockDefinition<SourceConverterBlock> SOURCE_CONVERTER =
++            block("ME Source Converter", "source_acceptor", SourceConverterBlock::new);
++
++    private static <T extends Block> BlockDefinition<T> block(
++            String englishName, String id, Function<BlockBehaviour.Properties, T> blockFactory) {
++        var block = DR.registerBlock(id, blockFactory);
++        var item = ArsEngItems.DR.registerItem(id, p -> new BlockItem(block.get(), p.useBlockDescriptionPrefix()));
++        var definition = new BlockDefinition<>(englishName, block, new ItemDefinition<>(englishName, item));
++        BLOCKS.add(definition);
++        return definition;
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/definition/ArsEngItems.java b/src/main/java/gripe/_90/arseng/definition/ArsEngItems.java
+index 7b12235..89cff7c 100644
+--- a/src/main/java/gripe/_90/arseng/definition/ArsEngItems.java
++++ b/src/main/java/gripe/_90/arseng/definition/ArsEngItems.java
+@@ -5,20 +5,18 @@ import java.util.Collections;
+ import java.util.List;
+ import java.util.function.Function;
+ 
+-import net.minecraft.Util;
++import net.minecraft.util.Util;
+ import net.minecraft.world.item.Item;
+ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+ import net.neoforged.neoforge.registries.DeferredRegister;
+ 
+ import appeng.api.features.P2PTunnelAttunement;
+-import appeng.api.parts.PartModels;
+ import appeng.api.upgrades.Upgrades;
+ import appeng.core.definitions.AEItems;
+ import appeng.core.definitions.ItemDefinition;
+ import appeng.core.localization.GuiText;
+ import appeng.items.materials.MaterialItem;
+ import appeng.items.parts.PartItem;
+-import appeng.items.parts.PartModelsHelper;
+ import appeng.items.storage.StorageTier;
+ 
+ import gripe._90.arseng.ArsEnergistique;
+@@ -54,29 +52,20 @@ public final class ArsEngItems {
+     public static final ItemDefinition<PortableSourceCellItem> PORTABLE_SOURCE_CELL256K = portable(StorageTier.SIZE_256K);
+     // spotless:on
+ 
+-    public static final ItemDefinition<PartItem<SourceP2PTunnelPart>> SOURCE_P2P_TUNNEL = Util.make(() -> {
+-        PartModels.registerModels(PartModelsHelper.createModels(SourceP2PTunnelPart.class));
+-        return item(
+-                "ME Source P2P Tunnel",
+-                "source_p2p_tunnel",
+-                p -> new PartItem<>(p, SourceP2PTunnelPart.class, SourceP2PTunnelPart::new));
+-    });
++    public static final ItemDefinition<PartItem<SourceP2PTunnelPart>> SOURCE_P2P_TUNNEL = item(
++            "ME Source P2P Tunnel",
++            "source_p2p_tunnel",
++            p -> new PartItem<>(p, SourceP2PTunnelPart.class, SourceP2PTunnelPart::new));
+ 
+-    public static final ItemDefinition<PartItem<SpellP2PTunnelPart>> SPELL_P2P_TUNNEL = Util.make(() -> {
+-        PartModels.registerModels(PartModelsHelper.createModels(SpellP2PTunnelPart.class));
+-        return item(
+-                "ME Spell P2P Tunnel",
+-                "spell_p2p_tunnel",
+-                p -> new PartItem<>(p, SpellP2PTunnelPart.class, SpellP2PTunnelPart::new));
+-    });
++    public static final ItemDefinition<PartItem<SpellP2PTunnelPart>> SPELL_P2P_TUNNEL = item(
++            "ME Spell P2P Tunnel",
++            "spell_p2p_tunnel",
++            p -> new PartItem<>(p, SpellP2PTunnelPart.class, SpellP2PTunnelPart::new));
+ 
+-    public static final ItemDefinition<PartItem<SourceConverterPart>> SOURCE_ACCEPTOR_PART = Util.make(() -> {
+-        PartModels.registerModels(PartModelsHelper.createModels(SourceConverterPart.class));
+-        return item(
+-                "ME Source Converter",
+-                "cable_source_acceptor",
+-                p -> new PartItem<>(p, SourceConverterPart.class, SourceConverterPart::new));
+-    });
++    public static final ItemDefinition<PartItem<SourceConverterPart>> SOURCE_ACCEPTOR_PART = item(
++            "ME Source Converter",
++            "cable_source_acceptor",
++            p -> new PartItem<>(p, SourceConverterPart.class, SourceConverterPart::new));
+ 
+     @SuppressWarnings("CodeBlock2Expr")
+     public static void initCellUpgrades(FMLCommonSetupEvent event) {
+diff --git a/src/main/java/gripe/_90/arseng/item/PortableSourceCellItem.java b/src/main/java/gripe/_90/arseng/item/PortableSourceCellItem.java
+index 7d52b7e..dcf28cc 100644
+--- a/src/main/java/gripe/_90/arseng/item/PortableSourceCellItem.java
++++ b/src/main/java/gripe/_90/arseng/item/PortableSourceCellItem.java
+@@ -1,75 +1,80 @@
+-package gripe._90.arseng.item;
+-
+-import java.util.List;
+-import java.util.Objects;
+-import java.util.Optional;
+-
+-import org.jetbrains.annotations.NotNull;
+-
+-import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
+-import net.minecraft.world.inventory.tooltip.TooltipComponent;
+-import net.minecraft.world.item.ItemStack;
+-import net.minecraft.world.item.TooltipFlag;
+-
+-import appeng.api.upgrades.IUpgradeInventory;
+-import appeng.api.upgrades.UpgradeInventories;
+-import appeng.api.upgrades.Upgrades;
+-import appeng.items.storage.StorageTier;
+-import appeng.items.tools.powered.AbstractPortableCell;
+-import appeng.menu.me.common.MEStorageMenu;
+-
+-import gripe._90.arseng.ArsEnergistique;
+-import gripe._90.arseng.me.cell.ISourceCellItem;
+-import gripe._90.arseng.me.cell.SourceCellHandler;
+-
+-public class PortableSourceCellItem extends AbstractPortableCell implements ISourceCellItem {
+-    private final StorageTier tier;
+-
+-    public PortableSourceCellItem(Properties props, StorageTier tier) {
+-        super(MEStorageMenu.PORTABLE_FLUID_CELL_TYPE, props, 0xb06fdd);
+-        this.tier = tier;
+-    }
+-
+-    public StorageTier getTier() {
+-        return tier;
+-    }
+-
+-    @Override
+-    public long getTotalBytes() {
+-        return 50 * (long) Math.pow(4, tier.index() - 1);
+-    }
+-
+-    @Override
+-    public double getIdleDrain() {
+-        return tier.idleDrain();
+-    }
+-
+-    @Override
+-    public ResourceLocation getRecipeId() {
+-        return ArsEnergistique.makeId(Objects.requireNonNull(getRegistryName()).getPath());
+-    }
+-
+-    @Override
+-    public void appendHoverText(
+-            ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag advancedTooltips) {
+-        super.appendHoverText(stack, context, lines, advancedTooltips);
+-        SourceCellHandler.INSTANCE.addCellInformationToTooltip(stack, lines);
+-    }
+-
+-    @NotNull
+-    @Override
+-    public Optional<TooltipComponent> getTooltipImage(@NotNull ItemStack stack) {
+-        return SourceCellHandler.INSTANCE.getTooltipImage(stack);
+-    }
+-
+-    @Override
+-    public double getChargeRate(ItemStack stack) {
+-        return 80D * (Upgrades.getEnergyCardMultiplier(getUpgrades(stack)) + 1);
+-    }
+-
+-    @Override
+-    public IUpgradeInventory getUpgrades(ItemStack is) {
+-        return UpgradeInventories.forItem(is, 3, this::onUpgradesChanged);
+-    }
+-}
++package gripe._90.arseng.item;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Objects;
++import java.util.Optional;
++import java.util.function.Consumer;
++
++import org.jetbrains.annotations.NotNull;
++
++import net.minecraft.network.chat.Component;
++import net.minecraft.resources.Identifier;
++import net.minecraft.world.inventory.tooltip.TooltipComponent;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.TooltipFlag;
++import net.minecraft.world.item.component.TooltipDisplay;
++
++import appeng.api.upgrades.IUpgradeInventory;
++import appeng.api.upgrades.UpgradeInventories;
++import appeng.api.upgrades.Upgrades;
++import appeng.items.storage.StorageTier;
++import appeng.items.tools.powered.AbstractPortableCell;
++import appeng.menu.me.common.MEStorageMenu;
++
++import gripe._90.arseng.ArsEnergistique;
++import gripe._90.arseng.me.cell.ISourceCellItem;
++import gripe._90.arseng.me.cell.SourceCellHandler;
++
++public class PortableSourceCellItem extends AbstractPortableCell implements ISourceCellItem {
++    private final StorageTier tier;
++
++    public PortableSourceCellItem(Properties props, StorageTier tier) {
++        super(MEStorageMenu.PORTABLE_FLUID_CELL_TYPE, props, 0xb06fdd);
++        this.tier = tier;
++    }
++
++    public StorageTier getTier() {
++        return tier;
++    }
++
++    @Override
++    public long getTotalBytes() {
++        return 50 * (long) Math.pow(4, tier.index() - 1);
++    }
++
++    @Override
++    public double getIdleDrain() {
++        return tier.idleDrain();
++    }
++
++    @Override
++    public Identifier getRecipeId() {
++        return ArsEnergistique.makeId(Objects.requireNonNull(getRegistryName()).getPath());
++    }
++
++    @Override
++    public void appendHoverText(
++            ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> lines, TooltipFlag advancedTooltips) {
++        super.appendHoverText(stack, context, display, lines, advancedTooltips);
++        List<Component> tooltip = new ArrayList<>();
++        SourceCellHandler.INSTANCE.addCellInformationToTooltip(stack, tooltip);
++        tooltip.forEach(lines);
++    }
++
++    @NotNull
++    @Override
++    public Optional<TooltipComponent> getTooltipImage(@NotNull ItemStack stack) {
++        return SourceCellHandler.INSTANCE.getTooltipImage(stack);
++    }
++
++    @Override
++    public double getChargeRate(ItemStack stack) {
++        return 80D * (Upgrades.getEnergyCardMultiplier(getUpgrades(stack)) + 1);
++    }
++
++    @Override
++    public IUpgradeInventory getUpgrades(ItemStack is) {
++        return UpgradeInventories.forItem(is, 3, this::onUpgradesChanged);
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/item/SourceCellItem.java b/src/main/java/gripe/_90/arseng/item/SourceCellItem.java
+index 63939ec..bb7aac9 100644
+--- a/src/main/java/gripe/_90/arseng/item/SourceCellItem.java
++++ b/src/main/java/gripe/_90/arseng/item/SourceCellItem.java
+@@ -1,124 +1,130 @@
+-package gripe._90.arseng.item;
+-
+-import java.util.List;
+-import java.util.Optional;
+-import javax.annotation.ParametersAreNonnullByDefault;
+-
+-import org.jetbrains.annotations.NotNull;
+-
+-import net.minecraft.network.chat.Component;
+-import net.minecraft.world.InteractionHand;
+-import net.minecraft.world.InteractionResult;
+-import net.minecraft.world.InteractionResultHolder;
+-import net.minecraft.world.entity.player.Player;
+-import net.minecraft.world.inventory.tooltip.TooltipComponent;
+-import net.minecraft.world.item.ItemStack;
+-import net.minecraft.world.item.TooltipFlag;
+-import net.minecraft.world.item.context.UseOnContext;
+-import net.minecraft.world.level.Level;
+-
+-import appeng.api.storage.StorageCells;
+-import appeng.api.upgrades.IUpgradeInventory;
+-import appeng.api.upgrades.UpgradeInventories;
+-import appeng.core.localization.PlayerMessages;
+-import appeng.items.AEBaseItem;
+-import appeng.items.storage.StorageTier;
+-import appeng.recipes.game.StorageCellDisassemblyRecipe;
+-
+-import gripe._90.arseng.me.cell.ISourceCellItem;
+-import gripe._90.arseng.me.cell.SourceCellHandler;
+-
+-public class SourceCellItem extends AEBaseItem implements ISourceCellItem {
+-    private final StorageTier tier;
+-
+-    public SourceCellItem(Properties properties, StorageTier tier) {
+-        super(properties);
+-        this.tier = tier;
+-    }
+-
+-    public StorageTier getTier() {
+-        return tier;
+-    }
+-
+-    @Override
+-    public long getTotalBytes() {
+-        return 100 * (long) Math.pow(4, tier.index() - 1);
+-    }
+-
+-    @Override
+-    public double getIdleDrain() {
+-        return tier.idleDrain();
+-    }
+-
+-    @Override
+-    public IUpgradeInventory getUpgrades(ItemStack stack) {
+-        return UpgradeInventories.forItem(stack, 1);
+-    }
+-
+-    @ParametersAreNonnullByDefault
+-    @NotNull
+-    @Override
+-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+-        var inHand = player.getItemInHand(hand);
+-        disassemble(inHand, level, player);
+-        return new InteractionResultHolder<>(InteractionResult.sidedSuccess(level.isClientSide()), inHand);
+-    }
+-
+-    @NotNull
+-    @Override
+-    public InteractionResult onItemUseFirst(@NotNull ItemStack stack, UseOnContext context) {
+-        return disassemble(stack, context.getLevel(), context.getPlayer())
+-                ? InteractionResult.sidedSuccess(context.getLevel().isClientSide())
+-                : InteractionResult.PASS;
+-    }
+-
+-    private boolean disassemble(ItemStack stack, Level level, Player player) {
+-        if (player != null && player.isShiftKeyDown()) {
+-            if (level.isClientSide()) {
+-                return false;
+-            }
+-
+-            var disassembledStacks = StorageCellDisassemblyRecipe.getDisassemblyResult(level, stack.getItem());
+-
+-            if (disassembledStacks.isEmpty()) {
+-                return false;
+-            }
+-
+-            var playerInv = player.getInventory();
+-            var cellInv = StorageCells.getCellInventory(stack, null);
+-
+-            if (cellInv != null && playerInv.getSelected() == stack) {
+-                if (cellInv.getAvailableStacks().isEmpty()) {
+-                    playerInv.setItem(playerInv.selected, ItemStack.EMPTY);
+-
+-                    for (var upgrade : getUpgrades(stack)) {
+-                        playerInv.placeItemBackInInventory(upgrade);
+-                    }
+-
+-                    for (var disassembled : disassembledStacks) {
+-                        playerInv.placeItemBackInInventory(disassembled);
+-                    }
+-
+-                    return true;
+-                } else {
+-                    player.displayClientMessage(PlayerMessages.OnlyEmptyCellsCanBeDisassembled.text(), true);
+-                }
+-            }
+-        }
+-
+-        return false;
+-    }
+-
+-    @ParametersAreNonnullByDefault
+-    @Override
+-    public void appendHoverText(
+-            ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag advTooltips) {
+-        SourceCellHandler.INSTANCE.addCellInformationToTooltip(stack, lines);
+-    }
+-
+-    @NotNull
+-    @Override
+-    public Optional<TooltipComponent> getTooltipImage(@NotNull ItemStack stack) {
+-        return SourceCellHandler.INSTANCE.getTooltipImage(stack);
+-    }
+-}
++package gripe._90.arseng.item;
++
++import net.minecraft.network.chat.Component;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Optional;
++import java.util.function.Consumer;
++import javax.annotation.ParametersAreNonnullByDefault;
++
++import org.jetbrains.annotations.NotNull;
++
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.util.Prediction;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.InteractionResult;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.inventory.tooltip.TooltipComponent;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.TooltipFlag;
++import net.minecraft.world.item.component.TooltipDisplay;
++import net.minecraft.world.item.context.UseOnContext;
++import net.minecraft.world.level.Level;
++
++import appeng.api.storage.StorageCells;
++import appeng.api.upgrades.IUpgradeInventory;
++import appeng.api.upgrades.UpgradeInventories;
++import appeng.core.localization.PlayerMessages;
++import appeng.items.AEBaseItem;
++import appeng.items.storage.StorageTier;
++import appeng.recipes.game.StorageCellDisassemblyRecipe;
++
++import gripe._90.arseng.me.cell.ISourceCellItem;
++import gripe._90.arseng.me.cell.SourceCellHandler;
++
++public class SourceCellItem extends AEBaseItem implements ISourceCellItem {
++    private final StorageTier tier;
++
++    public SourceCellItem(Properties properties, StorageTier tier) {
++        super(properties);
++        this.tier = tier;
++    }
++
++    public StorageTier getTier() {
++        return tier;
++    }
++
++    @Override
++    public long getTotalBytes() {
++        return 100 * (long) Math.pow(4, tier.index() - 1);
++    }
++
++    @Override
++    public double getIdleDrain() {
++        return tier.idleDrain();
++    }
++
++    @Override
++    public IUpgradeInventory getUpgrades(ItemStack stack) {
++        return UpgradeInventories.forItem(stack, 1);
++    }
++
++    @ParametersAreNonnullByDefault
++    @NotNull
++    @Override
++    public InteractionResult use(Level level, Player player, InteractionHand hand) {
++        var inHand = player.getItemInHand(hand);
++        return disassemble(inHand, level, player) ? InteractionResult.SUCCESS : InteractionResult.PASS;
++    }
++
++    @NotNull
++    @Override
++    public InteractionResult onItemUseFirst(@NotNull ItemStack stack, UseOnContext context) {
++        return disassemble(stack, context.getLevel(), context.getPlayer())
++                ? InteractionResult.SUCCESS
++                : InteractionResult.PASS;
++    }
++
++    private boolean disassemble(ItemStack stack, Level level, Player player) {
++        if (player != null && player.isShiftKeyDown()) {
++            if (!(level instanceof ServerLevel serverLevel)) {
++                return false;
++            }
++
++            var disassembledStacks = StorageCellDisassemblyRecipe.getDisassemblyResult(serverLevel, stack.getItem());
++
++            if (disassembledStacks.isEmpty()) {
++                return false;
++            }
++
++            var playerInv = player.getInventory();
++            var cellInv = StorageCells.getCellInventory(stack, null);
++
++            if (cellInv != null && playerInv.getSelectedItem() == stack) {
++                if (cellInv.getAvailableStacks().isEmpty()) {
++                    playerInv.setItem(playerInv.getSelectedSlot(), ItemStack.EMPTY);
++
++                    for (var upgrade : getUpgrades(stack)) {
++                        playerInv.placeItemBackInInventory(upgrade, Prediction.SERVER_ONLY);
++                    }
++
++                    for (var disassembled : disassembledStacks) {
++                        playerInv.placeItemBackInInventory(disassembled, Prediction.SERVER_ONLY);
++                    }
++
++                    return true;
++                } else {
++                    player.sendOverlayMessage(PlayerMessages.OnlyEmptyCellsCanBeDisassembled.text());
++                }
++            }
++        }
++
++        return false;
++    }
++
++    @ParametersAreNonnullByDefault
++    @Override
++    public void appendHoverText(
++            ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> lines, TooltipFlag advTooltips) {
++        List<Component> tooltip = new ArrayList<>();
++        SourceCellHandler.INSTANCE.addCellInformationToTooltip(stack, tooltip);
++        tooltip.forEach(lines);
++    }
++
++    @NotNull
++    @Override
++    public Optional<TooltipComponent> getTooltipImage(@NotNull ItemStack stack) {
++        return SourceCellHandler.INSTANCE.getTooltipImage(stack);
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/me/key/SourceKey.java b/src/main/java/gripe/_90/arseng/me/key/SourceKey.java
+index 8ae9f6e..948c570 100644
+--- a/src/main/java/gripe/_90/arseng/me/key/SourceKey.java
++++ b/src/main/java/gripe/_90/arseng/me/key/SourceKey.java
+@@ -1,67 +1,64 @@
+-package gripe._90.arseng.me.key;
+-
+-import java.util.List;
+-
+-import net.minecraft.core.BlockPos;
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.nbt.CompoundTag;
+-import net.minecraft.network.RegistryFriendlyByteBuf;
+-import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
+-import net.minecraft.world.item.ItemStack;
+-import net.minecraft.world.level.Level;
+-
+-import appeng.api.stacks.AEKey;
+-import appeng.api.stacks.AEKeyType;
+-
+-public class SourceKey extends AEKey {
+-    public static final SourceKey KEY = new SourceKey();
+-    public static final int MAX_SOURCE = 10000;
+-
+-    private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("ars_nouveau", "source");
+-
+-    private SourceKey() {}
+-
+-    @Override
+-    public AEKeyType getType() {
+-        return SourceKeyType.TYPE;
+-    }
+-
+-    @Override
+-    public AEKey dropSecondary() {
+-        return this;
+-    }
+-
+-    @Override
+-    public CompoundTag toTag(HolderLookup.Provider registries) {
+-        return new CompoundTag();
+-    }
+-
+-    @Override
+-    public Object getPrimaryKey() {
+-        return this;
+-    }
+-
+-    @Override
+-    public ResourceLocation getId() {
+-        return ID;
+-    }
+-
+-    @Override
+-    protected Component computeDisplayName() {
+-        return SourceKeyType.SOURCE;
+-    }
+-
+-    @Override
+-    public void writeToPacket(RegistryFriendlyByteBuf data) {}
+-
+-    @Override
+-    public void addDrops(long amount, List<ItemStack> drops, Level level, BlockPos pos) {
+-        // Source is voided
+-    }
+-
+-    @Override
+-    public boolean hasComponents() {
+-        return false;
+-    }
+-}
++package gripe._90.arseng.me.key;
++
++import java.util.List;
++
++import net.minecraft.core.BlockPos;
++import net.minecraft.network.RegistryFriendlyByteBuf;
++import net.minecraft.network.chat.Component;
++import net.minecraft.resources.Identifier;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.level.storage.ValueOutput;
++
++import appeng.api.stacks.AEKey;
++import appeng.api.stacks.AEKeyType;
++
++public class SourceKey extends AEKey {
++    public static final SourceKey KEY = new SourceKey();
++    public static final int MAX_SOURCE = 10000;
++
++    private static final Identifier ID = Identifier.fromNamespaceAndPath("ars_nouveau", "source");
++
++    private SourceKey() {}
++
++    @Override
++    public AEKeyType getType() {
++        return SourceKeyType.TYPE;
++    }
++
++    @Override
++    public AEKey dropSecondary() {
++        return this;
++    }
++
++    @Override
++    public void toTag(ValueOutput data) {}
++
++    @Override
++    public Object getPrimaryKey() {
++        return this;
++    }
++
++    @Override
++    public Identifier getId() {
++        return ID;
++    }
++
++    @Override
++    protected Component computeDisplayName() {
++        return SourceKeyType.SOURCE;
++    }
++
++    @Override
++    public void writeToPacket(RegistryFriendlyByteBuf data) {}
++
++    @Override
++    public void addDrops(long amount, List<ItemStack> drops, Level level, BlockPos pos) {
++        // Source is voided
++    }
++
++    @Override
++    public boolean hasComponents() {
++        return false;
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/me/misc/GenericStackSourceStorage.java b/src/main/java/gripe/_90/arseng/me/misc/GenericStackSourceStorage.java
+index 0cf0c63..e446acd 100644
+--- a/src/main/java/gripe/_90/arseng/me/misc/GenericStackSourceStorage.java
++++ b/src/main/java/gripe/_90/arseng/me/misc/GenericStackSourceStorage.java
+@@ -1,112 +1,112 @@
+-package gripe._90.arseng.me.misc;
+-
+-import com.google.common.primitives.Ints;
+-import com.hollingsworth.arsnouveau.api.source.ISourceCap;
+-import com.hollingsworth.arsnouveau.setup.registry.CapabilityRegistry;
+-
+-import net.minecraft.core.registries.BuiltInRegistries;
+-import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+-
+-import appeng.api.AECapabilities;
+-import appeng.api.behaviors.GenericInternalInventory;
+-import appeng.api.config.Actionable;
+-
+-import gripe._90.arseng.me.key.SourceKey;
+-
+-@SuppressWarnings("UnstableApiUsage")
+-public record GenericStackSourceStorage(GenericInternalInventory inv) implements ISourceCap {
+-    public static void registerCapability(RegisterCapabilitiesEvent event) {
+-        for (var block : BuiltInRegistries.BLOCK) {
+-            if (event.isBlockRegistered(AECapabilities.GENERIC_INTERNAL_INV, block)) {
+-                event.registerBlock(
+-                        CapabilityRegistry.SOURCE_CAPABILITY,
+-                        (level, pos, state, be, context) -> {
+-                            var genericInv =
+-                                    level.getCapability(AECapabilities.GENERIC_INTERNAL_INV, pos, state, be, context);
+-                            return genericInv != null ? new GenericStackSourceStorage(genericInv) : null;
+-                        },
+-                        block);
+-            }
+-        }
+-    }
+-
+-    @Override
+-    public int getMaxExtract() {
+-        return Integer.MAX_VALUE;
+-    }
+-
+-    @Override
+-    public int getMaxReceive() {
+-        return Integer.MAX_VALUE;
+-    }
+-
+-    @Override
+-    public boolean canAcceptSource(int source) {
+-        return insert(1, Actionable.SIMULATE) > 0;
+-    }
+-
+-    @Override
+-    public boolean canProvideSource(int source) {
+-        return extract(1, Actionable.SIMULATE) > 0;
+-    }
+-
+-    @Override
+-    public int getSource() {
+-        return extract(Integer.MAX_VALUE, Actionable.SIMULATE);
+-    }
+-
+-    @Override
+-    public int getSourceCapacity() {
+-        var slots = 0;
+-
+-        for (var i = 0; i < inv.size(); i++) {
+-            var key = inv.getKey(i);
+-
+-            if (key == null || key == SourceKey.KEY) {
+-                slots += 1;
+-            }
+-        }
+-
+-        return Ints.saturatedCast(slots * inv.getMaxAmount(SourceKey.KEY));
+-    }
+-
+-    @Override
+-    public int receiveSource(int source, boolean simulate) {
+-        return insert(source, Actionable.ofSimulate(simulate));
+-    }
+-
+-    @Override
+-    public int extractSource(int source, boolean simulate) {
+-        return extract(source, Actionable.ofSimulate(simulate));
+-    }
+-
+-    private int insert(int amount, Actionable mode) {
+-        var inserted = 0L;
+-
+-        for (var i = 0; i < inv.size() && inserted < amount; ++i) {
+-            inserted += inv.insert(i, SourceKey.KEY, amount - inserted, mode);
+-        }
+-
+-        return inserted > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) inserted;
+-    }
+-
+-    private int extract(int amount, Actionable mode) {
+-        var extracted = 0L;
+-
+-        for (var i = 0; i < inv.size() && extracted < amount; ++i) {
+-            extracted += inv.extract(i, SourceKey.KEY, amount - extracted, mode);
+-        }
+-
+-        return extracted > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) extracted;
+-    }
+-
+-    @Override
+-    public void setMaxSource(int max) {
+-        throw new UnsupportedOperationException();
+-    }
+-
+-    @Override
+-    public void setSource(int source) {
+-        throw new UnsupportedOperationException();
+-    }
+-}
++package gripe._90.arseng.me.misc;
++
++import com.google.common.primitives.Ints;
++import com.hollingsworth.arsnouveau.api.source.ISourceCap;
++import com.hollingsworth.arsnouveau.setup.registry.CapabilityRegistry;
++
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
++
++import appeng.api.AECapabilities;
++import appeng.api.behaviors.GenericInternalInventory;
++import appeng.api.config.Actionable;
++
++import gripe._90.arseng.me.key.SourceKey;
++
++@SuppressWarnings("UnstableApiUsage")
++public record GenericStackSourceStorage(GenericInternalInventory inv) implements ISourceCap {
++    public static void registerCapability(RegisterCapabilitiesEvent event) {
++        for (var block : BuiltInRegistries.BLOCK) {
++            if (event.isBlockRegistered(AECapabilities.GENERIC_INTERNAL_INV, block)) {
++                event.registerBlock(
++                        CapabilityRegistry.SOURCE_CAPABILITY,
++                        (level, pos, state, be, context) -> {
++                            var genericInv =
++                                    level.getCapability(AECapabilities.GENERIC_INTERNAL_INV, pos, state, be, context);
++                            return genericInv != null ? new GenericStackSourceStorage(genericInv) : null;
++                        },
++                        block);
++            }
++        }
++    }
++
++    @Override
++    public int getMaxExtract() {
++        return Integer.MAX_VALUE;
++    }
++
++    @Override
++    public int getMaxReceive() {
++        return Integer.MAX_VALUE;
++    }
++
++    @Override
++    public boolean canAcceptSource(int source) {
++        return insert(1, Actionable.SIMULATE) > 0;
++    }
++
++    @Override
++    public boolean canProvideSource(int source) {
++        return extract(1, Actionable.SIMULATE) > 0;
++    }
++
++    @Override
++    public int getSource() {
++        return extract(Integer.MAX_VALUE, Actionable.SIMULATE);
++    }
++
++    @Override
++    public int getSourceCapacity() {
++        var slots = 0;
++
++        for (var i = 0; i < inv.size(); i++) {
++            var key = inv.getKey(i);
++
++            if (key == null || key == SourceKey.KEY) {
++                slots += 1;
++            }
++        }
++
++        return Ints.saturatedCast(slots * inv.getMaxAmount(SourceKey.KEY));
++    }
++
++    @Override
++    public int receiveSource(int source, boolean simulate) {
++        return insert(source, simulate ? Actionable.SIMULATE : Actionable.MODULATE);
++    }
++
++    @Override
++    public int extractSource(int source, boolean simulate) {
++        return extract(source, simulate ? Actionable.SIMULATE : Actionable.MODULATE);
++    }
++
++    private int insert(int amount, Actionable mode) {
++        var inserted = 0L;
++
++        for (var i = 0; i < inv.size() && inserted < amount; ++i) {
++            inserted += inv.insert(i, SourceKey.KEY, amount - inserted, mode);
++        }
++
++        return inserted > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) inserted;
++    }
++
++    private int extract(int amount, Actionable mode) {
++        var extracted = 0L;
++
++        for (var i = 0; i < inv.size() && extracted < amount; ++i) {
++            extracted += inv.extract(i, SourceKey.KEY, amount - extracted, mode);
++        }
++
++        return extracted > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) extracted;
++    }
++
++    @Override
++    public void setMaxSource(int max) {
++        throw new UnsupportedOperationException();
++    }
++
++    @Override
++    public void setSource(int source) {
++        throw new UnsupportedOperationException();
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/me/misc/SourceEnergyAdaptor.java b/src/main/java/gripe/_90/arseng/me/misc/SourceEnergyAdaptor.java
+index dbe2f36..db148ad 100644
+--- a/src/main/java/gripe/_90/arseng/me/misc/SourceEnergyAdaptor.java
++++ b/src/main/java/gripe/_90/arseng/me/misc/SourceEnergyAdaptor.java
+@@ -1,68 +1,68 @@
+-package gripe._90.arseng.me.misc;
+-
+-import com.google.common.primitives.Ints;
+-import com.hollingsworth.arsnouveau.api.source.ISourceCap;
+-
+-import appeng.api.config.Actionable;
+-import appeng.api.config.PowerUnit;
+-import appeng.api.networking.security.IActionHost;
+-import appeng.blockentity.powersink.IExternalPowerSink;
+-
+-import gripe._90.arseng.definition.ArsEngConfig;
+-
+-public record SourceEnergyAdaptor(IExternalPowerSink sink, IActionHost host) implements ISourceCap {
+-    private static final double AE_PER_SOURCE = ArsEngConfig.AE_PER_SOURCE.get();
+-
+-    @Override
+-    public int getMaxReceive() {
+-        return getSourceCapacity();
+-    }
+-
+-    @Override
+-    public int getMaxExtract() {
+-        return 0;
+-    }
+-
+-    @Override
+-    public boolean canAcceptSource(int source) {
+-        return receiveSource(source, true) > 0;
+-    }
+-
+-    @Override
+-    public boolean canProvideSource(int source) {
+-        return false;
+-    }
+-
+-    @Override
+-    public int getSource() {
+-        return Ints.saturatedCast(getSourceCapacity()
+-                - Math.round(sink.getExternalPowerDemand(PowerUnit.AE, getSourceCapacity()) / AE_PER_SOURCE));
+-    }
+-
+-    @Override
+-    public int getSourceCapacity() {
+-        var grid = host.getActionableNode();
+-        return grid != null ? (int) (grid.getGrid().getEnergyService().getMaxStoredPower() / AE_PER_SOURCE) : 0;
+-    }
+-
+-    @Override
+-    public int receiveSource(int source, boolean simulate) {
+-        sink.injectExternalPower(PowerUnit.AE, source * AE_PER_SOURCE, Actionable.ofSimulate(simulate));
+-        return Math.min(source, getSourceCapacity() - getSource());
+-    }
+-
+-    @Override
+-    public int extractSource(int source, boolean simulate) {
+-        return 0;
+-    }
+-
+-    @Override
+-    public void setMaxSource(int max) {
+-        throw new UnsupportedOperationException();
+-    }
+-
+-    @Override
+-    public void setSource(int source) {
+-        throw new UnsupportedOperationException();
+-    }
+-}
++package gripe._90.arseng.me.misc;
++
++import com.google.common.primitives.Ints;
++import com.hollingsworth.arsnouveau.api.source.ISourceCap;
++
++import appeng.api.config.Actionable;
++import appeng.api.config.PowerUnit;
++import appeng.api.networking.security.IActionHost;
++import appeng.blockentity.powersink.IExternalPowerSink;
++
++import gripe._90.arseng.definition.ArsEngConfig;
++
++public record SourceEnergyAdaptor(IExternalPowerSink sink, IActionHost host) implements ISourceCap {
++    private static final double AE_PER_SOURCE = ArsEngConfig.AE_PER_SOURCE.get();
++
++    @Override
++    public int getMaxReceive() {
++        return getSourceCapacity();
++    }
++
++    @Override
++    public int getMaxExtract() {
++        return 0;
++    }
++
++    @Override
++    public boolean canAcceptSource(int source) {
++        return receiveSource(source, true) > 0;
++    }
++
++    @Override
++    public boolean canProvideSource(int source) {
++        return false;
++    }
++
++    @Override
++    public int getSource() {
++        return Ints.saturatedCast(getSourceCapacity()
++                - Math.round(sink.getExternalPowerDemand(PowerUnit.AE, getSourceCapacity()) / AE_PER_SOURCE));
++    }
++
++    @Override
++    public int getSourceCapacity() {
++        var grid = host.getActionableNode();
++        return grid != null ? (int) (grid.getGrid().getEnergyService().getMaxStoredPower() / AE_PER_SOURCE) : 0;
++    }
++
++    @Override
++    public int receiveSource(int source, boolean simulate) {
++        sink.injectExternalPower(PowerUnit.AE, source * AE_PER_SOURCE, simulate ? Actionable.SIMULATE : Actionable.MODULATE);
++        return Math.min(source, getSourceCapacity() - getSource());
++    }
++
++    @Override
++    public int extractSource(int source, boolean simulate) {
++        return 0;
++    }
++
++    @Override
++    public void setMaxSource(int max) {
++        throw new UnsupportedOperationException();
++    }
++
++    @Override
++    public void setSource(int source) {
++        throw new UnsupportedOperationException();
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/me/strategy/SourceContainerItemStrategy.java b/src/main/java/gripe/_90/arseng/me/strategy/SourceContainerItemStrategy.java
+index b84a1eb..aa905e5 100644
+--- a/src/main/java/gripe/_90/arseng/me/strategy/SourceContainerItemStrategy.java
++++ b/src/main/java/gripe/_90/arseng/me/strategy/SourceContainerItemStrategy.java
+@@ -1,155 +1,156 @@
+-package gripe._90.arseng.me.strategy;
+-
+-import org.jetbrains.annotations.Nullable;
+-
+-import com.google.common.base.Preconditions;
+-import com.hollingsworth.arsnouveau.common.block.CreativeSourceJar;
+-import com.hollingsworth.arsnouveau.common.block.SourceJar;
+-import com.hollingsworth.arsnouveau.common.items.data.BlockFillContents;
+-import com.hollingsworth.arsnouveau.setup.registry.DataComponentRegistry;
+-
+-import net.minecraft.world.entity.player.Player;
+-import net.minecraft.world.inventory.AbstractContainerMenu;
+-import net.minecraft.world.item.BlockItem;
+-import net.minecraft.world.item.ItemStack;
+-
+-import appeng.api.behaviors.ContainerItemStrategy;
+-import appeng.api.config.Actionable;
+-import appeng.api.stacks.GenericStack;
+-
+-import gripe._90.arseng.me.key.SourceKey;
+-
+-@SuppressWarnings("UnstableApiUsage")
+-public class SourceContainerItemStrategy
+-        implements ContainerItemStrategy<SourceKey, SourceContainerItemStrategy.Context> {
+-
+-    public static final SourceContainerItemStrategy INSTANCE = new SourceContainerItemStrategy();
+-
+-    private SourceContainerItemStrategy() {}
+-
+-    private boolean isSourceJar(ItemStack stack) {
+-        return stack != null
+-                && stack.getItem() instanceof BlockItem blockItem
+-                && blockItem.getBlock() instanceof SourceJar;
+-    }
+-
+-    private boolean isCreativeSourceJar(ItemStack stack) {
+-        return isSourceJar(stack) && ((BlockItem) stack.getItem()).getBlock() instanceof CreativeSourceJar;
+-    }
+-
+-    private int getSource(ItemStack sourceJar) {
+-        Preconditions.checkArgument(isSourceJar(sourceJar));
+-        return isCreativeSourceJar(sourceJar) ? SourceKey.MAX_SOURCE : BlockFillContents.get(sourceJar);
+-    }
+-
+-    private void changeSource(int amount, ItemStack sourceJar) {
+-        Preconditions.checkArgument(isSourceJar(sourceJar));
+-
+-        if (isCreativeSourceJar(sourceJar)) {
+-            return;
+-        }
+-
+-        sourceJar.set(
+-                DataComponentRegistry.BLOCK_FILL_CONTENTS,
+-                new BlockFillContents(Math.min(SourceKey.MAX_SOURCE, Math.max(getSource(sourceJar) + amount, 0))));
+-    }
+-
+-    @Nullable
+-    @Override
+-    public GenericStack getContainedStack(ItemStack stack) {
+-        return isSourceJar(stack) ? new GenericStack(SourceKey.KEY, getSource(stack)) : null;
+-    }
+-
+-    @Nullable
+-    @Override
+-    public Context findCarriedContext(Player player, AbstractContainerMenu menu) {
+-        var carried = menu.getCarried();
+-        return isSourceJar(carried) ? new CarriedContext(player, menu) : null;
+-    }
+-
+-    @Nullable
+-    @Override
+-    public Context findPlayerSlotContext(Player player, int slot) {
+-        var carried = player.getInventory().getItem(slot);
+-        return isSourceJar(carried) ? new PlayerInvContext(player, slot) : null;
+-    }
+-
+-    @Override
+-    public long extract(Context context, SourceKey what, long amount, Actionable mode) {
+-        var stackCopy = context.getStack().copy();
+-        stackCopy.setCount(1);
+-
+-        var extracted = (int) Math.min(amount, getSource(stackCopy));
+-
+-        if (extracted > 0 && mode == Actionable.MODULATE) {
+-            changeSource(-extracted, stackCopy);
+-            // remove emptied item from stack
+-            context.getStack().shrink(1);
+-            // add new emptied jar to context
+-            context.addOverflow(stackCopy);
+-        }
+-
+-        return extracted;
+-    }
+-
+-    @Override
+-    public long insert(Context context, SourceKey what, long amount, Actionable mode) {
+-        var stackCopy = context.getStack().copy();
+-        stackCopy.setCount(1);
+-        var inserted = (int) Math.min(amount, SourceKey.MAX_SOURCE - getSource(stackCopy));
+-
+-        if (inserted > 0 && mode == Actionable.MODULATE) {
+-            changeSource(inserted, stackCopy);
+-            // remove filled item from stack
+-            context.getStack().shrink(1);
+-            // add new filled jar to context
+-            context.addOverflow(stackCopy);
+-        }
+-
+-        return inserted;
+-    }
+-
+-    @Override
+-    public void playFillSound(Player player, SourceKey what) {}
+-
+-    @Override
+-    public void playEmptySound(Player player, SourceKey what) {}
+-
+-    @Nullable
+-    @Override
+-    public GenericStack getExtractableContent(Context context) {
+-        return getContainedStack(context.getStack());
+-    }
+-
+-    public interface Context {
+-        ItemStack getStack();
+-
+-        void addOverflow(ItemStack stack);
+-    }
+-
+-    private record CarriedContext(Player player, AbstractContainerMenu menu) implements Context {
+-        @Override
+-        public ItemStack getStack() {
+-            return menu.getCarried();
+-        }
+-
+-        public void addOverflow(ItemStack stack) {
+-            if (menu.getCarried().isEmpty()) {
+-                menu.setCarried(stack);
+-            } else {
+-                player.getInventory().placeItemBackInInventory(stack);
+-            }
+-        }
+-    }
+-
+-    private record PlayerInvContext(Player player, int slot) implements Context {
+-        @Override
+-        public ItemStack getStack() {
+-            return player.getInventory().getItem(slot);
+-        }
+-
+-        public void addOverflow(ItemStack stack) {
+-            player.getInventory().placeItemBackInInventory(stack);
+-        }
+-    }
+-}
++package gripe._90.arseng.me.strategy;
++
++import org.jetbrains.annotations.Nullable;
++
++import com.google.common.base.Preconditions;
++import com.hollingsworth.arsnouveau.common.block.CreativeSourceJar;
++import com.hollingsworth.arsnouveau.common.block.SourceJar;
++import com.hollingsworth.arsnouveau.common.items.data.BlockFillContents;
++import com.hollingsworth.arsnouveau.setup.registry.DataComponentRegistry;
++
++import net.minecraft.util.Prediction;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.inventory.AbstractContainerMenu;
++import net.minecraft.world.item.BlockItem;
++import net.minecraft.world.item.ItemStack;
++
++import appeng.api.behaviors.ContainerItemStrategy;
++import appeng.api.config.Actionable;
++import appeng.api.stacks.GenericStack;
++
++import gripe._90.arseng.me.key.SourceKey;
++
++@SuppressWarnings("UnstableApiUsage")
++public class SourceContainerItemStrategy
++        implements ContainerItemStrategy<SourceKey, SourceContainerItemStrategy.Context> {
++
++    public static final SourceContainerItemStrategy INSTANCE = new SourceContainerItemStrategy();
++
++    private SourceContainerItemStrategy() {}
++
++    private boolean isSourceJar(ItemStack stack) {
++        return stack != null
++                && stack.getItem() instanceof BlockItem blockItem
++                && blockItem.getBlock() instanceof SourceJar;
++    }
++
++    private boolean isCreativeSourceJar(ItemStack stack) {
++        return isSourceJar(stack) && ((BlockItem) stack.getItem()).getBlock() instanceof CreativeSourceJar;
++    }
++
++    private int getSource(ItemStack sourceJar) {
++        Preconditions.checkArgument(isSourceJar(sourceJar));
++        return isCreativeSourceJar(sourceJar) ? SourceKey.MAX_SOURCE : BlockFillContents.get(sourceJar);
++    }
++
++    private void changeSource(int amount, ItemStack sourceJar) {
++        Preconditions.checkArgument(isSourceJar(sourceJar));
++
++        if (isCreativeSourceJar(sourceJar)) {
++            return;
++        }
++
++        sourceJar.set(
++                DataComponentRegistry.BLOCK_FILL_CONTENTS,
++                new BlockFillContents(Math.min(SourceKey.MAX_SOURCE, Math.max(getSource(sourceJar) + amount, 0))));
++    }
++
++    @Nullable
++    @Override
++    public GenericStack getContainedStack(ItemStack stack) {
++        return isSourceJar(stack) ? new GenericStack(SourceKey.KEY, getSource(stack)) : null;
++    }
++
++    @Nullable
++    @Override
++    public Context findCarriedContext(Player player, AbstractContainerMenu menu) {
++        var carried = menu.getCarried();
++        return isSourceJar(carried) ? new CarriedContext(player, menu) : null;
++    }
++
++    @Nullable
++    @Override
++    public Context findPlayerSlotContext(Player player, int slot) {
++        var carried = player.getInventory().getItem(slot);
++        return isSourceJar(carried) ? new PlayerInvContext(player, slot) : null;
++    }
++
++    @Override
++    public long extract(Context context, SourceKey what, long amount, Actionable mode) {
++        var stackCopy = context.getStack().copy();
++        stackCopy.setCount(1);
++
++        var extracted = (int) Math.min(amount, getSource(stackCopy));
++
++        if (extracted > 0 && mode == Actionable.MODULATE) {
++            changeSource(-extracted, stackCopy);
++            // remove emptied item from stack
++            context.getStack().shrink(1);
++            // add new emptied jar to context
++            context.addOverflow(stackCopy);
++        }
++
++        return extracted;
++    }
++
++    @Override
++    public long insert(Context context, SourceKey what, long amount, Actionable mode) {
++        var stackCopy = context.getStack().copy();
++        stackCopy.setCount(1);
++        var inserted = (int) Math.min(amount, SourceKey.MAX_SOURCE - getSource(stackCopy));
++
++        if (inserted > 0 && mode == Actionable.MODULATE) {
++            changeSource(inserted, stackCopy);
++            // remove filled item from stack
++            context.getStack().shrink(1);
++            // add new filled jar to context
++            context.addOverflow(stackCopy);
++        }
++
++        return inserted;
++    }
++
++    @Override
++    public void playFillSound(Player player, SourceKey what) {}
++
++    @Override
++    public void playEmptySound(Player player, SourceKey what) {}
++
++    @Nullable
++    @Override
++    public GenericStack getExtractableContent(Context context) {
++        return getContainedStack(context.getStack());
++    }
++
++    public interface Context {
++        ItemStack getStack();
++
++        void addOverflow(ItemStack stack);
++    }
++
++    private record CarriedContext(Player player, AbstractContainerMenu menu) implements Context {
++        @Override
++        public ItemStack getStack() {
++            return menu.getCarried();
++        }
++
++        public void addOverflow(ItemStack stack) {
++            if (menu.getCarried().isEmpty()) {
++                menu.setCarried(stack);
++            } else {
++                player.getInventory().placeItemBackInInventory(stack, Prediction.SERVER_ONLY);
++            }
++        }
++    }
++
++    private record PlayerInvContext(Player player, int slot) implements Context {
++        @Override
++        public ItemStack getStack() {
++            return player.getInventory().getItem(slot);
++        }
++
++        public void addOverflow(ItemStack stack) {
++            player.getInventory().placeItemBackInInventory(stack, Prediction.SERVER_ONLY);
++        }
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/part/SourceConverterPart.java b/src/main/java/gripe/_90/arseng/part/SourceConverterPart.java
+index 11fe082..cdf97fd 100644
+--- a/src/main/java/gripe/_90/arseng/part/SourceConverterPart.java
++++ b/src/main/java/gripe/_90/arseng/part/SourceConverterPart.java
+@@ -1,103 +1,91 @@
+-package gripe._90.arseng.part;
+-
+-import com.hollingsworth.arsnouveau.setup.registry.CapabilityRegistry;
+-
+-import appeng.api.config.AccessRestriction;
+-import appeng.api.config.Actionable;
+-import appeng.api.config.PowerMultiplier;
+-import appeng.api.config.PowerUnit;
+-import appeng.api.parts.IPartCollisionHelper;
+-import appeng.api.parts.IPartItem;
+-import appeng.api.parts.IPartModel;
+-import appeng.api.parts.RegisterPartCapabilitiesEvent;
+-import appeng.api.util.AECableType;
+-import appeng.blockentity.powersink.IExternalPowerSink;
+-import appeng.items.parts.PartModels;
+-import appeng.parts.AEBasePart;
+-import appeng.parts.PartModel;
+-
+-import gripe._90.arseng.ArsEnergistique;
+-import gripe._90.arseng.me.misc.SourceEnergyAdaptor;
+-
+-public class SourceConverterPart extends AEBasePart implements IExternalPowerSink {
+-    @PartModels
+-    private static final IPartModel MODEL = new PartModel(ArsEnergistique.makeId("part/source_acceptor"));
+-
+-    private final SourceEnergyAdaptor adaptor = new SourceEnergyAdaptor(this, this);
+-
+-    public SourceConverterPart(IPartItem<?> partItem) {
+-        super(partItem);
+-        getMainNode().setIdlePowerUsage(0);
+-    }
+-
+-    public static void registerCapability(RegisterPartCapabilitiesEvent event) {
+-        event.register(CapabilityRegistry.SOURCE_CAPABILITY, (part, ctx) -> part.adaptor, SourceConverterPart.class);
+-    }
+-
+-    @Override
+-    public IPartModel getStaticModels() {
+-        return MODEL;
+-    }
+-
+-    @Override
+-    public float getCableConnectionLength(AECableType cable) {
+-        return 2;
+-    }
+-
+-    @Override
+-    public void getBoxes(IPartCollisionHelper bch) {
+-        bch.addBox(2, 2, 14, 14, 14, 16);
+-        bch.addBox(4, 4, 12, 12, 12, 14);
+-    }
+-
+-    @Override
+-    public final double getExternalPowerDemand(PowerUnit externalUnit, double maxPowerRequired) {
+-        var demand = getFunnelPowerDemand(externalUnit.convertTo(PowerUnit.AE, maxPowerRequired));
+-        return PowerUnit.AE.convertTo(externalUnit, Math.max(0.0, demand));
+-    }
+-
+-    protected double getFunnelPowerDemand(double maxRequired) {
+-        var grid = getMainNode().getGrid();
+-        return grid != null ? grid.getEnergyService().getEnergyDemand(maxRequired) : 0;
+-    }
+-
+-    @Override
+-    public final double injectExternalPower(PowerUnit input, double amt, Actionable mode) {
+-        return PowerUnit.AE.convertTo(input, funnelPowerIntoStorage(input.convertTo(PowerUnit.AE, amt), mode));
+-    }
+-
+-    protected double funnelPowerIntoStorage(double power, Actionable mode) {
+-        var grid = getMainNode().getGrid();
+-        return grid != null ? grid.getEnergyService().injectPower(power, mode) : power;
+-    }
+-
+-    @Override
+-    public final double injectAEPower(double amt, Actionable mode) {
+-        return amt;
+-    }
+-
+-    @Override
+-    public final double getAEMaxPower() {
+-        return 0;
+-    }
+-
+-    @Override
+-    public final double getAECurrentPower() {
+-        return 0;
+-    }
+-
+-    @Override
+-    public final boolean isAEPublicPowerStorage() {
+-        return false;
+-    }
+-
+-    @Override
+-    public final AccessRestriction getPowerFlow() {
+-        return AccessRestriction.READ_WRITE;
+-    }
+-
+-    @Override
+-    public final double extractAEPower(double amt, Actionable mode, PowerMultiplier multiplier) {
+-        return 0;
+-    }
+-}
++package gripe._90.arseng.part;
++
++import com.hollingsworth.arsnouveau.setup.registry.CapabilityRegistry;
++
++import appeng.api.config.AccessRestriction;
++import appeng.api.config.Actionable;
++import appeng.api.config.PowerMultiplier;
++import appeng.api.config.PowerUnit;
++import appeng.api.parts.IPartCollisionHelper;
++import appeng.api.parts.IPartItem;
++import appeng.api.parts.RegisterPartCapabilitiesEvent;
++import appeng.api.util.AECableType;
++import appeng.blockentity.powersink.IExternalPowerSink;
++import appeng.parts.AEBasePart;
++
++import gripe._90.arseng.me.misc.SourceEnergyAdaptor;
++
++public class SourceConverterPart extends AEBasePart implements IExternalPowerSink {
++    private final SourceEnergyAdaptor adaptor = new SourceEnergyAdaptor(this, this);
++
++    public SourceConverterPart(IPartItem<?> partItem) {
++        super(partItem);
++        getMainNode().setIdlePowerUsage(0);
++    }
++
++    public static void registerCapability(RegisterPartCapabilitiesEvent event) {
++        event.register(CapabilityRegistry.SOURCE_CAPABILITY, (part, ctx) -> part.adaptor, SourceConverterPart.class);
++    }
++
++    @Override
++    public float getCableConnectionLength(AECableType cable) {
++        return 2;
++    }
++
++    @Override
++    public void getBoxes(IPartCollisionHelper bch) {
++        bch.addBox(2, 2, 14, 14, 14, 16);
++        bch.addBox(4, 4, 12, 12, 12, 14);
++    }
++
++    @Override
++    public final double getExternalPowerDemand(PowerUnit externalUnit, double maxPowerRequired) {
++        var demand = getFunnelPowerDemand(externalUnit.convertTo(PowerUnit.AE, maxPowerRequired));
++        return PowerUnit.AE.convertTo(externalUnit, Math.max(0.0, demand));
++    }
++
++    protected double getFunnelPowerDemand(double maxRequired) {
++        var grid = getMainNode().getGrid();
++        return grid != null ? grid.getEnergyService().getEnergyDemand(maxRequired) : 0;
++    }
++
++    @Override
++    public final double injectExternalPower(PowerUnit input, double amt, Actionable mode) {
++        return PowerUnit.AE.convertTo(input, funnelPowerIntoStorage(input.convertTo(PowerUnit.AE, amt), mode));
++    }
++
++    protected double funnelPowerIntoStorage(double power, Actionable mode) {
++        var grid = getMainNode().getGrid();
++        return grid != null ? grid.getEnergyService().injectPower(power, mode) : power;
++    }
++
++    @Override
++    public final double injectAEPower(double amt, Actionable mode) {
++        return amt;
++    }
++
++    @Override
++    public final double getAEMaxPower() {
++        return 0;
++    }
++
++    @Override
++    public final double getAECurrentPower() {
++        return 0;
++    }
++
++    @Override
++    public final boolean isAEPublicPowerStorage() {
++        return false;
++    }
++
++    @Override
++    public final AccessRestriction getPowerFlow() {
++        return AccessRestriction.READ_WRITE;
++    }
++
++    @Override
++    public final double extractAEPower(double amt, Actionable mode, PowerMultiplier multiplier) {
++        return 0;
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/part/SourceP2PTunnelPart.java b/src/main/java/gripe/_90/arseng/part/SourceP2PTunnelPart.java
+index c236c86..42651fd 100644
+--- a/src/main/java/gripe/_90/arseng/part/SourceP2PTunnelPart.java
++++ b/src/main/java/gripe/_90/arseng/part/SourceP2PTunnelPart.java
+@@ -1,308 +1,291 @@
+-package gripe._90.arseng.part;
+-
+-import java.util.List;
+-import java.util.concurrent.atomic.AtomicInteger;
+-
+-import com.hollingsworth.arsnouveau.api.source.ISourceCap;
+-import com.hollingsworth.arsnouveau.setup.registry.CapabilityRegistry;
+-
+-import net.minecraft.core.HolderLookup;
+-import net.minecraft.nbt.CompoundTag;
+-
+-import appeng.api.parts.IPartItem;
+-import appeng.api.parts.IPartModel;
+-import appeng.items.parts.PartModels;
+-import appeng.parts.p2p.CapabilityP2PTunnelPart;
+-import appeng.parts.p2p.P2PModels;
+-
+-import gripe._90.arseng.ArsEnergistique;
+-import gripe._90.arseng.definition.ArsEngConfig;
+-import gripe._90.arseng.me.key.SourceKeyType;
+-
+-public class SourceP2PTunnelPart extends CapabilityP2PTunnelPart<SourceP2PTunnelPart, ISourceCap> {
+-    private static final P2PModels MODELS = new P2PModels(ArsEnergistique.makeId("part/source_p2p_tunnel"));
+-
+-    private static final EmptyHandler EMPTY_HANDLER = new EmptyHandler();
+-
+-    public SourceP2PTunnelPart(IPartItem<?> partItem) {
+-        super(partItem, CapabilityRegistry.SOURCE_CAPABILITY);
+-        inputHandler = new InputHandler();
+-        outputHandler = new OutputHandler();
+-        emptyHandler = EMPTY_HANDLER;
+-    }
+-
+-    @SuppressWarnings("unused")
+-    @PartModels
+-    public static List<IPartModel> getModels() {
+-        return MODELS.getModels();
+-    }
+-
+-    @Override
+-    public IPartModel getStaticModels() {
+-        return MODELS.getModel(isPowered(), isActive());
+-    }
+-
+-    private OutputHandler getOutputHandler() {
+-        return (OutputHandler) outputHandler;
+-    }
+-
+-    @Override
+-    public void writeToNBT(CompoundTag data, HolderLookup.Provider registries) {
+-        super.writeToNBT(data, registries);
+-        data.putInt("source", getOutputHandler().bufferSource);
+-    }
+-
+-    @Override
+-    public void readFromNBT(CompoundTag data, HolderLookup.Provider registries) {
+-        super.readFromNBT(data, registries);
+-        getOutputHandler().bufferSource = data.getInt("source");
+-    }
+-
+-    private class InputHandler implements ISourceCap {
+-        @Override
+-        public int getMaxReceive() {
+-            return getSourceCapacity();
+-        }
+-
+-        @Override
+-        public int getMaxExtract() {
+-            return 0;
+-        }
+-
+-        @Override
+-        public boolean canAcceptSource(int source) {
+-            for (var output : getOutputs()) {
+-                if (output.getOutputHandler().canAcceptLocalSource(source)) {
+-                    return true;
+-                }
+-            }
+-
+-            return false;
+-        }
+-
+-        @Override
+-        public boolean canProvideSource(int source) {
+-            return false;
+-        }
+-
+-        @Override
+-        public int getSource() {
+-            return getOutputStream()
+-                    .map(part -> part.getOutputHandler().getLocalSource())
+-                    .reduce(0, Integer::sum);
+-        }
+-
+-        @Override
+-        public int getSourceCapacity() {
+-            return getOutputStream()
+-                    .map(part -> part.getOutputHandler().getLocalMaxSource())
+-                    .reduce(0, Integer::sum);
+-        }
+-
+-        @Override
+-        public void setMaxSource(int max) {
+-            throw new UnsupportedOperationException();
+-        }
+-
+-        @Override
+-        public void setSource(int source) {
+-            throw new UnsupportedOperationException();
+-        }
+-
+-        @Override
+-        public int receiveSource(int source, boolean simulate) {
+-            var outputs = getOutputStream()
+-                    .filter(part -> part.getOutputHandler().canAcceptLocalSource(source))
+-                    .toList();
+-
+-            if (outputs.isEmpty()) {
+-                return 0;
+-            }
+-
+-            if (!simulate) {
+-                deductTransportCost(source, SourceKeyType.TYPE);
+-            }
+-
+-            var forEach = source / outputs.size();
+-            var spill = new AtomicInteger(source % outputs.size());
+-            var total = new AtomicInteger(0);
+-
+-            outputs.forEach(output -> total.addAndGet(output.getOutputHandler()
+-                    .addSourceRespectingBuffer(forEach + (spill.getAndDecrement() > 0 ? 1 : 0), simulate)));
+-
+-            return total.get();
+-        }
+-
+-        @Override
+-        public int extractSource(int source, boolean simulate) {
+-            return 0;
+-        }
+-    }
+-
+-    private class OutputHandler implements ISourceCap {
+-        private static final int MAX_BUFFER = ArsEngConfig.OUTPUT_P2P_BUFFER.get();
+-
+-        private int bufferSource = 0;
+-
+-        private boolean canAcceptLocalSource(int source) {
+-            return getLocalSource() + source < getLocalMaxSource();
+-        }
+-
+-        private int addSourceRespectingBuffer(int amount, boolean simulate) {
+-            int source = 0;
+-
+-            try (var guard = getAdjacentCapability()) {
+-                var tile = guard.get();
+-
+-                if (tile != null && !(tile instanceof EmptyHandler)) {
+-                    source += tile.receiveSource(amount, simulate);
+-                    amount = 0;
+-                }
+-            }
+-
+-            // add to buffer only if no machine to add to
+-            bufferSource += amount;
+-
+-            if (bufferSource > MAX_BUFFER) {
+-                bufferSource = MAX_BUFFER;
+-            }
+-
+-            source += bufferSource;
+-
+-            return source;
+-        }
+-
+-        private int getLocalSource() {
+-            try (var guard = getAdjacentCapability()) {
+-                return bufferSource + guard.get().getSource();
+-            }
+-        }
+-
+-        private int getLocalMaxSource() {
+-            try (var guard = getAdjacentCapability()) {
+-                return MAX_BUFFER + guard.get().getSourceCapacity();
+-            }
+-        }
+-
+-        @Override
+-        public int getMaxExtract() {
+-            try (var input = getInputCapability()) {
+-                var tile = input.get();
+-                return tile != emptyHandler ? tile.getMaxExtract() : MAX_BUFFER;
+-            }
+-        }
+-
+-        @Override
+-        public int getMaxReceive() {
+-            return 0;
+-        }
+-
+-        @Override
+-        public boolean canProvideSource(int source) {
+-            return extractSource(source, true) > 0;
+-        }
+-
+-        @Override
+-        public boolean canAcceptSource(int source) {
+-            return false;
+-        }
+-
+-        @Override
+-        public int getSource() {
+-            try (var input = getInputCapability()) {
+-                return input.get().getSource() + bufferSource;
+-            }
+-        }
+-
+-        @Override
+-        public int getSourceCapacity() {
+-            try (var input = getInputCapability()) {
+-                return input.get().getSourceCapacity() + MAX_BUFFER;
+-            }
+-        }
+-
+-        @Override
+-        public void setMaxSource(int max) {
+-            throw new UnsupportedOperationException();
+-        }
+-
+-        @Override
+-        public void setSource(int source) {
+-            throw new UnsupportedOperationException();
+-        }
+-
+-        @Override
+-        public int receiveSource(int source, boolean simulate) {
+-            return 0;
+-        }
+-
+-        @Override
+-        public int extractSource(int source, boolean simulate) {
+-            // use buffer first
+-            if (bufferSource >= source) {
+-                bufferSource -= source;
+-                return 0;
+-            } else {
+-                bufferSource = 0;
+-            }
+-
+-            try (var input = getInputCapability()) {
+-                var result = input.get().extractSource(source, simulate);
+-
+-                if (!simulate) {
+-                    deductTransportCost(result, SourceKeyType.TYPE);
+-                }
+-
+-                return result;
+-            }
+-        }
+-    }
+-
+-    private static class EmptyHandler implements ISourceCap {
+-        @Override
+-        public boolean canAcceptSource(int source) {
+-            return false;
+-        }
+-
+-        @Override
+-        public boolean canProvideSource(int source) {
+-            return false;
+-        }
+-
+-        @Override
+-        public int getMaxExtract() {
+-            return 0;
+-        }
+-
+-        @Override
+-        public int getMaxReceive() {
+-            return 0;
+-        }
+-
+-        @Override
+-        public int getSource() {
+-            return 0;
+-        }
+-
+-        @Override
+-        public int getSourceCapacity() {
+-            return 0;
+-        }
+-
+-        @Override
+-        public void setSource(int source) {}
+-
+-        @Override
+-        public void setMaxSource(int max) {}
+-
+-        @Override
+-        public int receiveSource(int source, boolean simulate) {
+-            return 0;
+-        }
+-
+-        @Override
+-        public int extractSource(int source, boolean simulate) {
+-            return 0;
+-        }
+-    }
+-}
++package gripe._90.arseng.part;
++
++import java.util.concurrent.atomic.AtomicInteger;
++
++import com.hollingsworth.arsnouveau.api.source.ISourceCap;
++import com.hollingsworth.arsnouveau.setup.registry.CapabilityRegistry;
++
++import net.minecraft.world.level.storage.ValueInput;
++import net.minecraft.world.level.storage.ValueOutput;
++
++import appeng.api.parts.IPartItem;
++import appeng.parts.p2p.CapabilityP2PTunnelPart;
++
++import gripe._90.arseng.ArsEnergistique;
++import gripe._90.arseng.definition.ArsEngConfig;
++import gripe._90.arseng.me.key.SourceKeyType;
++
++public class SourceP2PTunnelPart extends CapabilityP2PTunnelPart<SourceP2PTunnelPart, ISourceCap> {
++    private static final EmptyHandler EMPTY_HANDLER = new EmptyHandler();
++
++    public SourceP2PTunnelPart(IPartItem<?> partItem) {
++        super(partItem, CapabilityRegistry.SOURCE_CAPABILITY);
++        inputHandler = new InputHandler();
++        outputHandler = new OutputHandler();
++        emptyHandler = EMPTY_HANDLER;
++    }
++
++    private OutputHandler getOutputHandler() {
++        return (OutputHandler) outputHandler;
++    }
++
++    @Override
++    public void writeToNBT(ValueOutput data) {
++        super.writeToNBT(data);
++        data.putInt("source", getOutputHandler().bufferSource);
++    }
++
++    @Override
++    public void readFromNBT(ValueInput data) {
++        super.readFromNBT(data);
++        getOutputHandler().bufferSource = data.getIntOr("source", 0);
++    }
++
++    private class InputHandler implements ISourceCap {
++        @Override
++        public int getMaxReceive() {
++            return getSourceCapacity();
++        }
++
++        @Override
++        public int getMaxExtract() {
++            return 0;
++        }
++
++        @Override
++        public boolean canAcceptSource(int source) {
++            for (var output : getOutputs()) {
++                if (output.getOutputHandler().canAcceptLocalSource(source)) {
++                    return true;
++                }
++            }
++
++            return false;
++        }
++
++        @Override
++        public boolean canProvideSource(int source) {
++            return false;
++        }
++
++        @Override
++        public int getSource() {
++            return getOutputStream()
++                    .map(part -> part.getOutputHandler().getLocalSource())
++                    .reduce(0, Integer::sum);
++        }
++
++        @Override
++        public int getSourceCapacity() {
++            return getOutputStream()
++                    .map(part -> part.getOutputHandler().getLocalMaxSource())
++                    .reduce(0, Integer::sum);
++        }
++
++        @Override
++        public void setMaxSource(int max) {
++            throw new UnsupportedOperationException();
++        }
++
++        @Override
++        public void setSource(int source) {
++            throw new UnsupportedOperationException();
++        }
++
++        @Override
++        public int receiveSource(int source, boolean simulate) {
++            var outputs = getOutputStream()
++                    .filter(part -> part.getOutputHandler().canAcceptLocalSource(source))
++                    .toList();
++
++            if (outputs.isEmpty()) {
++                return 0;
++            }
++
++            if (!simulate) {
++                deductTransportCost(source, SourceKeyType.TYPE);
++            }
++
++            var forEach = source / outputs.size();
++            var spill = new AtomicInteger(source % outputs.size());
++            var total = new AtomicInteger(0);
++
++            outputs.forEach(output -> total.addAndGet(output.getOutputHandler()
++                    .addSourceRespectingBuffer(forEach + (spill.getAndDecrement() > 0 ? 1 : 0), simulate)));
++
++            return total.get();
++        }
++
++        @Override
++        public int extractSource(int source, boolean simulate) {
++            return 0;
++        }
++    }
++
++    private class OutputHandler implements ISourceCap {
++        private static final int MAX_BUFFER = ArsEngConfig.OUTPUT_P2P_BUFFER.get();
++
++        private int bufferSource = 0;
++
++        private boolean canAcceptLocalSource(int source) {
++            return getLocalSource() + source < getLocalMaxSource();
++        }
++
++        private int addSourceRespectingBuffer(int amount, boolean simulate) {
++            int source = 0;
++
++            try (var guard = getAdjacentCapability()) {
++                var tile = guard.get();
++
++                if (tile != null && !(tile instanceof EmptyHandler)) {
++                    source += tile.receiveSource(amount, simulate);
++                    amount = 0;
++                }
++            }
++
++            // add to buffer only if no machine to add to
++            bufferSource += amount;
++
++            if (bufferSource > MAX_BUFFER) {
++                bufferSource = MAX_BUFFER;
++            }
++
++            source += bufferSource;
++
++            return source;
++        }
++
++        private int getLocalSource() {
++            try (var guard = getAdjacentCapability()) {
++                return bufferSource + guard.get().getSource();
++            }
++        }
++
++        private int getLocalMaxSource() {
++            try (var guard = getAdjacentCapability()) {
++                return MAX_BUFFER + guard.get().getSourceCapacity();
++            }
++        }
++
++        @Override
++        public int getMaxExtract() {
++            try (var input = getInputCapability()) {
++                var tile = input.get();
++                return tile != emptyHandler ? tile.getMaxExtract() : MAX_BUFFER;
++            }
++        }
++
++        @Override
++        public int getMaxReceive() {
++            return 0;
++        }
++
++        @Override
++        public boolean canProvideSource(int source) {
++            return extractSource(source, true) > 0;
++        }
++
++        @Override
++        public boolean canAcceptSource(int source) {
++            return false;
++        }
++
++        @Override
++        public int getSource() {
++            try (var input = getInputCapability()) {
++                return input.get().getSource() + bufferSource;
++            }
++        }
++
++        @Override
++        public int getSourceCapacity() {
++            try (var input = getInputCapability()) {
++                return input.get().getSourceCapacity() + MAX_BUFFER;
++            }
++        }
++
++        @Override
++        public void setMaxSource(int max) {
++            throw new UnsupportedOperationException();
++        }
++
++        @Override
++        public void setSource(int source) {
++            throw new UnsupportedOperationException();
++        }
++
++        @Override
++        public int receiveSource(int source, boolean simulate) {
++            return 0;
++        }
++
++        @Override
++        public int extractSource(int source, boolean simulate) {
++            // use buffer first
++            if (bufferSource >= source) {
++                bufferSource -= source;
++                return 0;
++            } else {
++                bufferSource = 0;
++            }
++
++            try (var input = getInputCapability()) {
++                var result = input.get().extractSource(source, simulate);
++
++                if (!simulate) {
++                    deductTransportCost(result, SourceKeyType.TYPE);
++                }
++
++                return result;
++            }
++        }
++    }
++
++    private static class EmptyHandler implements ISourceCap {
++        @Override
++        public boolean canAcceptSource(int source) {
++            return false;
++        }
++
++        @Override
++        public boolean canProvideSource(int source) {
++            return false;
++        }
++
++        @Override
++        public int getMaxExtract() {
++            return 0;
++        }
++
++        @Override
++        public int getMaxReceive() {
++            return 0;
++        }
++
++        @Override
++        public int getSource() {
++            return 0;
++        }
++
++        @Override
++        public int getSourceCapacity() {
++            return 0;
++        }
++
++        @Override
++        public void setSource(int source) {}
++
++        @Override
++        public void setMaxSource(int max) {}
++
++        @Override
++        public int receiveSource(int source, boolean simulate) {
++            return 0;
++        }
++
++        @Override
++        public int extractSource(int source, boolean simulate) {
++            return 0;
++        }
++    }
++}
+diff --git a/src/main/java/gripe/_90/arseng/part/SpellP2PTunnelPart.java b/src/main/java/gripe/_90/arseng/part/SpellP2PTunnelPart.java
+index 84213d8..acc2c36 100644
+--- a/src/main/java/gripe/_90/arseng/part/SpellP2PTunnelPart.java
++++ b/src/main/java/gripe/_90/arseng/part/SpellP2PTunnelPart.java
+@@ -1,97 +1,79 @@
+-package gripe._90.arseng.part;
+-
+-import java.util.ArrayList;
+-import java.util.Collections;
+-import java.util.List;
+-
+-import com.hollingsworth.arsnouveau.api.event.SpellProjectileHitEvent;
+-import com.hollingsworth.arsnouveau.api.util.BlockUtil;
+-import com.hollingsworth.arsnouveau.common.advancement.ANCriteriaTriggers;
+-import com.hollingsworth.arsnouveau.common.entity.EntityProjectileSpell;
+-import com.hollingsworth.arsnouveau.common.spell.augment.AugmentAccelerate;
+-import com.hollingsworth.arsnouveau.common.spell.augment.AugmentDecelerate;
+-
+-import net.minecraft.server.level.ServerLevel;
+-import net.minecraft.world.entity.Entity;
+-import net.minecraft.world.phys.BlockHitResult;
+-
+-import appeng.api.parts.IPartHost;
+-import appeng.api.parts.IPartItem;
+-import appeng.api.parts.IPartModel;
+-import appeng.items.parts.PartModels;
+-import appeng.parts.p2p.P2PModels;
+-import appeng.parts.p2p.P2PTunnelPart;
+-
+-import gripe._90.arseng.ArsEnergistique;
+-
+-public class SpellP2PTunnelPart extends P2PTunnelPart<SpellP2PTunnelPart> {
+-    public static final P2PModels MODELS = new P2PModels(ArsEnergistique.makeId("part/spell_p2p_tunnel"));
+-
+-    public SpellP2PTunnelPart(IPartItem<?> partItem) {
+-        super(partItem);
+-    }
+-
+-    @Override
+-    protected float getPowerDrainPerTick() {
+-        return 0.5F;
+-    }
+-
+-    @SuppressWarnings("unused")
+-    @PartModels
+-    public static List<IPartModel> getModels() {
+-        return MODELS.getModels();
+-    }
+-
+-    @Override
+-    public IPartModel getStaticModels() {
+-        return MODELS.getModel(isPowered(), isActive());
+-    }
+-
+-    @SuppressWarnings("resource")
+-    public static void onSpellHit(SpellProjectileHitEvent event) {
+-        if (event.getHitResult() instanceof BlockHitResult blockHit) {
+-            var be = event.getProjectile().level().getBlockEntity(blockHit.getBlockPos());
+-
+-            if (be instanceof IPartHost partHost) {
+-                var part = partHost.getPart(blockHit.getDirection());
+-
+-                if (part instanceof SpellP2PTunnelPart spellP2P && spellP2P.equals(spellP2P.getInput())) {
+-                    var outputs = new ArrayList<>(spellP2P.getOutputs());
+-
+-                    if (!outputs.isEmpty()) {
+-                        Collections.shuffle(outputs);
+-                        spellP2P.redirectSpell(event.getProjectile(), outputs.getFirst());
+-                        event.setCanceled(true);
+-                    }
+-                }
+-            }
+-        }
+-    }
+-
+-    /**
+-     * See {@link com.hollingsworth.arsnouveau.common.block.SpellPrismBlock#onHit}
+-     */
+-    private void redirectSpell(EntityProjectileSpell spell, SpellP2PTunnelPart output) {
+-        var dir = output.getSide();
+-        var pos = output.getHost().getBlockEntity().getBlockPos();
+-
+-        spell.setPos(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+-        spell.prismRedirect++;
+-
+-        if (spell.prismRedirect >= 3 && getLevel() instanceof ServerLevel level) {
+-            ANCriteriaTriggers.rewardNearbyPlayers(ANCriteriaTriggers.PRISMATIC.get(), level, pos, 10);
+-        }
+-
+-        if (spell.spellResolver == null) {
+-            spell.remove(Entity.RemovalReason.DISCARDED);
+-            return;
+-        }
+-
+-        var acceleration = spell.spellResolver.spell.getBuffsAtIndex(0, null, AugmentAccelerate.INSTANCE);
+-        var deceleration = spell.spellResolver.spell.getBuffsAtIndex(0, null, AugmentDecelerate.INSTANCE);
+-        var velocity = Math.max(0.1, 0.5 + 0.1 * Math.min(2, acceleration - deceleration * 0.5));
+-
+-        spell.shoot(dir.getStepX(), dir.getStepY(), dir.getStepZ(), (float) velocity, 0);
+-        BlockUtil.updateObservers(getLevel(), pos);
+-    }
+-}
++package gripe._90.arseng.part;
++
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.List;
++
++import com.hollingsworth.arsnouveau.api.event.SpellProjectileHitEvent;
++import com.hollingsworth.arsnouveau.api.util.BlockUtil;
++import com.hollingsworth.arsnouveau.common.advancement.ANCriteriaTriggers;
++import com.hollingsworth.arsnouveau.common.entity.EntityProjectileSpell;
++import com.hollingsworth.arsnouveau.common.spell.augment.AugmentAccelerate;
++import com.hollingsworth.arsnouveau.common.spell.augment.AugmentDecelerate;
++
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.phys.BlockHitResult;
++
++import appeng.api.parts.IPartHost;
++import appeng.api.parts.IPartItem;
++import appeng.parts.p2p.P2PTunnelPart;
++
++public class SpellP2PTunnelPart extends P2PTunnelPart<SpellP2PTunnelPart> {
++    public SpellP2PTunnelPart(IPartItem<?> partItem) {
++        super(partItem);
++    }
++
++    @Override
++    protected float getPowerDrainPerTick() {
++        return 0.5F;
++    }
++
++    @SuppressWarnings("resource")
++    public static void onSpellHit(SpellProjectileHitEvent event) {
++        if (event.getHitResult() instanceof BlockHitResult blockHit) {
++            var be = event.getProjectile().level().getBlockEntity(blockHit.getBlockPos());
++
++            if (be instanceof IPartHost partHost) {
++                var part = partHost.getPart(blockHit.getDirection());
++
++                if (part instanceof SpellP2PTunnelPart spellP2P && spellP2P.equals(spellP2P.getInput())) {
++                    var outputs = new ArrayList<>(spellP2P.getOutputs());
++
++                    if (!outputs.isEmpty()) {
++                        Collections.shuffle(outputs);
++                        spellP2P.redirectSpell(event.getProjectile(), outputs.getFirst());
++                        event.setCanceled(true);
++                    }
++                }
++            }
++        }
++    }
++
++    /**
++     * See {@link com.hollingsworth.arsnouveau.common.block.SpellPrismBlock#onHit}
++     */
++    private void redirectSpell(EntityProjectileSpell spell, SpellP2PTunnelPart output) {
++        var dir = output.getSide();
++        var pos = output.getHost().getBlockEntity().getBlockPos();
++
++        spell.setPos(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
++        spell.prismRedirect++;
++
++        if (spell.prismRedirect >= 3 && getLevel() instanceof ServerLevel level) {
++            ANCriteriaTriggers.rewardNearbyPlayers(ANCriteriaTriggers.PRISMATIC.get(), level, pos, 10);
++        }
++
++        if (spell.spellResolver == null) {
++            spell.remove(Entity.RemovalReason.DISCARDED);
++            return;
++        }
++
++        var acceleration = spell.spellResolver.spell.getBuffsAtIndex(0, null, AugmentAccelerate.INSTANCE);
++        var deceleration = spell.spellResolver.spell.getBuffsAtIndex(0, null, AugmentDecelerate.INSTANCE);
++        var velocity = Math.max(0.1, 0.5 + 0.1 * Math.min(2, acceleration - deceleration * 0.5));
++
++        spell.shoot(dir.getStepX(), dir.getStepY(), dir.getStepZ(), (float) velocity, 0);
++        BlockUtil.updateObservers(getLevel(), pos);
++    }
++}
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index 91014e4..a7c3c7c 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -1,27 +1,47 @@
+-modLoader = "javafml"
+-loaderVersion = "[1,)"
+-
+-authors = "90, dkmk100"
+-license = "LGPLv3.0"
+-
+-updateJSONURL = "https://mod-manifest.jarva.dev/manifest/curseforge/905641/neoforge"
+-issueTrackerURL = "https://github.com/62832/ArsEnergique/issues"
+-displayURL = "https://github.com/62832/ArsEnergique"
+-
+-[[mods]]
+-modId = "arseng"
+-version = "$version"
+-displayName = "Ars Énergistique"
+-description = '''Bringing magic to the digital age.
+-Adds digital source storage, P2P transport and various other cross-compatibility improvements to Ars Nouveau and AE2.'''
+-
+-[[mixins]]
+-config = "arseng.mixins.json"
+-
+-[[dependencies]]
+-modId = "ae2"
+-versionRange = "[19,)"
+-
+-[[dependencies]]
+-modId = "ars_nouveau"
+-versionRange = "[5.2,)"
++modLoader = "javafml"
++loaderVersion = "[1,)"
++
++authors = "90, dkmk100"
++license = "LGPLv3.0"
++
++updateJSONURL = "https://mod-manifest.jarva.dev/manifest/curseforge/905641/neoforge"
++issueTrackerURL = "https://github.com/62832/ArsEnergique/issues"
++displayURL = "https://github.com/62832/ArsEnergique"
++
++[[mods]]
++modId = "arseng"
++version = "$version"
++displayName = "Ars Énergistique"
++description = '''Bringing magic to the digital age.
++Adds digital source storage, P2P transport and various other cross-compatibility improvements to Ars Nouveau and AE2.'''
++
++[[mixins]]
++config = "arseng.mixins.json"
++
++[[dependencies.arseng]]
++modId = "neoforge"
++type = "required"
++versionRange = "[26.4.0,)"
++ordering = "NONE"
++side = "BOTH"
++
++[[dependencies.arseng]]
++modId = "minecraft"
++type = "required"
++versionRange = "[26.4,)"
++ordering = "NONE"
++side = "BOTH"
++
++[[dependencies.arseng]]
++modId = "ae2"
++type = "required"
++versionRange = "[19,)"
++ordering = "NONE"
++side = "BOTH"
++
++[[dependencies.arseng]]
++modId = "ars_nouveau"
++type = "required"
++versionRange = "[5.2,)"
++ordering = "NONE"
++side = "BOTH"
+diff --git a/src/main/resources/assets/arseng/ae2/parts/cable_source_acceptor.json b/src/main/resources/assets/arseng/ae2/parts/cable_source_acceptor.json
+new file mode 100644
+index 0000000..a3cbc40
+--- /dev/null
++++ b/src/main/resources/assets/arseng/ae2/parts/cable_source_acceptor.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "ae2:model",
++    "model": "arseng:part/source_acceptor"
++  }
++}
+diff --git a/src/main/resources/assets/arseng/ae2/parts/source_p2p_tunnel.json b/src/main/resources/assets/arseng/ae2/parts/source_p2p_tunnel.json
+new file mode 100644
+index 0000000..4a2701c
+--- /dev/null
++++ b/src/main/resources/assets/arseng/ae2/parts/source_p2p_tunnel.json
+@@ -0,0 +1,20 @@
++{
++  "model": {
++    "type": "ae2:composite",
++    "models": [
++      {
++        "type": "ae2:model",
++        "model": "arseng:part/source_p2p_tunnel"
++      },
++      {
++        "type": "ae2:p2p_tunnel_frequency"
++      },
++      {
++        "type": "ae2:status_indicator",
++        "active": "ae2:part/p2p_tunnel_status_has_channel",
++        "powered": "ae2:part/p2p_tunnel_status_on",
++        "unpowered": "ae2:part/p2p_tunnel_status_off"
++      }
++    ]
++  }
++}
+diff --git a/src/main/resources/assets/arseng/ae2/parts/spell_p2p_tunnel.json b/src/main/resources/assets/arseng/ae2/parts/spell_p2p_tunnel.json
+new file mode 100644
+index 0000000..0fa1298
+--- /dev/null
++++ b/src/main/resources/assets/arseng/ae2/parts/spell_p2p_tunnel.json
+@@ -0,0 +1,20 @@
++{
++  "model": {
++    "type": "ae2:composite",
++    "models": [
++      {
++        "type": "ae2:model",
++        "model": "arseng:part/spell_p2p_tunnel"
++      },
++      {
++        "type": "ae2:p2p_tunnel_frequency"
++      },
++      {
++        "type": "ae2:status_indicator",
++        "active": "ae2:part/p2p_tunnel_status_has_channel",
++        "powered": "ae2:part/p2p_tunnel_status_on",
++        "unpowered": "ae2:part/p2p_tunnel_status_off"
++      }
++    ]
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/cable_source_acceptor.json b/src/main/resources/assets/arseng/items/cable_source_acceptor.json
+new file mode 100644
+index 0000000..82510f2
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/cable_source_acceptor.json
+@@ -0,0 +1,32 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/cable_source_acceptor",
++    "tints": [
++      {
++        "type": "minecraft:constant",
++        "value": -1
++      },
++      {
++        "type": "ae2:color",
++        "color": "fluix",
++        "variant": "dark"
++      },
++      {
++        "type": "ae2:color",
++        "color": "fluix",
++        "variant": "medium"
++      },
++      {
++        "type": "ae2:color",
++        "color": "fluix",
++        "variant": "bright"
++      },
++      {
++        "type": "ae2:color",
++        "color": "fluix",
++        "variant": "medium_bright"
++      }
++    ]
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/me_source_jar.json b/src/main/resources/assets/arseng/items/me_source_jar.json
+new file mode 100644
+index 0000000..2cc4630
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/me_source_jar.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:block/me_source_jar"
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/portable_source_cell_16k.json b/src/main/resources/assets/arseng/items/portable_source_cell_16k.json
+new file mode 100644
+index 0000000..5a6aae6
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/portable_source_cell_16k.json
+@@ -0,0 +1,18 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/portable_source_cell_16k",
++    "tints": [
++      {
++        "type": "minecraft:constant",
++        "value": -1
++      },
++      {
++        "type": "ae2:storage_cell_state"
++      },
++      {
++        "type": "ae2:portable_cell_color"
++      }
++    ]
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/portable_source_cell_1k.json b/src/main/resources/assets/arseng/items/portable_source_cell_1k.json
+new file mode 100644
+index 0000000..2a8a322
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/portable_source_cell_1k.json
+@@ -0,0 +1,18 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/portable_source_cell_1k",
++    "tints": [
++      {
++        "type": "minecraft:constant",
++        "value": -1
++      },
++      {
++        "type": "ae2:storage_cell_state"
++      },
++      {
++        "type": "ae2:portable_cell_color"
++      }
++    ]
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/portable_source_cell_256k.json b/src/main/resources/assets/arseng/items/portable_source_cell_256k.json
+new file mode 100644
+index 0000000..311dcd8
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/portable_source_cell_256k.json
+@@ -0,0 +1,18 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/portable_source_cell_256k",
++    "tints": [
++      {
++        "type": "minecraft:constant",
++        "value": -1
++      },
++      {
++        "type": "ae2:storage_cell_state"
++      },
++      {
++        "type": "ae2:portable_cell_color"
++      }
++    ]
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/portable_source_cell_4k.json b/src/main/resources/assets/arseng/items/portable_source_cell_4k.json
+new file mode 100644
+index 0000000..6da83bd
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/portable_source_cell_4k.json
+@@ -0,0 +1,18 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/portable_source_cell_4k",
++    "tints": [
++      {
++        "type": "minecraft:constant",
++        "value": -1
++      },
++      {
++        "type": "ae2:storage_cell_state"
++      },
++      {
++        "type": "ae2:portable_cell_color"
++      }
++    ]
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/portable_source_cell_64k.json b/src/main/resources/assets/arseng/items/portable_source_cell_64k.json
+new file mode 100644
+index 0000000..13464d5
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/portable_source_cell_64k.json
+@@ -0,0 +1,18 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/portable_source_cell_64k",
++    "tints": [
++      {
++        "type": "minecraft:constant",
++        "value": -1
++      },
++      {
++        "type": "ae2:storage_cell_state"
++      },
++      {
++        "type": "ae2:portable_cell_color"
++      }
++    ]
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/source_acceptor.json b/src/main/resources/assets/arseng/items/source_acceptor.json
+new file mode 100644
+index 0000000..1514854
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/source_acceptor.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:block/source_acceptor"
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/source_cell_housing.json b/src/main/resources/assets/arseng/items/source_cell_housing.json
+new file mode 100644
+index 0000000..4071edd
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/source_cell_housing.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/source_cell_housing"
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/source_p2p_tunnel.json b/src/main/resources/assets/arseng/items/source_p2p_tunnel.json
+new file mode 100644
+index 0000000..174378d
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/source_p2p_tunnel.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/source_p2p_tunnel"
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/source_storage_cell_16k.json b/src/main/resources/assets/arseng/items/source_storage_cell_16k.json
+new file mode 100644
+index 0000000..f2c0ddc
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/source_storage_cell_16k.json
+@@ -0,0 +1,15 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/source_storage_cell_16k",
++    "tints": [
++      {
++        "type": "minecraft:constant",
++        "value": -1
++      },
++      {
++        "type": "ae2:storage_cell_state"
++      }
++    ]
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/source_storage_cell_1k.json b/src/main/resources/assets/arseng/items/source_storage_cell_1k.json
+new file mode 100644
+index 0000000..e7e83f9
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/source_storage_cell_1k.json
+@@ -0,0 +1,15 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/source_storage_cell_1k",
++    "tints": [
++      {
++        "type": "minecraft:constant",
++        "value": -1
++      },
++      {
++        "type": "ae2:storage_cell_state"
++      }
++    ]
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/source_storage_cell_256k.json b/src/main/resources/assets/arseng/items/source_storage_cell_256k.json
+new file mode 100644
+index 0000000..ba76972
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/source_storage_cell_256k.json
+@@ -0,0 +1,15 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/source_storage_cell_256k",
++    "tints": [
++      {
++        "type": "minecraft:constant",
++        "value": -1
++      },
++      {
++        "type": "ae2:storage_cell_state"
++      }
++    ]
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/source_storage_cell_4k.json b/src/main/resources/assets/arseng/items/source_storage_cell_4k.json
+new file mode 100644
+index 0000000..0fb371f
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/source_storage_cell_4k.json
+@@ -0,0 +1,15 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/source_storage_cell_4k",
++    "tints": [
++      {
++        "type": "minecraft:constant",
++        "value": -1
++      },
++      {
++        "type": "ae2:storage_cell_state"
++      }
++    ]
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/source_storage_cell_64k.json b/src/main/resources/assets/arseng/items/source_storage_cell_64k.json
+new file mode 100644
+index 0000000..8c0ebcd
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/source_storage_cell_64k.json
+@@ -0,0 +1,15 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/source_storage_cell_64k",
++    "tints": [
++      {
++        "type": "minecraft:constant",
++        "value": -1
++      },
++      {
++        "type": "ae2:storage_cell_state"
++      }
++    ]
++  }
++}
+diff --git a/src/main/resources/assets/arseng/items/spell_p2p_tunnel.json b/src/main/resources/assets/arseng/items/spell_p2p_tunnel.json
+new file mode 100644
+index 0000000..a3605e1
+--- /dev/null
++++ b/src/main/resources/assets/arseng/items/spell_p2p_tunnel.json
+@@ -0,0 +1,6 @@
++{
++  "model": {
++    "type": "minecraft:model",
++    "model": "arseng:item/spell_p2p_tunnel"
++  }
++}

@@ -1477,6 +1477,19 @@ index c67dc57..1a1e10e 100644
            }
          } else {
            Block.dropResources(currentState, level, current, null, entity, ItemStack.EMPTY);
+diff --git a/common/src/main/java/com/khazoda/bronze/mixin/client/BeaconScreenMixin.java b/common/src/main/java/com/khazoda/bronze/mixin/client/BeaconScreenMixin.java
+index cc5af2d..c28ad05 100644
+--- a/common/src/main/java/com/khazoda/bronze/mixin/client/BeaconScreenMixin.java
++++ b/common/src/main/java/com/khazoda/bronze/mixin/client/BeaconScreenMixin.java
+@@ -20,7 +20,7 @@ public abstract class BeaconScreenMixin extends AbstractContainerScreen<BeaconMe
+   }
+ 
+   @Inject(method = "extractBackground", at = @At("TAIL"))
+-  private void drawBeaconPayments(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a, CallbackInfo ci) {
++  private void drawBeaconPayments(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+     graphics.item(new ItemStack(MainRegistry.TIN_INGOT.get()), this.leftPos + 42 + 68, this.topPos + 106);
+     graphics.item(new ItemStack(MainRegistry.BRONZE_INGOT.get()), this.leftPos + 42 + 64, this.topPos + 112);
+   }
 diff --git a/common/src/main/java/com/khazoda/bronze/mixin/client/HumanoidModelMixin.java b/common/src/main/java/com/khazoda/bronze/mixin/client/HumanoidModelMixin.java
 index f66369d..ece38c4 100644
 --- a/common/src/main/java/com/khazoda/bronze/mixin/client/HumanoidModelMixin.java
@@ -1495,58 +1508,79 @@ index f66369d..ece38c4 100644
      float resetArc = Mth.sin(resetProgress * (float) Math.PI);
      float thrust = forward * (1.0F - reset);
 diff --git a/common/src/main/java/com/khazoda/bronze/mixin/client/ItemInHandRendererMixin.java b/common/src/main/java/com/khazoda/bronze/mixin/client/ItemInHandRendererMixin.java
-index c014cfc..226f2a2 100644
+index c014cfc..40e17ad 100644
 --- a/common/src/main/java/com/khazoda/bronze/mixin/client/ItemInHandRendererMixin.java
 +++ b/common/src/main/java/com/khazoda/bronze/mixin/client/ItemInHandRendererMixin.java
-@@ -1,47 +1,5 @@
- package com.khazoda.bronze.mixin.client;
- 
--import com.khazoda.bronze.registry.MainRegistry;
--import com.mojang.blaze3d.vertex.PoseStack;
--import com.mojang.math.Axis;
+@@ -3,9 +3,10 @@ package com.khazoda.bronze.mixin.client;
+ import com.khazoda.bronze.registry.MainRegistry;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.mojang.math.Axis;
 -import net.minecraft.client.player.AbstractClientPlayer;
 -import net.minecraft.client.renderer.ItemInHandRenderer;
--import net.minecraft.client.renderer.SubmitNodeCollector;
--import net.minecraft.util.Mth;
--import net.minecraft.world.InteractionHand;
--import net.minecraft.world.item.ItemStack;
--import org.spongepowered.asm.mixin.Mixin;
--import org.spongepowered.asm.mixin.Unique;
--import org.spongepowered.asm.mixin.injection.At;
--import org.spongepowered.asm.mixin.injection.Inject;
--import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
--
++import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
+ import net.minecraft.client.renderer.SubmitNodeCollector;
++import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
++import net.minecraft.client.renderer.state.level.PlayerRenderState;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.item.ItemStack;
+@@ -15,23 +16,46 @@ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ 
 -@Mixin(ItemInHandRenderer.class)
-+// Cosmetic first-person trowel dig animation disabled in 26.4 port (ItemInHandRenderer moved).
++@Mixin(FirstPersonHandsAndItemsRenderer.class)
  public abstract class ItemInHandRendererMixin {
 -  @Inject(method = "renderArmWithItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;applyItemArmTransform(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/entity/HumanoidArm;F)V", ordinal = 1, shift = At.Shift.AFTER))
 -  private void bronze$applyTrowelDigTransform(AbstractClientPlayer player, float frameInterp, float xRot, InteractionHand hand, float attack, ItemStack itemStack, float inverseArmHeight, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int lightCoords, CallbackInfo ci) {
--    if (!itemStack.is(MainRegistry.TROWEL.get())) return;
++  @Inject(
++      method = "submitArmWithItem",
++      at = @At(
++          value = "INVOKE",
++          target = "Lnet/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer;applyItemArmTransform(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/entity/HumanoidArm;F)V",
++          ordinal = 1,
++          shift = At.Shift.AFTER
++      )
++  )
++  private void bronze$applyTrowelDigTransform(
++      PlayerRenderState playerState,
++      FirstPersonHandsAndItemsRenderState handsState,
++      float frameInterp,
++      float xRot,
++      InteractionHand hand,
++      float attack,
++      ItemStack itemStack,
++      float inverseArmHeight,
++      PoseStack poseStack,
++      SubmitNodeCollector submitNodeCollector,
++      int lightCoords,
++      CallbackInfo ci
++  ) {
+     if (!itemStack.is(MainRegistry.TROWEL.get())) return;
 -    if (!player.isUsingItem() || player.getUseItemRemainingTicks() <= 0 || player.getUsedItemHand() != hand) return;
--
++    if (playerState.avatarRenderState == null || !playerState.avatarRenderState.isUsingItem
++        || handsState.useItemRemainingTicks <= 0 || playerState.avatarRenderState.useItemHand != hand) return;
+ 
 -    float timeHeld = itemStack.getUseDuration(player) - (player.getUseItemRemainingTicks() - frameInterp + 1.0F);
 -    float progress = Mth.clamp(timeHeld / 10F, 0.0F, 1.0F);
 -    float forward = bronze$easeOutQuart(Mth.clamp(progress / 0.3F, 0.0F, 1.0F));
 -    float resetProgress = Mth.clamp((progress - 0.3F) / 0.7F, 0.0F, 1.0F);
--    float reset = bronze$easeOut(resetProgress);
--    float resetArc = Mth.sin(resetProgress * (float) Math.PI);
++    int useDuration = hand == InteractionHand.MAIN_HAND ? handsState.mainHandUseDuration : handsState.offHandUseDuration;
++    float timeHeld = useDuration - (handsState.useItemRemainingTicks - frameInterp + 1.0F);
++    float progress = Math.clamp(timeHeld / 10.0F, 0.0F, 1.0F);
++    float forward = bronze$easeOutQuart(Math.clamp(progress / 0.3F, 0.0F, 1.0F));
++    float resetProgress = Math.clamp((progress - 0.3F) / 0.7F, 0.0F, 1.0F);
+     float reset = bronze$easeOut(resetProgress);
+     float resetArc = Mth.sin(resetProgress * (float) Math.PI);
 -    float tipRaise = Mth.clamp((progress - 0.25F) / 0.05F, 0.0F, 1.0F) * (1.0F - resetProgress);
--
--    poseStack.translate(0.0F, 0.15F * resetArc, -0.82F * forward * (1.0F - reset));
++    float tipRaise = Math.clamp((progress - 0.25F) / 0.05F, 0.0F, 1.0F) * (1.0F - resetProgress);
+ 
+     poseStack.translate(0.0F, 0.15F * resetArc, -0.82F * forward * (1.0F - reset));
 -    poseStack.mulPose(Axis.XP.rotationDegrees(16.0F * tipRaise));
--  }
--
--  @Unique
--  private static float bronze$easeOut(float value) {
--    return 1.0F - (1.0F - value) * (1.0F - value);
--  }
--
--  @Unique
--  private static float bronze$easeOutQuart(float value) {
--    float i = 1.0F - value;
--    return 1.0F - i * i * i * i;
--  }
- }
++    poseStack.rotateDegrees(Axis.XP, 16.0F * tipRaise);
+   }
+ 
+   @Unique
 diff --git a/common/src/main/java/com/khazoda/bronze/registry/LootTables.java b/common/src/main/java/com/khazoda/bronze/registry/LootTables.java
 index 4e9c803..a9eccd6 100644
 --- a/common/src/main/java/com/khazoda/bronze/registry/LootTables.java
@@ -1666,20 +1700,6 @@ index 2e8831e..3341f41 100644
      return reg.blockWithItem(name, (key, props) -> new Block(BlockBehaviour.Properties.of().strength(destroyTime, explosionResistance).mapColor(mapColor).instrument(instrument).sound(soundType).requiresCorrectToolForDrops().setId(key)), BlockItem::new);
    }
  }
-diff --git a/common/src/main/resources/bronze.mixins.json b/common/src/main/resources/bronze.mixins.json
-index 23128a3..5e5e80e 100644
---- a/common/src/main/resources/bronze.mixins.json
-+++ b/common/src/main/resources/bronze.mixins.json
-@@ -7,8 +7,7 @@
-   "mixins": [],
-   "client": [
-     "client.BeaconScreenMixin",
--    "client.HumanoidModelMixin",
--    "client.ItemInHandRendererMixin"
-+    "client.HumanoidModelMixin"
-   ],
-   "server": [],
-   "injectors": {
 diff --git a/common/src/main/resources/data/bronze/loot_table/trowel/sift_sand.json b/common/src/main/resources/data/bronze/loot_table/trowel/sift_sand.json
 index a682cdf..746d40c 100644
 --- a/common/src/main/resources/data/bronze/loot_table/trowel/sift_sand.json
@@ -1872,6 +1892,119 @@ index 0ae80d8..0000000
 -    ]
 -  }
 -}
+diff --git a/common/src/main/resources/data/bronze/worldgen/feature/ore_tin.json b/common/src/main/resources/data/bronze/worldgen/feature/ore_tin.json
+new file mode 100644
+index 0000000..ceed936
+--- /dev/null
++++ b/common/src/main/resources/data/bronze/worldgen/feature/ore_tin.json
+@@ -0,0 +1,21 @@
++{
++  "type": "minecraft:ore",
++  "discard_chance_on_air_exposure": 0.0,
++  "size": 8,
++  "targets": [
++    {
++      "state": "bronze:tin_ore_block",
++      "target": {
++        "predicate_type": "minecraft:tag_match",
++        "tag": "minecraft:stone_ore_replaceables"
++      }
++    },
++    {
++      "state": "bronze:deepslate_tin_ore_block",
++      "target": {
++        "predicate_type": "minecraft:tag_match",
++        "tag": "minecraft:deepslate_ore_replaceables"
++      }
++    }
++  ]
++}
+diff --git a/common/src/main/resources/data/bronze/worldgen/feature/ore_tin_small.json b/common/src/main/resources/data/bronze/worldgen/feature/ore_tin_small.json
+new file mode 100644
+index 0000000..e3d2995
+--- /dev/null
++++ b/common/src/main/resources/data/bronze/worldgen/feature/ore_tin_small.json
+@@ -0,0 +1,21 @@
++{
++  "type": "minecraft:ore",
++  "discard_chance_on_air_exposure": 0.0,
++  "size": 4,
++  "targets": [
++    {
++      "state": "bronze:tin_ore_block",
++      "target": {
++        "predicate_type": "minecraft:tag_match",
++        "tag": "minecraft:stone_ore_replaceables"
++      }
++    },
++    {
++      "state": "bronze:deepslate_tin_ore_block",
++      "target": {
++        "predicate_type": "minecraft:tag_match",
++        "tag": "minecraft:deepslate_ore_replaceables"
++      }
++    }
++  ]
++}
+diff --git a/common/src/main/resources/data/bronze/worldgen/feature/tin_vein.json b/common/src/main/resources/data/bronze/worldgen/feature/tin_vein.json
+new file mode 100644
+index 0000000..6416442
+--- /dev/null
++++ b/common/src/main/resources/data/bronze/worldgen/feature/tin_vein.json
+@@ -0,0 +1,53 @@
++{
++  "type": "minecraft:ore",
++  "size": 64,
++  "discard_chance_on_air_exposure": 0.0,
++  "targets": [
++    {
++      "target": {
++        "predicate_type": "minecraft:random_block_match",
++        "block": "minecraft:stone",
++        "probability": 0.67
++      },
++      "state": "minecraft:andesite"
++    },
++    {
++      "target": {
++        "predicate_type": "minecraft:random_block_match",
++        "block": "minecraft:deepslate",
++        "probability": 0.67
++      },
++      "state": "minecraft:andesite"
++    },
++    {
++      "target": {
++        "predicate_type": "minecraft:random_block_match",
++        "block": "minecraft:stone",
++        "probability": 0.09
++      },
++      "state": "bronze:raw_tin_block"
++    },
++    {
++      "target": {
++        "predicate_type": "minecraft:random_block_match",
++        "block": "minecraft:deepslate",
++        "probability": 0.09
++      },
++      "state": "bronze:raw_tin_block"
++    },
++    {
++      "target": {
++        "predicate_type": "minecraft:block_match",
++        "block": "minecraft:stone"
++      },
++      "state": "bronze:tin_ore_block"
++    },
++    {
++      "target": {
++        "predicate_type": "minecraft:block_match",
++        "block": "minecraft:deepslate"
++      },
++      "state": "bronze:deepslate_tin_ore_block"
++    }
++  ]
++}
 diff --git a/common/src/main/resources/data/bronze/worldgen/placed_feature/tin_vein.json b/common/src/main/resources/data/bronze/worldgen/placed_feature/tin_vein.json
 index 445380c..635aff7 100644
 --- a/common/src/main/resources/data/bronze/worldgen/placed_feature/tin_vein.json

@@ -1,15 +1,14 @@
 # compact-mekanism-machines-plus (Compact Mekanism Machines Plus)
 
 - **Upstream**: https://github.com/nanaios-modding/CompactMekanismMachinesPlus
-- **Branch/Base**: `1.21.1` (29 Java files, `minecraft_version=1.21.1`, `neo_version=21.1.207`, `mekanism_version=1.21.1-10.7.15.81`)
+- **Branch/Base**: `1.21.1` (29 Java files, `minecraft_version=26.4`, `mod_version=0.4.2`, `neo_version=26.4.0.32-beta`, `mekanism_version=10.8.0`)
 - **License**: `MIT` (verified locally)
-- **Status**: `BLOCKED_API_REWRITE` (**100 errors** hit javac cap; deep Mekanism 10.8 tile/tank/heat Transfer API rewrite required; no jar emitted)
+- **Status**: `BUILD_GREEN` (**0 errors**, `0/0/0/0/0` GL, `GL11=0`)
+- **Artifact**: `_build/port-26-jars/CompactMekanismMachinesPlus-26.4-0.4.2.jar` (`121,491` B, `115` entries, `39` classes, sha256 `e9190fb177fb18cb235ac638b3b19b8db85208e3ab75cb9a43e22fc3a1bbbcba`)
 
-## Blocking API changes
-- Mekanism 10.8 removed `Action`, `ChemicalTankHelper`/`IChemicalTankHolder`, `FluidTankHelper`, `ChemicalAttributes` (moved to `mekanism.api.datamaps.chemical.attribute.*`), and `IChemicalTank` (`getStored`, `getNeeded`, `shrinkStack`, `insert`).
-- `BasicHeatCapacitor.handleHeat` now requires `TransactionContext`.
-- NeoForge 26.4 removed `RegisterMenuScreensEvent` (replaced with client screen registration).
-- MC 26.4 renamed `ResourceLocation` -> `Identifier` and `MekanismUtils.ResourceType` changed.
-
-## Next steps
-Perform a full tile/container Transfer API rewrite against Mekanism 10.8 (`IContainerHolder`, `TransactionContext`, `datamaps.chemical.attribute`) or wait for an upstream 26.x branch.
+## Summary of MC 26.4 / NF 26.4 / Mekanism 10.8 fixes
+- **Build & Dependencies**: Updated ModDevGradle to `2.0.150`, Java toolchain `25`, `minecraft_version=26.4`, `neo_version=26.4.0.32-beta`, `loader_version_range=[13,)`; rewired `build.gradle` `compileOnly files(...)` to `Mekanism-Suite-26.4.jar` and `jei-26.4-neoforge-32.4.0.8.jar` via portable `oalgocraftModsDir` / `OALGO_MODS_DIR` / relative fallback.
+- **Mekanism 10.8 Transfer API & Tiles**: Rewrote `TileEntityCompactSPS`, `TileEntityCompactFusionReactor`, and `TileEntityCompactThermoelectricBoiler` onto Mekanism 10.8 / NeoForge Transfer API (`MekContainerHelper`, `SingleConfigHolder`, `ISingleContainerHolder<IHeatCapacitor>`, `Transaction`/`TransactionContext`, `SnapshotJournal<Double>`, `AutomatedResourceHandler.manual(...)`, `HeatSlotInfo`, `ChemicalIds`, `FluidResource`/`ChemicalResource`, `ChemicalResource.getHeatedCoolant`/`getCooledCoolant(RegistryAccess)`, `ContainerType.*.clampContents`, `TileComponentEjector` supplier constructor, `ValueInput`/`ValueOutput`/`DataComponentGetter`).
+- **Blocks, BlockTypes, Tabs & Networking**: Migrated `CompactPlusBlockTypes` (`AttributeUpgradeSupport.MUFFLING_ONLY`, `withEnergyStorage`), `CompactPlusBlocks` (`registerMekItem`, `BlockTile.BlockTileModel`), `CompactPlusCreativeTabs` (`MekanismCreativeTabs.MEKANISM.getId()`, `CreativeTabDeferredRegister.addToDisplay(..., displayParameters, output)`), and `PacketCompactPlusTileButtonPress` (`player.openMenu(provider)`).
+- **Client Screens & UI**: Migrated `CompactPlusClientRegistration` from removed `RegisterMenuScreensEvent` to `@Mod(..., dist = Dist.CLIENT)` + `MenuScreenDeferredRegister`; updated all 8 GUI screens (`GuiSPS`, `GuiBoiler*`, `GuiFusionReactor*`), tabs (`GuiBoilerTab`, `GuiFusionReactorTab`), and `ILegacyFontRenderer` to `GuiGraphicsExtractor`, `Matrix3x2fStack`, `GuiLongGraph` 7-arg supplier constructor, `TransmissionType.*.guiTexture()`, `Mekanism.rl(...)`/`MekanismGenerators.rl(...)`, and `IBarInfoHandler.getTooltip(IGuiWrapper)`.
+- **Data & Assets (MC 26.4)**: Added MC 26.4 client item definitions in `assets/compactmekanismmachinesplus/items/*.json`, updated `recipe/*.json` shaped keys to direct item ID strings, updated `loot_table/blocks/*.json` entries from `functions`/`function` to MC 26.4 `modifier`/`type`, and removed obsolete legacy `META-INF/mods.toml` (keeping generated `META-INF/neoforge.mods.toml`).

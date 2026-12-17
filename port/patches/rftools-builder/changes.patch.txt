@@ -190,10 +190,45 @@ index 23449a2..fa8eaad 100644
  validateDistributionUrl=true
  zipStoreBase=GRADLE_USER_HOME
 diff --git a/src/main/java/mcjty/rftoolsbuilder/RFToolsBuilder.java b/src/main/java/mcjty/rftoolsbuilder/RFToolsBuilder.java
-index 645b79c..10a4ed9 100644
+index 645b79c..cfcc41d 100644
 --- a/src/main/java/mcjty/rftoolsbuilder/RFToolsBuilder.java
 +++ b/src/main/java/mcjty/rftoolsbuilder/RFToolsBuilder.java
-@@ -66,10 +66,10 @@ public class RFToolsBuilder {
+@@ -6,19 +6,17 @@ import java.util.function.Supplier;
+ import mcjty.lib.datagen.DataGen;
+ import mcjty.lib.modules.Modules;
+ import mcjty.rftoolsbase.tools.ClientItemDefinitions;
++import mcjty.rftoolsbuilder.client.RFToolsBuilderClient;
+ import mcjty.rftoolsbuilder.modules.builder.BuilderModule;
+ import mcjty.rftoolsbuilder.modules.mover.MoverModule;
+ import mcjty.rftoolsbuilder.modules.scanner.ScannerModule;
+ import mcjty.rftoolsbuilder.modules.shield.ShieldModule;
+ import mcjty.rftoolsbuilder.setup.*;
+-import mcjty.rftoolsbuilder.shapes.ScanMeshRenderer;
+-import mcjty.rftoolsbuilder.shapes.ScanPreviewRenderer;
+ import net.minecraft.world.item.Item;
+ import net.neoforged.api.distmarker.Dist;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.fml.ModContainer;
+ import net.neoforged.fml.common.Mod;
+-import net.neoforged.neoforge.common.NeoForge;
+ import net.neoforged.neoforge.data.event.GatherDataEvent;
+ 
+ @Mod(RFToolsBuilder.MODID)
+@@ -46,12 +44,7 @@ public class RFToolsBuilder {
+         bus.addListener(setup.getBlockCapabilityRegistrar(Registration.RBLOCKS));
+ 
+         if (dist.isClient()) {
+-            NeoForge.EVENT_BUS.addListener(ScanMeshRenderer::register);
+-            bus.addListener(ScanPreviewRenderer::register);
+-            bus.addListener(ScanPreviewRenderer::registerPipelines);
+-            bus.addListener(ClientSetup::init);
+-            bus.addListener(ClientSetup::registerKeyBinds);
+-            bus.addListener(ClientSetup::registerBlockTints);
++            RFToolsBuilderClient.register(bus);
+             bus.addListener(modules::initClient);
+         }
+     }
+@@ -66,10 +59,10 @@ public class RFToolsBuilder {
  
      private void onDataGen(GatherDataEvent.Client event) {
          DataGen datagen = new DataGen(MODID, event);
@@ -207,11 +242,86 @@ index 645b79c..10a4ed9 100644
      }
  
      private void setupModules(IEventBus bus, Dist dist) {
+diff --git a/src/main/java/mcjty/rftoolsbuilder/client/RFToolsBuilderClient.java b/src/main/java/mcjty/rftoolsbuilder/client/RFToolsBuilderClient.java
+new file mode 100644
+index 0000000..eed24f7
+--- /dev/null
++++ b/src/main/java/mcjty/rftoolsbuilder/client/RFToolsBuilderClient.java
+@@ -0,0 +1,60 @@
++package mcjty.rftoolsbuilder.client;
++
++import mcjty.rftoolsbuilder.modules.builder.client.BuilderRenderer;
++import mcjty.rftoolsbuilder.modules.builder.client.GuiBuilder;
++import mcjty.rftoolsbuilder.modules.mover.client.GuiMover;
++import mcjty.rftoolsbuilder.modules.mover.client.GuiMoverController;
++import mcjty.rftoolsbuilder.modules.mover.client.GuiVehicleBuilder;
++import mcjty.rftoolsbuilder.modules.scanner.client.GuiComposer;
++import mcjty.rftoolsbuilder.modules.scanner.client.GuiProjector;
++import mcjty.rftoolsbuilder.modules.scanner.client.GuiScanner;
++import mcjty.rftoolsbuilder.modules.scanner.client.ProjectorRenderer;
++import mcjty.rftoolsbuilder.modules.shield.client.GuiShield;
++import mcjty.rftoolsbuilder.modules.shield.client.ShieldModelLoader;
++import mcjty.rftoolsbuilder.setup.ClientSetup;
++import mcjty.rftoolsbuilder.shapes.ScanMeshRenderer;
++import mcjty.rftoolsbuilder.shapes.ScanPreviewRenderer;
++import mcjty.rftoolsbuilder.shapes.ShapeDataManagerClient;
++import net.neoforged.api.distmarker.Dist;
++import net.neoforged.api.distmarker.OnlyIn;
++import net.neoforged.bus.api.IEventBus;
++import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
++import net.neoforged.neoforge.common.NeoForge;
++import net.neoforged.neoforge.registries.RegisterEvent;
++
++@OnlyIn(Dist.CLIENT)
++public final class RFToolsBuilderClient {
++
++    private RFToolsBuilderClient() {
++    }
++
++    public static void register(IEventBus bus) {
++        NeoForge.EVENT_BUS.addListener(ScanMeshRenderer::register);
++        bus.addListener(ScanPreviewRenderer::register);
++        bus.addListener(ScanPreviewRenderer::registerPipelines);
++        bus.addListener(ClientSetup::init);
++        bus.addListener(ClientSetup::registerKeyBinds);
++        bus.addListener(ClientSetup::registerBlockTints);
++        bus.addListener(ShieldModelLoader::register);
++        bus.addListener(RFToolsBuilderClient::registerMenuScreens);
++        bus.addListener(RFToolsBuilderClient::initClient);
++    }
++
++    private static void registerMenuScreens(RegisterEvent event) {
++        GuiBuilder.register(event);
++        GuiMover.register(event);
++        GuiMoverController.register(event);
++        GuiVehicleBuilder.register(event);
++        GuiComposer.register(event);
++        GuiProjector.register(event);
++        GuiScanner.register(event);
++        GuiShield.register(event);
++    }
++
++    private static void initClient(FMLClientSetupEvent event) {
++        BuilderRenderer.register();
++        mcjty.rftoolsbuilder.modules.mover.client.ClientSetup.initClient();
++        NeoForge.EVENT_BUS.addListener(ShapeDataManagerClient::cleanupOldRenderers);
++        ProjectorRenderer.register();
++    }
++}
 diff --git a/src/main/java/mcjty/rftoolsbuilder/modules/builder/BuilderModule.java b/src/main/java/mcjty/rftoolsbuilder/modules/builder/BuilderModule.java
-index 2a039a2..1697dbc 100644
+index 2a039a2..4372e76 100644
 --- a/src/main/java/mcjty/rftoolsbuilder/modules/builder/BuilderModule.java
 +++ b/src/main/java/mcjty/rftoolsbuilder/modules/builder/BuilderModule.java
-@@ -35,13 +35,13 @@ import net.minecraft.world.inventory.MenuType;
+@@ -17,8 +17,6 @@ import mcjty.rftoolsbuilder.modules.builder.blocks.BuilderTileEntity;
+ import mcjty.rftoolsbuilder.modules.builder.blocks.SpaceChamberControllerBlock;
+ import mcjty.rftoolsbuilder.modules.builder.blocks.SpaceChamberControllerTileEntity;
+ import mcjty.rftoolsbuilder.modules.builder.blocks.SupportBlock;
+-import mcjty.rftoolsbuilder.modules.builder.client.BuilderRenderer;
+-import mcjty.rftoolsbuilder.modules.builder.client.GuiBuilder;
+ import mcjty.rftoolsbuilder.modules.builder.data.BuilderData;
+ import mcjty.rftoolsbuilder.modules.builder.data.ChamberControllerData;
+ import mcjty.rftoolsbuilder.modules.builder.data.ShapeCardData;
+@@ -35,13 +33,12 @@ import net.minecraft.world.inventory.MenuType;
  import net.minecraft.world.item.BlockItem;
  import net.minecraft.world.item.Item;
  import net.minecraft.world.item.Items;
@@ -223,11 +333,10 @@ index 2a039a2..1697dbc 100644
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  import net.neoforged.neoforge.attachment.AttachmentType;
 -import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-+import net.neoforged.neoforge.registries.RegisterEvent;
  import net.neoforged.neoforge.common.Tags;
  import net.neoforged.neoforge.common.world.chunk.RegisterTicketControllersEvent;
  import net.neoforged.neoforge.common.world.chunk.TicketController;
-@@ -63,7 +63,7 @@ public class BuilderModule implements IModule {
+@@ -63,7 +60,7 @@ public class BuilderModule implements IModule {
              .manualEntry(ManualHelper.create("rftoolsbuilder:builder/space_chambers"))
          .properties(properties
                  .strength(2.0f)
@@ -236,14 +345,25 @@ index 2a039a2..1697dbc 100644
                  .noOcclusion())));
      public static final DeferredItem<Item> SPACE_CHAMBER_ITEM = ITEMS.register("space_chamber", tab(properties -> new BaseBlockItem(SPACE_CHAMBER.get(), properties.useBlockDescriptionPrefix())));
  
-@@ -140,7 +140,7 @@ public class BuilderModule implements IModule {
-         BuilderRenderer.register();
+@@ -122,7 +119,6 @@ public class BuilderModule implements IModule {
+                     .networkSynchronized(ChamberControllerData.STREAM_CODEC));
+ 
+     public BuilderModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
+         bus.addListener(this::onRegisterTicketController);
      }
  
+@@ -137,11 +133,6 @@ public class BuilderModule implements IModule {
+ 
+     @Override
+     public void initClient(FMLClientSetupEvent event) {
+-        BuilderRenderer.register();
+-    }
+-
 -    public void registerMenuScreens(RegisterMenuScreensEvent event) {
-+    public void registerMenuScreens(RegisterEvent event) {
-         GuiBuilder.register(event);
+-        GuiBuilder.register(event);
      }
+ 
  
 diff --git a/src/main/java/mcjty/rftoolsbuilder/modules/builder/blocks/BuilderTileEntity.java b/src/main/java/mcjty/rftoolsbuilder/modules/builder/blocks/BuilderTileEntity.java
 index f3fa382..b3e68a7 100644
@@ -547,27 +667,50 @@ index 10e4119..768380c 100644
              });
          });
 diff --git a/src/main/java/mcjty/rftoolsbuilder/modules/mover/MoverModule.java b/src/main/java/mcjty/rftoolsbuilder/modules/mover/MoverModule.java
-index c2f9b0a..0880e07 100644
+index c2f9b0a..79c22c0 100644
 --- a/src/main/java/mcjty/rftoolsbuilder/modules/mover/MoverModule.java
 +++ b/src/main/java/mcjty/rftoolsbuilder/modules/mover/MoverModule.java
-@@ -37,7 +37,7 @@ import net.neoforged.bus.api.IEventBus;
+@@ -12,10 +12,6 @@ import mcjty.lib.items.BaseBlockItem;
+ import mcjty.lib.modules.IModule;
+ import mcjty.rftoolsbase.modules.various.VariousModule;
+ import mcjty.rftoolsbuilder.modules.mover.blocks.*;
+-import mcjty.rftoolsbuilder.modules.mover.client.ClientSetup;
+-import mcjty.rftoolsbuilder.modules.mover.client.GuiMover;
+-import mcjty.rftoolsbuilder.modules.mover.client.GuiMoverController;
+-import mcjty.rftoolsbuilder.modules.mover.client.GuiVehicleBuilder;
+ import mcjty.rftoolsbuilder.modules.mover.data.MoverControllerData;
+ import mcjty.rftoolsbuilder.modules.mover.data.MoverData;
+ import mcjty.rftoolsbuilder.modules.mover.data.VehicleBuilderData;
+@@ -37,7 +33,6 @@ import net.neoforged.bus.api.IEventBus;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  import net.neoforged.neoforge.attachment.AttachmentType;
 -import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-+import net.neoforged.neoforge.registries.RegisterEvent;
  import net.neoforged.neoforge.registries.DeferredBlock;
  import net.neoforged.neoforge.registries.DeferredHolder;
  import net.neoforged.neoforge.registries.DeferredItem;
-@@ -157,7 +157,7 @@ public class MoverModule implements IModule {
-         ClientSetup.initClient();
+@@ -145,7 +140,6 @@ public class MoverModule implements IModule {
+ 
+     public MoverModule(IEventBus bus, Dist dist) {
+         Sounds.init();
+-        bus.addListener(this::registerMenuScreens);
      }
  
+     @Override
+@@ -154,13 +148,6 @@ public class MoverModule implements IModule {
+ 
+     @Override
+     public void initClient(FMLClientSetupEvent event) {
+-        ClientSetup.initClient();
+-    }
+-
 -    public void registerMenuScreens(RegisterMenuScreensEvent event) {
-+    public void registerMenuScreens(RegisterEvent event) {
-         GuiMover.register(event);
-         GuiMoverController.register(event);
-         GuiVehicleBuilder.register(event);
+-        GuiMover.register(event);
+-        GuiMoverController.register(event);
+-        GuiVehicleBuilder.register(event);
+     }
+ 
+     @Override
 diff --git a/src/main/java/mcjty/rftoolsbuilder/modules/mover/blocks/InvisibleMoverBE.java b/src/main/java/mcjty/rftoolsbuilder/modules/mover/blocks/InvisibleMoverBE.java
 index 5de9ea3..001642e 100644
 --- a/src/main/java/mcjty/rftoolsbuilder/modules/mover/blocks/InvisibleMoverBE.java
@@ -731,27 +874,54 @@ index 2d4b198..7a152dc 100644
              StateWithCount::new);
  
 diff --git a/src/main/java/mcjty/rftoolsbuilder/modules/scanner/ScannerModule.java b/src/main/java/mcjty/rftoolsbuilder/modules/scanner/ScannerModule.java
-index a14ebf0..d7eff49 100644
+index a14ebf0..0907a67 100644
 --- a/src/main/java/mcjty/rftoolsbuilder/modules/scanner/ScannerModule.java
 +++ b/src/main/java/mcjty/rftoolsbuilder/modules/scanner/ScannerModule.java
-@@ -29,7 +29,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
+@@ -14,13 +14,8 @@ import mcjty.rftoolsbuilder.modules.scanner.blocks.ProjectorBlock;
+ import mcjty.rftoolsbuilder.modules.scanner.blocks.ProjectorTileEntity;
+ import mcjty.rftoolsbuilder.modules.scanner.blocks.ScannerBlock;
+ import mcjty.rftoolsbuilder.modules.scanner.blocks.ScannerTileEntity;
+-import mcjty.rftoolsbuilder.modules.scanner.client.GuiComposer;
+-import mcjty.rftoolsbuilder.modules.scanner.client.GuiProjector;
+-import mcjty.rftoolsbuilder.modules.scanner.client.GuiScanner;
+-import mcjty.rftoolsbuilder.modules.scanner.client.ProjectorRenderer;
+ import mcjty.rftoolsbuilder.setup.Config;
+ import mcjty.rftoolsbuilder.setup.Registration;
+-import mcjty.rftoolsbuilder.shapes.ShapeDataManagerClient;
+ import net.minecraft.core.HolderLookup;
+ import net.minecraft.world.inventory.MenuType;
+ import net.minecraft.world.item.BlockItem;
+@@ -29,7 +24,6 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
  import net.neoforged.bus.api.IEventBus;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 -import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-+import net.neoforged.neoforge.registries.RegisterEvent;
  import net.neoforged.neoforge.common.NeoForge;
  
  import static mcjty.lib.datagen.Dob.has;
-@@ -78,7 +78,7 @@ public class ScannerModule implements IModule {
-         ProjectorRenderer.register();
+@@ -64,7 +58,6 @@ public class ScannerModule implements IModule {
+     public static final Supplier<MenuType<GenericContainer>> CONTAINER_PROJECTOR = CONTAINERS.register("projector", GenericContainer::createContainerType);
+ 
+     public ScannerModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
      }
  
+     @Override
+@@ -74,14 +67,6 @@ public class ScannerModule implements IModule {
+ 
+     @Override
+     public void initClient(FMLClientSetupEvent event) {
+-        NeoForge.EVENT_BUS.addListener(ShapeDataManagerClient::cleanupOldRenderers);
+-        ProjectorRenderer.register();
+-    }
+-
 -    public void registerMenuScreens(RegisterMenuScreensEvent event) {
-+    public void registerMenuScreens(RegisterEvent event) {
-         GuiComposer.register(event);
-         GuiProjector.register(event);
-         GuiScanner.register(event);
+-        GuiComposer.register(event);
+-        GuiProjector.register(event);
+-        GuiScanner.register(event);
+     }
+ 
+     @Override
 diff --git a/src/main/java/mcjty/rftoolsbuilder/modules/scanner/blocks/ComposerTileEntity.java b/src/main/java/mcjty/rftoolsbuilder/modules/scanner/blocks/ComposerTileEntity.java
 index 5d5ba43..de2ee67 100644
 --- a/src/main/java/mcjty/rftoolsbuilder/modules/scanner/blocks/ComposerTileEntity.java
@@ -792,7 +962,7 @@ index 2f3d0f2..dab17c9 100644
          items.load(tag, "items", provider);
          scanId = tag.getIntOr("scanid", 0);
 diff --git a/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/GuiComposer.java b/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/GuiComposer.java
-index 1d1a988..656780e 100644
+index 1d1a988..9147997 100644
 --- a/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/GuiComposer.java
 +++ b/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/GuiComposer.java
 @@ -29,7 +29,7 @@ import net.minecraft.resources.Identifier;
@@ -804,17 +974,21 @@ index 1d1a988..656780e 100644
  import org.jetbrains.annotations.NotNull;
  
  import static mcjty.lib.container.ContainerFactory.CONTAINER_CONTAINER;
-@@ -60,7 +60,7 @@ public class GuiComposer extends GenericGuiContainer<ComposerTileEntity, Generic
+@@ -60,8 +60,10 @@ public class GuiComposer extends GenericGuiContainer<ComposerTileEntity, Generic
          setWindowDimensions(SIDEWIDTH + SHAPER_WIDTH, SHAPER_HEIGHT);
      }
  
 -    public static void register(RegisterMenuScreensEvent event) {
+-        register(event, ScannerModule.CONTAINER_COMPOSER.get(), GuiComposer::new);
 +    public static void register(RegisterEvent event) {
-         register(event, ScannerModule.CONTAINER_COMPOSER.get(), GuiComposer::new);
++        if (event.getRegistryKey().equals(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN)) {
++            register(event, ScannerModule.CONTAINER_COMPOSER.get(), GuiComposer::new);
++        }
      }
  
+     @Override
 diff --git a/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/GuiProjector.java b/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/GuiProjector.java
-index 70f70c2..26bb439 100644
+index 70f70c2..c2dd8c4 100644
 --- a/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/GuiProjector.java
 +++ b/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/GuiProjector.java
 @@ -21,7 +21,7 @@ import net.minecraft.network.chat.Component;
@@ -826,17 +1000,21 @@ index 70f70c2..26bb439 100644
  import org.jetbrains.annotations.NotNull;
  
  import static mcjty.lib.gui.widgets.Widgets.label;
-@@ -62,7 +62,7 @@ public class GuiProjector extends GenericGuiContainer<ProjectorTileEntity, Gener
+@@ -62,8 +62,10 @@ public class GuiProjector extends GenericGuiContainer<ProjectorTileEntity, Gener
          setWindowDimensions(SIDEWIDTH + PROJECTOR_WIDTH, PROJECTOR_HEIGHT);
      }
  
 -    public static void register(RegisterMenuScreensEvent event) {
+-        register(event, ScannerModule.CONTAINER_PROJECTOR.get(), GuiProjector::new);
 +    public static void register(RegisterEvent event) {
-         register(event, ScannerModule.CONTAINER_PROJECTOR.get(), GuiProjector::new);
++        if (event.getRegistryKey().equals(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN)) {
++            register(event, ScannerModule.CONTAINER_PROJECTOR.get(), GuiProjector::new);
++        }
      }
  
+     private ShapeRenderer getShapeRenderer() {
 diff --git a/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/GuiScanner.java b/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/GuiScanner.java
-index 9e8573c..3f9d02b 100644
+index 9e8573c..0a76802 100644
 --- a/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/GuiScanner.java
 +++ b/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/GuiScanner.java
 @@ -22,7 +22,7 @@ import net.minecraft.resources.Identifier;
@@ -848,15 +1026,19 @@ index 9e8573c..3f9d02b 100644
  import org.jetbrains.annotations.NotNull;
  
  public class GuiScanner extends GenericGuiContainer<ScannerTileEntity, GenericContainer> implements IShapeParentGui {
-@@ -46,7 +46,7 @@ public class GuiScanner extends GenericGuiContainer<ScannerTileEntity, GenericCo
+@@ -46,8 +46,10 @@ public class GuiScanner extends GenericGuiContainer<ScannerTileEntity, GenericCo
          setWindowDimensions(SCANNER_WIDTH, SCANNER_HEIGHT);
      }
  
 -    public static void register(RegisterMenuScreensEvent event) {
+-        register(event, ScannerModule.CONTAINER_SCANNER.get(), GuiScanner::new);
 +    public static void register(RegisterEvent event) {
-         register(event, ScannerModule.CONTAINER_SCANNER.get(), GuiScanner::new);
++        if (event.getRegistryKey().equals(net.minecraft.client.core.registries.ClientRegistries.MENU_SCREEN)) {
++            register(event, ScannerModule.CONTAINER_SCANNER.get(), GuiScanner::new);
++        }
      }
  
+     @Override
 diff --git a/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/ProjectorRenderer.java b/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/ProjectorRenderer.java
 index 0947f9c..d7cc4a3 100644
 --- a/src/main/java/mcjty/rftoolsbuilder/modules/scanner/client/ProjectorRenderer.java
@@ -869,27 +1051,48 @@ index 0947f9c..d7cc4a3 100644
 +    public static void register() { /* MC 26.4 registers BlockEntityRenderers via RegisterEvent. */ }
  }
 diff --git a/src/main/java/mcjty/rftoolsbuilder/modules/shield/ShieldModule.java b/src/main/java/mcjty/rftoolsbuilder/modules/shield/ShieldModule.java
-index f7f1b53..237aa0a 100644
+index f7f1b53..f392220 100644
 --- a/src/main/java/mcjty/rftoolsbuilder/modules/shield/ShieldModule.java
 +++ b/src/main/java/mcjty/rftoolsbuilder/modules/shield/ShieldModule.java
-@@ -31,7 +31,7 @@ import net.neoforged.bus.api.IEventBus;
+@@ -11,8 +11,6 @@ import mcjty.lib.modules.IModule;
+ import mcjty.rftoolsbase.modules.various.VariousModule;
+ import mcjty.rftoolsbuilder.RFToolsBuilder;
+ import mcjty.rftoolsbuilder.modules.shield.blocks.*;
+-import mcjty.rftoolsbuilder.modules.shield.client.GuiShield;
+-import mcjty.rftoolsbuilder.modules.shield.client.ShieldModelLoader;
+ import mcjty.rftoolsbuilder.modules.shield.data.ShieldData;
+ import mcjty.rftoolsbuilder.setup.Config;
+ import mcjty.rftoolsbuilder.setup.Registration;
+@@ -31,7 +29,6 @@ import net.neoforged.bus.api.IEventBus;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  import net.neoforged.neoforge.attachment.AttachmentType;
 -import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-+import net.neoforged.neoforge.registries.RegisterEvent;
  import net.neoforged.neoforge.common.Tags;
  import net.neoforged.neoforge.registries.DeferredBlock;
  import net.neoforged.neoforge.registries.DeferredHolder;
-@@ -156,7 +156,7 @@ public class ShieldModule implements IModule {
+@@ -141,10 +138,6 @@ public class ShieldModule implements IModule {
+ 
+ 
+     public ShieldModule(IEventBus bus, Dist dist) {
+-        if (dist.isClient()) {
+-            bus.addListener(ShieldModelLoader::register);
+-            bus.addListener(this::registerMenuScreens);
+-        }
+     }
+ 
+     @Override
+@@ -156,10 +149,6 @@ public class ShieldModule implements IModule {
      public void initClient(FMLClientSetupEvent event) {
      }
  
 -    public void registerMenuScreens(RegisterMenuScreensEvent event) {
-+    public void registerMenuScreens(RegisterEvent event) {
-         GuiShield.register(event);
-     }
- 
+-        GuiShield.register(event);
+-    }
+-
+     @Override
+     public void initConfig(IEventBus bus) {
+         ShieldConfiguration.init(Config.SERVER_BUILDER, Config.CLIENT_BUILDER);
 diff --git a/src/main/java/mcjty/rftoolsbuilder/modules/shield/blocks/ShieldProjectorTileEntity.java b/src/main/java/mcjty/rftoolsbuilder/modules/shield/blocks/ShieldProjectorTileEntity.java
 index cb4b5bf..73981ee 100644
 --- a/src/main/java/mcjty/rftoolsbuilder/modules/shield/blocks/ShieldProjectorTileEntity.java
@@ -1171,3 +1374,37 @@ index 92a95e8..da18215 100644
                      palette.add(state);
                  }
                  return palette;
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index 98c8eba..82c2931 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -22,25 +22,25 @@ The Builder, Shield, Scanner, Projector, Composer, and Mover
+ [[dependencies.rftoolsbuilder]]
+     modId="neoforge"
+     type="required"
+-    versionRange="[26.3.0.83,)"
++    versionRange="[26.4.0.32-beta,)"
+     ordering="NONE"
+     side="BOTH"
+ [[dependencies.rftoolsbuilder]]
+     modId="mcjtylib"
+     type="required"
+-    versionRange="[26.3-11.0.2,)"
++    versionRange="[26.4-11.0.6,)"
+     ordering="AFTER"
+     side="BOTH"
+ [[dependencies.rftoolsbuilder]]
+     modId="rftoolsbase"
+     type="required"
+-    versionRange="[26.3-9.0.0,)"
++    versionRange="[26.4-9.0.4,)"
+     ordering="AFTER"
+     side="BOTH"
+ 
+ [[dependencies.rftoolsbuilder]]
+ modId="minecraft"
+ type="required"
+-versionRange="[26.3]"
++versionRange="[26.4,26.5)"
+ ordering="NONE"
+ side="BOTH"

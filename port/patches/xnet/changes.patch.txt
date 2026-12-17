@@ -1,5 +1,5 @@
 diff --git a/build.gradle b/build.gradle
-index ae7fb14..bd285cd 100644
+index ae7fb142..bd285cd2 100644
 --- a/build.gradle
 +++ b/build.gradle
 @@ -1,32 +1,9 @@
@@ -122,7 +122,7 @@ index ae7fb14..bd285cd 100644
  
  tasks.named('test') { useJUnitPlatform() }
 diff --git a/gradle.properties b/gradle.properties
-index 7eb20e7..fc40ac4 100644
+index 7eb20e7b..fc40ac4b 100644
 --- a/gradle.properties
 +++ b/gradle.properties
 @@ -1,6 +1,12 @@
@@ -140,7 +140,7 @@ index 7eb20e7..fc40ac4 100644
  projectId=260912
  projectSlug=xnet
 diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
-index 23449a2..fa8eaad 100644
+index 23449a2b..fa8eaadb 100644
 --- a/gradle/wrapper/gradle-wrapper.properties
 +++ b/gradle/wrapper/gradle-wrapper.properties
 @@ -1,6 +1,6 @@
@@ -152,9 +152,32 @@ index 23449a2..fa8eaad 100644
  validateDistributionUrl=true
  zipStoreBase=GRADLE_USER_HOME
 diff --git a/src/main/java/mcjty/xnet/XNet.java b/src/main/java/mcjty/xnet/XNet.java
-index 1f86d7d..9459840 100644
+index 1f86d7d1..43bc44e6 100644
 --- a/src/main/java/mcjty/xnet/XNet.java
 +++ b/src/main/java/mcjty/xnet/XNet.java
+@@ -8,11 +8,11 @@ import mcjty.lib.datagen.DataGen;
+ import mcjty.lib.modules.Modules;
+ import mcjty.rftoolsbase.api.xnet.IXNet;
+ import mcjty.xnet.apiimpl.XNetApi;
++import mcjty.xnet.client.XNetClient;
+ import mcjty.xnet.modules.cables.CableModule;
+ import mcjty.xnet.modules.cables.blocks.ConnectorTileEntity;
+ import mcjty.xnet.modules.controller.ControllerModule;
+ import mcjty.xnet.modules.facade.FacadeModule;
+-import mcjty.xnet.modules.facade.client.ClientSetup;
+ import mcjty.xnet.modules.router.RouterModule;
+ import mcjty.xnet.modules.various.VariousModule;
+ import mcjty.xnet.modules.wireless.WirelessRouterModule;
+@@ -68,8 +68,8 @@ public class XNet {
+         bus.addListener(this::onRegisterCapabilities);
+ 
+         if (dist.isClient()) {
++            XNetClient.register(bus);
+             bus.addListener(modules::initClient);
+-            bus.addListener(ClientSetup::registerBlockColor);
+         }
+     }
+ 
 @@ -83,18 +83,18 @@ public class XNet {
  
      private void onDataGen(GatherDataEvent.Client event) {
@@ -180,8 +203,51 @@ index 1f86d7d..9459840 100644
          modules.register(new VariousModule());
      }
  
+diff --git a/src/main/java/mcjty/xnet/client/XNetClient.java b/src/main/java/mcjty/xnet/client/XNetClient.java
+new file mode 100644
+index 00000000..4a35b7b5
+--- /dev/null
++++ b/src/main/java/mcjty/xnet/client/XNetClient.java
+@@ -0,0 +1,37 @@
++package mcjty.xnet.client;
++
++import mcjty.xnet.modules.cables.client.GuiConnector;
++import mcjty.xnet.modules.controller.client.GuiController;
++import mcjty.xnet.modules.facade.client.ClientSetup;
++import mcjty.xnet.modules.router.client.GuiRouter;
++import mcjty.xnet.modules.wireless.client.GuiWirelessRouter;
++import net.neoforged.api.distmarker.Dist;
++import net.neoforged.api.distmarker.OnlyIn;
++import net.neoforged.bus.api.IEventBus;
++import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
++
++@OnlyIn(Dist.CLIENT)
++public final class XNetClient {
++
++    private XNetClient() {
++    }
++
++    public static void register(IEventBus bus) {
++        bus.addListener(ClientSetup::registerBlockColor);
++        bus.addListener(mcjty.xnet.modules.cables.client.ClientSetup::registerModels);
++        bus.addListener(XNetClient::registerScreens);
++        bus.addListener(XNetClient::initClient);
++    }
++
++    private static void registerScreens(RegisterEvent event) {
++        GuiConnector.register(event);
++        GuiController.register(event);
++        GuiRouter.register(event);
++        GuiWirelessRouter.register(event);
++    }
++
++    private static void initClient(FMLClientSetupEvent event) {
++        mcjty.xnet.modules.cables.client.ClientSetup.initClient();
++    }
++}
 diff --git a/src/main/java/mcjty/xnet/commands/TestSetupCommand.java b/src/main/java/mcjty/xnet/commands/TestSetupCommand.java
-index db31ab7..b44bee4 100644
+index db31ab78..b44bee40 100644
 --- a/src/main/java/mcjty/xnet/commands/TestSetupCommand.java
 +++ b/src/main/java/mcjty/xnet/commands/TestSetupCommand.java
 @@ -24,6 +24,7 @@ import mcjty.xnet.modules.router.blocks.TileEntityRouter;
@@ -202,38 +268,50 @@ index db31ab7..b44bee4 100644
                          .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                  .executes(context -> create(context.getSource(), BlockPosArgument.getLoadedBlockPos(context, "pos"))))));
 diff --git a/src/main/java/mcjty/xnet/modules/cables/CableModule.java b/src/main/java/mcjty/xnet/modules/cables/CableModule.java
-index 28b6d86..b8ad075 100644
+index 28b6d861..853afb46 100644
 --- a/src/main/java/mcjty/xnet/modules/cables/CableModule.java
 +++ b/src/main/java/mcjty/xnet/modules/cables/CableModule.java
-@@ -35,7 +35,7 @@ import net.neoforged.bus.api.IEventBus;
+@@ -15,8 +15,6 @@ import mcjty.xnet.modules.cables.blocks.ConnectorBlock;
+ import mcjty.xnet.modules.cables.blocks.ConnectorTileEntity;
+ import mcjty.xnet.modules.cables.blocks.GenericCableBlock.CableBlockType;
+ import mcjty.xnet.modules.cables.blocks.NetCableBlock;
+-import mcjty.xnet.modules.cables.client.ClientSetup;
+-import mcjty.xnet.modules.cables.client.GuiConnector;
+ import mcjty.xnet.modules.cables.data.CableItemData;
+ import mcjty.xnet.modules.cables.data.ConnectorData;
+ import mcjty.xnet.setup.Registration;
+@@ -35,7 +33,6 @@ import net.neoforged.bus.api.IEventBus;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  import net.neoforged.neoforge.attachment.AttachmentType;
 -import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-+import net.neoforged.neoforge.registries.RegisterEvent;
  import net.neoforged.neoforge.common.Tags;
  import net.neoforged.neoforge.registries.DeferredBlock;
  import net.neoforged.neoforge.registries.DeferredHolder;
-@@ -97,8 +97,8 @@ public class CableModule implements IModule {
+@@ -95,10 +92,6 @@ public class CableModule implements IModule {
+                     .networkSynchronized(CableItemData.STREAM_CODEC));
+ 
      public CableModule(IEventBus bus, Dist dist) {
-         if (dist.isClient()) {
-             bus.addListener(ClientSetup::registerModels);
-+            bus.addListener(this::registerScreens);
-         }
+-        if (dist.isClient()) {
+-            bus.addListener(ClientSetup::registerModels);
+-        }
 -        bus.addListener(this::registerScreens);
      }
  
      @Override
-@@ -111,7 +111,7 @@ public class CableModule implements IModule {
-         ClientSetup.initClient();
-     }
+@@ -108,11 +101,6 @@ public class CableModule implements IModule {
  
+     @Override
+     public void initClient(FMLClientSetupEvent event) {
+-        ClientSetup.initClient();
+-    }
+-
 -    public void registerScreens(RegisterMenuScreensEvent event) {
-+    public void registerScreens(RegisterEvent event) {
-         GuiConnector.register(event);
+-        GuiConnector.register(event);
      }
  
-@@ -227,7 +227,7 @@ public class CableModule implements IModule {
+     @Override
+@@ -227,7 +215,7 @@ public class CableModule implements IModule {
                          .shaped(builder -> builder
                                          .define('g', Tags.Items.INGOTS_GOLD)
                                          .define('1', Tags.Items.DYES_BLUE)
@@ -242,7 +320,7 @@ index 28b6d86..b8ad075 100644
                                          .unlockedBy("chest", has(Items.CHEST)),
                                  "1C1", "rgr", "1r1")
                          .shapeless("connector_blue_dye", builder -> builder
-@@ -239,7 +239,7 @@ public class CableModule implements IModule {
+@@ -239,7 +227,7 @@ public class CableModule implements IModule {
                          .shaped(builder -> builder
                                          .define('g', Tags.Items.INGOTS_GOLD)
                                          .define('1', Tags.Items.DYES_GREEN)
@@ -251,7 +329,7 @@ index 28b6d86..b8ad075 100644
                                          .unlockedBy("chest", has(Items.CHEST)),
                                  "1C1", "rgr", "1r1")
                          .shapeless("connector_green_dye", builder -> builder
-@@ -251,7 +251,7 @@ public class CableModule implements IModule {
+@@ -251,7 +239,7 @@ public class CableModule implements IModule {
                          .shaped(builder -> builder
                                          .define('g', Tags.Items.INGOTS_GOLD)
                                          .define('1', Tags.Items.DYES_RED)
@@ -260,7 +338,7 @@ index 28b6d86..b8ad075 100644
                                          .unlockedBy("chest", has(Items.CHEST)),
                                  "1C1", "rgr", "1r1")
                          .shapeless("connector_red_dye", builder -> builder
-@@ -263,7 +263,7 @@ public class CableModule implements IModule {
+@@ -263,7 +251,7 @@ public class CableModule implements IModule {
                          .shaped(builder -> builder
                                          .define('g', Tags.Items.INGOTS_GOLD)
                                          .define('1', Tags.Items.DYES_YELLOW)
@@ -270,7 +348,7 @@ index 28b6d86..b8ad075 100644
                                  "1C1", "rgr", "1r1")
                          .shapeless("connector_yellow_dye", builder -> builder
 diff --git a/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorBlock.java b/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorBlock.java
-index 2f5926a..5d00b53 100644
+index 2f5926a6..5d00b53c 100644
 --- a/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorBlock.java
 +++ b/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorBlock.java
 @@ -108,7 +108,12 @@ public class ConnectorBlock extends GenericCableBlock implements ITooltipSetting
@@ -304,7 +382,7 @@ index 2f5926a..5d00b53 100644
  
      @Override
 diff --git a/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorTileEntity.java b/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorTileEntity.java
-index d71d0fc..f058483 100644
+index d71d0fc6..f058483f 100644
 --- a/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorTileEntity.java
 +++ b/src/main/java/mcjty/xnet/modules/cables/blocks/ConnectorTileEntity.java
 @@ -184,7 +184,7 @@ public class ConnectorTileEntity extends GenericTileEntity implements IFacadeSup
@@ -317,7 +395,7 @@ index d71d0fc..f058483 100644
          inputFromSide = tagCompound.getIntArray("inputs").orElseGet(() -> new int[6]);
          if (inputFromSide.length != 6) {
 diff --git a/src/main/java/mcjty/xnet/modules/cables/blocks/GenericCableBlock.java b/src/main/java/mcjty/xnet/modules/cables/blocks/GenericCableBlock.java
-index 256ddef..b8b257d 100644
+index 256ddef2..b8b257d8 100644
 --- a/src/main/java/mcjty/xnet/modules/cables/blocks/GenericCableBlock.java
 +++ b/src/main/java/mcjty/xnet/modules/cables/blocks/GenericCableBlock.java
 @@ -24,7 +24,7 @@ import net.minecraft.world.level.LevelAccessor;
@@ -348,7 +426,7 @@ index 256ddef..b8b257d 100644
  
  
 diff --git a/src/main/java/mcjty/xnet/modules/cables/client/CableModelLoader.java b/src/main/java/mcjty/xnet/modules/cables/client/CableModelLoader.java
-index c020187..78208f8 100644
+index c020187e..78208f8e 100644
 --- a/src/main/java/mcjty/xnet/modules/cables/client/CableModelLoader.java
 +++ b/src/main/java/mcjty/xnet/modules/cables/client/CableModelLoader.java
 @@ -11,15 +11,15 @@ import net.minecraft.resources.Identifier;
@@ -371,7 +449,7 @@ index c020187..78208f8 100644
  
      @Override
 diff --git a/src/main/java/mcjty/xnet/modules/cables/client/ClientSetup.java b/src/main/java/mcjty/xnet/modules/cables/client/ClientSetup.java
-index 87531e9..8cea85f 100644
+index 87531e9e..8cea85f5 100644
 --- a/src/main/java/mcjty/xnet/modules/cables/client/ClientSetup.java
 +++ b/src/main/java/mcjty/xnet/modules/cables/client/ClientSetup.java
 @@ -1,6 +1,6 @@
@@ -392,7 +470,7 @@ index 87531e9..8cea85f 100644
      }
  }
 diff --git a/src/main/java/mcjty/xnet/modules/cables/client/GuiConnector.java b/src/main/java/mcjty/xnet/modules/cables/client/GuiConnector.java
-index 683e297..f9f4a2d 100644
+index 683e297d..f9f4a2d9 100644
 --- a/src/main/java/mcjty/xnet/modules/cables/client/GuiConnector.java
 +++ b/src/main/java/mcjty/xnet/modules/cables/client/GuiConnector.java
 @@ -24,7 +24,7 @@ import net.minecraft.world.level.Level;
@@ -416,10 +494,18 @@ index 683e297..f9f4a2d 100644
  
      @Override
 diff --git a/src/main/java/mcjty/xnet/modules/controller/ControllerModule.java b/src/main/java/mcjty/xnet/modules/controller/ControllerModule.java
-index 0cf1cf1..21d141d 100644
+index 0cf1cf17..b6d54523 100644
 --- a/src/main/java/mcjty/xnet/modules/controller/ControllerModule.java
 +++ b/src/main/java/mcjty/xnet/modules/controller/ControllerModule.java
-@@ -27,11 +27,12 @@ import net.minecraft.world.inventory.MenuType;
+@@ -17,7 +17,6 @@ import mcjty.lib.varia.OrientationTools;
+ import mcjty.rftoolsbase.modules.various.VariousModule;
+ import mcjty.rftoolsbase.tools.ModelDataGen;
+ import mcjty.xnet.modules.controller.blocks.TileEntityController;
+-import mcjty.xnet.modules.controller.client.GuiController;
+ import mcjty.xnet.modules.controller.data.ControllerData;
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.HolderLookup;
+@@ -27,11 +26,11 @@ import net.minecraft.world.inventory.MenuType;
  import net.minecraft.world.item.BlockItem;
  import net.minecraft.world.item.Items;
  import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -429,34 +515,32 @@ index 0cf1cf1..21d141d 100644
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  import net.neoforged.neoforge.attachment.AttachmentType;
 -import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-+import net.neoforged.neoforge.registries.RegisterEvent;
  import net.neoforged.neoforge.common.Tags;
  import net.neoforged.neoforge.registries.DeferredHolder;
  
-@@ -66,8 +67,10 @@ public class ControllerModule implements IModule {
+@@ -66,8 +65,7 @@ public class ControllerModule implements IModule {
                      .persistent(ControllerData.CODEC)
                      .networkSynchronized(ControllerData.STREAM_CODEC));
  
 -    public ControllerModule(IEventBus bus) {
 -        bus.addListener(this::registerScreens);
 +    public ControllerModule(IEventBus bus, Dist dist) {
-+        if (dist.isClient()) {
-+            bus.addListener(this::registerScreens);
-+        }
      }
  
      @Override
-@@ -79,7 +82,7 @@ public class ControllerModule implements IModule {
+@@ -79,10 +77,6 @@ public class ControllerModule implements IModule {
      public void initClient(FMLClientSetupEvent event) {
      }
  
 -    public void registerScreens(RegisterMenuScreensEvent event) {
-+    public void registerScreens(RegisterEvent event) {
-         GuiController.register(event);
-     }
+-        GuiController.register(event);
+-    }
+-
+     @Override
+     public void initConfig(IEventBus bus) {
  
 diff --git a/src/main/java/mcjty/xnet/modules/controller/blocks/TileEntityController.java b/src/main/java/mcjty/xnet/modules/controller/blocks/TileEntityController.java
-index 0fad98d..2c2b06e 100644
+index 0fad98db..2c2b06e5 100644
 --- a/src/main/java/mcjty/xnet/modules/controller/blocks/TileEntityController.java
 +++ b/src/main/java/mcjty/xnet/modules/controller/blocks/TileEntityController.java
 @@ -426,7 +426,7 @@ public final class TileEntityController extends TickingTileEntity implements ICo
@@ -469,7 +553,7 @@ index 0fad98d..2c2b06e 100644
          for (int i = 0 ; i < data.channels().size() ; i++) {
              ChannelInfo channel = data.channels().get(i);
 diff --git a/src/main/java/mcjty/xnet/modules/controller/client/GuiController.java b/src/main/java/mcjty/xnet/modules/controller/client/GuiController.java
-index 4a26ec1..7894a94 100644
+index 4a26ec19..7894a946 100644
 --- a/src/main/java/mcjty/xnet/modules/controller/client/GuiController.java
 +++ b/src/main/java/mcjty/xnet/modules/controller/client/GuiController.java
 @@ -49,7 +49,7 @@ import net.minecraft.network.chat.Component;
@@ -493,7 +577,7 @@ index 4a26ec1..7894a94 100644
  
      @Override
 diff --git a/src/main/java/mcjty/xnet/modules/facade/blocks/FacadeBlockItem.java b/src/main/java/mcjty/xnet/modules/facade/blocks/FacadeBlockItem.java
-index 84c0b6d..3005d48 100644
+index 84c0b6d6..3005d486 100644
 --- a/src/main/java/mcjty/xnet/modules/facade/blocks/FacadeBlockItem.java
 +++ b/src/main/java/mcjty/xnet/modules/facade/blocks/FacadeBlockItem.java
 @@ -24,7 +24,7 @@ import net.minecraft.world.item.context.BlockPlaceContext;
@@ -526,7 +610,7 @@ index 84c0b6d..3005d48 100644
                          itemstack.grow(amount);
                      } else {
 diff --git a/src/main/java/mcjty/xnet/modules/facade/data/MimicData.java b/src/main/java/mcjty/xnet/modules/facade/data/MimicData.java
-index a477586..7afb9b1 100644
+index a4775862..7afb9b11 100644
 --- a/src/main/java/mcjty/xnet/modules/facade/data/MimicData.java
 +++ b/src/main/java/mcjty/xnet/modules/facade/data/MimicData.java
 @@ -25,7 +25,7 @@ public record MimicData(@Nonnull BlockState state) {
@@ -539,10 +623,18 @@ index a477586..7afb9b1 100644
      );
  }
 diff --git a/src/main/java/mcjty/xnet/modules/router/RouterModule.java b/src/main/java/mcjty/xnet/modules/router/RouterModule.java
-index 0256907..c479e25 100644
+index 02569079..8937c9b8 100644
 --- a/src/main/java/mcjty/xnet/modules/router/RouterModule.java
 +++ b/src/main/java/mcjty/xnet/modules/router/RouterModule.java
-@@ -30,11 +30,12 @@ import net.minecraft.world.inventory.MenuType;
+@@ -20,7 +20,6 @@ import mcjty.rftoolsbase.tools.ModelDataGen;
+ import mcjty.xnet.modules.controller.blocks.TileEntityController;
+ import mcjty.xnet.modules.controller.data.ControllerData;
+ import mcjty.xnet.modules.router.blocks.TileEntityRouter;
+-import mcjty.xnet.modules.router.client.GuiRouter;
+ import mcjty.xnet.modules.router.data.RouterData;
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.HolderLookup;
+@@ -30,11 +29,11 @@ import net.minecraft.world.inventory.MenuType;
  import net.minecraft.world.item.BlockItem;
  import net.minecraft.world.item.Items;
  import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -552,34 +644,32 @@ index 0256907..c479e25 100644
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  import net.neoforged.neoforge.attachment.AttachmentType;
 -import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-+import net.neoforged.neoforge.registries.RegisterEvent;
  import net.neoforged.neoforge.registries.DeferredHolder;
  
  import static mcjty.lib.datagen.DataGen.has;
-@@ -61,8 +62,10 @@ public class RouterModule implements IModule {
+@@ -61,8 +60,7 @@ public class RouterModule implements IModule {
                      .persistent(RouterData.CODEC)
                      .networkSynchronized(RouterData.STREAM_CODEC));
  
 -    public RouterModule(IEventBus bus) {
 -        bus.addListener(this::registerScreens);
 +    public RouterModule(IEventBus bus, Dist dist) {
-+        if (dist.isClient()) {
-+            bus.addListener(this::registerScreens);
-+        }
      }
  
      @Override
-@@ -74,7 +77,7 @@ public class RouterModule implements IModule {
+@@ -74,10 +72,6 @@ public class RouterModule implements IModule {
      public void initClient(FMLClientSetupEvent event) {
      }
  
 -    public void registerScreens(RegisterMenuScreensEvent event) {
-+    public void registerScreens(RegisterEvent event) {
-         GuiRouter.register(event);
-     }
+-        GuiRouter.register(event);
+-    }
+-
+     @Override
+     public void initConfig(IEventBus bus) {
  
 diff --git a/src/main/java/mcjty/xnet/modules/router/client/GuiRouter.java b/src/main/java/mcjty/xnet/modules/router/client/GuiRouter.java
-index 5a8e848..7eedecd 100644
+index 5a8e8487..7eedecd7 100644
 --- a/src/main/java/mcjty/xnet/modules/router/client/GuiRouter.java
 +++ b/src/main/java/mcjty/xnet/modules/router/client/GuiRouter.java
 @@ -22,7 +22,7 @@ import net.minecraft.core.BlockPos;
@@ -603,7 +693,7 @@ index 5a8e848..7eedecd 100644
  
      @Override
 diff --git a/src/main/java/mcjty/xnet/modules/various/blocks/RedstoneProxyBlock.java b/src/main/java/mcjty/xnet/modules/various/blocks/RedstoneProxyBlock.java
-index f8ff63e..cbdaa8a 100644
+index f8ff63e2..cbdaa8a0 100644
 --- a/src/main/java/mcjty/xnet/modules/various/blocks/RedstoneProxyBlock.java
 +++ b/src/main/java/mcjty/xnet/modules/various/blocks/RedstoneProxyBlock.java
 @@ -12,7 +12,7 @@ import net.minecraft.world.item.ItemStack;
@@ -625,10 +715,18 @@ index f8ff63e..cbdaa8a 100644
      }
  
 diff --git a/src/main/java/mcjty/xnet/modules/wireless/WirelessRouterModule.java b/src/main/java/mcjty/xnet/modules/wireless/WirelessRouterModule.java
-index 241a03a..19438eb 100644
+index 241a03a3..2bbd393e 100644
 --- a/src/main/java/mcjty/xnet/modules/wireless/WirelessRouterModule.java
 +++ b/src/main/java/mcjty/xnet/modules/wireless/WirelessRouterModule.java
-@@ -42,11 +42,12 @@ import net.minecraft.world.level.block.state.BlockState;
+@@ -23,7 +23,6 @@ import mcjty.rftoolsbase.tools.ModelDataGen;
+ import mcjty.rftoolsbase.tools.RegistryProperties;
+ import mcjty.xnet.modules.controller.blocks.TileEntityController;
+ import mcjty.xnet.modules.wireless.blocks.TileEntityWirelessRouter;
+-import mcjty.xnet.modules.wireless.client.GuiWirelessRouter;
+ import mcjty.xnet.modules.wireless.data.WirelessRouterData;
+ import mcjty.xnet.setup.Config;
+ import mcjty.xnet.setup.Registration;
+@@ -42,11 +41,11 @@ import net.minecraft.world.level.block.state.BlockState;
  import net.minecraft.world.level.block.state.properties.BlockStateProperties;
  import net.minecraft.world.phys.shapes.Shapes;
  import net.minecraft.world.phys.shapes.VoxelShape;
@@ -638,34 +736,32 @@ index 241a03a..19438eb 100644
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  import net.neoforged.neoforge.attachment.AttachmentType;
 -import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-+import net.neoforged.neoforge.registries.RegisterEvent;
  import net.neoforged.neoforge.registries.DeferredBlock;
  import net.neoforged.neoforge.registries.DeferredHolder;
  import net.neoforged.neoforge.registries.DeferredItem;
-@@ -149,8 +150,10 @@ public class WirelessRouterModule implements IModule {
+@@ -149,8 +148,7 @@ public class WirelessRouterModule implements IModule {
          };
      }
  
 -    public WirelessRouterModule(IEventBus bus) {
 -        bus.addListener(this::registerScreens);
 +    public WirelessRouterModule(IEventBus bus, Dist dist) {
-+        if (dist.isClient()) {
-+            bus.addListener(this::registerScreens);
-+        }
      }
  
      @Override
-@@ -162,7 +165,7 @@ public class WirelessRouterModule implements IModule {
+@@ -162,10 +160,6 @@ public class WirelessRouterModule implements IModule {
      public void initClient(FMLClientSetupEvent event) {
      }
  
 -    public void registerScreens(RegisterMenuScreensEvent event) {
-+    public void registerScreens(RegisterEvent event) {
-         GuiWirelessRouter.register(event);
-     }
+-        GuiWirelessRouter.register(event);
+-    }
+-
+     @Override
+     public void initConfig(IEventBus bus) {
  
 diff --git a/src/main/java/mcjty/xnet/modules/wireless/blocks/TileEntityWirelessRouter.java b/src/main/java/mcjty/xnet/modules/wireless/blocks/TileEntityWirelessRouter.java
-index e595862..57664e2 100644
+index e5958620..57664e20 100644
 --- a/src/main/java/mcjty/xnet/modules/wireless/blocks/TileEntityWirelessRouter.java
 +++ b/src/main/java/mcjty/xnet/modules/wireless/blocks/TileEntityWirelessRouter.java
 @@ -295,7 +295,7 @@ public final class TileEntityWirelessRouter extends TickingTileEntity {
@@ -678,7 +774,7 @@ index e595862..57664e2 100644
      }
  
 diff --git a/src/main/java/mcjty/xnet/modules/wireless/client/GuiWirelessRouter.java b/src/main/java/mcjty/xnet/modules/wireless/client/GuiWirelessRouter.java
-index 9694288..1628456 100644
+index 96942885..16284562 100644
 --- a/src/main/java/mcjty/xnet/modules/wireless/client/GuiWirelessRouter.java
 +++ b/src/main/java/mcjty/xnet/modules/wireless/client/GuiWirelessRouter.java
 @@ -10,7 +10,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -702,7 +798,7 @@ index 9694288..1628456 100644
  
      @Override
 diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
-index 6ffd95d..0ad1fa3 100644
+index 6ffd95d3..0ad1fa3d 100644
 --- a/src/main/resources/META-INF/neoforge.mods.toml
 +++ b/src/main/resources/META-INF/neoforge.mods.toml
 @@ -21,25 +21,25 @@ Powerful item/fluid/energy transfer

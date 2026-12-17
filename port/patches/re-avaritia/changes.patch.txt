@@ -1978,10 +1978,18 @@ index 2080746..7ac1b44 100644
                  current = entityType.getDescription().copy();
              } else if (component instanceof Level level) {
 diff --git a/src/main/java/committee/nova/mods/avaritia/client/AvaritiaClient.java b/src/main/java/committee/nova/mods/avaritia/client/AvaritiaClient.java
-index f22c0ef..44173f5 100644
+index f22c0ef..49a93dd 100644
 --- a/src/main/java/committee/nova/mods/avaritia/client/AvaritiaClient.java
 +++ b/src/main/java/committee/nova/mods/avaritia/client/AvaritiaClient.java
-@@ -93,23 +93,20 @@ import net.minecraft.world.phys.Vec3;
+@@ -72,6 +72,7 @@ import net.minecraft.client.KeyMapping;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.model.HumanoidModel;
+ import net.minecraft.client.model.geom.ModelLayerLocation;
++import net.minecraft.client.particle.ParticleResources;
+ import net.minecraft.client.player.AbstractClientPlayer;
+ import net.minecraft.client.renderer.texture.TextureAtlas;
+ import net.minecraft.client.resources.model.EquipmentClientInfo;
+@@ -93,23 +94,20 @@ import net.minecraft.world.phys.Vec3;
  import net.neoforged.api.distmarker.Dist;
  import net.neoforged.bus.api.SubscribeEvent;
  import net.neoforged.fml.common.EventBusSubscriber;
@@ -2009,7 +2017,7 @@ index f22c0ef..44173f5 100644
  import net.neoforged.neoforge.client.renderstate.AvatarRenderStateModifier;
  import net.neoforged.neoforge.client.renderstate.RegisterRenderStateModifiersEvent;
  import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-@@ -165,29 +162,74 @@ public class AvaritiaClient {
+@@ -165,29 +163,79 @@ public class AvaritiaClient {
      };
  
      @SubscribeEvent
@@ -2103,11 +2111,16 @@ index f22c0ef..44173f5 100644
 +            helper.register(id("infinity_chest"), InfinityChestItemRender.Unbaked.MAP_CODEC);
 +            helper.register(id("compressed_chest"), CompressedChestItemRender.Unbaked.MAP_CODEC);
 +        });
-+        // MC 26.4 particle sprite-set providers register via data-driven particle definitions.
++        event.register(ClientRegistries.PARTICLE_PROVIDER, helper -> {
++            helper.register(BuiltInRegistries.PARTICLE_TYPE.getKey(ModParticles.CHARGE.get()),
++                    ParticleResources.instantiateSpriteParticleRegistration(ModParticles.CHARGE.get(), ChargeParticle.Factory::new));
++            helper.register(BuiltInRegistries.PARTICLE_TYPE.getKey(ModParticles.SHOCKWAVE_PARTICLE.get()),
++                    ParticleResources.instantiateSpriteParticleRegistration(ModParticles.SHOCKWAVE_PARTICLE.get(), ShockwaveParticle.Provider::new));
++        });
      }
  
      @SubscribeEvent
-@@ -258,11 +300,6 @@ public class AvaritiaClient {
+@@ -258,11 +306,6 @@ public class AvaritiaClient {
          Res.ARMOR_WING_MASK = event.getAtlas().getSprite(Const.rl("mask/armor/infinity_armor_mask_wings"));
      }
  
@@ -2119,7 +2132,7 @@ index f22c0ef..44173f5 100644
      @SubscribeEvent
      public static void registerClientExtensions(RegisterClientExtensionsEvent event) {
          event.registerItem(INFINITY_ARMOR_EXTENSIONS,
-@@ -274,36 +311,6 @@ public class AvaritiaClient {
+@@ -274,36 +317,6 @@ public class AvaritiaClient {
          event.registerItem(INFINITY_CROSSBOW_EXTENSIONS, ModItems.infinity_crossbow.get());
      }
  
@@ -2156,7 +2169,7 @@ index f22c0ef..44173f5 100644
      @SubscribeEvent
      public static void registerKeyMappings(RegisterKeyMappingsEvent event) {
          event.register(CONFIG_KEY);
-@@ -342,32 +349,6 @@ public class AvaritiaClient {
+@@ -342,32 +355,6 @@ public class AvaritiaClient {
          }
      }
  
@@ -2275,10 +2288,18 @@ index 5543f26..f45539d 100644
              scale *= scale;
              float finalScale = 1.0F + scale * 0.3F;
 diff --git a/src/main/java/committee/nova/mods/avaritia/client/render/item/CompressedChestItemRender.java b/src/main/java/committee/nova/mods/avaritia/client/render/item/CompressedChestItemRender.java
-index d67bcd6..9c63b65 100644
+index d67bcd6..fae8b91 100644
 --- a/src/main/java/committee/nova/mods/avaritia/client/render/item/CompressedChestItemRender.java
 +++ b/src/main/java/committee/nova/mods/avaritia/client/render/item/CompressedChestItemRender.java
-@@ -35,13 +35,7 @@ public final class CompressedChestItemRender implements NoDataSpecialModelRender
+@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.MapCodec;
+ import committee.nova.mods.avaritia.Const;
++import committee.nova.mods.avaritia.client.shader.AvaritiaRenderTypeHelper;
+ import committee.nova.mods.avaritia.client.shader.AvaritiaShaders;
+ import net.minecraft.client.model.geom.ModelLayers;
+ import net.minecraft.client.model.object.chest.ChestModel;
+@@ -35,13 +36,9 @@ public final class CompressedChestItemRender implements NoDataSpecialModelRender
      }
  
      private static RenderType guiCutout(Identifier atlas) {
@@ -2289,7 +2310,9 @@ index d67bcd6..9c63b65 100644
 -                        .useOverlay()
 -                        .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
 -                        .createRenderSetup());
-+        return RenderTypes.entityCutout(atlas);
++        return AvaritiaShaders.COMPRESSED_CHEST_GUI != null
++                ? AvaritiaRenderTypeHelper.textured("compressed_chest_gui", AvaritiaShaders.COMPRESSED_CHEST_GUI, atlas, true, true, false, false)
++                : RenderTypes.entityCutout(atlas);
      }
  
      @Override
@@ -3324,26 +3347,25 @@ index 635321b..8aa6cdf 100644
      }
  
 diff --git a/src/main/java/committee/nova/mods/avaritia/client/shader/AvaritiaRenderTypeHelper.java b/src/main/java/committee/nova/mods/avaritia/client/shader/AvaritiaRenderTypeHelper.java
-index 23f3414..7698872 100644
+index 23f3414..850afbe 100644
 --- a/src/main/java/committee/nova/mods/avaritia/client/shader/AvaritiaRenderTypeHelper.java
 +++ b/src/main/java/committee/nova/mods/avaritia/client/shader/AvaritiaRenderTypeHelper.java
-@@ -1,68 +1,41 @@
+@@ -1,8 +1,7 @@
  package committee.nova.mods.avaritia.client.shader;
  
 +import com.mojang.blaze3d.pipeline.RenderPipeline;
  import committee.nova.mods.avaritia.Const;
 -import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 -import net.minecraft.client.renderer.RenderPipelines;
--import net.minecraft.client.renderer.rendertype.LayeringTransform;
--import net.minecraft.client.renderer.rendertype.RenderSetup;
+ import net.minecraft.client.renderer.rendertype.LayeringTransform;
+ import net.minecraft.client.renderer.rendertype.RenderSetup;
  import net.minecraft.client.renderer.rendertype.RenderType;
- import net.minecraft.client.renderer.rendertype.RenderTypes;
- import net.minecraft.resources.Identifier;
--import org.jspecify.annotations.Nullable;
+@@ -11,21 +10,23 @@ import net.minecraft.resources.Identifier;
+ import org.jspecify.annotations.Nullable;
  
  /**
 - * 26.1.2 渲染管线兼容工具。
-+ * MC 26.4 native Vulkan RenderTypes compatibility helper.
++ * MC 26.4 native Vulkan RenderTypes helper.
   */
  public class AvaritiaRenderTypeHelper {
 -    // 26.3 移除了 ARMOR_TRANSLUCENT；WOLF_ARMOR_CRACKS 即原 pipeline/armor_translucent 管线
@@ -3351,27 +3373,24 @@ index 23f3414..7698872 100644
 -    static final RenderPipeline ARMOR_GLOW_PIPELINE = RenderPipelines.WOLF_ARMOR_CRACKS;
 -
      public static RenderType textured(String name, RenderPipeline pipeline, Identifier texture, boolean lightmap, boolean overlay, boolean sortOnUpload, boolean viewOffset) {
--        return textured(name, pipeline, texture, lightmap, overlay, sortOnUpload,
--                viewOffset ? LayeringTransform.VIEW_OFFSET_Z_LAYERING : null);
--    }
--
--    private static RenderType textured(String name, RenderPipeline pipeline, Identifier texture, boolean lightmap, boolean overlay,
--                                       boolean sortOnUpload, @Nullable LayeringTransform layeringTransform) {
++        if (pipeline == null) {
++            return RenderTypes.entityTranslucent(texture);
++        }
+         return textured(name, pipeline, texture, lightmap, overlay, sortOnUpload,
+                 viewOffset ? LayeringTransform.VIEW_OFFSET_Z_LAYERING : null);
+     }
+ 
+     private static RenderType textured(String name, RenderPipeline pipeline, Identifier texture, boolean lightmap, boolean overlay,
+                                        boolean sortOnUpload, @Nullable LayeringTransform layeringTransform) {
 -        RenderSetup.RenderSetupBuilder builder = RenderSetup.builder(pipeline).withTexture("Sampler0", texture);
--        if (lightmap) {
--            builder.useLightmap();
--        }
--        if (overlay) {
--            builder.useOverlay();
--        }
--        if (sortOnUpload) {
--            builder.sortOnUpload();
--        }
--        if (layeringTransform != null) {
--            builder.setLayeringTransform(layeringTransform);
--        }
--        return RenderType.create(name, builder.createRenderSetup());
-+        return RenderTypes.entityTranslucent(texture);
++        RenderSetup.RenderSetupBuilder builder = AvaritiaShaders.hasOitVariants(pipeline)
++                ? RenderSetup.builder(AvaritiaShaders.pipelineProvider(pipeline))
++                : RenderSetup.nonOitBuilder(pipeline);
++        builder.withTexture("Sampler0", texture);
+         if (lightmap) {
+             builder.useLightmap();
+         }
+@@ -42,27 +43,27 @@ public class AvaritiaRenderTypeHelper {
      }
  
      public static RenderType entityTranslucent(String name, Identifier texture) {
@@ -3419,7 +3438,7 @@ index 7e346d1..b1d2006 100644
  import committee.nova.mods.avaritia.Res;
  import committee.nova.mods.avaritia.api.utils.RenderUtils;
 diff --git a/src/main/java/committee/nova/mods/avaritia/client/shader/AvaritiaShaderUniforms.java b/src/main/java/committee/nova/mods/avaritia/client/shader/AvaritiaShaderUniforms.java
-index 8265c02..3ff9895 100644
+index 8265c02..0f853d8 100644
 --- a/src/main/java/committee/nova/mods/avaritia/client/shader/AvaritiaShaderUniforms.java
 +++ b/src/main/java/committee/nova/mods/avaritia/client/shader/AvaritiaShaderUniforms.java
 @@ -1,7 +1,7 @@
@@ -3431,41 +3450,123 @@ index 8265c02..3ff9895 100644
  import com.mojang.renderpearl.api.commands.RenderPass;
  import net.minecraft.client.renderer.DynamicGpuDataStorage;
  import net.minecraft.client.renderer.DynamicGpuDataStorageMapped;
+@@ -23,6 +23,7 @@ public final class AvaritiaShaderUniforms {
+ 
+     private static final Map<Effect, GpuBufferSlice> CURRENT_SLICES = new EnumMap<>(Effect.class);
+     private static final Map<RenderType, GpuBufferSlice> RENDER_TYPE_SLICES = new IdentityHashMap<>();
++    private static final Map<RenderPipeline, Effect> PIPELINE_EFFECTS = new IdentityHashMap<>();
+ 
+     private static @Nullable DynamicGpuDataStorageMapped<CosmicUniform> storage;
+     private static @Nullable RenderPipeline activePipeline;
+@@ -49,6 +50,12 @@ public final class AvaritiaShaderUniforms {
+         activePipeline = pipeline;
+     }
+ 
++    public static void registerPipeline(RenderPipeline pipeline, Effect effect) {
++        if (pipeline != null && effect != null) {
++            PIPELINE_EFFECTS.put(pipeline, effect);
++        }
++    }
++
+     public static void setActiveRenderType(RenderType renderType) {
+         activeRenderType = renderType;
+     }
+@@ -118,6 +125,13 @@ public final class AvaritiaShaderUniforms {
+         }
+ 
+         private static @Nullable Effect fromPipeline(@Nullable RenderPipeline pipeline) {
++            if (pipeline == null) {
++                return null;
++            }
++            Effect mapped = PIPELINE_EFFECTS.get(pipeline);
++            if (mapped != null) {
++                return mapped;
++            }
+             if (pipeline == AvaritiaShaders.COSMIC_SHADER) {
+                 return COSMIC;
+             }
 diff --git a/src/main/java/committee/nova/mods/avaritia/client/shader/AvaritiaShaders.java b/src/main/java/committee/nova/mods/avaritia/client/shader/AvaritiaShaders.java
-index 48a98d0..64f73cd 100644
+index 48a98d0..9216c50 100644
 --- a/src/main/java/committee/nova/mods/avaritia/client/shader/AvaritiaShaders.java
 +++ b/src/main/java/committee/nova/mods/avaritia/client/shader/AvaritiaShaders.java
-@@ -6,13 +6,13 @@ import committee.nova.mods.avaritia.Const;
+@@ -1,29 +1,45 @@
+ package committee.nova.mods.avaritia.client.shader;
+ 
++import com.mojang.blaze3d.pipeline.RenderPipeline;
++import com.mojang.blaze3d.vertex.DefaultVertexFormat;
++import com.mojang.blaze3d.vertex.VertexFormat;
+ import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+-import committee.nova.mods.avaritia.Const;
  import com.mojang.renderpearl.api.pipeline.BlendFunction;
  import com.mojang.renderpearl.api.pipeline.ColorTargetState;
- import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+-import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 -import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-+import com.mojang.blaze3d.pipeline.RenderPipeline;
  import com.mojang.renderpearl.api.pipeline.CompareOp;
++import com.mojang.renderpearl.api.pipeline.DepthStencilState;
++import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
  import com.mojang.renderpearl.api.pipeline.UniformType;
- import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 -import com.mojang.renderpearl.api.vertex.VertexFormat;
-+import com.mojang.blaze3d.vertex.VertexFormat;
++import committee.nova.mods.avaritia.Const;
  import net.minecraft.client.renderer.BindGroupLayouts;
 -import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.renderer.RenderPassLayouts;
++import net.minecraft.client.renderer.oit.OitStage;
 +import net.minecraft.client.renderer.pipeline.RenderPipelines;
  import net.minecraft.client.renderer.texture.TextureAtlasSprite;
  import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
++import org.jspecify.annotations.Nullable;
++
++import java.util.ArrayList;
++import java.util.IdentityHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.function.Function;
  
-@@ -39,58 +39,25 @@ public class AvaritiaShaders {
+ /**
+- * Registers Avaritia's custom effect render pipelines.
++ * Registers Avaritia's custom effect render pipelines for MC 26.4 native Vulkan + OIT.
+  */
+ public class AvaritiaShaders {
+     private static final DepthStencilState TRANSLUCENT_EFFECT_DEPTH =
+             new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false);
+     static final DepthStencilState ITEM_EFFECT_OVERLAY_DEPTH =
+             new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false);
++    private static final BindGroupLayout AVARITIA_COSMIC_LAYOUT = BindGroupLayout.builder()
++            .withUniform(AvaritiaShaderUniforms.UNIFORM_NAME, UniformType.UNIFORM_BUFFER)
++            .build();
++    private static final Map<RenderPipeline, Function<@Nullable OitStage, RenderPipeline>> PIPELINE_PROVIDERS =
++            new IdentityHashMap<>();
++    private static final List<Function<@Nullable OitStage, RenderPipeline>> EFFECT_PROVIDERS =
++            new ArrayList<>();
+ 
+     public static final float[] COSMIC_UVS = new float[40];
+     public static TextureAtlasSprite[] COSMIC_SPRITES = new TextureAtlasSprite[10];
+@@ -39,58 +55,123 @@ public class AvaritiaShaders {
      public static RenderPipeline COMPRESSED_CHEST_GUI;
  
      public static void onRegisterShaders(RegisterRenderPipelinesEvent event) {
--        // GuiItemAtlas already supplies full packed light. Adjust only this item's GUI exposure.
++        PIPELINE_PROVIDERS.clear();
++        EFFECT_PROVIDERS.clear();
++
+         // GuiItemAtlas already supplies full packed light. Adjust only this item's GUI exposure.
 -        COMPRESSED_CHEST_GUI = RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET)
--                .withLocation(Const.rl("pipeline/compressed_chest_gui"))
--                .withFragmentShader(Const.rl("core/compressed_chest_gui"))
--                .withShaderDefine("ALPHA_CUTOUT", 0.1F)
--                .withShaderDefine("NO_CARDINAL_LIGHTING")
--                .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
--                .withCull(false)
--                .withColorTargetState(ColorTargetState.DEFAULT)
--                .build();
++        COMPRESSED_CHEST_GUI = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+                 .withLocation(Const.rl("pipeline/compressed_chest_gui"))
++                .withVertexShader("core/entity")
+                 .withFragmentShader(Const.rl("core/compressed_chest_gui"))
+                 .withShaderDefine("ALPHA_CUTOUT", 0.1F)
+                 .withShaderDefine("NO_CARDINAL_LIGHTING")
++                .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+                 .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
++                .withBindGroupLayout(BindGroupLayouts.SAMPLER2)
++                .withVertexBinding(0, DefaultVertexFormat.ENTITY)
++                .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                 .withCull(false)
+                 .withColorTargetState(ColorTargetState.DEFAULT)
++                .withDepthStencilState(DepthStencilState.DEFAULT)
+                 .build();
 -        event.registerPipeline(COMPRESSED_CHEST_GUI);
 -        COSMIC_SHADER = registerItemPipeline(event, "cosmic", DefaultVertexFormat.ENTITY, PrimitiveTopology.QUADS);
 -        COSMIC_ARMOR_SHADER = registerPipeline(event, "cosmic_armor", "cosmic", DefaultVertexFormat.ENTITY, PrimitiveTopology.QUADS);
@@ -3473,30 +3574,82 @@ index 48a98d0..64f73cd 100644
 -        ETERNAL_SHADER = registerItemPipeline(event, "eternal", DefaultVertexFormat.ENTITY, PrimitiveTopology.QUADS);
 -        UNSTABLE_SHADER = registerItemPipeline(event, "unstable", DefaultVertexFormat.ENTITY, PrimitiveTopology.QUADS);
 -        BLACK_HOLE_SHADER = registerPipeline(event, "black_hole", DefaultVertexFormat.ENTITY, PrimitiveTopology.QUADS);
--        AvaritiaRenderTypes.reloadEffectTypes();
-+        // Custom 26.3 renderpearl shader pipelines are deferred on MC 26.4 native Vulkan backend;
-+        // AvaritiaRenderTypes retains safe vanilla RenderType fallbacks.
++        event.registerStaticPipeline(COMPRESSED_CHEST_GUI, RenderPassLayouts.COLOR_ONLY, RenderPassLayouts.COLOR_DEPTH);
++
++        COSMIC_SHADER = registerItemEffect(event, "cosmic", "cosmic", DefaultVertexFormat.ENTITY, PrimitiveTopology.QUADS, AvaritiaShaderUniforms.Effect.COSMIC);
++        COSMIC_ARMOR_SHADER = registerEffect(event, "cosmic_armor", "cosmic", DefaultVertexFormat.ENTITY, PrimitiveTopology.QUADS, TRANSLUCENT_EFFECT_DEPTH, AvaritiaShaderUniforms.Effect.COSMIC_ARMOR);
++        HELL_SHADER = registerItemEffect(event, "hell", "hell", DefaultVertexFormat.ENTITY, PrimitiveTopology.QUADS, AvaritiaShaderUniforms.Effect.HELL);
++        ETERNAL_SHADER = registerItemEffect(event, "eternal", "eternal", DefaultVertexFormat.ENTITY, PrimitiveTopology.QUADS, AvaritiaShaderUniforms.Effect.ETERNAL);
++        UNSTABLE_SHADER = registerItemEffect(event, "unstable", "unstable", DefaultVertexFormat.ENTITY, PrimitiveTopology.QUADS, AvaritiaShaderUniforms.Effect.UNSTABLE);
++        BLACK_HOLE_SHADER = registerEffect(event, "black_hole", "black_hole", DefaultVertexFormat.ENTITY, PrimitiveTopology.QUADS, TRANSLUCENT_EFFECT_DEPTH, AvaritiaShaderUniforms.Effect.BLACK_HOLE);
++
++        List<Function<@Nullable OitStage, RenderPipeline>> providersSnapshot = List.copyOf(EFFECT_PROVIDERS);
++        event.registerDynamicPipelines((registrar, context) -> {
++            for (Function<@Nullable OitStage, RenderPipeline> provider : providersSnapshot) {
++                registrar.registerOit(provider);
++                registrar.register(provider.apply(null), RenderPassLayouts.COLOR_DEPTH, RenderPassLayouts.COLOR_ONLY);
++            }
++        });
++
+         AvaritiaRenderTypes.reloadEffectTypes();
      }
  
-     private static RenderPipeline registerPipeline(RegisterRenderPipelinesEvent event, String name, VertexFormat vertexFormat, PrimitiveTopology mode) {
+-    private static RenderPipeline registerPipeline(RegisterRenderPipelinesEvent event, String name, VertexFormat vertexFormat, PrimitiveTopology mode) {
 -        return registerPipeline(event, name, name, vertexFormat, mode, TRANSLUCENT_EFFECT_DEPTH);
-+        return null;
++    static Function<@Nullable OitStage, RenderPipeline> pipelineProvider(RenderPipeline pipeline) {
++        Function<@Nullable OitStage, RenderPipeline> provider = PIPELINE_PROVIDERS.get(pipeline);
++        return provider != null ? provider : stage -> pipeline;
++    }
++
++    static boolean hasOitVariants(RenderPipeline pipeline) {
++        return PIPELINE_PROVIDERS.containsKey(pipeline);
      }
  
-     private static RenderPipeline registerItemPipeline(RegisterRenderPipelinesEvent event, String name, VertexFormat vertexFormat, PrimitiveTopology mode) {
+-    private static RenderPipeline registerItemPipeline(RegisterRenderPipelinesEvent event, String name, VertexFormat vertexFormat, PrimitiveTopology mode) {
 -        return registerPipeline(event, name, name, vertexFormat, mode, ITEM_EFFECT_OVERLAY_DEPTH);
-+        return null;
++    private static RenderPipeline registerItemEffect(
++            RegisterRenderPipelinesEvent event,
++            String name,
++            String shaderName,
++            VertexFormat vertexFormat,
++            PrimitiveTopology mode,
++            AvaritiaShaderUniforms.Effect effect
++    ) {
++        return registerEffect(event, name, shaderName, vertexFormat, mode, ITEM_EFFECT_OVERLAY_DEPTH, effect);
      }
  
-     private static RenderPipeline registerPipeline(RegisterRenderPipelinesEvent event, String name, String shaderName, VertexFormat vertexFormat, PrimitiveTopology mode) {
+-    private static RenderPipeline registerPipeline(RegisterRenderPipelinesEvent event, String name, String shaderName, VertexFormat vertexFormat, PrimitiveTopology mode) {
 -        return registerPipeline(event, name, shaderName, vertexFormat, mode, TRANSLUCENT_EFFECT_DEPTH);
-+        return null;
++    private static RenderPipeline registerEffect(
++            RegisterRenderPipelinesEvent event,
++            String name,
++            String shaderName,
++            VertexFormat vertexFormat,
++            PrimitiveTopology mode,
++            DepthStencilState depthStencilState,
++            AvaritiaShaderUniforms.Effect effect
++    ) {
++        Function<@Nullable OitStage, RenderPipeline> provider =
++                stage -> buildEffectPipeline(name, shaderName, vertexFormat, mode, depthStencilState, stage, effect);
++        RenderPipeline basePipeline = provider.apply(null);
++        PIPELINE_PROVIDERS.put(basePipeline, provider);
++        EFFECT_PROVIDERS.add(provider);
++        return basePipeline;
      }
  
-     private static RenderPipeline registerPipeline(RegisterRenderPipelinesEvent event, String name, String shaderName,
-                                                    VertexFormat vertexFormat, PrimitiveTopology mode,
-                                                    DepthStencilState depthStencilState) {
--        var shader = Const.rl("core/" + shaderName);
+-    private static RenderPipeline registerPipeline(RegisterRenderPipelinesEvent event, String name, String shaderName,
+-                                                   VertexFormat vertexFormat, PrimitiveTopology mode,
+-                                                   DepthStencilState depthStencilState) {
++    private static RenderPipeline buildEffectPipeline(
++            String name,
++            String shaderName,
++            VertexFormat vertexFormat,
++            PrimitiveTopology mode,
++            DepthStencilState depthStencilState,
++            @Nullable OitStage oitStage,
++            AvaritiaShaderUniforms.Effect effect
++    ) {
+         var shader = Const.rl("core/" + shaderName);
 -        RenderPipeline pipeline = RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET)
 -                .withLocation(Const.rl(name))
 -                .withVertexShader(shader)
@@ -3513,9 +3666,39 @@ index 48a98d0..64f73cd 100644
 -                .withPrimitiveTopology(mode)
 -                .build();
 -        event.registerPipeline(pipeline);
--        return pipeline;
-+        return null;
++        RenderPipeline pipeline = RenderPipelines.dynamicPipeline(
++                new EffectPipelineParams(name, oitStage),
++                Const.rl("effect_" + name),
++                params -> {
++                    RenderPipeline.Builder builder = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
++                            .withVertexShader(shader)
++                            .withFragmentShader(shader)
++                            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
++                            .withBindGroupLayout(AVARITIA_COSMIC_LAYOUT)
++                            .withCull(false)
++                            .withVertexBinding(0, vertexFormat)
++                            .withPrimitiveTopology(mode);
++                    return RenderPipelines.finishDynamicPipeline(
++                            builder,
++                            Const.rl(name),
++                            true,
++                            params.oitStage(),
++                            nonOitBuilder -> nonOitBuilder
++                                    .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
++                                    .withDepthStencilState(depthStencilState),
++                            null,
++                            null,
++                            colorOutputBuilder -> colorOutputBuilder.withBindGroupLayout(BindGroupLayouts.SAMPLER2),
++                            null
++                    );
++                }
++        );
++        AvaritiaShaderUniforms.registerPipeline(pipeline, effect);
+         return pipeline;
      }
++
++    private record EffectPipelineParams(String name, @Nullable OitStage oitStage) {
++    }
  }
 diff --git a/src/main/java/committee/nova/mods/avaritia/common/block/ResourceBlock.java b/src/main/java/committee/nova/mods/avaritia/common/block/ResourceBlock.java
 index 274a12e..2c0516b 100644
@@ -4995,18 +5178,28 @@ index 49d6b33..8802ba0 100644
          this.sound = sound;
          this.hardness = hardness;
 diff --git a/src/main/java/committee/nova/mods/avaritia/mixin/client/RenderSystemMixin.java b/src/main/java/committee/nova/mods/avaritia/mixin/client/RenderSystemMixin.java
-index d062de6..44a9b7a 100644
+index d062de6..b71f8dc 100644
 --- a/src/main/java/committee/nova/mods/avaritia/mixin/client/RenderSystemMixin.java
 +++ b/src/main/java/committee/nova/mods/avaritia/mixin/client/RenderSystemMixin.java
-@@ -5,7 +5,7 @@ import committee.nova.mods.avaritia.client.shader.AvaritiaShaderUniforms;
+@@ -5,7 +5,8 @@ import committee.nova.mods.avaritia.client.shader.AvaritiaShaderUniforms;
  import com.mojang.blaze3d.systems.RenderSystem;
  import com.mojang.renderpearl.api.commands.RenderPass;
  import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 -import com.mojang.renderpearl.api.pipeline.RenderPipeline;
++import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 +import com.mojang.blaze3d.pipeline.RenderPipeline;
  import org.spongepowered.asm.mixin.Mixin;
  import org.spongepowered.asm.mixin.injection.At;
  import org.spongepowered.asm.mixin.injection.Inject;
+@@ -30,7 +31,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ @Mixin(RenderSystem.class)
+ public abstract class RenderSystemMixin {
+     @Inject(method = "getCompiledPipeline", at = @At("RETURN"))
+-    private static void avaritia$setActivePipeline(RenderPipeline pipeline, CallbackInfoReturnable<CompiledRenderPipeline> cir) {
++    private static void avaritia$setActivePipeline(RenderPipeline pipeline, RenderPassLayout.Subpass subpass, CallbackInfoReturnable<CompiledRenderPipeline> cir) {
+         AvaritiaShaderUniforms.setActivePipeline(pipeline);
+     }
+ 
 diff --git a/src/main/java/committee/nova/mods/avaritia/util/ProjectileItemUtils.java b/src/main/java/committee/nova/mods/avaritia/util/ProjectileItemUtils.java
 index dd530e6..969aa0e 100644
 --- a/src/main/java/committee/nova/mods/avaritia/util/ProjectileItemUtils.java
@@ -5122,3 +5315,520 @@ index 236df9e..441ca95 100644
              targetState.randomTick(level, pos, level.getRandom());
          }
          BlockEntity blockEntity = level.getBlockEntity(pos);
+diff --git a/src/main/resources/assets/avaritia/shaders/core/black_hole.fsh b/src/main/resources/assets/avaritia/shaders/core/black_hole.fsh
+index 2cca215..acbffd3 100644
+--- a/src/main/resources/assets/avaritia/shaders/core/black_hole.fsh
++++ b/src/main/resources/assets/avaritia/shaders/core/black_hole.fsh
+@@ -5,6 +5,7 @@
+ 
+ #include <minecraft:fog.glsl>
+ #include <minecraft:dynamictransforms.glsl>
++#include <minecraft:oit.glsl>
+ 
+ const int cosmiccount = 10;
+ 
+@@ -29,7 +30,9 @@ layout(location = 3) in vec2 texCoord0;
+ layout(location = 4) in vec4 normal;
+ layout(location = 5) in vec3 fPos;
+ 
++#ifndef OIT_ALPHA_ONLY
+ layout(location = 0) out vec4 fragColor;
++#endif
+ 
+ float hash3(vec3 p) {
+     p = fract(p * vec3(123.34, 456.21, 345.45));
+@@ -123,5 +126,14 @@ void main(void) {
+     color *= vertexColor.rgb;
+ 
+     vec4 col = vec4(clamp(color, 0.0, 5.0), clamp(alpha, 0.0, 1.0));
+-    fragColor = apply_fog(col * ColorModulator, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
++    vec4 outColor = apply_fog(col * ColorModulator, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
++#ifdef OIT_ACCUMULATE
++    outColor = sampleColorForAccumulation(outColor);
++#endif
++
++#ifdef OIT_ALPHA_ONLY
++    executeAlphaOnlyPhase(gl_FragCoord.z, outColor.a);
++#else
++    fragColor = outColor;
++#endif
+ }
+diff --git a/src/main/resources/assets/avaritia/shaders/core/black_hole.vsh b/src/main/resources/assets/avaritia/shaders/core/black_hole.vsh
+index b13fc67..1ad0e9d 100644
+--- a/src/main/resources/assets/avaritia/shaders/core/black_hole.vsh
++++ b/src/main/resources/assets/avaritia/shaders/core/black_hole.vsh
+@@ -13,7 +13,9 @@ layout(location = 3) in ivec2 UV1;
+ layout(location = 4) in ivec2 UV2;
+ layout(location = 5) in vec3 Normal;
+ 
++#ifndef OIT_ALPHA_ONLY
+ uniform sampler2D Sampler2;
++#endif
+ 
+ layout(location = 0) out float sphericalVertexDistance;
+ layout(location = 1) out float cylindricalVertexDistance;
+@@ -29,7 +31,11 @@ void main() {
+ 
+     sphericalVertexDistance = fog_spherical_distance(pos);
+     cylindricalVertexDistance = fog_cylindrical_distance(pos);
++#ifndef OIT_ALPHA_ONLY
+     vertexColor = Color * sample_lightmap(Sampler2, UV2);
++#else
++    vertexColor = Color;
++#endif
+     texCoord0 = UV0;
+     normal = ProjMat * ModelViewMat * vec4(Normal, 0.0);
+ }
+diff --git a/src/main/resources/assets/avaritia/shaders/core/cosmic.fsh b/src/main/resources/assets/avaritia/shaders/core/cosmic.fsh
+index 89e4a61..1dd5d84 100644
+--- a/src/main/resources/assets/avaritia/shaders/core/cosmic.fsh
++++ b/src/main/resources/assets/avaritia/shaders/core/cosmic.fsh
+@@ -5,6 +5,7 @@
+ 
+ #include <minecraft:fog.glsl>
+ #include <minecraft:dynamictransforms.glsl>
++#include <minecraft:oit.glsl>
+ 
+ const int cosmiccount = 10;
+ const int cosmicoutof = 101;
+@@ -32,7 +33,9 @@ layout(location = 3) in vec2 texCoord0;
+ layout(location = 4) in vec4 normal;
+ layout(location = 5) in vec3 fPos;
+ 
++#ifndef OIT_ALPHA_ONLY
+ layout(location = 0) out vec4 fragColor;
++#endif
+ 
+ mat4 rotationMatrix(vec3 axis, float angle)
+ {
+@@ -190,5 +193,14 @@ void main (void)
+ 
+     col = clamp(col,0.0,1.0);
+ 
+-    fragColor = apply_fog(col * ColorModulator, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
++    vec4 outColor = apply_fog(col * ColorModulator, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
++#ifdef OIT_ACCUMULATE
++    outColor = sampleColorForAccumulation(outColor);
++#endif
++
++#ifdef OIT_ALPHA_ONLY
++    executeAlphaOnlyPhase(gl_FragCoord.z, outColor.a);
++#else
++    fragColor = outColor;
++#endif
+ }
+diff --git a/src/main/resources/assets/avaritia/shaders/core/cosmic.vsh b/src/main/resources/assets/avaritia/shaders/core/cosmic.vsh
+index b13fc67..1ad0e9d 100644
+--- a/src/main/resources/assets/avaritia/shaders/core/cosmic.vsh
++++ b/src/main/resources/assets/avaritia/shaders/core/cosmic.vsh
+@@ -13,7 +13,9 @@ layout(location = 3) in ivec2 UV1;
+ layout(location = 4) in ivec2 UV2;
+ layout(location = 5) in vec3 Normal;
+ 
++#ifndef OIT_ALPHA_ONLY
+ uniform sampler2D Sampler2;
++#endif
+ 
+ layout(location = 0) out float sphericalVertexDistance;
+ layout(location = 1) out float cylindricalVertexDistance;
+@@ -29,7 +31,11 @@ void main() {
+ 
+     sphericalVertexDistance = fog_spherical_distance(pos);
+     cylindricalVertexDistance = fog_cylindrical_distance(pos);
++#ifndef OIT_ALPHA_ONLY
+     vertexColor = Color * sample_lightmap(Sampler2, UV2);
++#else
++    vertexColor = Color;
++#endif
+     texCoord0 = UV0;
+     normal = ProjMat * ModelViewMat * vec4(Normal, 0.0);
+ }
+diff --git a/src/main/resources/assets/avaritia/shaders/core/eternal.fsh b/src/main/resources/assets/avaritia/shaders/core/eternal.fsh
+index 78a238d..f3d55b4 100644
+--- a/src/main/resources/assets/avaritia/shaders/core/eternal.fsh
++++ b/src/main/resources/assets/avaritia/shaders/core/eternal.fsh
+@@ -5,6 +5,7 @@
+ 
+ #include <minecraft:fog.glsl>
+ #include <minecraft:dynamictransforms.glsl>
++#include <minecraft:oit.glsl>
+ 
+ const int cosmiccount = 10;
+ const int cosmicoutof = 101;
+@@ -31,7 +32,9 @@ layout(location = 3) in vec2 texCoord0;
+ layout(location = 4) in vec4 normal;
+ layout(location = 5) in vec3 fPos;
+ 
++#ifndef OIT_ALPHA_ONLY
+ layout(location = 0) out vec4 fragColor;
++#endif
+ 
+ mat4 rotationMatrix(vec3 axis, float angle)
+ {
+@@ -189,5 +192,14 @@ void main (void)
+ 
+     col = clamp(col,0.0,1.0);
+ 
+-    fragColor = apply_fog(col * ColorModulator, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
++    vec4 outColor = apply_fog(col * ColorModulator, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
++#ifdef OIT_ACCUMULATE
++    outColor = sampleColorForAccumulation(outColor);
++#endif
++
++#ifdef OIT_ALPHA_ONLY
++    executeAlphaOnlyPhase(gl_FragCoord.z, outColor.a);
++#else
++    fragColor = outColor;
++#endif
+ }
+diff --git a/src/main/resources/assets/avaritia/shaders/core/eternal.vsh b/src/main/resources/assets/avaritia/shaders/core/eternal.vsh
+index b13fc67..1ad0e9d 100644
+--- a/src/main/resources/assets/avaritia/shaders/core/eternal.vsh
++++ b/src/main/resources/assets/avaritia/shaders/core/eternal.vsh
+@@ -13,7 +13,9 @@ layout(location = 3) in ivec2 UV1;
+ layout(location = 4) in ivec2 UV2;
+ layout(location = 5) in vec3 Normal;
+ 
++#ifndef OIT_ALPHA_ONLY
+ uniform sampler2D Sampler2;
++#endif
+ 
+ layout(location = 0) out float sphericalVertexDistance;
+ layout(location = 1) out float cylindricalVertexDistance;
+@@ -29,7 +31,11 @@ void main() {
+ 
+     sphericalVertexDistance = fog_spherical_distance(pos);
+     cylindricalVertexDistance = fog_cylindrical_distance(pos);
++#ifndef OIT_ALPHA_ONLY
+     vertexColor = Color * sample_lightmap(Sampler2, UV2);
++#else
++    vertexColor = Color;
++#endif
+     texCoord0 = UV0;
+     normal = ProjMat * ModelViewMat * vec4(Normal, 0.0);
+ }
+diff --git a/src/main/resources/assets/avaritia/shaders/core/hell.fsh b/src/main/resources/assets/avaritia/shaders/core/hell.fsh
+index 137eb77..fd70514 100644
+--- a/src/main/resources/assets/avaritia/shaders/core/hell.fsh
++++ b/src/main/resources/assets/avaritia/shaders/core/hell.fsh
+@@ -5,6 +5,7 @@
+ 
+ #include <minecraft:fog.glsl>
+ #include <minecraft:dynamictransforms.glsl>
++#include <minecraft:oit.glsl>
+ 
+ const int cosmiccount = 10;
+ const int cosmicoutof = 101;
+@@ -31,7 +32,9 @@ layout(location = 3) in vec2 texCoord0;
+ layout(location = 4) in vec4 normal;
+ layout(location = 5) in vec3 fPos;
+ 
++#ifndef OIT_ALPHA_ONLY
+ layout(location = 0) out vec4 fragColor;
++#endif
+ 
+ mat4 rotationMatrix(vec3 axis, float angle)
+ {
+@@ -188,5 +191,14 @@ void main (void)
+ 
+     col = clamp(col,0.0,1.0);
+ 
+-    fragColor = apply_fog(col * ColorModulator, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
++    vec4 outColor = apply_fog(col * ColorModulator, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
++#ifdef OIT_ACCUMULATE
++    outColor = sampleColorForAccumulation(outColor);
++#endif
++
++#ifdef OIT_ALPHA_ONLY
++    executeAlphaOnlyPhase(gl_FragCoord.z, outColor.a);
++#else
++    fragColor = outColor;
++#endif
+ }
+diff --git a/src/main/resources/assets/avaritia/shaders/core/hell.vsh b/src/main/resources/assets/avaritia/shaders/core/hell.vsh
+index b13fc67..1ad0e9d 100644
+--- a/src/main/resources/assets/avaritia/shaders/core/hell.vsh
++++ b/src/main/resources/assets/avaritia/shaders/core/hell.vsh
+@@ -13,7 +13,9 @@ layout(location = 3) in ivec2 UV1;
+ layout(location = 4) in ivec2 UV2;
+ layout(location = 5) in vec3 Normal;
+ 
++#ifndef OIT_ALPHA_ONLY
+ uniform sampler2D Sampler2;
++#endif
+ 
+ layout(location = 0) out float sphericalVertexDistance;
+ layout(location = 1) out float cylindricalVertexDistance;
+@@ -29,7 +31,11 @@ void main() {
+ 
+     sphericalVertexDistance = fog_spherical_distance(pos);
+     cylindricalVertexDistance = fog_cylindrical_distance(pos);
++#ifndef OIT_ALPHA_ONLY
+     vertexColor = Color * sample_lightmap(Sampler2, UV2);
++#else
++    vertexColor = Color;
++#endif
+     texCoord0 = UV0;
+     normal = ProjMat * ModelViewMat * vec4(Normal, 0.0);
+ }
+diff --git a/src/main/resources/assets/avaritia/shaders/core/unstable.fsh b/src/main/resources/assets/avaritia/shaders/core/unstable.fsh
+index a3974cf..3c5a498 100644
+--- a/src/main/resources/assets/avaritia/shaders/core/unstable.fsh
++++ b/src/main/resources/assets/avaritia/shaders/core/unstable.fsh
+@@ -5,6 +5,7 @@
+ 
+ #include <minecraft:fog.glsl>
+ #include <minecraft:dynamictransforms.glsl>
++#include <minecraft:oit.glsl>
+ 
+ const int cosmiccount = 10;
+ const int cosmicoutof = 101;
+@@ -31,7 +32,9 @@ layout(location = 3) in vec2 texCoord0;
+ layout(location = 4) in vec4 normal;
+ layout(location = 5) in vec3 fPos;
+ 
++#ifndef OIT_ALPHA_ONLY
+ layout(location = 0) out vec4 fragColor;
++#endif
+ 
+ mat4 rotationMatrix(vec3 axis, float angle)
+ {
+@@ -185,5 +188,14 @@ void main (void)
+ 
+     col = clamp(col,0.0,1.0);
+ 
+-    fragColor = apply_fog(col * ColorModulator, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
++    vec4 outColor = apply_fog(col * ColorModulator, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
++#ifdef OIT_ACCUMULATE
++    outColor = sampleColorForAccumulation(outColor);
++#endif
++
++#ifdef OIT_ALPHA_ONLY
++    executeAlphaOnlyPhase(gl_FragCoord.z, outColor.a);
++#else
++    fragColor = outColor;
++#endif
+ }
+diff --git a/src/main/resources/assets/avaritia/shaders/core/unstable.vsh b/src/main/resources/assets/avaritia/shaders/core/unstable.vsh
+index b13fc67..1ad0e9d 100644
+--- a/src/main/resources/assets/avaritia/shaders/core/unstable.vsh
++++ b/src/main/resources/assets/avaritia/shaders/core/unstable.vsh
+@@ -13,7 +13,9 @@ layout(location = 3) in ivec2 UV1;
+ layout(location = 4) in ivec2 UV2;
+ layout(location = 5) in vec3 Normal;
+ 
++#ifndef OIT_ALPHA_ONLY
+ uniform sampler2D Sampler2;
++#endif
+ 
+ layout(location = 0) out float sphericalVertexDistance;
+ layout(location = 1) out float cylindricalVertexDistance;
+@@ -29,7 +31,11 @@ void main() {
+ 
+     sphericalVertexDistance = fog_spherical_distance(pos);
+     cylindricalVertexDistance = fog_cylindrical_distance(pos);
++#ifndef OIT_ALPHA_ONLY
+     vertexColor = Color * sample_lightmap(Sampler2, UV2);
++#else
++    vertexColor = Color;
++#endif
+     texCoord0 = UV0;
+     normal = ProjMat * ModelViewMat * vec4(Normal, 0.0);
+ }
+diff --git a/src/main/resources/resourcepacks/avaritia/assets/avaritia/shaders/core/cosmic.fsh b/src/main/resources/resourcepacks/avaritia/assets/avaritia/shaders/core/cosmic.fsh
+index 2fe24be..448b270 100644
+--- a/src/main/resources/resourcepacks/avaritia/assets/avaritia/shaders/core/cosmic.fsh
++++ b/src/main/resources/resourcepacks/avaritia/assets/avaritia/shaders/core/cosmic.fsh
+@@ -1,50 +1,52 @@
+-#version 150
++#version 330
++#extension GL_ARB_separate_shader_objects : require
+ 
+ #define M_PI 3.1415926535897932384626433832795
+ 
+-#moj_import <fog.glsl>
++#include <minecraft:fog.glsl>
++#include <minecraft:dynamictransforms.glsl>
++#include <minecraft:oit.glsl>
+ 
+ const int cosmiccount = 10;
+ const int cosmicoutof = 101;
+-const float lightmix = 0.2f;
++const float lightmix = 0.2;
+ 
+ uniform sampler2D Sampler0;
+ 
+-uniform vec4 ColorModulator;
+-uniform float FogStart;
+-uniform float FogEnd;
+-uniform vec4 FogColor;
+-
+-uniform float time;
+-
+-uniform float yaw;
+-uniform float pitch;
+-uniform float externalScale;
+-
+-uniform float opacity;
+-
+-uniform mat2 cosmicuvs[cosmiccount];
+-
+-in float vertexDistance;
+-in vec4 vertexColor;
+-in vec2 texCoord0;
+-in vec4 normal;
+-in vec3 fPos;
+-
+-out vec4 fragColor;
++layout(std140) uniform AvaritiaCosmic {
++    vec4 CosmicParams0;
++    vec4 CosmicParams1;
++    vec4 CosmicUvs[cosmiccount];
++};
++
++#define time CosmicParams0.x
++#define yaw CosmicParams0.y
++#define pitch CosmicParams0.z
++#define externalScale CosmicParams0.w
++#define opacity CosmicParams1.x
++
++layout(location = 0) in float sphericalVertexDistance;
++layout(location = 1) in float cylindricalVertexDistance;
++layout(location = 2) in vec4 vertexColor;
++layout(location = 3) in vec2 texCoord0;
++layout(location = 4) in vec4 normal;
++layout(location = 5) in vec3 fPos;
++
++#ifndef OIT_ALPHA_ONLY
++layout(location = 0) out vec4 fragColor;
++#endif
+ 
+ mat4 rotationMatrix(vec3 axis, float angle)
+ {
+-
+     axis = normalize(axis);
+     float s = sin(angle);
+     float c = cos(angle);
+     float oc = 1.0 - c;
+ 
+     return mat4(oc * axis.x * axis.x + c,           oc * axis.x * axis.y - axis.z * s,  oc * axis.z * axis.x + axis.y * s,  0.0,
+-    oc * axis.x * axis.y + axis.z * s,  oc * axis.y * axis.y + c,           oc * axis.y * axis.z - axis.x * s,  0.0,
+-    oc * axis.z * axis.x - axis.y * s,  oc * axis.y * axis.z + axis.x * s,  oc * axis.z * axis.z + c,           0.0,
+-    0.0,                                0.0,                                0.0,                                1.0);
++                oc * axis.x * axis.y + axis.z * s,  oc * axis.y * axis.y + c,           oc * axis.y * axis.z - axis.x * s,  0.0,
++                oc * axis.z * axis.x - axis.y * s,  oc * axis.y * axis.z + axis.x * s,  oc * axis.z * axis.z + c,           0.0,
++                0.0,                                0.0,                                0.0,                                1.0);
+ }
+ 
+ void main (void)
+@@ -83,9 +85,9 @@ void main (void)
+ 
+         // get semi-random stuff
+         int j = i + 7;
+-        float rand1 = (j * j * 4321 + j * 8) * 2.0F;
++        float rand1 = (j * j * 4321 + j * 8) * 2.0;
+         int k = j + 1;
+-        float rand2 = (k * k * k * 239 + k * 37) * 3.6F;
++        float rand2 = (k * k * k * 239 + k * 37) * 3.6;
+         float rand3 = rand1 * 347.4 + rand2 * 63.4;
+ 
+         // random rotation matrix by random rotation around random axis
+@@ -151,10 +153,11 @@ void main (void)
+             }
+ 
+             // get the iicon uvs for the tile
+-            float umin = cosmicuvs[symbol][0][0];
+-            float umax = cosmicuvs[symbol][1][0];
+-            float vmin = cosmicuvs[symbol][0][1];
+-            float vmax = cosmicuvs[symbol][1][1];
++            vec4 uv = CosmicUvs[symbol];
++            float umin = uv.x;
++            float vmin = uv.y;
++            float umax = uv.z;
++            float vmax = uv.w;
+ 
+             // interpolate based on tile uvs
+             cosmictex.x = umin * (1.0-oru) + umax * oru;
+@@ -185,5 +188,14 @@ void main (void)
+ 
+     col = clamp(col,0.0,1.0);
+ 
+-    fragColor = linear_fog(col * ColorModulator, vertexDistance, FogStart, FogEnd, FogColor);
++    vec4 outColor = apply_fog(col * ColorModulator, sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);
++#ifdef OIT_ACCUMULATE
++    outColor = sampleColorForAccumulation(outColor);
++#endif
++
++#ifdef OIT_ALPHA_ONLY
++    executeAlphaOnlyPhase(gl_FragCoord.z, outColor.a);
++#else
++    fragColor = outColor;
++#endif
+ }
+diff --git a/src/main/resources/resourcepacks/avaritia/assets/avaritia/shaders/core/cosmic.vsh b/src/main/resources/resourcepacks/avaritia/assets/avaritia/shaders/core/cosmic.vsh
+index 6747c54..1ad0e9d 100644
+--- a/src/main/resources/resourcepacks/avaritia/assets/avaritia/shaders/core/cosmic.vsh
++++ b/src/main/resources/resourcepacks/avaritia/assets/avaritia/shaders/core/cosmic.vsh
+@@ -1,32 +1,41 @@
+-#version 150
++#version 330
++#extension GL_ARB_separate_shader_objects : require
+ 
+-#moj_import <light.glsl>
+-#moj_import <fog.glsl>
++#include <minecraft:fog.glsl>
++#include <minecraft:dynamictransforms.glsl>
++#include <minecraft:projection.glsl>
++#include <minecraft:sample_lightmap.glsl>
+ 
+-in vec3 Position;
+-in vec4 Color;
+-in vec2 UV0;
+-in ivec2 UV2;
+-in vec3 Normal;
++layout(location = 0) in vec3 Position;
++layout(location = 1) in vec4 Color;
++layout(location = 2) in vec2 UV0;
++layout(location = 3) in ivec2 UV1;
++layout(location = 4) in ivec2 UV2;
++layout(location = 5) in vec3 Normal;
+ 
++#ifndef OIT_ALPHA_ONLY
+ uniform sampler2D Sampler2;
++#endif
+ 
+-uniform mat4 ModelViewMat;
+-uniform mat4 ProjMat;
+-uniform int FogShape;
+-
+-out float vertexDistance;
+-out vec4 vertexColor;
+-out vec2 texCoord0;
+-out vec4 normal;
+-out vec3 fPos;
++layout(location = 0) out float sphericalVertexDistance;
++layout(location = 1) out float cylindricalVertexDistance;
++layout(location = 2) out vec4 vertexColor;
++layout(location = 3) out vec2 texCoord0;
++layout(location = 4) out vec4 normal;
++layout(location = 5) out vec3 fPos;
+ 
+ void main() {
+-    gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
+-    fPos = (ModelViewMat * vec4(Position, 1.0)).xyz;
++    vec3 pos = Position + ModelOffset;
++    gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);
++    fPos = (ModelViewMat * vec4(pos, 1.0)).xyz;
+ 
+-    vertexDistance = fog_distance(Position, FogShape);
+-    vertexColor = Color * minecraft_sample_lightmap(Sampler2, UV2);
++    sphericalVertexDistance = fog_spherical_distance(pos);
++    cylindricalVertexDistance = fog_cylindrical_distance(pos);
++#ifndef OIT_ALPHA_ONLY
++    vertexColor = Color * sample_lightmap(Sampler2, UV2);
++#else
++    vertexColor = Color;
++#endif
+     texCoord0 = UV0;
+     normal = ProjMat * ModelViewMat * vec4(Normal, 0.0);
+ }

@@ -186,9 +186,27 @@ index 23449a2..fa8eaad 100644
  validateDistributionUrl=true
  zipStoreBase=GRADLE_USER_HOME
 diff --git a/src/main/java/mcjty/rftoolsbase/RFToolsBase.java b/src/main/java/mcjty/rftoolsbase/RFToolsBase.java
-index 470f6b3..f7676a0 100644
+index 470f6b3..b8a2292 100644
 --- a/src/main/java/mcjty/rftoolsbase/RFToolsBase.java
 +++ b/src/main/java/mcjty/rftoolsbase/RFToolsBase.java
+@@ -4,6 +4,7 @@ import java.util.function.Supplier;
+ import mcjty.lib.datagen.DataGen;
+ import mcjty.lib.modules.Modules;
+ import mcjty.rftoolsbase.client.ClientInfo;
++import mcjty.rftoolsbase.client.RFToolsBaseClient;
+ import mcjty.rftoolsbase.modules.crafting.CraftingModule;
+ import mcjty.rftoolsbase.modules.filter.FilterModule;
+ import mcjty.rftoolsbase.modules.informationscreen.InformationScreenModule;
+@@ -54,8 +55,7 @@ public class RFToolsBase {
+ 
+         NeoForge.EVENT_BUS.addListener((ServerStartedEvent e) -> TickOrderHandler.clean());
+         if (dist.isClient()) {
+-            bus.addListener(ClientSetup::init);
+-            bus.addListener(ClientSetup::registerKeyBinds);
++            RFToolsBaseClient.register(bus);
+             bus.addListener(modules::initClient);
+         }
+     }
 @@ -70,10 +70,11 @@ public class RFToolsBase {
  
      private void onDataGen(GatherDataEvent.Client event) {
@@ -204,27 +222,88 @@ index 470f6b3..f7676a0 100644
      }
  
      private void setupModules(IEventBus bus) {
+diff --git a/src/main/java/mcjty/rftoolsbase/client/RFToolsBaseClient.java b/src/main/java/mcjty/rftoolsbase/client/RFToolsBaseClient.java
+new file mode 100644
+index 0000000..08c26d1
+--- /dev/null
++++ b/src/main/java/mcjty/rftoolsbase/client/RFToolsBaseClient.java
+@@ -0,0 +1,38 @@
++package mcjty.rftoolsbase.client;
++
++import mcjty.rftoolsbase.modules.crafting.client.GuiCraftingCard;
++import mcjty.rftoolsbase.modules.filter.client.GuiFilterModule;
++import mcjty.rftoolsbase.modules.informationscreen.client.InformationScreenRenderer;
++import mcjty.rftoolsbase.modules.infuser.client.GuiMachineInfuser;
++import mcjty.rftoolsbase.modules.tablet.client.GuiTablet;
++import mcjty.rftoolsbase.setup.ClientSetup;
++import net.neoforged.api.distmarker.Dist;
++import net.neoforged.api.distmarker.OnlyIn;
++import net.neoforged.bus.api.IEventBus;
++import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
++import net.neoforged.neoforge.registries.RegisterEvent;
++
++@OnlyIn(Dist.CLIENT)
++public final class RFToolsBaseClient {
++
++    private RFToolsBaseClient() {
++    }
++
++    public static void register(IEventBus bus) {
++        bus.addListener(ClientSetup::init);
++        bus.addListener(ClientSetup::registerKeyBinds);
++        bus.addListener(RFToolsBaseClient::registerMenuScreens);
++        bus.addListener(RFToolsBaseClient::initClient);
++    }
++
++    private static void registerMenuScreens(RegisterEvent event) {
++        GuiCraftingCard.register(event);
++        GuiFilterModule.register(event);
++        GuiMachineInfuser.register(event);
++        GuiTablet.register(event);
++    }
++
++    private static void initClient(FMLClientSetupEvent event) {
++        InformationScreenRenderer.register();
++    }
++}
 diff --git a/src/main/java/mcjty/rftoolsbase/modules/crafting/CraftingModule.java b/src/main/java/mcjty/rftoolsbase/modules/crafting/CraftingModule.java
-index 8406339..8e8bfe9 100644
+index 8406339..19b60a1 100644
 --- a/src/main/java/mcjty/rftoolsbase/modules/crafting/CraftingModule.java
 +++ b/src/main/java/mcjty/rftoolsbase/modules/crafting/CraftingModule.java
-@@ -17,7 +17,7 @@ import net.minecraft.world.item.Items;
+@@ -4,7 +4,6 @@ import mcjty.lib.datagen.DataGen;
+ import mcjty.lib.datagen.Dob;
+ import mcjty.lib.modules.IModule;
+ import mcjty.lib.varia.SafeClientTools;
+-import mcjty.rftoolsbase.modules.crafting.client.GuiCraftingCard;
+ import mcjty.rftoolsbase.modules.crafting.data.CraftingCardData;
+ import mcjty.rftoolsbase.modules.crafting.items.CraftingCardContainer;
+ import mcjty.rftoolsbase.modules.crafting.items.CraftingCardItem;
+@@ -17,7 +16,6 @@ import net.minecraft.world.item.Items;
  import net.neoforged.bus.api.IEventBus;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 -import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-+import net.neoforged.neoforge.registries.RegisterEvent;
  import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
  import net.neoforged.neoforge.registries.DeferredHolder;
  import net.neoforged.neoforge.registries.DeferredItem;
-@@ -61,7 +61,7 @@ public class CraftingModule implements IModule {
+@@ -49,7 +47,6 @@ public class CraftingModule implements IModule {
+     }
+ 
+     public CraftingModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
+     }
+ 
+     @Override
+@@ -61,10 +58,6 @@ public class CraftingModule implements IModule {
      public void initClient(FMLClientSetupEvent event) {
      }
  
 -    public void registerMenuScreens(RegisterMenuScreensEvent event) {
-+    public void registerMenuScreens(RegisterEvent event) {
-         GuiCraftingCard.register(event);
-     }
+-        GuiCraftingCard.register(event);
+-    }
+-
+     @Override
+     public void initConfig(IEventBus bus) {
  
 diff --git a/src/main/java/mcjty/rftoolsbase/modules/crafting/client/GuiCraftingCard.java b/src/main/java/mcjty/rftoolsbase/modules/crafting/client/GuiCraftingCard.java
 index 5162c1c..403f680 100644
@@ -251,26 +330,43 @@ index 5162c1c..403f680 100644
  
      @Override
 diff --git a/src/main/java/mcjty/rftoolsbase/modules/filter/FilterModule.java b/src/main/java/mcjty/rftoolsbase/modules/filter/FilterModule.java
-index 9fc2c39..d5daa6c 100644
+index 9fc2c39..0ca367e 100644
 --- a/src/main/java/mcjty/rftoolsbase/modules/filter/FilterModule.java
 +++ b/src/main/java/mcjty/rftoolsbase/modules/filter/FilterModule.java
-@@ -17,7 +17,7 @@ import net.minecraft.world.item.Items;
+@@ -5,7 +5,6 @@ import mcjty.lib.datagen.Dob;
+ import mcjty.lib.modules.IModule;
+ import mcjty.lib.varia.SafeClientTools;
+ import mcjty.rftoolsbase.modules.crafting.data.CraftingCardData;
+-import mcjty.rftoolsbase.modules.filter.client.GuiFilterModule;
+ import mcjty.rftoolsbase.modules.filter.data.FilterModuleData;
+ import mcjty.rftoolsbase.modules.filter.items.FilterModuleContainer;
+ import mcjty.rftoolsbase.modules.filter.items.FilterModuleItem;
+@@ -17,7 +16,6 @@ import net.minecraft.world.item.Items;
  import net.neoforged.bus.api.IEventBus;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 -import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-+import net.neoforged.neoforge.registries.RegisterEvent;
  import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
  import net.neoforged.neoforge.registries.DeferredHolder;
  import net.neoforged.neoforge.registries.DeferredItem;
-@@ -62,7 +62,7 @@ public class FilterModule implements IModule {
+@@ -50,7 +48,6 @@ public class FilterModule implements IModule {
+     }
+ 
+     public FilterModule(IEventBus bus) {
+-        bus.addListener(this::registerMenuScreens);
+     }
+ 
+     @Override
+@@ -62,10 +59,6 @@ public class FilterModule implements IModule {
      public void initClient(FMLClientSetupEvent event) {
      }
  
 -    public void registerMenuScreens(RegisterMenuScreensEvent event) {
-+    public void registerMenuScreens(RegisterEvent event) {
-         GuiFilterModule.register(event);
-     }
+-        GuiFilterModule.register(event);
+-    }
+-
+     @Override
+     public void initConfig(IEventBus bus) {
  
 diff --git a/src/main/java/mcjty/rftoolsbase/modules/filter/client/GuiFilterModule.java b/src/main/java/mcjty/rftoolsbase/modules/filter/client/GuiFilterModule.java
 index f7357d8..f9d88b0 100644
@@ -326,10 +422,26 @@ index ba7ae77..ed3c8e6 100644
  				public boolean mayPickup(Player player) {
  					// We don't want to take the stack from this slot.
 diff --git a/src/main/java/mcjty/rftoolsbase/modules/informationscreen/InformationScreenModule.java b/src/main/java/mcjty/rftoolsbase/modules/informationscreen/InformationScreenModule.java
-index 0a861dc..75af8ec 100644
+index 0a861dc..3c0427a 100644
 --- a/src/main/java/mcjty/rftoolsbase/modules/informationscreen/InformationScreenModule.java
 +++ b/src/main/java/mcjty/rftoolsbase/modules/informationscreen/InformationScreenModule.java
-@@ -58,7 +58,7 @@ public class InformationScreenModule implements IModule {
+@@ -9,7 +9,6 @@ import mcjty.lib.items.BaseBlockItem;
+ import mcjty.lib.modules.IModule;
+ import mcjty.rftoolsbase.modules.informationscreen.blocks.InformationScreenBlock;
+ import mcjty.rftoolsbase.modules.informationscreen.blocks.InformationScreenTileEntity;
+-import mcjty.rftoolsbase.modules.informationscreen.client.InformationScreenRenderer;
+ import mcjty.rftoolsbase.modules.various.VariousModule;
+ import mcjty.rftoolsbase.setup.Registration;
+ import net.minecraft.advancements.triggers.InventoryChangeTrigger;
+@@ -42,7 +41,6 @@ public class InformationScreenModule implements IModule {
+ 
+     @Override
+     public void initClient(FMLClientSetupEvent event) {
+-        InformationScreenRenderer.register();
+     }
+ 
+     @Override
+@@ -58,7 +56,7 @@ public class InformationScreenModule implements IModule {
                          .simpleLoot()
                          .ironPickaxeTags()
                          .shaped(builder -> builder
@@ -363,27 +475,44 @@ index 42342d7..38b4e74 100644
      }
  }
 diff --git a/src/main/java/mcjty/rftoolsbase/modules/infuser/MachineInfuserModule.java b/src/main/java/mcjty/rftoolsbase/modules/infuser/MachineInfuserModule.java
-index d7fc458..fa75b2f 100644
+index d7fc458..4c942a0 100644
 --- a/src/main/java/mcjty/rftoolsbase/modules/infuser/MachineInfuserModule.java
 +++ b/src/main/java/mcjty/rftoolsbase/modules/infuser/MachineInfuserModule.java
-@@ -26,7 +26,7 @@ import net.neoforged.bus.api.IEventBus;
+@@ -12,7 +12,6 @@ import mcjty.lib.items.BaseBlockItem;
+ import mcjty.lib.modules.IModule;
+ import mcjty.lib.setup.Registration;
+ import mcjty.rftoolsbase.modules.infuser.blocks.MachineInfuserTileEntity;
+-import mcjty.rftoolsbase.modules.infuser.client.GuiMachineInfuser;
+ import mcjty.rftoolsbase.modules.infuser.data.InfuserData;
+ import mcjty.rftoolsbase.modules.various.VariousModule;
+ import mcjty.rftoolsbase.setup.Config;
+@@ -26,7 +25,6 @@ import net.neoforged.bus.api.IEventBus;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
  import net.neoforged.neoforge.attachment.AttachmentType;
 -import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-+import net.neoforged.neoforge.registries.RegisterEvent;
  import net.neoforged.neoforge.registries.DeferredHolder;
  
  import static mcjty.lib.setup.Registration.ITEM_INFUSABLE;
-@@ -64,7 +64,7 @@ public class MachineInfuserModule implements IModule {
+@@ -52,7 +50,6 @@ public class MachineInfuserModule implements IModule {
+                     .networkSynchronized(InfuserData.STREAM_CODEC));
+ 
+     public MachineInfuserModule(IEventBus bus) {
+-        bus.addListener(this::registerScreens);
+     }
+ 
+     @Override
+@@ -64,10 +61,6 @@ public class MachineInfuserModule implements IModule {
      public void initClient(FMLClientSetupEvent event) {
      }
  
 -    public void registerScreens(RegisterMenuScreensEvent event) {
-+    public void registerScreens(RegisterEvent event) {
-         GuiMachineInfuser.register(event);
-     }
- 
+-        GuiMachineInfuser.register(event);
+-    }
+-
+     @Override
+     public void initConfig(IEventBus bus) {
+         MachineInfuserConfiguration.init(Config.SERVER_BUILDER);
 diff --git a/src/main/java/mcjty/rftoolsbase/modules/infuser/blocks/MachineInfuserTileEntity.java b/src/main/java/mcjty/rftoolsbase/modules/infuser/blocks/MachineInfuserTileEntity.java
 index e9af322..29c8e93 100644
 --- a/src/main/java/mcjty/rftoolsbase/modules/infuser/blocks/MachineInfuserTileEntity.java
@@ -424,27 +553,44 @@ index a171bb4..9f68a43 100644
  
      @Override
 diff --git a/src/main/java/mcjty/rftoolsbase/modules/tablet/TabletModule.java b/src/main/java/mcjty/rftoolsbase/modules/tablet/TabletModule.java
-index a8de98a..564f239 100644
+index a8de98a..3f0d952 100644
 --- a/src/main/java/mcjty/rftoolsbase/modules/tablet/TabletModule.java
 +++ b/src/main/java/mcjty/rftoolsbase/modules/tablet/TabletModule.java
-@@ -17,7 +17,7 @@ import net.minecraft.world.level.block.Blocks;
+@@ -3,7 +3,6 @@ package mcjty.rftoolsbase.modules.tablet;
+ import mcjty.lib.datagen.DataGen;
+ import mcjty.lib.datagen.Dob;
+ import mcjty.lib.modules.IModule;
+-import mcjty.rftoolsbase.modules.tablet.client.GuiTablet;
+ import mcjty.rftoolsbase.modules.tablet.data.TabletData;
+ import mcjty.rftoolsbase.modules.tablet.items.TabletContainer;
+ import mcjty.rftoolsbase.modules.tablet.items.TabletItem;
+@@ -17,7 +16,6 @@ import net.minecraft.world.level.block.Blocks;
  import net.neoforged.bus.api.IEventBus;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
  import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 -import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-+import net.neoforged.neoforge.registries.RegisterEvent;
  import net.neoforged.neoforge.common.Tags;
  import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
  import net.neoforged.neoforge.registries.DeferredHolder;
-@@ -65,7 +65,7 @@ public class TabletModule implements IModule {
+@@ -53,7 +51,6 @@ public class TabletModule implements IModule {
+     }
+ 
+     public TabletModule(IEventBus bus) {
+-        bus.addListener(this::registerScreens);
+     }
+ 
+     @Override
+@@ -65,10 +62,6 @@ public class TabletModule implements IModule {
      public void initClient(FMLClientSetupEvent event) {
      }
  
 -    public void registerScreens(RegisterMenuScreensEvent event) {
-+    public void registerScreens(RegisterEvent event) {
-         GuiTablet.register(event);
+-        GuiTablet.register(event);
+-    }
+-
+     @Override
+     public void initConfig(IEventBus bus) {
      }
- 
 diff --git a/src/main/java/mcjty/rftoolsbase/modules/tablet/client/GuiTablet.java b/src/main/java/mcjty/rftoolsbase/modules/tablet/client/GuiTablet.java
 index defabda..e036112 100644
 --- a/src/main/java/mcjty/rftoolsbase/modules/tablet/client/GuiTablet.java

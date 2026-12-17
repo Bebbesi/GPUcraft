@@ -2,19 +2,18 @@
 
 - **Upstream**: https://github.com/TeamMetallurgy/Aquaculture
 - **Branch/Base**: `AQ2-26.2` @ `be11a28` (v2.10.2)
-- **License**: `All Rights Reserved` (PR patch only — do not redistribute modified binaries)
-- **Status**: `PASS` (`compileJava` + `jar` succeeded with 0 errors on MC 26.4 / NeoForge `26.4.0.32-beta` / Temurin JDK 25)
+- **License**: `All Rights Reserved` (README-only documentation — no `changes.patch.txt` ARR code committed in repo; do not redistribute modified binaries)
+- **Status**: `PASS` (`compileJava` + `jar` succeeded with 0 errors on MC 26.4 / NeoForge `26.4.0.32-beta` / Temurin JDK 25; `GL_SCAN=0/0/0/0/0 GL11=0`)
 
 ## Build
 - Toolchain: JDK 25 (`Temurin 25.0.5.1`), Gradle `9.9.4`, `net.neoforged.moddev:2.0.150`, `neoforge:26.4.0.32-beta`, JEI `32.4.0.8`
 - Built jar: `_build/port-26-jars/Aquaculture-26.4-2.10.2.jar`
-- Diff patch: [changes.patch.txt](changes.patch.txt) (UTF-8 no BOM, `NUL=False`, relative paths)
 
 ## Key MC 26.4 / NeoForge 26.4 migrations
 - `SoundType.*` → `BlockSoundSets.*` (`FarmlandMoistBlock`, `NeptunesBountyBlock`, `WormFarmBlock`, `TackleBoxBlock`, `AquaBlocks`).
 - Removed removed `Block.codec()` / `CODEC` overrides; `FarmlandBlock(Blocks.DIRT, properties)`.
 - `ModConfig.Type.COMMON` → `ModConfig.Type.LOCAL` (FML 13).
-- `ClientHandler`: migrated `BlockEntityRenderers`, `EntityRenderersEvent.RegisterRenderers`, `RegisterMenuScreensEvent`, and `RegisterSpecialModelRendererEvent` to `RegisterEvent` on `ClientRegistries.{BLOCK_ENTITY_RENDERER, ENTITY_RENDERER, MENU_SCREEN, SPECIAL_MODEL_RENDERER_TYPE}`.
+- `ClientHandler`: migrated `BlockEntityRenderers`, `EntityRenderersEvent.RegisterRenderers`, `RegisterMenuScreensEvent`, and `RegisterSpecialModelRendererEvent` to `RegisterEvent` on `ClientRegistries.{BLOCK_ENTITY_RENDERER, ENTITY_RENDERER, MENU_SCREEN, SPECIAL_MODEL_RENDERER_TYPE}` (T3.3: fish entity loop uses per-entity anonymous `EntityRendererProvider` instances to avoid `MappedRegistry` duplicate-value crash).
 - `PoseStack.mulPose(Quaternionf)` → `PoseStack.rotate(Quaternionf)` across renderers.
 - `SubmitNodeCollector.submitModel` / `submitModelPart` updated to 9-arg / 8-arg MC 26.4 signatures; removed `RenderTypes.entityGlint()`.
 - `TackleBoxScreen`: `RenderPipelines.GUI_TEXTURED` → `GuiPipeline.TEXTURED`, single-arg `extractRenderState`/`extractLabels`.

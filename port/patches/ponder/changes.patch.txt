@@ -2040,19 +2040,103 @@ index 5fc9ae0..a4bbb10 100644
  			.then(ConfigCommand.register())
  			.then(util)
  			.build();
+diff --git a/catnip/common/src/main/java/net/createmod/catnip/impl/command/ConfigCommand.java b/catnip/common/src/main/java/net/createmod/catnip/impl/command/ConfigCommand.java
+index b1935da..0e1a515 100644
+--- a/catnip/common/src/main/java/net/createmod/catnip/impl/command/ConfigCommand.java
++++ b/catnip/common/src/main/java/net/createmod/catnip/impl/command/ConfigCommand.java
+@@ -1,7 +1,7 @@
+ package net.createmod.catnip.impl.command;
+ 
+ import com.mojang.brigadier.Command;
+-import com.mojang.brigadier.arguments.StringArgumentType;
++import net.minecraft.commands.arguments.StringArgument;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ 
+ import com.mojang.brigadier.context.CommandContext;
+@@ -47,25 +47,25 @@ public class ConfigCommand {
+ 			NetworkHelper.INSTANCE.sendToClient(player, OpenConfigScreenPacket.forMod(Catnip.ID));
+ 			return Command.SINGLE_SUCCESS;
+ 		})).then(
+-			argument("mod", ModIdArgument.INSTANCE).executes(withPlayer((ctx, player) -> {
+-				String modId = ModIdArgument.getModId(ctx, "mod");
++			argument("mod", StringArgument.word()).executes(withPlayer((ctx, player) -> {
++				String modId = StringArgument.getString(ctx, "mod");
+ 				NetworkHelper.INSTANCE.sendToClient(player, OpenConfigScreenPacket.forMod(modId));
+ 				return Command.SINGLE_SUCCESS;
+ 			}))
+ 		).then(
+-			argument("config", ConfigIdArgument.INSTANCE).executes(withPlayer((ctx, player) -> {
+-				ConfigId config = ConfigIdArgument.getConfigId(ctx, "config");
++			argument("config", StringArgument.word()).executes(withPlayer((ctx, player) -> {
++				ConfigId config = parseConfigId(StringArgument.getString(ctx, "config"));
+ 				NetworkHelper.INSTANCE.sendToClient(player, OpenConfigScreenPacket.forConfig(config));
+ 				return Command.SINGLE_SUCCESS;
+ 			})).then(
+-				argument("path", ConfigPathArgument.INSTANCE).executes(withPlayer((ctx, player) -> {
++				argument("path", StringArgument.word()).executes(withPlayer((ctx, player) -> {
+ 					ConfigValueId valueId = getValueId(ctx);
+ 					NetworkHelper.INSTANCE.sendToClient(player, OpenConfigScreenPacket.forValue(valueId));
+ 					return Command.SINGLE_SUCCESS;
+ 				})).then(literal("set").requires(Commands.hasPermission(ConfigHelper.CAN_CHANGE_CONFIGS)).then(
+-					argument("value", StringArgumentType.string()).executes(ctx -> {
++					argument("value", StringArgument.string()).executes(ctx -> {
+ 						ConfigValueId valueId = getValueId(ctx);
+-						String value = StringArgumentType.getString(ctx, "value");
++						String value = StringArgument.getString(ctx, "value");
+ 
+ 						if (valueId.config().side() == ConfigSide.CLIENT) {
+ 							ServerPlayer player = ctx.getSource().getPlayerOrException();
+@@ -94,9 +94,17 @@ public class ConfigCommand {
+ 		};
+ 	}
+ 
++	private static ConfigId parseConfigId(String raw) {
++		String[] parts = raw.split(":", 2);
++		ConfigSide side = parts.length > 1
++			? ConfigSide.valueOf(parts[1].toUpperCase(java.util.Locale.ROOT))
++			: ConfigSide.CLIENT;
++		return new ConfigId(parts[0], side);
++	}
++
+ 	private static ConfigValueId getValueId(CommandContext<CommandSourceStack> ctx) {
+-		ConfigId config = ConfigIdArgument.getConfigId(ctx, "config");
+-		ConfigPath path = ConfigPathArgument.getPath(ctx, "path");
++		ConfigId config = parseConfigId(StringArgument.getString(ctx, "config"));
++		ConfigPath path = new ConfigPath(java.util.Arrays.asList(StringArgument.getString(ctx, "path").split("\\.")));
+ 		return new ConfigValueId(config, path);
+ 	}
+ 
 diff --git a/catnip/common/src/main/java/net/createmod/catnip/impl/command/FlySpeedCommand.java b/catnip/common/src/main/java/net/createmod/catnip/impl/command/FlySpeedCommand.java
-index 5243068..2f9518e 100644
+index 5243068..eca0128 100644
 --- a/catnip/common/src/main/java/net/createmod/catnip/impl/command/FlySpeedCommand.java
 +++ b/catnip/common/src/main/java/net/createmod/catnip/impl/command/FlySpeedCommand.java
-@@ -17,7 +17,7 @@ import net.minecraft.world.entity.player.Abilities;
+@@ -1,7 +1,7 @@
+ package net.createmod.catnip.impl.command;
+ 
+ import com.mojang.brigadier.Command;
+-import com.mojang.brigadier.arguments.FloatArgumentType;
++import net.minecraft.commands.arguments.FloatArgument;
+ import com.mojang.brigadier.builder.ArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
+ 
+@@ -17,13 +17,13 @@ import net.minecraft.world.entity.player.Abilities;
  public class FlySpeedCommand {
  	public static ArgumentBuilder<CommandSourceStack, ?> register() {
  		return Commands.literal("flySpeed")
 -			.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+-			.then(Commands.argument("speed", FloatArgumentType.floatArg(0))
 +			.requires(Commands.hasPermission(net.minecraft.commands.CommandPermissionLevels.LEVEL_GAMEMASTERS))
- 			.then(Commands.argument("speed", FloatArgumentType.floatArg(0))
++			.then(Commands.argument("speed", FloatArgument.floatArg(0))
  				.then(Commands.argument("target", EntityArgument.player())
  					.executes(ctx -> sendFlySpeedUpdate(ctx, EntityArgument.getPlayer(ctx, "target"),
+-						FloatArgumentType.getFloat(ctx, "speed"))))
++						FloatArgument.getFloat(ctx, "speed"))))
+ 				.executes(ctx -> sendFlySpeedUpdate(ctx, ctx.getSource()
+-					.getPlayerOrException(), FloatArgumentType.getFloat(ctx, "speed"))))
++					.getPlayerOrException(), FloatArgument.getFloat(ctx, "speed"))))
+ 			.then(Commands.literal("reset")
+ 				.then(Commands.argument("target", EntityArgument.player())
+ 					.executes(ctx -> sendFlySpeedUpdate(ctx, EntityArgument.getPlayer(ctx, "target"), 0.05f)))
 diff --git a/catnip/common/src/main/java/net/createmod/catnip/impl/command/argument/ConfigIdArgument.java b/catnip/common/src/main/java/net/createmod/catnip/impl/command/argument/ConfigIdArgument.java
 index 3bfe024..c6598d2 100644
 --- a/catnip/common/src/main/java/net/createmod/catnip/impl/command/argument/ConfigIdArgument.java
@@ -2739,10 +2823,18 @@ index 99b9c19..6cd1cd4 100644
  		});
  		particles.clearEffects();
 diff --git a/common/src/client/java/net/createmod/ponder/api/client/registration/PonderTag.java b/common/src/client/java/net/createmod/ponder/api/client/registration/PonderTag.java
-index c78c0c0..78f0d69 100644
+index c78c0c0..296f076 100644
 --- a/common/src/client/java/net/createmod/ponder/api/client/registration/PonderTag.java
 +++ b/common/src/client/java/net/createmod/ponder/api/client/registration/PonderTag.java
-@@ -8,7 +8,7 @@ import net.createmod.catnip.api.client.gui.element.ScreenElement;
+@@ -1,5 +1,7 @@
+ package net.createmod.ponder.api.client.registration;
+ 
++import java.util.function.Supplier;
++
+ import org.joml.Matrix3x2fStack;
+ import org.jspecify.annotations.Nullable;
+ 
+@@ -8,7 +10,7 @@ import net.createmod.catnip.api.client.gui.element.ScreenElement;
  import net.createmod.ponder.api.Ponder;
  import net.createmod.ponder.api.client.PonderIndex;
  import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -2751,15 +2843,80 @@ index c78c0c0..78f0d69 100644
  import net.minecraft.resources.Identifier;
  import net.minecraft.world.item.ItemStack;
  
-@@ -58,7 +58,7 @@ public class PonderTag implements ScreenElement {
+@@ -24,23 +26,49 @@ public class PonderTag implements ScreenElement {
+ 	private final Identifier id;
+ 	@Nullable
+ 	private final Identifier textureIconLocation;
+-	private final ItemStack itemIcon;
+-	private final ItemStack mainItem;
++	@Nullable
++	private final Supplier<ItemStack> itemIconSupplier;
++	@Nullable
++	private final Supplier<ItemStack> mainItemSupplier;
++	@Nullable
++	private ItemStack itemIcon;
++	@Nullable
++	private ItemStack mainItem;
+ 
+ 
+ 	public PonderTag(Identifier id, @Nullable Identifier textureIconLocation, ItemStack itemIcon,
+ 					 ItemStack mainItem) {
+ 		this.id = id;
+ 		this.textureIconLocation = textureIconLocation;
++		this.itemIconSupplier = null;
++		this.mainItemSupplier = null;
+ 		this.itemIcon = itemIcon;
+ 		this.mainItem = mainItem;
+ 	}
+ 
++	public PonderTag(Identifier id, @Nullable Identifier textureIconLocation, Supplier<ItemStack> itemIconSupplier,
++					 Supplier<ItemStack> mainItemSupplier) {
++		this.id = id;
++		this.textureIconLocation = textureIconLocation;
++		this.itemIconSupplier = itemIconSupplier;
++		this.mainItemSupplier = mainItemSupplier;
++	}
++
+ 	public Identifier getId() {
+ 		return id;
+ 	}
+ 
++	private ItemStack getItemIcon() {
++		if (itemIcon == null) {
++			itemIcon = itemIconSupplier != null ? itemIconSupplier.get() : ItemStack.EMPTY;
++		}
++		return itemIcon;
++	}
++
+ 	public ItemStack getMainItem() {
++		if (mainItem == null) {
++			mainItem = mainItemSupplier != null ? mainItemSupplier.get() : ItemStack.EMPTY;
++		}
+ 		return mainItem;
+ 	}
+ 
+@@ -58,12 +86,15 @@ public class PonderTag implements ScreenElement {
  		poseStack.translate(x, y);
  		if (textureIconLocation != null) {
  			poseStack.scale(0.25f, 0.25f);
 -			graphics.blit(RenderPipelines.GUI_TEXTURED, textureIconLocation, 0, 0, 0, 0, 0, 64, 64, 64, 64);
+-		} else if (!itemIcon.isEmpty()) {
+-			GuiGameElement.of(itemIcon)
+-				.scale(1.25f)
+-				.at(-2, -2)
+-				.submit(graphics);
 +			graphics.blit(GuiPipeline.TEXTURED, textureIconLocation, 0, 0, 0, 0, 0, 64, 64, 64, 64);
- 		} else if (!itemIcon.isEmpty()) {
- 			GuiGameElement.of(itemIcon)
- 				.scale(1.25f)
++		} else {
++			ItemStack icon = getItemIcon();
++			if (!icon.isEmpty()) {
++				GuiGameElement.of(icon)
++					.scale(1.25f)
++					.at(-2, -2)
++					.submit(graphics);
++			}
+ 		}
+ 		poseStack.popMatrix();
+ 	}
 diff --git a/common/src/client/java/net/createmod/ponder/api/client/scene/PonderScene.java b/common/src/client/java/net/createmod/ponder/api/client/scene/PonderScene.java
 index 8e6ca74..ce35edf 100644
 --- a/common/src/client/java/net/createmod/ponder/api/client/scene/PonderScene.java
@@ -3916,3 +4073,164 @@ index 95d4517..da0ee8f 100644
 -includeBuild("build-logic")
 +include(":catnip-neoforge")
 +project(":catnip-neoforge").projectDir = file("catnip/neoforge")
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/impl/client/mixin/MinecraftMixin.java b/catnip/common/src/client/java/net/createmod/catnip/impl/client/mixin/MinecraftMixin.java
+index 2246146..cf4ec61 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/impl/client/mixin/MinecraftMixin.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/impl/client/mixin/MinecraftMixin.java
+@@ -4,7 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+ 
+ import net.createmod.catnip.api.client.gui.TickableGuiEventListener;
+-import net.minecraft.client.Minecraft;
++import net.minecraft.client.gui.Gui;
+ 
+ import net.minecraft.client.gui.components.events.ContainerEventHandler;
+ import net.minecraft.client.gui.components.events.GuiEventListener;
+@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Unique;
+ import org.spongepowered.asm.mixin.injection.At;
+ 
+-@Mixin(Minecraft.class)
++@Mixin(Gui.class)
+ public class MinecraftMixin {
+ 	@WrapOperation(
+ 		method = "tick",
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/impl/client/mixin/SubmitNodeCollectionMixin.java b/catnip/common/src/client/java/net/createmod/catnip/impl/client/mixin/SubmitNodeCollectionMixin.java
+index 7f51cc2..fafa85d 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/impl/client/mixin/SubmitNodeCollectionMixin.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/impl/client/mixin/SubmitNodeCollectionMixin.java
+@@ -8,11 +8,7 @@ import net.createmod.catnip.impl.client.render.submit.CatnipSubmitNodeCollection
+ import net.minecraft.client.renderer.SubmitNodeCollection;
+ 
+ import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.Shadow;
+ import org.spongepowered.asm.mixin.Unique;
+-import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Inject;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ 
+ import java.util.ArrayList;
+ import java.util.IdentityHashMap;
+@@ -21,14 +17,11 @@ import java.util.Map;
+ 
+ @Mixin(SubmitNodeCollection.class)
+ public class SubmitNodeCollectionMixin implements CatnipSubmitNodeCollectionExtension, CatnipOrderedSubmitNodeCollectorExtension {
+-	@Shadow
+-	private boolean wasUsed;
+ 	@Unique
+ 	private final Map<CatnipSubmitRenderPhase, Map<CatnipFeatureRendererType<?>, List<CatnipSubmitNode>>> catnip$submits = new IdentityHashMap<>();
+ 
+ 	@Override
+ 	public <Submit extends CatnipSubmitNode> void catnip$submitCustom(CatnipSubmitRenderPhase phase, Submit node) {
+-		wasUsed = true;
+ 		catnip$submits.computeIfAbsent(phase, _ -> new IdentityHashMap<>())
+ 			.computeIfAbsent(node.featureType(), _ -> new ArrayList<>())
+ 			.add(node);
+@@ -47,13 +40,4 @@ public class SubmitNodeCollectionMixin implements CatnipSubmitNodeCollectionExte
+ 		//noinspection unchecked
+ 		return (List<Submit>) nodes;
+ 	}
+-
+-	@Inject(method = "clear", at = @At("TAIL"))
+-	private void catnip$clearNodes(CallbackInfo ci) {
+-		for (Map<CatnipFeatureRendererType<?>, List<CatnipSubmitNode>> byType : catnip$submits.values()) {
+-			for (List<CatnipSubmitNode> list : byType.values()) {
+-				list.clear();
+-			}
+-		}
+-	}
+ }
+diff --git a/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/mixin/LevelRendererMixin.java b/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/mixin/LevelRendererMixin.java
+index 436d803..db41466 100644
+--- a/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/mixin/LevelRendererMixin.java
++++ b/catnip/neoforge/src/main/java/net/createmod/catnip/impl/neoforge/mixin/LevelRendererMixin.java
+@@ -11,10 +11,10 @@ import net.minecraft.client.renderer.LevelRenderer;
+ @Mixin(LevelRenderer.class)
+ public class LevelRendererMixin {
+ 	@Inject(
+-		method = "allChanged",
++		method = "invalidateCompiledGeometry",
+ 		at = @At(
+ 			value = "INVOKE",
+-			target = "Lnet/minecraft/client/renderer/ViewArea;repositionCamera(Lnet/minecraft/core/SectionPos;)V"
++			target = "Lnet/minecraft/client/renderer/ViewArea;repositionCamera(Lnet/minecraft/core/SectionPos;)Z"
+ 		)
+ 	)
+ 	private void onReload(CallbackInfo ci) {
+diff --git a/common/src/client/java/net/createmod/ponder/impl/client/mixin/AbstractContainerScreenAccessor.java b/common/src/client/java/net/createmod/ponder/impl/client/mixin/AbstractContainerScreenAccessor.java
+index 6a5c6d2..5852085 100644
+--- a/common/src/client/java/net/createmod/ponder/impl/client/mixin/AbstractContainerScreenAccessor.java
++++ b/common/src/client/java/net/createmod/ponder/impl/client/mixin/AbstractContainerScreenAccessor.java
+@@ -2,7 +2,7 @@ package net.createmod.ponder.impl.client.mixin;
+ 
+ import org.jspecify.annotations.Nullable;
+ import org.spongepowered.asm.mixin.Mixin;
+-import org.spongepowered.asm.mixin.gen.Accessor;
++import org.spongepowered.asm.mixin.gen.Invoker;
+ 
+ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+ import net.minecraft.world.inventory.Slot;
+@@ -10,6 +10,6 @@ import net.minecraft.world.inventory.Slot;
+ @Mixin(AbstractContainerScreen.class)
+ public interface AbstractContainerScreenAccessor {
+ 	@Nullable
+-	@Accessor("hoveredSlot")
++	@Invoker("getRawHoveredSlot")
+ 	Slot ponder$getHoveredSlot();
+ }
+diff --git a/catnip/common/src/client/java/net/createmod/catnip/impl/client/mixin/LightingAccessor.java b/catnip/common/src/client/java/net/createmod/catnip/impl/client/mixin/LightingAccessor.java
+index 49e768e..a01b5df 100644
+--- a/catnip/common/src/client/java/net/createmod/catnip/impl/client/mixin/LightingAccessor.java
++++ b/catnip/common/src/client/java/net/createmod/catnip/impl/client/mixin/LightingAccessor.java
+@@ -1,6 +1,6 @@
+ package net.createmod.catnip.impl.client.mixin;
+ 
+-import org.joml.Vector3f;
++import org.joml.Vector3fc;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.gen.Invoker;
+ 
+@@ -8,6 +8,6 @@ import com.mojang.blaze3d.platform.Lighting;
+ 
+ @Mixin(Lighting.class)
+ public interface LightingAccessor {
+-	@Invoker
+-	void callUpdateBuffer(Lighting.Entry entry, Vector3f light0, Vector3f light1);
++	@Invoker("updateBuffer")
++	void callUpdateBuffer(Lighting.Entry entry, Vector3fc light0, Vector3fc light1);
+ }
+diff --git a/common/src/client/java/net/createmod/ponder/impl/client/registration/PonderTagBuilder.java b/common/src/client/java/net/createmod/ponder/impl/client/registration/PonderTagBuilder.java
+index 80b1396..c10b45b 100644
+--- a/common/src/client/java/net/createmod/ponder/impl/client/registration/PonderTagBuilder.java
++++ b/common/src/client/java/net/createmod/ponder/impl/client/registration/PonderTagBuilder.java
+@@ -1,6 +1,7 @@
+ package net.createmod.ponder.impl.client.registration;
+ 
+ import java.util.function.Consumer;
++import java.util.function.Supplier;
+ 
+ import org.jspecify.annotations.Nullable;
+ 
+@@ -18,8 +19,8 @@ public class PonderTagBuilder implements TagBuilder {
+ 	boolean addToIndex = false;
+ 	@Nullable
+ 	Identifier textureIconIdentifier;
+-	ItemStack itemIcon = ItemStack.EMPTY;
+-	ItemStack mainItem = ItemStack.EMPTY;
++	Supplier<ItemStack> itemIcon = () -> ItemStack.EMPTY;
++	Supplier<ItemStack> mainItem = () -> ItemStack.EMPTY;
+ 
+ 	public PonderTagBuilder(Identifier id, Consumer<PonderTagBuilder> onFinish) {
+ 		this.id = id;
+@@ -64,9 +65,9 @@ public class PonderTagBuilder implements TagBuilder {
+ 	@Override
+ 	public TagBuilder item(ItemLike item, boolean useAsIcon, boolean useAsMainItem) {
+ 		if (useAsIcon)
+-			this.itemIcon = new ItemStack(item);
++			this.itemIcon = () -> new ItemStack(item);
+ 		if (useAsMainItem)
+-			this.mainItem = new ItemStack(item);
++			this.mainItem = () -> new ItemStack(item);
+ 		return this;
+ 	}
+ 

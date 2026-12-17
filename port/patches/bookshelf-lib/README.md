@@ -5,10 +5,10 @@
 - **Upstream repo:** `https://github.com/Darkhax-Minecraft/Bookshelf`
 - **Branch / Commit:** `26.3` @ `80744a6`
 - **Outcome:** `PASS`
-- **Built jar:** `C:\Users\SHC\Desktop\bebbe\_build\port-26-jars\Bookshelf-neoforge-MC26.4-26.4.0.0.jar` (291,558 bytes)
-- **Build environment:** Temurin JDK 25 (`25.0.5.1+2`), Gradle `9.9.4`, `net.darkhax.mmc` `26.4.0.1` (targets MC `26.4`, NeoForge `26.4.0.4-beta`)
-- **Result:** `BUILD SUCCESSFUL in 29s` (0 errors, deprecation/unchecked notes only)
-- **Bytecode GL/GLFW/RenderSystem scan:** `CLEAN (0 hits)`
+- **Built jar:** `Bookshelf-neoforge-MC26.4-26.4.0.0.jar` (`289,395` bytes; merged into `Darkhax-Suite-26.4.jar`, `446,596` bytes)
+- **Build environment:** Temurin JDK 25, Gradle `9.9.4`, `net.darkhax.mmc` `26.4.0.1` (targets MC `26.4`, NeoForge `26.4.0.4-beta`)
+- **Result:** `BUILD SUCCESSFUL in 46s` (0 errors, deprecation/unchecked notes only)
+- **Bytecode GL/GLFW/RenderSystem scan:** `GL_SCAN=0/0/0/0/0 GL11=0` (`scan_gl.py`)
 - **Patch:** `changes.patch.txt` (UTF-8, relative paths)
 - **Summary of changes:**
   1. `build.gradle.kts`: bumped `net.darkhax.mmc` from `26.3.0.3` to `26.4.0.1`.
@@ -19,6 +19,7 @@
   6. `InputSlot.java` & `OutputSlot.java`: added MC 26.4 `Slot.Section.INPUT` / `Slot.Section.RESULT` to `super(...)`.
   7. `EnchantCommand.java`, `RenameCommand.java`, `TranslateCommand.java`: dropped removed `CommandBuildContext` arg from `ResourceArgument.resource(...)` and `ComponentArgument.textComponent()`; Wave 5 fix: migrated `IntegerArgumentType` -> `IntegerArgument` and `StringArgumentType` -> `StringArgument` for `SerializableArgument.castOrThrow`.
   8. `NeoForgeRegistryHelper.java`: migrated `COMMAND_ARGUMENT_TYPE` registration to `SerializableArgument.Type<?>` (dropped `ArgumentTypeInfos.registerByClass`); migrated `RegisterMenuScreensEvent` and `EntityRenderersEvent.RegisterRenderers` to `RegisterEvent` on `ClientRegistries.MENU_SCREEN` / `ClientRegistries.BLOCK_ENTITY_RENDERER`.
+  9. Client mixin audit fix (`MC 26.4`): removed unused 0-caller `AccessorBlockEntityRenderers` (`bookshelf.common.mixins.json`) and `AccessorMenuScreens` (`bookshelf.neoforge.mixins.json`) whose 2-arg `@Invoker("register")` targets moved to 3-arg `(WritableRegistry, ...)` in MC `26.4` (`NeoForgeRegistryHelper` already uses `RegisterEvent`).
 - **Notes:**
   - `fabric/` subproject not updated (NeoForge-only build).
   - Runtime boot test against NeoForge `26.4.0.32-beta` recommended.

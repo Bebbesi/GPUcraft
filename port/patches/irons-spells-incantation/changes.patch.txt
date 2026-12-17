@@ -1,0 +1,3313 @@
+diff --git a/build.neoforge.gradle.kts b/build.neoforge.gradle.kts
+index 7811dd4..3a70bc4 100644
+--- a/build.neoforge.gradle.kts
++++ b/build.neoforge.gradle.kts
+@@ -18,7 +18,7 @@ base {
+     archivesName = "incantation"
+ }
+ 
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
++java.toolchain.languageVersion = JavaLanguageVersion.of(if (stonecutter.eval(mcVersion, ">=26.4")) 25 else 21)
+ 
+ // Loader-shaped classes, shared by every node on this loader. The @Mod entrypoint, networking,
+ // the config spec and the advancement triggers have genuinely different STRUCTURE per loader, so
+@@ -95,9 +95,10 @@ neoForge {
+ //
+ // Distinct from the jarJar exclusion below: that stops JNA being NESTED in the shipped jar, where
+ // Minecraft already provides it. This governs the dev runtime classpath instead. Both are needed.
++val jnaVer = if (stonecutter.eval(mcVersion, ">=26.4")) "5.19.1-mojang" else "5.12.1"
+ configurations.all {
+     resolutionStrategy {
+-        force("net.java.dev.jna:jna:5.12.1", "net.java.dev.jna:jna-platform:5.12.1")
++        force("net.java.dev.jna:jna:$jnaVer", "net.java.dev.jna:jna-platform:$jnaVer")
+     }
+ }
+ 
+@@ -114,7 +115,9 @@ dependencies {
+     implementation("com.alphacephei:vosk:$voskVersion")
+     // additionalRuntimeClasspath and jarJar are configurations created by ModDevGradle, so they
+     // have no generated Kotlin accessor — they are invoked by name.
+-    "additionalRuntimeClasspath"("com.alphacephei:vosk:$voskVersion")
++    if (stonecutter.eval(mcVersion, "<26.4")) {
++        "additionalRuntimeClasspath"("com.alphacephei:vosk:$voskVersion")
++    }
+     // NOTE on dev-run mods: do NOT use additionalRuntimeClasspath for them. It puts a mod's
+     // CLASSES on the classpath without registering it with FML, so the game reports the mod as
+     // missing while this mod's reflection still finds its classes and tries to use them - the
+@@ -187,7 +190,7 @@ java { withSourcesJar() }
+ // Without them the tasks are skipped rather than failing, so an ordinary build is unaffected.
+ publishMods {
+     file = tasks.named<Jar>("jar").flatMap { it.archiveFile }
+-    displayName = "Incantation ${property("mod.version")} for NeoForge 1.21.1"
++    displayName = "Incantation ${property("mod.version")} for NeoForge $mcVersion"
+     version = property("mod.version") as String
+     type = STABLE
+     changelog = rootProject.file("CHANGELOG_${property("mod.version")}.md")
+diff --git a/loader/neoforge/java/com/niko/voicespells/VoiceSpells.java b/loader/neoforge/java/com/niko/voicespells/VoiceSpells.java
+index 3827ac3..aad47d2 100644
+--- a/loader/neoforge/java/com/niko/voicespells/VoiceSpells.java
++++ b/loader/neoforge/java/com/niko/voicespells/VoiceSpells.java
+@@ -25,7 +25,7 @@ public final class VoiceSpells {
+ 
+         // Server-authoritative cast-mode config (both sides; on a dedicated server it's
+         // per-world and authoritative for SpellCaster).
+-        container.registerConfig(ModConfig.Type.SERVER, VoiceSpellsServerConfig.SERVER_SPEC);
++        container.registerConfig(ModConfig.Type.SYNCED, VoiceSpellsServerConfig.SERVER_SPEC);
+ 
+         // Admin commands (/voicespells diag, follow, top) — game-bus listener.
+         com.niko.voicespells.server.VoiceSpellsCommands.register();
+@@ -39,7 +39,7 @@ public final class VoiceSpells {
+         com.niko.voicespells.spells.SpellRuleEvents.register(
+             net.neoforged.neoforge.common.NeoForge.EVENT_BUS);
+ 
+-        if (FMLEnvironment.dist == Dist.CLIENT) {
++        if (FMLEnvironment.getDist() == Dist.CLIENT) {
+             // Client-only config. Register on the mod bus so values are available before
+             // FMLClientSetupEvent fires (where we preload the Vosk model).
+             container.registerConfig(ModConfig.Type.CLIENT, VoiceSpellsConfig.CLIENT_SPEC);
+diff --git a/loader/neoforge/java/com/niko/voicespells/advancements/ModTriggers.java b/loader/neoforge/java/com/niko/voicespells/advancements/ModTriggers.java
+index e39164b..163a9cd 100644
+--- a/loader/neoforge/java/com/niko/voicespells/advancements/ModTriggers.java
++++ b/loader/neoforge/java/com/niko/voicespells/advancements/ModTriggers.java
+@@ -1,7 +1,7 @@
+ package com.niko.voicespells.advancements;
+ 
+ import com.niko.voicespells.VoiceSpells;
+-import net.minecraft.advancements.CriterionTrigger;
++import net.minecraft.advancements.triggers.CriterionTrigger;
+ import net.minecraft.core.registries.Registries;
+ import net.neoforged.bus.api.IEventBus;
+ import net.neoforged.neoforge.registries.DeferredHolder;
+diff --git a/loader/neoforge/java/com/niko/voicespells/advancements/VoiceCastTrigger.java b/loader/neoforge/java/com/niko/voicespells/advancements/VoiceCastTrigger.java
+index 38e143d..5035046 100644
+--- a/loader/neoforge/java/com/niko/voicespells/advancements/VoiceCastTrigger.java
++++ b/loader/neoforge/java/com/niko/voicespells/advancements/VoiceCastTrigger.java
+@@ -2,10 +2,10 @@ package com.niko.voicespells.advancements;
+ 
+ import com.mojang.serialization.Codec;
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+-import net.minecraft.advancements.critereon.ContextAwarePredicate;
+-import net.minecraft.advancements.critereon.EntityPredicate;
+-import net.minecraft.advancements.critereon.SimpleCriterionTrigger;
++import net.minecraft.advancements.triggers.SimpleCriterionTrigger;
++import net.minecraft.core.Holder;
+ import net.minecraft.server.level.ServerPlayer;
++import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+ 
+ import java.util.Optional;
+ 
+@@ -39,14 +39,14 @@ public class VoiceCastTrigger extends SimpleCriterionTrigger<VoiceCastTrigger.In
+     }
+ 
+     public record Instance(
+-            Optional<ContextAwarePredicate> player,
++            Optional<Holder<LootItemCondition>> player,
+             Optional<Integer> minTotalCasts,
+             Optional<Integer> minStreak,
+             Optional<String>  school
+     ) implements SimpleCriterionTrigger.SimpleInstance {
+ 
+         public static final Codec<Instance> CODEC = RecordCodecBuilder.create(i -> i.group(
+-            EntityPredicate.ADVANCEMENT_CODEC.optionalFieldOf("player").forGetter(Instance::player),
++            LootItemCondition.CODEC.optionalFieldOf("player").forGetter(Instance::player),
+             Codec.INT.optionalFieldOf("min_total_casts").forGetter(Instance::minTotalCasts),
+             Codec.INT.optionalFieldOf("min_streak").forGetter(Instance::minStreak),
+             Codec.STRING.optionalFieldOf("school").forGetter(Instance::school)
+diff --git a/loader/neoforge/java/com/niko/voicespells/network/CastSpellPayload.java b/loader/neoforge/java/com/niko/voicespells/network/CastSpellPayload.java
+index a3f6a75..4a4988d 100644
+--- a/loader/neoforge/java/com/niko/voicespells/network/CastSpellPayload.java
++++ b/loader/neoforge/java/com/niko/voicespells/network/CastSpellPayload.java
+@@ -4,7 +4,7 @@ import com.niko.voicespells.VoiceSpells;
+ import net.minecraft.network.RegistryFriendlyByteBuf;
+ import net.minecraft.network.codec.StreamCodec;
+ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ /**
+  * Client → server: "I heard the player say a spell name, please cast this id."
+@@ -25,7 +25,7 @@ import net.minecraft.resources.ResourceLocation;
+  * is the source of truth for "how many times has this player voice-cast". Trust assumption is
+  * acceptable here: a malicious client can already trigger any spell it wants.
+  */
+-public record CastSpellPayload(ResourceLocation spellId, float volumeScale,
++public record CastSpellPayload(Identifier spellId, float volumeScale,
+                                 int totalCasts, int streak) implements CustomPacketPayload {
+ 
+     /**
+@@ -64,7 +64,7 @@ public record CastSpellPayload(ResourceLocation spellId, float volumeScale,
+         return volumeScale >= 0f;
+     }
+     public static final Type<CastSpellPayload> TYPE = new Type<>(
+-        ResourceLocation.fromNamespaceAndPath(VoiceSpells.MOD_ID, "cast_spell"));
++        Identifier.fromNamespaceAndPath(VoiceSpells.MOD_ID, "cast_spell"));
+ 
+     public static final StreamCodec<RegistryFriendlyByteBuf, CastSpellPayload> CODEC = StreamCodec.composite(
+         net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8, p -> p.spellId.toString(),
+@@ -77,9 +77,9 @@ public record CastSpellPayload(ResourceLocation spellId, float volumeScale,
+         // unresolvable id is harmless because SpellCaster answers an unknown spell with
+         // voicespells.cast.unknown.
+         (str, v, total, streak) -> {
+-            ResourceLocation id = ResourceLocation.tryParse(str);
++            Identifier id = Identifier.tryParse(str);
+             return new CastSpellPayload(
+-                id != null ? id : ResourceLocation.withDefaultNamespace("empty"),
++                id != null ? id : Identifier.withDefaultNamespace("empty"),
+                 v, total, streak);
+         }
+     );
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index 313e284..d1d0e9c 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -26,6 +26,8 @@ stonecutter {
+         //
+         // Each node gets its own buildscript, which is how one tree spans two loaders: Forge
+         // 1.20.1 needs ModDevGradle's legacyforge plugin, NeoForge 1.21.x needs the regular one.
++        version("26.4-neoforge", "26.4").buildscript = "build.neoforge.gradle.kts"
++
+         version("1.21.1-neoforge", "1.21.1").buildscript = "build.neoforge.gradle.kts"
+ 
+         version("1.20.1-forge",  "1.20.1").buildscript = "build.forge.gradle.kts"
+diff --git a/src/main/java/com/niko/voicespells/client/AddAliasScreen.java b/src/main/java/com/niko/voicespells/client/AddAliasScreen.java
+index 0115464..d4e6c88 100644
+--- a/src/main/java/com/niko/voicespells/client/AddAliasScreen.java
++++ b/src/main/java/com/niko/voicespells/client/AddAliasScreen.java
+@@ -1,9 +1,8 @@
+ package com.niko.voicespells.client;
+ 
+ import com.niko.voicespells.VoiceSpellsConfig;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.EditBox;
+-import net.minecraft.client.gui.components.StringWidget;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.CommonComponents;
+ import net.minecraft.network.chat.Component;
+@@ -39,7 +38,7 @@ public final class AddAliasScreen extends Screen {
+     private final String prefillAlias;
+ 
+     private EditBox phraseBox;
+-    private StringWidget infoLabel;
++    private Theme.Label infoLabel;
+ 
+     /** Top-left of the runtime panel + clamped dimensions; recomputed every {@link #init()}. */
+     private int px, py, panelW, panelH;
+@@ -69,7 +68,7 @@ public final class AddAliasScreen extends Screen {
+         py = (height - panelH) / 2;
+ 
+         // Centered title in the gradient header band.
+-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
++        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
+             panelW, 9, title, font);
+         titleW.alignCenter();
+         titleW.setColor(Theme.C_TEXT);
+@@ -79,12 +78,12 @@ public final class AddAliasScreen extends Screen {
+ 
+         // "For: <spell_id>" label so the user knows what they're aliasing.
+         //
+-        // Fitted here rather than left to the widget. StringWidget only scrolls overflowing text
++        // Fitted here rather than left to the widget. Theme.Label only scrolls overflowing text
+         // from 1.21 on; the 1.20.1 one draws it at full length wherever it lands, so a long
+         // namespaced id ran straight out of the panel on Forge and stayed inside it on NeoForge.
+         int labelW = panelW - Theme.PAD * 2;
+         String forPrefix = Component.translatable("voicespells.alias.for_spell").getString();
+-        StringWidget forLabel = new StringWidget(px + Theme.PAD, y, labelW, 9,
++        Theme.Label forLabel = new Theme.Label(px + Theme.PAD, y, labelW, 9,
+             Component.literal(Theme.fit(font, forPrefix + spellId, labelW)), font);
+         forLabel.alignLeft();
+         forLabel.setColor(Theme.C_MUTED);
+@@ -104,7 +103,7 @@ public final class AddAliasScreen extends Screen {
+         y += 26;
+ 
+         // Inline info / error line. Starts empty; populated by validation in save().
+-        infoLabel = new StringWidget(px + Theme.PAD, y,
++        infoLabel = new Theme.Label(px + Theme.PAD, y,
+             panelW - Theme.PAD * 2, 9, Component.empty(), font);
+         infoLabel.alignLeft();
+         infoLabel.setColor(Theme.C_FAINT);
+@@ -112,7 +111,7 @@ public final class AddAliasScreen extends Screen {
+         y += 16;
+ 
+         // Section header for existing aliases.
+-        StringWidget sectionLabel = new StringWidget(px + Theme.PAD, y,
++        Theme.Label sectionLabel = new Theme.Label(px + Theme.PAD, y,
+             panelW - Theme.PAD * 2, 9, Component.translatable("voicespells.alias.existing_heading"), font);
+         sectionLabel.alignLeft();
+         sectionLabel.setColor(Theme.C_MUTED);
+@@ -125,7 +124,7 @@ public final class AddAliasScreen extends Screen {
+         // spell. Each row has a phrase label + an X button that removes it.
+         List<String> aliasRows = collectExistingAliases();
+         if (aliasRows.isEmpty()) {
+-            StringWidget emptyLabel = new StringWidget(px + Theme.PAD, y,
++            Theme.Label emptyLabel = new Theme.Label(px + Theme.PAD, y,
+                 panelW - Theme.PAD * 2, 9,
+                 Component.translatable("voicespells.alias.none"), font);
+             emptyLabel.alignLeft();
+@@ -151,7 +150,7 @@ public final class AddAliasScreen extends Screen {
+                 // being drawn under it (see the "For:" label above for why the widget will not
+                 // do this itself on 1.20.1).
+                 int rowW = panelW - Theme.PAD * 2 - 24;
+-                StringWidget row = new StringWidget(px + Theme.PAD, y + 4, rowW, 9,
++                Theme.Label row = new Theme.Label(px + Theme.PAD, y + 4, rowW, 9,
+                     Component.literal(Theme.fit(font, "•  " + phrase, rowW)), font);
+                 row.alignLeft();
+                 row.setColor(Theme.C_TEXT);
+@@ -165,7 +164,7 @@ public final class AddAliasScreen extends Screen {
+                 // The row count above already leaves room for this line; the clamp stays as a
+                 // floor for the degenerate case where even one row does not fit.
+                 int moreY = Math.min(y, py + panelH - 30 - 9);
+-                StringWidget moreLabel = new StringWidget(px + Theme.PAD, moreY,
++                Theme.Label moreLabel = new Theme.Label(px + Theme.PAD, moreY,
+                     panelW - Theme.PAD * 2, 9,
+                     Component.translatable("voicespells.alias.more_rows", aliasRows.size() - shown),
+                     font);
+@@ -184,13 +183,15 @@ public final class AddAliasScreen extends Screen {
+     }
+ 
+     @Override
+-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
++    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+         // Enter saves; Esc falls through to onClose via the default behaviour.
+-        if (keyCode == 257 || keyCode == 335) { // GLFW_KEY_ENTER / GLFW_KEY_KP_ENTER
++        int keyCode = event.keycode();
++        if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEYCODE_RETURN
++                || keyCode == com.mojang.blaze3d.platform.InputConstants.KEYCODE_NUMPADENTER) {
+             save();
+             return true;
+         }
+-        return super.keyPressed(keyCode, scanCode, modifiers);
++        return super.keyPressed(event);
+     }
+ 
+     /** Walks both alias lists (customPhrases + incantations) and returns the raw entries
+@@ -278,23 +279,16 @@ public final class AddAliasScreen extends Screen {
+ 
+     @Override
+     public void onClose() {
+-        if (minecraft != null) minecraft.setScreen(parent);
++        if (minecraft != null) minecraft.setScreenAndShow(parent);
+     }
+ 
+     @Override
+-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
+-        // honours the player's Menu Background Blur setting), then our own dim on top so
+-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
+-        // of all of that and was a large part of why the screens felt foreign.
+-        Theme.ground(this, g, mouseX, mouseY, partial);
+-        // Well behind the existing-alias list, so the rows read as a list rather than as loose
+-        // text under a heading. Drawn before super.render so the row labels and their remove
+-        // buttons stay on top of it.
++    public void extractRenderState(GuiGraphicsExtractor g) {
++        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
+         if (listWellTop > 0) {
+             Theme.well(g, px + Theme.PAD - 6, listWellTop,
+                 panelW - (Theme.PAD - 6) * 2, (py + panelH - 34) - listWellTop);
+         }
+-        super.render(g, mouseX, mouseY, partial);
++        super.extractRenderState(g);
+     }
+ }
+diff --git a/src/main/java/com/niko/voicespells/client/AudioDevicesScreen.java b/src/main/java/com/niko/voicespells/client/AudioDevicesScreen.java
+index 4f07ac5..0741ead 100644
+--- a/src/main/java/com/niko/voicespells/client/AudioDevicesScreen.java
++++ b/src/main/java/com/niko/voicespells/client/AudioDevicesScreen.java
+@@ -2,8 +2,7 @@ package com.niko.voicespells.client;
+ 
+ import com.niko.voicespells.VoiceSpellsConfig;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.gui.components.StringWidget;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.CommonComponents;
+ import net.minecraft.network.chat.Component;
+@@ -122,7 +121,7 @@ public final class AudioDevicesScreen extends Screen {
+         // rebuildWidgets() re-entering init() cannot stack claims.
+         VoiceController.setDiagnosticCapture(micHoldOwner, true);
+ 
+-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
++        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
+             panelW, 9, title, font);
+         titleW.alignCenter();
+         titleW.setColor(Theme.C_TEXT);
+@@ -248,7 +247,7 @@ public final class AudioDevicesScreen extends Screen {
+                 // not silently disable the mod's entire gating model.
+                 Minecraft mc = Minecraft.getInstance();
+                 mc.execute(() -> {
+-                    if (closed || mc.screen != AudioDevicesScreen.this) {
++                    if (closed || mc.gui.screen() != AudioDevicesScreen.this) {
+                         VoiceController.setDiagnosticCapture(micHoldOwner, false);
+                         VoiceController.syncCapture();
+                         return;
+@@ -309,9 +308,11 @@ public final class AudioDevicesScreen extends Screen {
+     // -------------------------------------------------------------------------------------
+ 
+     @Override
+-    public boolean mouseClicked(double mx, double my, int button) {
+-        if (super.mouseClicked(mx, my, button)) return true;
+-        if (button != 0 || scanning) return false;
++    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
++        if (super.mouseClicked(event, doubleClick)) return true;
++        double mx = event.x();
++        double my = event.y();
++        if (event.button() != 0 || scanning) return false;
+         if (mx < listX || mx > listX + listW || my < listY || my > listY + listH) return false;
+ 
+         // Only rows that were actually DRAWN are clickable. listH is rarely an exact multiple of
+@@ -339,7 +340,7 @@ public final class AudioDevicesScreen extends Screen {
+         Minecraft mc = Minecraft.getInstance();
+         if (mc.getSoundManager() != null) {
+             mc.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance
+-                .forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F));
++                .forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F, 1.0F));
+         }
+     }
+ 
+@@ -360,7 +361,7 @@ public final class AudioDevicesScreen extends Screen {
+     public void onClose() {
+         closed = true;
+         VoiceController.setDiagnosticCapture(micHoldOwner, false);
+-        if (minecraft != null) minecraft.setScreen(parent);
++        if (minecraft != null) minecraft.setScreenAndShow(parent);
+     }
+ 
+     @Override
+@@ -375,10 +376,13 @@ public final class AudioDevicesScreen extends Screen {
+     // -------------------------------------------------------------------------------------
+ 
+     @Override
+-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
++    public void extractRenderState(GuiGraphicsExtractor g) {
++        int mouseX = g.mouseX();
++        int mouseY = g.mouseY();
++        float partial = g.partialTicks();
+         Theme.ground(this, g, mouseX, mouseY, partial);
+ 
+-        super.render(g, mouseX, mouseY, partial);
++        super.extractRenderState(g);
+ 
+ 
+         // Recessed list well, the way a vanilla container inventory is recessed.
+@@ -458,7 +462,7 @@ public final class AudioDevicesScreen extends Screen {
+     }
+ 
+     /** The bottom row: either the scan progress, the silence warning, or a live level bar. */
+-    private void renderMeter(GuiGraphics g, int y) {
++    private void renderMeter(GuiGraphicsExtractor g, int y) {
+         int barX = listX;
+         int barW = listW - 116;
+         int barH = 8;
+diff --git a/src/main/java/com/niko/voicespells/client/ClientCast.java b/src/main/java/com/niko/voicespells/client/ClientCast.java
+index f54eabc..152a8b8 100644
+--- a/src/main/java/com/niko/voicespells/client/ClientCast.java
++++ b/src/main/java/com/niko/voicespells/client/ClientCast.java
+@@ -2,7 +2,7 @@ package com.niko.voicespells.client;
+ 
+ import com.niko.voicespells.VoiceSpells;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.entity.player.Player;
+ //? if !forge {
+ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+@@ -77,7 +77,7 @@ public final class ClientCast {
+      *         should use the server-side fallback; it does <b>not</b> mean the cast failed, since
+      *         nothing was sent.
+      */
+-    public static boolean tryCast(ResourceLocation spellId) {
++    public static boolean tryCast(Identifier spellId) {
+         if (Boolean.FALSE.equals(available)) return false;
+         try {
+             Player player = Minecraft.getInstance().player;
+@@ -111,7 +111,7 @@ public final class ClientCast {
+                 // SpellSelector already uses to sync the spell bar.
+                 if (!sendIronsPacket(packet)) return false;
+ *///?} else {
+-                PacketDistributor.sendToServer((CustomPacketPayload) packet);
++                net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer((CustomPacketPayload) packet);
+ //?}
+                 available = Boolean.TRUE;
+                 return true;
+diff --git a/src/main/java/com/niko/voicespells/client/ClientEvents.java b/src/main/java/com/niko/voicespells/client/ClientEvents.java
+index 34a7228..57b1ec4 100644
+--- a/src/main/java/com/niko/voicespells/client/ClientEvents.java
++++ b/src/main/java/com/niko/voicespells/client/ClientEvents.java
+@@ -6,7 +6,7 @@ import com.niko.voicespells.VoiceSpellsConfig;
+ import net.minecraft.client.KeyMapping;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.Font;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ //? if forge {
+ /*import net.minecraftforge.client.gui.overlay.ForgeGui;
+ import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+@@ -15,10 +15,10 @@ import net.minecraftforge.client.ConfigScreenHandler;
+ import net.minecraftforge.event.TickEvent;
+ import net.minecraftforge.fml.ModLoadingContext;
+ *///?} else {
+-import net.minecraft.client.gui.LayeredDraw;
++import net.neoforged.neoforge.client.gui.HudLayer;
+ //?}
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ //? if forge {
+ /*import net.minecraftforge.eventbus.api.IEventBus;
+ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+@@ -32,40 +32,40 @@ import net.neoforged.fml.ModContainer;
+ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+ import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+ import net.neoforged.neoforge.client.event.ClientTickEvent;
+-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
++import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
+ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+ import net.neoforged.neoforge.client.settings.KeyConflictContext;
+ import net.neoforged.neoforge.common.NeoForge;
+ import net.neoforged.neoforge.event.GameShuttingDownEvent;
+ //?}
+-import org.lwjgl.glfw.GLFW;
+ 
+ public final class ClientEvents {
+ 
++    private static final KeyMapping.Category KEY_CATEGORY = KeyMapping.Category.register(
++        Identifier.fromNamespaceAndPath(VoiceSpells.MOD_ID, "main")
++    );
++
+     private static final KeyMapping TOGGLE_LISTENING = new KeyMapping(
+         "key.voicespells.toggle_listening",
+-        KeyConflictContext.IN_GAME,
+-        InputConstants.Type.KEYSYM,
+-        GLFW.GLFW_KEY_V,
+-        "key.categories.voicespells"
++        InputConstants.Type.KEYBOARD,
++        InputConstants.KEY_V,
++        KEY_CATEGORY
+     );
+ 
+     private static final KeyMapping TOGGLE_HUD = new KeyMapping(
+         "key.voicespells.toggle_hud",
+-        KeyConflictContext.IN_GAME,
+-        InputConstants.Type.KEYSYM,
+-        GLFW.GLFW_KEY_B,
+-        "key.categories.voicespells"
++        InputConstants.Type.KEYBOARD,
++        InputConstants.KEY_B,
++        KEY_CATEGORY
+     );
+ 
+     /** Press to accept the most recent alias suggestion — opens AddAliasScreen pre-filled
+      *  with the heard phrase + the suggested spell id, so it's a single keystroke + Enter. */
+     private static final KeyMapping ACCEPT_SUGGESTION = new KeyMapping(
+         "key.voicespells.accept_suggestion",
+-        KeyConflictContext.IN_GAME,
+-        InputConstants.Type.KEYSYM,
+-        GLFW.GLFW_KEY_Y,
+-        "key.categories.voicespells"
++        InputConstants.Type.KEYBOARD,
++        InputConstants.KEY_Y,
++        KEY_CATEGORY
+     );
+ 
+     /** Quick-recast the most recently voice-cast spell. Lets the player chain a repeat cast
+@@ -73,20 +73,18 @@ public final class ClientEvents {
+      *  recognition latency would otherwise be a bottleneck. */
+     private static final KeyMapping QUICK_RECAST = new KeyMapping(
+         "key.voicespells.quick_recast",
+-        KeyConflictContext.IN_GAME,
+-        InputConstants.Type.KEYSYM,
+-        GLFW.GLFW_KEY_RIGHT_BRACKET,
+-        "key.categories.voicespells"
++        InputConstants.Type.KEYBOARD,
++        InputConstants.KEY_RBRACKET,
++        KEY_CATEGORY
+     );
+ 
+     /** Push-to-talk, used only when gatingMode = HOLD_KEY. Held rather than toggled, so it is
+      *  read directly from the key state each frame instead of via consumeClick(). */
+     private static final KeyMapping PUSH_TO_TALK = new KeyMapping(
+         "key.voicespells.push_to_talk",
+-        KeyConflictContext.IN_GAME,
+-        InputConstants.Type.KEYSYM,
+-        GLFW.GLFW_KEY_GRAVE_ACCENT,
+-        "key.categories.voicespells"
++        InputConstants.Type.KEYBOARD,
++        InputConstants.KEY_GRAVE,
++        KEY_CATEGORY
+     );
+ 
+     /** True while the push-to-talk key is physically down. */
+@@ -227,6 +225,12 @@ public final class ClientEvents {
+     }
+ 
+     private static void onRegisterKeys(RegisterKeyMappingsEvent event) {
++        event.registerCategory(KEY_CATEGORY);
++        TOGGLE_LISTENING.setKeyConflictContext(KeyConflictContext.IN_GAME);
++        TOGGLE_HUD.setKeyConflictContext(KeyConflictContext.IN_GAME);
++        ACCEPT_SUGGESTION.setKeyConflictContext(KeyConflictContext.IN_GAME);
++        QUICK_RECAST.setKeyConflictContext(KeyConflictContext.IN_GAME);
++        PUSH_TO_TALK.setKeyConflictContext(KeyConflictContext.IN_GAME);
+         event.register(TOGGLE_LISTENING);
+         event.register(TOGGLE_HUD);
+         event.register(ACCEPT_SUGGESTION);
+@@ -242,13 +246,13 @@ public final class ClientEvents {
+         event.registerAboveAll("voice_hud",           new HudOverlay());
+         event.registerAboveAll("cast_vignette",       new CastingVignette());
+ *///?} else {
+-    private static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
++    private static void onRegisterGuiLayers(RegisterHudLayersEvent event) {
+         event.registerAboveAll(
+-            ResourceLocation.fromNamespaceAndPath(VoiceSpells.MOD_ID, "voice_hud"),
++            Identifier.fromNamespaceAndPath(VoiceSpells.MOD_ID, "voice_hud"),
+             new HudOverlay()
+         );
+         event.registerAboveAll(
+-            ResourceLocation.fromNamespaceAndPath(VoiceSpells.MOD_ID, "cast_vignette"),
++            Identifier.fromNamespaceAndPath(VoiceSpells.MOD_ID, "cast_vignette"),
+             new CastingVignette()
+         );
+ //?}
+@@ -336,7 +340,7 @@ public final class ClientEvents {
+         // First-run wizard: pop once in-world, after the Vosk model has finished loading and
+         // the player has been stable on no-screen for ~1.5s. Doing it in-game means the
+         // audio meter and recognition feed actually work, which is the whole point.
+-        if (!firstRunPopped && mc.screen == null
++        if (!firstRunPopped && mc.gui.screen() == null
+                 && "READY".equals(VoiceController.statusLine())) {
+             long nowMs = System.currentTimeMillis();
+             if (firstRunEligibleSinceMs == 0L) {
+@@ -349,33 +353,31 @@ public final class ClientEvents {
+                     // be lost on a fast exit, so checking stats keeps the wizard from re-
+                     // appearing in that case.
+                     if (VoiceSpellsConfig.CLIENT.firstRun.get() && !VoiceStats.wizardSeen()) {
+-                        mc.setScreen(new FirstRunScreen(null));
++                        mc.setScreenAndShow(new FirstRunScreen(null));
+                     }
+                 } catch (Throwable ignored) { /* config not ready — try again on next session */ }
+             }
+-        } else if (mc.screen != null) {
++        } else if (mc.gui.screen() != null) {
+             // Player opened something — restart the settle timer when they close it.
+             firstRunEligibleSinceMs = 0L;
+         }
+         while (TOGGLE_LISTENING.consumeClick()) {
+             boolean on = VoiceController.toggleListening();
+-            mc.player.displayClientMessage(
++            mc.player.sendOverlayMessage(
+                 Component.translatable(on ? "text.voicespells.listening_on"
+-                                          : "text.voicespells.listening_off"),
+-                true);
++                                          : "text.voicespells.listening_off"));
+         }
+         while (TOGGLE_HUD.consumeClick()) {
+             boolean on = VoiceController.toggleHud();
+-            mc.player.displayClientMessage(
++            mc.player.sendOverlayMessage(
+                 Component.translatable(on ? "text.voicespells.hud_on"
+-                                          : "text.voicespells.hud_off"),
+-                true);
++                                          : "text.voicespells.hud_off"));
+         }
+         while (QUICK_RECAST.consumeClick()) {
+             String last = VoiceController.lastDispatchedSpellId();
+             if (last == null || last.isEmpty()) {
+-                mc.player.displayClientMessage(
+-                    Component.translatable("voicespells.hud.no_recast"), true);
++                mc.player.sendOverlayMessage(
++                    Component.translatable("voicespells.hud.no_recast"));
+             } else {
+                 VoiceController.quickRecastLast();
+             }
+@@ -389,7 +391,7 @@ public final class ClientEvents {
+                 continue;
+             }
+             // Open the alias editor pre-filled with the heard phrase + suggested spell id.
+-            mc.setScreen(new AddAliasScreen(null, s.candidateSpellId().toString(), s.heardPhrase()));
++            mc.setScreenAndShow(new AddAliasScreen(null, s.candidateSpellId().toString(), s.heardPhrase()));
+             VoiceController.clearSuggestion();
+         }
+     }
+@@ -521,13 +523,13 @@ public final class ClientEvents {
+      * at the top and bottom of the screen plus a corner glow. Disabled when no cast is in
+      * flight so it never interferes with normal play.
+      */
+-    private static final class CastingVignette implements LayeredDraw.Layer {
++    private static final class CastingVignette implements HudLayer {
+ //?}
+         @Override
+ //? if forge {
+ /*        public void render(ForgeGui gui, GuiGraphics g, float partialTick, int screenWidth, int screenHeight) {
+ *///?} else {
+-        public void render(GuiGraphics g, net.minecraft.client.DeltaTracker delta) {
++        public void render(GuiGraphicsExtractor g) {
+ //?}
+             // Off by default. This effect was written early but never actually drew: the
+             // reflection it depends on (IronsSpellsRefl.IS_CASTING) resolved against a
+@@ -538,7 +540,7 @@ public final class ClientEvents {
+             if (!VoiceSpellsConfig.cCastVignette) return;
+             if (!isCasting()) return;
+             Minecraft mc = Minecraft.getInstance();
+-            if (mc.options.hideGui) return;
++            if (mc.gui.hud.isHidden()) return;
+             int w = mc.getWindow().getGuiScaledWidth();
+             int h = mc.getWindow().getGuiScaledHeight();
+             float p = Theme.pulse(1800f); // 1.8s breath
+@@ -590,7 +592,7 @@ public final class ClientEvents {
+      * Chip frames use a one-pixel border drawn as two nested rects — cheap "rounded enough"
+      * look that fits MC's pixel aesthetic without needing custom textures.
+      */
+-    private static final class HudOverlay implements LayeredDraw.Layer {
++    private static final class HudOverlay implements HudLayer {
+ //?}
+ 
+         /** How long a history chip stays on screen. Shared by the renderer and the slot
+@@ -624,7 +626,7 @@ public final class ClientEvents {
+          *   <li><b>listening</b> (bright, pulsing) — audio is passing the gate and reaching Vosk.</li>
+          * </ul>
+          */
+-        private void drawMicChip(GuiGraphics g, Font font, int anchorX, int y, boolean isBottom) {
++        private void drawMicChip(GuiGraphicsExtractor g, Font font, int anchorX, int y, boolean isBottom) {
+             boolean armed = VoiceController.isArmed();
+             float level = VoiceController.audioLevel();
+             boolean hot = armed && level > 0.02f;
+@@ -682,7 +684,7 @@ public final class ClientEvents {
+             }
+ 
+             if (!tail.isEmpty()) {
+-                g.drawString(font, tail, meterX + METER_W + 4,
++                g.text(font, tail, meterX + METER_W + 4,
+                     chipY + (CHIP_H - font.lineHeight) / 2 + 1,
+                     silent ? 0xFFFF6166 : 0xFFFFFFFF, true);
+             }
+@@ -692,15 +694,12 @@ public final class ClientEvents {
+ //? if forge {
+ /*        public void render(ForgeGui gui, GuiGraphics g, float partialTick, int screenWidth, int screenHeight) {
+ *///?} else {
+-        public void render(GuiGraphics g, net.minecraft.client.DeltaTracker delta) {
++        public void render(GuiGraphicsExtractor g) {
+ //?}
+             Minecraft mc = Minecraft.getInstance();
+-            if (mc.options.hideGui || mc.player == null) return;
++            if (mc.gui.hud.isHidden() || mc.player == null) return;
+             if (!VoiceController.isHudVisible()) return;
+-            // Don't draw the toast while any screen is open (config menu, inventory, pause…).
+-            // The HUD layer otherwise renders into the same pass behind the screen's dim
+-            // backdrop, so the toast bleeds through the config panel.
+-            if (mc.screen != null) return;
++            if (mc.gui.screen() != null) return;
+ 
+             Font font = mc.font;
+ 
+@@ -839,7 +838,7 @@ public final class ClientEvents {
+             }
+         }
+ 
+-        private static void drawToastIfActive(GuiGraphics g, Font font, int anchorX, int anchorY) {
++        private static void drawToastIfActive(GuiGraphicsExtractor g, Font font, int anchorX, int anchorY) {
+             String spell = VoiceController.lastCastDisplay();
+             long castTime = VoiceController.lastCastNanos();
+             if (spell == null || spell.isEmpty() || castTime == 0L) return;
+@@ -887,12 +886,12 @@ public final class ClientEvents {
+             int color = withAlpha(schoolRgb, alpha * VoiceSpellsConfig.cOpacity);
+             int textY = toastY + (CHIP_H - 8) / 2;
+             int nameX = toastX + PAD_X;
+-            g.drawString(font, Component.literal(name), nameX, textY, color, true);
++            g.text(font, Component.literal(name), nameX, textY, color, true);
+             // The streak is secondary information and used to be drawn in the same weight and
+             // hue as the spell name, so "Fireball x14" read as one four-word phrase. Muted, it
+             // stops competing with the thing you actually want to read.
+             if (!tally.isEmpty()) {
+-                g.drawString(font, Component.literal(tally), nameX + font.width(name), textY,
++                g.text(font, Component.literal(tally), nameX + font.width(name), textY,
+                     withAlpha(0xFFA0A0A0, alpha * VoiceSpellsConfig.cOpacity), true);
+             }
+         }
+@@ -901,7 +900,7 @@ public final class ClientEvents {
+          *  history is the same event as the cast toast, so we render indices 1..N-1 only.
+          *  Each chip fades in/out on its own clock and lives longer than the main toast so a
+          *  burst of casts visibly accumulates before settling back down. */
+-        private static void drawHistoryStrip(GuiGraphics g, Font font, int anchorX, int anchorY,
++        private static void drawHistoryStrip(GuiGraphicsExtractor g, Font font, int anchorX, int anchorY,
+                                               boolean isBottom) {
+             java.util.List<VoiceController.HistoryEntry> history = VoiceController.spellHistory();
+             if (history.size() <= 1) return;
+@@ -936,26 +935,26 @@ public final class ClientEvents {
+                 drawChip(g, toastX, toastY, toastW, CHIP_H, alpha);
+                 int color = withAlpha(VoiceSpellsConfig.cTextMuted, alpha);
+                 int textY = toastY + (CHIP_H - 8) / 2;
+-                g.drawString(font, Component.literal(text), toastX + PAD_X, textY, color, true);
++                g.text(font, Component.literal(text), toastX + PAD_X, textY, color, true);
+             }
+         }
+ 
+         /** Always-show-heard chip — quiet, persistent display of the last heard phrase.
+          *  Used for tuning recognition; doesn't fade like the toast / miss / suggestion chips. */
+-        private static void drawHeardChip(GuiGraphics g, Font font, int anchorX, int anchorY,
+-                                           String heard) {
++        private static void drawHeardChip(GuiGraphicsExtractor g, Font font, int anchorX, int anchorY,
++                                          String heard) {
+             String text = "» " + (heard.length() > 28 ? heard.substring(0, 27) + "…" : heard);
+             int toastW = PAD_X + font.width(text) + PAD_X;
+             int x = alignX(anchorX, toastW);
+             drawChip(g, x, anchorY, toastW, CHIP_H, 0.55f);
+             int color = withAlpha(VoiceSpellsConfig.cTextMuted, 0.85f);
+             int textY = anchorY + (CHIP_H - 8) / 2;
+-            g.drawString(font, Component.literal(text), x + PAD_X, textY, color, true);
++            g.text(font, Component.literal(text), x + PAD_X, textY, color, true);
+         }
+ 
+         /** "Did you mean X?" alias-suggestion chip — appears after a near-miss recognition,
+          *  fades in/out, and tells the player which key to press to add the alias. */
+-        private static void drawAliasSuggestionChip(GuiGraphics g, Font font, int anchorX, int anchorY,
++        private static void drawAliasSuggestionChip(GuiGraphicsExtractor g, Font font, int anchorX, int anchorY,
+                                                      VoiceController.AliasSuggestion s, long elapsed) {
+             long lifetime = VoiceController.SUGGESTION_LIFETIME_NANOS;
+             float alpha;
+@@ -972,7 +971,7 @@ public final class ClientEvents {
+             // Bright accent text — this is actionable, treat it differently from a miss toast.
+             int color = withAlpha(Theme.C_HL, alpha);
+             int textY = anchorY + (CHIP_H - 8) / 2;
+-            g.drawString(font, Component.literal(text), x + PAD_X, textY, color, true);
++            g.text(font, Component.literal(text), x + PAD_X, textY, color, true);
+         }
+ 
+         /** Persistent chip while a spell is queued — gives the player visible confirmation
+@@ -991,7 +990,7 @@ public final class ClientEvents {
+          *
+          * @return true if it drew, so the caller knows whether the slot is occupied.
+          */
+-        private static boolean drawCooldownChipIfActive(GuiGraphics g, Font font,
++        private static boolean drawCooldownChipIfActive(GuiGraphicsExtractor g, Font font,
+                                                         int anchorX, int anchorY) {
+             if (!VoiceSpellsConfig.cCastCooldownChip) return false;
+             String spellId = VoiceController.lastDispatchedSpellId();
+@@ -1051,17 +1050,17 @@ public final class ClientEvents {
+             // the number is the detail - and because the bar behind it already carries the same
+             // information for anyone who is only glancing.
+             int textY = anchorY + (CHIP_H - 8) / 2;
+-            g.drawString(font, Component.literal(body), x + PAD_X, textY,
++            g.text(font, Component.literal(body), x + PAD_X, textY,
+                 withAlpha(VoiceSpellsConfig.cTextToast, 0.95f), true);
+             // Right-aligned inside that reserved slot, so the number's right edge stays put
+             // and only the digits change.
+-            g.drawString(font, Component.literal(pct),
++            g.text(font, Component.literal(pct),
+                 x + chipW - PAD_X - font.width(pct), textY,
+                 withAlpha(VoiceSpellsConfig.cTextToast, 0.6f), true);
+             return true;
+         }
+ 
+-        private static void drawQueuedChip(GuiGraphics g, Font font, int anchorX, int anchorY,
++        private static void drawQueuedChip(GuiGraphicsExtractor g, Font font, int anchorX, int anchorY,
+                                             String name) {
+             String body = VoiceSpellsConfig.cStreamerMode ? obscure(name) : name;
+             int extra = Math.max(0, VoiceController.queuedCount() - 1);
+@@ -1071,12 +1070,12 @@ public final class ClientEvents {
+             drawChip(g, x, anchorY, toastW, CHIP_H, 0.75f);
+             int color = withAlpha(VoiceSpellsConfig.cTextToast, 0.85f);
+             int textY = anchorY + (CHIP_H - 8) / 2;
+-            g.drawString(font, Component.literal(text), x + PAD_X, textY, color, true);
++            g.text(font, Component.literal(text), x + PAD_X, textY, color, true);
+         }
+ 
+         /** @return true only if a toast was actually drawn, so the caller knows whether the slot
+          *  it reserved is occupied. False for the whole span between misses — nearly always. */
+-        private static boolean drawMissToastIfActive(GuiGraphics g, Font font, int anchorX, int anchorY) {
++        private static boolean drawMissToastIfActive(GuiGraphicsExtractor g, Font font, int anchorX, int anchorY) {
+             String heard = VoiceController.lastMissText();
+             long t = VoiceController.lastMissNanos();
+             if (heard == null || heard.isEmpty() || t == 0L) return false;
+@@ -1099,7 +1098,7 @@ public final class ClientEvents {
+             int x = alignX(anchorX, toastW);
+             drawChip(g, x, anchorY, toastW, CHIP_H, alpha * 0.85f);
+             int color = withAlpha(VoiceSpellsConfig.cTextMuted, alpha);
+-            g.drawString(font, Component.literal(text), x + PAD_X,
++            g.text(font, Component.literal(text), x + PAD_X,
+                 anchorY + (CHIP_H - 8) / 2, color, true);
+             return true;
+         }
+@@ -1110,7 +1109,7 @@ public final class ClientEvents {
+         private static final int CHIP_BG_DEFAULT     = 0xC0101014;
+         private static final int CHIP_BORDER_DEFAULT = 0x66FFFFFF;
+ 
+-        private static void drawChip(GuiGraphics g, int x, int y, int w, int h, float alpha) {
++        private static void drawChip(GuiGraphicsExtractor g, int x, int y, int w, int h, float alpha) {
+             // A fully transparent colour means "unset", not "draw an invisible chip".
+             //
+             // Both hud colour keys ship as "00000000", so on every install nobody had edited,
+diff --git a/src/main/java/com/niko/voicespells/client/ConfigMoreScreen.java b/src/main/java/com/niko/voicespells/client/ConfigMoreScreen.java
+index 47d4212..2d17c83 100644
+--- a/src/main/java/com/niko/voicespells/client/ConfigMoreScreen.java
++++ b/src/main/java/com/niko/voicespells/client/ConfigMoreScreen.java
+@@ -1,8 +1,7 @@
+ package com.niko.voicespells.client;
+ 
+ import com.niko.voicespells.VoiceSpellsConfig;
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.gui.components.StringWidget;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.CommonComponents;
+ import net.minecraft.network.chat.Component;
+@@ -24,7 +23,7 @@ public final class ConfigMoreScreen extends Screen {
+     private static final String PROFILE_HEADER = "voicespells-profile:1";
+ 
+     private final Screen parent;
+-    private StringWidget statusLabel;
++    private Theme.Label statusLabel;
+     private NeonButton calibBtn;
+     private long statusFlashUntil = 0L;
+     /** Until when the calibrate button shows the resulting threshold instead of its label. */
+@@ -64,7 +63,7 @@ public final class ConfigMoreScreen extends Screen {
+         py = 42;
+         footerY = height - 40;
+ 
+-        StringWidget titleW = new StringWidget(0, 14, width, 9, title, font);
++        Theme.Label titleW = new Theme.Label(0, 14, width, 9, title, font);
+         titleW.alignCenter();
+         titleW.setColor(Theme.C_TEXT);
+         addRenderableWidget(titleW);
+@@ -93,26 +92,26 @@ public final class ConfigMoreScreen extends Screen {
+         // the mod appears to do nothing at all, and until this screen existed the only cure was
+         // hand-editing a device name into the toml.
+         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.audio_devices"),
+-            b -> { if (minecraft != null) minecraft.setScreen(new AudioDevicesScreen(this)); }));
++            b -> { if (minecraft != null) minecraft.setScreenAndShow(new AudioDevicesScreen(this)); }));
+         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.welcome_wizard"),
+-            b -> { if (minecraft != null) minecraft.setScreen(new FirstRunScreen(this)); }));
++            b -> { if (minecraft != null) minecraft.setScreenAndShow(new FirstRunScreen(this)); }));
+         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.voice_codex"),
+-            b -> { if (minecraft != null) minecraft.setScreen(new VoiceCodexScreen(this)); }));
++            b -> { if (minecraft != null) minecraft.setScreenAndShow(new VoiceCodexScreen(this)); }));
+         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.diagnostics"),
+-            b -> { if (minecraft != null) minecraft.setScreen(new DiagnosticsScreen(this)); }));
++            b -> { if (minecraft != null) minecraft.setScreenAndShow(new DiagnosticsScreen(this)); }));
+         // The Live Monitor moved off the config screen and onto its own, so it needs a door.
+         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.live_monitor"),
+-            b -> { if (minecraft != null) minecraft.setScreen(new LiveMonitorScreen(this)); }));
++            b -> { if (minecraft != null) minecraft.setScreenAndShow(new LiveMonitorScreen(this)); }));
+         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.help"),
+-            b -> { if (minecraft != null) minecraft.setScreen(new HelpScreen(this)); }));
++            b -> { if (minecraft != null) minecraft.setScreenAndShow(new HelpScreen(this)); }));
+         // Next to Help because it is the other read-only, text-only screen, and because the
+         // licences it carries should be findable without reading the jar.
+         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.credits"),
+-            b -> { if (minecraft != null) minecraft.setScreen(new CreditsScreen(this)); }));
++            b -> { if (minecraft != null) minecraft.setScreenAndShow(new CreditsScreen(this)); }));
+         NeonButton arenaBtn = NeonButton.of(0, 0, colW, 20,
+             inWorld ? Component.translatable("voicespells.more.test_arena")
+                     : Component.translatable("voicespells.more.test_arena_in_world"),
+-            b -> { if (minecraft != null) minecraft.setScreen(new TestArenaScreen(this)); });
++            b -> { if (minecraft != null) minecraft.setScreenAndShow(new TestArenaScreen(this)); });
+         arenaBtn.active = inWorld;
+         grid.add(arenaBtn);
+         grid.add(NeonButton.of(0, 0, colW, 20, Component.translatable("voicespells.more.reload_grammar"),
+@@ -206,7 +205,7 @@ public final class ConfigMoreScreen extends Screen {
+         // the spell-of-the-day hint, competing with it. A transient status is not a headline.
+         // The left edge is a real anchor here - it is where both button columns start - and it
+         // keeps the message out of the middle where the eye is already looking.
+-        statusLabel = new StringWidget(px, footerY - 12, panelW, 9,
++        statusLabel = new Theme.Label(px, footerY - 12, panelW, 9,
+             Component.empty(), font);
+         statusLabel.alignLeft();
+         statusLabel.setColor(Theme.C_MUTED);
+@@ -216,7 +215,7 @@ public final class ConfigMoreScreen extends Screen {
+         // unfamiliar spells. Sits at the bottom of the panel as a quiet hint.
+         String suggestion = spellOfTheDay();
+         if (!suggestion.isEmpty()) {
+-            StringWidget sotd = new StringWidget(px, footerY - 24, panelW, 9,
++            Theme.Label sotd = new Theme.Label(px, footerY - 24, panelW, 9,
+                 Component.literal(Theme.fit(font, Component.translatable(
+                     "voicespells.more.todays_spell", suggestion).getString(), panelW)), font);
+             sotd.alignLeft();
+@@ -441,11 +440,11 @@ public final class ConfigMoreScreen extends Screen {
+ 
+     @Override
+     public void onClose() {
+-        if (minecraft != null) minecraft.setScreen(parent);
++        if (minecraft != null) minecraft.setScreenAndShow(parent);
+     }
+ 
+     @Override
+-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
++    public void extractRenderState(GuiGraphicsExtractor g) {
+         if (statusFlashUntil > 0 && System.currentTimeMillis() > statusFlashUntil && statusLabel != null) {
+             statusLabel.setMessage(Component.empty());
+             statusFlashUntil = 0L;
+@@ -499,10 +498,10 @@ public final class ConfigMoreScreen extends Screen {
+         // honours the player's Menu Background Blur setting), then our own dim on top so
+         // the panel still reads. Painting only a flat scrim, as this did before, opted out
+         // of all of that and was a large part of why the screens felt foreign.
+-        Theme.ground(this, g, mouseX, mouseY, partial);
++        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
+         // Under the widgets, so the buttons keep their own vanilla faces and the well only
+         // provides the surface they sit on.
+         if (gridWellH > 0) Theme.well(g, gridWellX, gridWellY, gridWellW, gridWellH);
+-        super.render(g, mouseX, mouseY, partial);
++        super.extractRenderState(g);
+     }
+ }
+diff --git a/src/main/java/com/niko/voicespells/client/CreditsScreen.java b/src/main/java/com/niko/voicespells/client/CreditsScreen.java
+index 67cf990..654217d 100644
+--- a/src/main/java/com/niko/voicespells/client/CreditsScreen.java
++++ b/src/main/java/com/niko/voicespells/client/CreditsScreen.java
+@@ -1,7 +1,6 @@
+ package com.niko.voicespells.client;
+ 
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.gui.components.StringWidget;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.CommonComponents;
+ import net.minecraft.network.chat.Component;
+@@ -151,7 +150,7 @@ public final class CreditsScreen extends Screen {
+         px = (width - panelW) / 2;
+         py = (height - panelH) / 2;
+ 
+-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
++        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
+             panelW, 9, title, font);
+         titleW.alignCenter();
+         titleW.setColor(Theme.C_TEXT);
+@@ -173,42 +172,35 @@ public final class CreditsScreen extends Screen {
+ 
+     @Override
+     public void onClose() {
+-        if (minecraft != null) minecraft.setScreen(parent);
++        if (minecraft != null) minecraft.setScreenAndShow(parent);
+     }
+ 
+     @Override
+-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+-        Theme.ground(this, g, mouseX, mouseY, partial);
++    public void extractRenderState(GuiGraphicsExtractor g) {
++        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
+ 
+-        // Same well the guide uses - these two are the mod's only pages of flat prose and they
+-        // should read as one pair.
+         int bodyTop = py + Theme.HEADER_H + 18;
+-        // Inset PAD, matching the copy inside it, and stopping at btnY - GAP_SM so the frame does
+-        // not run under the Prev/Next/Back row - it was crossing 4px into the button tops.
+         int wellBottom = py + panelH - 34;
+         Theme.well(g, px + Theme.PAD, bodyTop, panelW - Theme.PAD * 2, wellBottom - bodyTop);
+ 
+-        super.render(g, mouseX, mouseY, partial);
++        super.extractRenderState(g);
+ 
+ 
+-        if (pages.isEmpty()) return;   // nothing to draw before init() has run
+-        // The page index survives a resize that shortens the list; clamp rather than crash.
++        if (pages.isEmpty()) return;
+         int idx = Math.max(0, Math.min(page, pages.size() - 1));
+         Page current = pages.get(idx);
+ 
+-        g.drawCenteredString(font, "Page " + (idx + 1) + " of " + pages.size(),
++        g.centeredText(font, "Page " + (idx + 1) + " of " + pages.size(),
+             px + panelW / 2, py + Theme.HEADER_H + 8, Theme.C_MUTED);
+ 
+         int x = px + Theme.PAD + 8;
+         int y = py + Theme.HEADER_H + 24;
+-        int bodyLimit = wellBottom;   // the frame's own inner edge - these must not drift apart
++        int bodyLimit = wellBottom;
+ 
+-        g.drawString(font, Component.translatable(current.heading()), x, y,
++        g.text(font, Component.translatable(current.heading()), x, y,
+             Theme.C_HEADING, !Theme.lightSurface());
+         y += 14;
+ 
+-        // Same derived line height as the guide: the panel is clamped to the window, so a fixed
+-        // pitch drew the tail of a long page straight through the Prev/Next/Back row.
+         int rows = Math.max(1, current.rows().size());
+         int lineH = Math.max(8, Math.min(11, (bodyLimit - y) / rows));
+ 
+@@ -218,20 +210,17 @@ public final class CreditsScreen extends Screen {
+             if (ly + 8 > bodyLimit) break;
+             Row row = current.rows().get(i);
+             if (row.name().isEmpty()) {
+-                if (row.note().isEmpty()) continue;    // spacer
+-                g.drawString(font, Component.literal(Theme.fit(font, text(row.note()), innerW)),
++                if (row.note().isEmpty()) continue;
++                g.text(font, Component.literal(Theme.fit(font, text(row.note()), innerW)),
+                     x, ly, Theme.C_MUTED, !Theme.lightSurface());
+                 continue;
+             }
+-            // Name left, note right-aligned, with the NAME giving way when the two collide -
+-            // the note carries the licence, which is the half that has to stay readable.
+-            // Both sides are resolved before measuring: a translated note is a different width.
+             String name = text(row.name());
+             String note = text(row.note());
+             int noteW = font.width(note);
+-            g.drawString(font, Component.literal(Theme.fit(font, name, innerW - noteW - 8)),
++            g.text(font, Component.literal(Theme.fit(font, name, innerW - noteW - 8)),
+                 x, ly, Theme.C_TEXT, !Theme.lightSurface());
+-            g.drawString(font, Component.literal(note),
++            g.text(font, Component.literal(note),
+                 x + innerW - noteW, ly, Theme.C_FAINT, !Theme.lightSurface());
+         }
+     }
+diff --git a/src/main/java/com/niko/voicespells/client/DiagnosticsScreen.java b/src/main/java/com/niko/voicespells/client/DiagnosticsScreen.java
+index 4e54d18..68415b7 100644
+--- a/src/main/java/com/niko/voicespells/client/DiagnosticsScreen.java
++++ b/src/main/java/com/niko/voicespells/client/DiagnosticsScreen.java
+@@ -1,8 +1,7 @@
+ package com.niko.voicespells.client;
+ 
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.AbstractWidget;
+-import net.minecraft.client.gui.components.StringWidget;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.CommonComponents;
+@@ -32,7 +31,7 @@ public final class DiagnosticsScreen extends Screen {
+     private int px, py, panelW, panelH;
+     private List<Diagnostics.Result> results = List.of();
+     private DiagList list;
+-    private StringWidget summaryLabel;
++    private Theme.Label summaryLabel;
+     private long flashUntil = 0L;
+ 
+     public DiagnosticsScreen(Screen parent) {
+@@ -49,7 +48,7 @@ public final class DiagnosticsScreen extends Screen {
+         px = (width - panelW) / 2;
+         py = (height - panelH) / 2;
+ 
+-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
++        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
+             panelW, 9, title, font);
+         titleW.alignCenter();
+         titleW.setColor(Theme.C_TEXT);
+@@ -59,7 +58,7 @@ public final class DiagnosticsScreen extends Screen {
+ 
+         // Summary chip just under the accent rule — green when everything's OK, gold/red when not.
+         int sumY = py + Theme.HEADER_H + Theme.GAP_MD;
+-        summaryLabel = new StringWidget(px + Theme.PAD, sumY, panelW - Theme.PAD * 2, 11,
++        summaryLabel = new Theme.Label(px + Theme.PAD, sumY, panelW - Theme.PAD * 2, 11,
+             Component.literal(Diagnostics.shortSummary(results)), font);
+         summaryLabel.alignLeft();
+         summaryLabel.setColor(summaryColor());
+@@ -123,11 +122,11 @@ public final class DiagnosticsScreen extends Screen {
+ 
+     @Override
+     public void onClose() {
+-        if (minecraft != null) minecraft.setScreen(parent);
++        if (minecraft != null) minecraft.setScreenAndShow(parent);
+     }
+ 
+     @Override
+-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
++    public void extractRenderState(GuiGraphicsExtractor g) {
+         if (flashUntil > 0 && System.currentTimeMillis() > flashUntil) {
+             summaryLabel.setMessage(Component.literal(Diagnostics.shortSummary(results)));
+             summaryLabel.setColor(summaryColor());
+@@ -136,12 +135,8 @@ public final class DiagnosticsScreen extends Screen {
+             summaryLabel.setMessage(Component.translatable("voicespells.diagnostics.copied"));
+             summaryLabel.setColor(Theme.C_SUCCESS);
+         }
+-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
+-        // honours the player's Menu Background Blur setting), then our own dim on top so
+-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
+-        // of all of that and was a large part of why the screens felt foreign.
+-        Theme.ground(this, g, mouseX, mouseY, partial);
+-        super.render(g, mouseX, mouseY, partial);
++        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
++        super.extractRenderState(g);
+     }
+ 
+     /** Scrollable list of diagnostic rows. Each row: status pill + name + detail line. */
+@@ -153,7 +148,7 @@ public final class DiagnosticsScreen extends Screen {
+         }
+ 
+         @Override
+-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
++        protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+             Theme.well(g, x, y, w, h);
+             int rowsVisible = (h - 8) / ROW_H;
+@@ -162,27 +157,21 @@ public final class DiagnosticsScreen extends Screen {
+             int ry = y + 4;
+             for (int i = start; i < end; i++) {
+                 Diagnostics.Result r = results.get(i);
+-                // w - 14, not w - 8: the scrollbar is 6px wide now and the row's name is drawn
+-                // unclipped, so it ran underneath the bar.
+                 drawRow(g, x + 4, ry, w - 14, r);
+                 ry += ROW_H;
+             }
+-            // Full list height, not y+2/h-4: vanilla's track runs the whole well.
+             Theme.listScrollbar(g, x + w - 7, y, h, results.size(), rowsVisible, start);
+         }
+ 
+-        private void drawRow(GuiGraphics g, int x, int y, int w, Diagnostics.Result r) {
++        private void drawRow(GuiGraphicsExtractor g, int x, int y, int w, Diagnostics.Result r) {
+             int statusColor = colorForStatus(r.status());
+             String pill = "[" + r.status() + "]";
+             int pillW = font.width(pill);
+-            g.drawString(font, Component.literal(pill), x, y + 1, statusColor, !Theme.lightSurface());
+-            // Both lines fitted. The caller passes w so the row stops clear of the scrollbar,
+-            // but only the detail was ever clamped - the name was drawn unclipped, so a longer
+-            // or localised check name slid straight under the bar.
+-            g.drawString(font, Component.literal(Theme.fit(font, r.name(), w - pillW - 10)),
++            g.text(font, Component.literal(pill), x, y + 1, statusColor, !Theme.lightSurface());
++            g.text(font, Component.literal(Theme.fit(font, r.name(), w - pillW - 10)),
+                 x + pillW + 6, y + 1, Theme.C_TEXT, !Theme.lightSurface());
+             String detail = Theme.fit(font, r.detail(), w - 12);
+-            g.drawString(font, Component.literal(detail),
++            g.text(font, Component.literal(detail),
+                 x + 4, y + 12, Theme.C_MUTED, !Theme.lightSurface());
+         }
+ 
+diff --git a/src/main/java/com/niko/voicespells/client/FirstRunScreen.java b/src/main/java/com/niko/voicespells/client/FirstRunScreen.java
+index 0c882a1..1b9de2d 100644
+--- a/src/main/java/com/niko/voicespells/client/FirstRunScreen.java
++++ b/src/main/java/com/niko/voicespells/client/FirstRunScreen.java
+@@ -1,8 +1,7 @@
+ package com.niko.voicespells.client;
+ 
+ import com.niko.voicespells.VoiceSpellsConfig;
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.gui.components.StringWidget;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.Component;
+ 
+@@ -75,7 +74,7 @@ public final class FirstRunScreen extends Screen {
+         px = (width  - panelW) / 2;
+         py = (height - panelH) / 2;
+ 
+-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
++        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
+             panelW, 9, title, font);
+         titleW.alignCenter();
+         titleW.setColor(Theme.C_TEXT);
+@@ -111,7 +110,7 @@ public final class FirstRunScreen extends Screen {
+             addRenderableWidget(NeonButton.of(midX, btnY, btnW, 20,
+                 Component.translatable("voicespells.config.spelllist"),
+                 b -> {
+-                    if (minecraft != null) minecraft.setScreen(
++                    if (minecraft != null) minecraft.setScreenAndShow(
+                         new VoiceSpellsSpellListScreen(this));
+                 }));
+         }
+@@ -131,7 +130,7 @@ public final class FirstRunScreen extends Screen {
+                 font.width(micLabel.getString()) + 24);
+             addRenderableWidget(NeonButton.of(px + (panelW - micBtnW) / 2, btnY - 24, micBtnW, 20,
+                 micLabel,
+-                b -> { if (minecraft != null) minecraft.setScreen(new AudioDevicesScreen(this)); }));
++                b -> { if (minecraft != null) minecraft.setScreenAndShow(new AudioDevicesScreen(this)); }));
+         }
+         Component nextLabel = Component.translatable(
+             (step == STEPS - 1) ? "voicespells.wizard.done" : "voicespells.wizard.next");
+@@ -174,7 +173,7 @@ public final class FirstRunScreen extends Screen {
+             VoiceSpellsConfig.refreshCache();
+         } catch (Throwable ignored) { /* close even if write fails */ }
+         try { VoiceStats.markWizardSeen(); } catch (Throwable ignored) {}
+-        if (minecraft != null) minecraft.setScreen(parent);
++        if (minecraft != null) minecraft.setScreenAndShow(parent);
+     }
+ 
+     @Override
+@@ -207,7 +206,7 @@ public final class FirstRunScreen extends Screen {
+     }
+ 
+     @Override
+-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
++    public void extractRenderState(GuiGraphicsExtractor g) {
+         // Latch mic-detected if we ever see audio during this screen's lifetime. Threshold
+         // is small but above background noise so a quiet mic doesn't false-positive.
+         if (VoiceController.audioLevel() > 0.06f) {
+@@ -239,14 +238,12 @@ public final class FirstRunScreen extends Screen {
+         // honours the player's Menu Background Blur setting), then our own dim on top so
+         // the panel still reads. Painting only a flat scrim, as this did before, opted out
+         // of all of that and was a large part of why the screens felt foreign.
+-        Theme.ground(this, g, mouseX, mouseY, partial);
++        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
+ 
+-        super.render(g, mouseX, mouseY, partial);
++        super.extractRenderState(g);
+ 
+ 
+-        // "Step 1 of 3" rather than indicator dots — see HelpScreen for why: the game paginates
+-        // with a written count, not with dots, and a count is legible on every surface.
+-        g.drawCenteredString(font, "Step " + (step + 1) + " of " + STEPS,
++        g.centeredText(font, "Step " + (step + 1) + " of " + STEPS,
+             px + panelW / 2, py + Theme.HEADER_H + 8, Theme.C_MUTED);
+ 
+         int x = px + Theme.PAD;
+@@ -259,7 +256,7 @@ public final class FirstRunScreen extends Screen {
+     }
+ 
+     // ------------------------------------------------------------------------ Step 0
+-    private void renderWelcome(GuiGraphics g, int x, int y) {
++    private void renderWelcome(GuiGraphicsExtractor g, int x, int y) {
+         drawHeading(g, x, y, Component.translatable("voicespells.wizard.p1.heading"));
+         drawLines(g, x, y + 14, new Component[] {
+             Component.translatable("voicespells.wizard.p1.1"),
+@@ -275,7 +272,7 @@ public final class FirstRunScreen extends Screen {
+     }
+ 
+     // ------------------------------------------------------------------------ Step 1
+-    private void renderMicCheck(GuiGraphics g, int x, int y) {
++    private void renderMicCheck(GuiGraphicsExtractor g, int x, int y) {
+         drawHeading(g, x, y, Component.translatable("voicespells.wizard.p2.heading"));
+         y += 14;
+ 
+@@ -327,12 +324,12 @@ public final class FirstRunScreen extends Screen {
+         String shown = empty
+             ? Component.translatable("voicespells.wizard.nothing_heard").getString()
+             : "\"" + Theme.fitFromRight(font, last, availW) + "\"";
+-        g.drawString(font, Component.literal(prefix + shown), x, y,
++        g.text(font, Component.literal(prefix + shown), x, y,
+             empty ? Theme.C_FAINT : Theme.C_TEXT, !Theme.lightSurface());
+     }
+ 
+     // ------------------------------------------------------------------------ Step 2
+-    private void renderTrySpell(GuiGraphics g, int x, int y) {
++    private void renderTrySpell(GuiGraphicsExtractor g, int x, int y) {
+         drawHeading(g, x, y, Component.translatable("voicespells.wizard.p3.heading"));
+         // Tightened from 7 lines to 4 — the original arrangement left a huge empty stretch
+         // between the body and the feed box, which read as "broken layout" rather than
+@@ -353,7 +350,7 @@ public final class FirstRunScreen extends Screen {
+         int feedW = panelW - Theme.PAD * 2;
+         int feedH = panelH - (feedY - py) - 40; // leave room for buttons + a real gap
+         if (feedH > 30) {
+-            g.drawString(font, Component.translatable("voicespells.wizard.recent_heading"), feedX, feedY,
++            g.text(font, Component.translatable("voicespells.wizard.recent_heading"), feedX, feedY,
+                 Theme.C_MUTED, !Theme.lightSurface());
+             feedY += 13;                          // label text + ~4px gap before the box
+             feedH -= 13;
+@@ -361,7 +358,7 @@ public final class FirstRunScreen extends Screen {
+ 
+             List<VoiceController.RecognitionEvent> events = VoiceController.recentEvents();
+             if (events.isEmpty()) {
+-                g.drawString(font, Component.translatable("voicespells.wizard.empty_feed"),
++                g.text(font, Component.translatable("voicespells.wizard.empty_feed"),
+                     feedX + 4, feedY + 4, Theme.C_FAINT, !Theme.lightSurface());
+             } else {
+                 long now = System.nanoTime();
+@@ -401,7 +398,7 @@ public final class FirstRunScreen extends Screen {
+                     // of the feed and across the wizard. This is the step whose Next button is
+                     // gated on the player seeing this feed work, so it is a bad place to overflow.
+                     text = fit(text, feedW - 8);
+-                    g.drawString(font, Component.literal(text), feedX + 4, rowY, color, !Theme.lightSurface());
++                    g.text(font, Component.literal(text), feedX + 4, rowY, color, !Theme.lightSurface());
+                     rowY += lineH;
+                 }
+             }
+@@ -409,8 +406,8 @@ public final class FirstRunScreen extends Screen {
+     }
+ 
+     // ------------------------------------------------------------------------ Shared
+-    private void drawHeading(GuiGraphics g, int x, int y, Component text) {
+-        g.drawString(font, text, x, y, Theme.C_HEADING, !Theme.lightSurface());
++    private void drawHeading(GuiGraphicsExtractor g, int x, int y, Component text) {
++        g.text(font, text, x, y, Theme.C_HEADING, !Theme.lightSurface());
+     }
+ 
+     /**
+@@ -422,7 +419,7 @@ public final class FirstRunScreen extends Screen {
+      * refusing to draw a line that would still land on the buttons, keeps the navigation legible
+      * on every window the panel fits in at all.
+      */
+-    private void drawLines(GuiGraphics g, int x, int y, Component[] lines) {
++    private void drawLines(GuiGraphicsExtractor g, int x, int y, Component[] lines) {
+         // On the mic-check step there is an extra button row above the nav row, so the text has
+         // to stop higher or it draws into it.
+         int limit = py + panelH - 28 - 4 - (step == 1 ? 24 : 0);
+@@ -431,7 +428,7 @@ public final class FirstRunScreen extends Screen {
+             int ly = y + i * lineH;
+             if (ly + 8 > limit) break;
+             int color = lines[i].getString().isEmpty() ? Theme.C_FAINT : Theme.C_TEXT;
+-            g.drawString(font, lines[i], x, ly, color, !Theme.lightSurface());
++            g.text(font, lines[i], x, ly, color, !Theme.lightSurface());
+         }
+     }
+ 
+@@ -443,18 +440,12 @@ public final class FirstRunScreen extends Screen {
+     }
+ 
+     /** Status pill: label above, value below, on a vanilla button face. */
+-    private void drawPill(GuiGraphics g, int x, int y, int w, Component label, Component value, boolean good) {
++    private void drawPill(GuiGraphicsExtractor g, int x, int y, int w, Component label, Component value, boolean good) {
+         int h = 24;
+         Theme.rowFace(g, x, y, w, h);
+-        // Both strings are fitted to the pill. The value used to be drawn unclipped, and
+-        // VoiceController.statusLine() can return "ERROR no Vosk model - see chat", which is
+-        // roughly twice a pill wide at any window size - so it painted straight across the
+-        // Microphone pill beside it. That happens in exactly the state this screen exists to
+-        // diagnose: the player whose model failed cannot read whether their mic is working,
+-        // and Next is gated on the meter moving.
+-        g.drawString(font, Component.literal(fit(label.getString(), w - 12)), x + 6, y + 3,
++        g.text(font, Component.literal(fit(label.getString(), w - 12)), x + 6, y + 3,
+             Theme.C_MUTED, !Theme.lightSurface());
+-        g.drawString(font, Component.literal(fit(value.getString(), w - 12)), x + 6, y + 13,
++        g.text(font, Component.literal(fit(value.getString(), w - 12)), x + 6, y + 13,
+             good ? Theme.C_SUCCESS : Theme.C_TEXT, !Theme.lightSurface());
+     }
+ 
+@@ -466,7 +457,7 @@ public final class FirstRunScreen extends Screen {
+ 
+     /** Big live audio meter — dim background, neon fill that grows with the smoothed RMS
+      *  level. Same algorithm as the config-screen meter, just bigger. */
+-    private static void drawAudioMeter(GuiGraphics g, int x, int y, int w, int h) {
++    private static void drawAudioMeter(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+         Theme.well(g, x, y, w, h);
+         float level = Math.max(0f, Math.min(1f, VoiceController.audioLevel()));
+         int fillW = (int) (level * (w - 4));
+diff --git a/src/main/java/com/niko/voicespells/client/HelpScreen.java b/src/main/java/com/niko/voicespells/client/HelpScreen.java
+index 06cfea5..c3fc228 100644
+--- a/src/main/java/com/niko/voicespells/client/HelpScreen.java
++++ b/src/main/java/com/niko/voicespells/client/HelpScreen.java
+@@ -1,7 +1,6 @@
+ package com.niko.voicespells.client;
+ 
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.gui.components.StringWidget;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.CommonComponents;
+ import net.minecraft.network.chat.Component;
+@@ -141,7 +140,7 @@ public final class HelpScreen extends Screen {
+         px = (width - panelW) / 2;
+         py = (height - panelH) / 2;
+ 
+-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
++        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
+             panelW, 9, title, font);
+         titleW.alignCenter();
+         titleW.setColor(Theme.C_TEXT);
+@@ -162,64 +161,39 @@ public final class HelpScreen extends Screen {
+ 
+     @Override
+     public void onClose() {
+-        if (minecraft != null) minecraft.setScreen(parent);
++        if (minecraft != null) minecraft.setScreenAndShow(parent);
+     }
+ 
+     @Override
+-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
+-        // honours the player's Menu Background Blur setting), then our own dim on top so
+-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
+-        // of all of that and was a large part of why the screens felt foreign.
+-        Theme.ground(this, g, mouseX, mouseY, partial);
+-
+-        // The body sits in a well, like every other content screen. Without one this page was
+-        // bare text on the backdrop - the guide is the screen a confused player is sent to, and
+-        // it was the one that looked least like part of the mod.
++    public void extractRenderState(GuiGraphicsExtractor g) {
++        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
++
+         int bodyTop = py + Theme.HEADER_H + 18;
+-        // Inset PAD, matching the copy inside it, and stopping at btnY - GAP_SM so the frame does
+-        // not run under the Prev/Next/Back row - it was crossing 4px into the button tops.
+         int wellBottom = py + panelH - 34;
+         Theme.well(g, px + Theme.PAD, bodyTop, panelW - Theme.PAD * 2, wellBottom - bodyTop);
+ 
+-        super.render(g, mouseX, mouseY, partial);
++        super.extractRenderState(g);
+ 
+ 
+-        // "Page 1 of 5", which is what Minecraft itself writes at the top of a written book.
+-        //
+-        // This was a row of indicator dots — a website idiom that appears nowhere in the game,
+-        // and one that had no readable colour on either surface: the accent tones vanished on
+-        // the light container palette and the inactive dots were barely there on the dark one. A
+-        // count says the same thing in words, works on any background, and is the form a player
+-        // has already seen in vanilla.
+         String pageLabel = "Page " + (page + 1) + " of " + PAGES.length;
+-        g.drawCenteredString(font, pageLabel, px + panelW / 2, py + Theme.HEADER_H + 8,
++        g.centeredText(font, pageLabel, px + panelW / 2, py + Theme.HEADER_H + 8,
+             Theme.C_MUTED);
+ 
+-        // Page content.
+-        //
+-        // Line height is DERIVED, not fixed at 11. The pages carry up to 13 body lines and the
+-        // panel is clamped to the window by Theme.fit, so on any window shorter than about 340
+-        // logical pixels the block simply kept going: the last lines were drawn straight through
+-        // the Prev / Next / Back row, text over button faces, unreadable. Compressing to the space
+-        // that exists fixes every window that can hold the text at all, and the clip below refuses
+-        // to draw a line that would still collide — losing the tail of a page is bad, but drawing
+-        // it on top of the navigation is worse, because that is how the player leaves.
+         String[] lines = PAGES[page];
+         int x = px + Theme.PAD + 8;
+         int y = py + Theme.HEADER_H + 24;
+-        int bodyLimit = wellBottom;   // the frame's own inner edge - these must not drift apart
++        int bodyLimit = wellBottom;
+         int bodyCount = Math.max(1, lines.length - 1);
+         int avail = bodyLimit - (y + 14);
+         int lineH = Math.max(8, Math.min(11, avail / bodyCount));
+         // Heading
+-        g.drawString(font, Component.translatable(lines[0]), x, y, Theme.C_HEADING, !Theme.lightSurface());
++        g.text(font, Component.translatable(lines[0]), x, y, Theme.C_HEADING, !Theme.lightSurface());
+         y += 14;
+         for (int i = 1; i < lines.length; i++) {
+             int ly = y + (i - 1) * lineH;
+             if (ly + 8 > bodyLimit) break;
+             int color = lines[i].isEmpty() ? Theme.C_FAINT : Theme.C_TEXT;
+-            g.drawString(font, line(lines[i]), x, ly, color, !Theme.lightSurface());
++            g.text(font, line(lines[i]), x, ly, color, !Theme.lightSurface());
+         }
+     }
+ }
+diff --git a/src/main/java/com/niko/voicespells/client/LiveMonitorScreen.java b/src/main/java/com/niko/voicespells/client/LiveMonitorScreen.java
+index 55b7171..9e560e1 100644
+--- a/src/main/java/com/niko/voicespells/client/LiveMonitorScreen.java
++++ b/src/main/java/com/niko/voicespells/client/LiveMonitorScreen.java
+@@ -1,7 +1,6 @@
+ package com.niko.voicespells.client;
+ 
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.gui.components.StringWidget;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.CommonComponents;
+ import net.minecraft.network.chat.Component;
+@@ -44,7 +43,7 @@ public final class LiveMonitorScreen extends Screen {
+     protected void init() {
+         VoiceController.setDiagnosticCapture(MIC_HOLD, true);
+ 
+-        StringWidget titleW = new StringWidget(0, 14, width, 9, title, font);
++        Theme.Label titleW = new Theme.Label(0, 14, width, 9, title, font);
+         titleW.alignCenter();
+         titleW.setColor(Theme.C_TEXT);
+         addRenderableWidget(titleW);
+@@ -66,7 +65,7 @@ public final class LiveMonitorScreen extends Screen {
+     @Override
+     public void onClose() {
+         VoiceController.setDiagnosticCapture(MIC_HOLD, false);
+-        if (minecraft != null) minecraft.setScreen(parent);
++        if (minecraft != null) minecraft.setScreenAndShow(parent);
+     }
+ 
+     @Override
+@@ -76,10 +75,10 @@ public final class LiveMonitorScreen extends Screen {
+     }
+ 
+     @Override
+-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+-        Theme.ground(this, g, mouseX, mouseY, partial);
++    public void extractRenderState(GuiGraphicsExtractor g) {
++        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
+ 
+-        super.render(g, mouseX, mouseY, partial);
++        super.extractRenderState(g);
+ 
+         // Heap + live waveform along the top of the well.
+         Runtime rt = Runtime.getRuntime();
+@@ -156,13 +155,13 @@ public final class LiveMonitorScreen extends Screen {
+             // display name, which is now localised and can be far longer than the English one -
+             // so the assembled row ran off the well and off the screen with nothing clipping it.
+             line = Theme.fit(font, line, listW - 12);
+-            g.drawString(font, Component.literal(line), listX + 6, rowY, color, !Theme.lightSurface());
++            g.text(font, Component.literal(line), listX + 6, rowY, color, !Theme.lightSurface());
+             rowY += LINE_H;
+         }
+     }
+ 
+     /** Rolling waveform of recent audio levels — alive when you speak, flat when quiet. */
+-    private static void drawWaveform(GuiGraphics g, int x, int y, int w, int h) {
++    private static void drawWaveform(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+         if (w < 12) return;
+         Theme.well(g, x, y, w, h);   // the same recessed surface every list sits on
+         float[] data = VoiceController.waveformSnapshot();
+diff --git a/src/main/java/com/niko/voicespells/client/NeonButton.java b/src/main/java/com/niko/voicespells/client/NeonButton.java
+index 36eff68..63d518e 100644
+--- a/src/main/java/com/niko/voicespells/client/NeonButton.java
++++ b/src/main/java/com/niko/voicespells/client/NeonButton.java
+@@ -21,7 +21,7 @@ import net.minecraft.network.chat.Component;
+  * <p>The name is unchanged because it is referenced across every screen; only the pixels moved.
+  * Click handling, focus, narration and accessibility still come from {@link Button}.
+  */
+-public final class NeonButton extends Button {
++public final class NeonButton extends Button.Plain {
+     private NeonButton(int x, int y, int w, int h, Component msg, OnPress onPress) {
+         super(x, y, w, h, msg, onPress, Button.DEFAULT_NARRATION);
+     }
+diff --git a/src/main/java/com/niko/voicespells/client/NeonCycle.java b/src/main/java/com/niko/voicespells/client/NeonCycle.java
+index 1b99432..3b9a8a0 100644
+--- a/src/main/java/com/niko/voicespells/client/NeonCycle.java
++++ b/src/main/java/com/niko/voicespells/client/NeonCycle.java
+@@ -18,7 +18,7 @@ import java.util.function.Function;
+  * muscle memory carries over. The current value IS the label, so every change updates the message.
+  *
+  */
+-public final class NeonCycle<T> extends Button {
++public final class NeonCycle<T> extends Button.Plain {
+ 
+     /** Option name shown before the value ("Corner: Bottom Right"), or blank for value only. */
+     private final String name;
+@@ -69,17 +69,17 @@ public final class NeonCycle<T> extends Button {
+     }
+ 
+     @Override
+-    public void onPress() {
++    public void onPress(net.minecraft.client.input.InputWithModifiers input) {
+         step(1);
+     }
+ 
+     @Override
+-    public boolean mouseClicked(double mx, double my, int button) {
+-        if (active && button == 1 && isMouseOver(mx, my)) {   // right-click steps back
++    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
++        if (active && event.button() == 1 && isMouseOver(event.x(), event.y())) {   // right-click steps back
+             step(-1);
+             playDownSound(Minecraft.getInstance().getSoundManager());
+             return true;
+         }
+-        return super.mouseClicked(mx, my, button);
++        return super.mouseClicked(event, doubleClick);
+     }
+ }
+diff --git a/src/main/java/com/niko/voicespells/client/NeonToggle.java b/src/main/java/com/niko/voicespells/client/NeonToggle.java
+index 0a56ec2..784aadc 100644
+--- a/src/main/java/com/niko/voicespells/client/NeonToggle.java
++++ b/src/main/java/com/niko/voicespells/client/NeonToggle.java
+@@ -24,7 +24,7 @@ import java.util.function.Consumer;
+  * <p>Vanilla communicates a binary option through the LABEL — "Option: ON" — rather than through
+  * colour, which is why the value is rendered as text here instead of as a tinted pill.
+  */
+-public final class NeonToggle extends Button {
++public final class NeonToggle extends Button.Plain {
+ 
+     private boolean value;
+     private final String name;
+@@ -75,7 +75,7 @@ public final class NeonToggle extends Button {
+ 
+     /** Flip on click. The message is the value, so it has to be updated with it. */
+     @Override
+-    public void onPress() {
++    public void onPress(net.minecraft.client.input.InputWithModifiers input) {
+         if (!active) return;
+         value = !value;
+         setMessage(label(name, value));
+diff --git a/src/main/java/com/niko/voicespells/client/SpellSelector.java b/src/main/java/com/niko/voicespells/client/SpellSelector.java
+index b24bfb7..96c8ab0 100644
+--- a/src/main/java/com/niko/voicespells/client/SpellSelector.java
++++ b/src/main/java/com/niko/voicespells/client/SpellSelector.java
+@@ -4,7 +4,7 @@ import com.niko.voicespells.VoiceSpells;
+ //? if !forge {
+ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+ //?}
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ //? if !forge {
+ import net.neoforged.neoforge.network.PacketDistributor;
+ //?}
+@@ -34,7 +34,7 @@ public final class SpellSelector {
+     private SpellSelector() {}
+ 
+     /** Best-effort. Must be called on the client thread (touches ClientMagicData). */
+-    public static void select(ResourceLocation spellId) {
++    public static void select(Identifier spellId) {
+         try {
+             Class<?> cmd      = Class.forName(CLIENT_MAGIC);
+             Object ssm        = cmd.getMethod("getSpellSelectionManager").invoke(null);
+@@ -81,7 +81,7 @@ public final class SpellSelector {
+ *///?} else {
+             // SelectSpellPacket implements CustomPacketPayload and is registered on Iron's
+             // Spells' own channel, so the vanilla distributor routes it by payload id.
+-            PacketDistributor.sendToServer((CustomPacketPayload) packet);
++            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer((CustomPacketPayload) packet);
+ //?}
+         } catch (Throwable t) {
+             VoiceSpells.LOGGER.debug("Spell-selection server sync skipped: {}", t.toString());
+diff --git a/src/main/java/com/niko/voicespells/client/TestArenaScreen.java b/src/main/java/com/niko/voicespells/client/TestArenaScreen.java
+index 3490dd6..527fb35 100644
+--- a/src/main/java/com/niko/voicespells/client/TestArenaScreen.java
++++ b/src/main/java/com/niko/voicespells/client/TestArenaScreen.java
+@@ -3,8 +3,7 @@ package com.niko.voicespells.client;
+ import com.niko.voicespells.spells.SpellIndex;
+ import com.niko.voicespells.spells.SpellInfo;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.gui.GuiGraphics;
+-import net.minecraft.client.gui.components.StringWidget;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.CommonComponents;
+ import net.minecraft.network.chat.Component;
+@@ -64,7 +63,7 @@ public final class TestArenaScreen extends Screen {
+         px = (width - panelW) / 2;
+         py = (height - panelH) / 2;
+ 
+-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
++        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
+             panelW, 9, title, font);
+         titleW.alignCenter();
+         titleW.setColor(Theme.C_TEXT);
+@@ -77,27 +76,20 @@ public final class TestArenaScreen extends Screen {
+     @Override
+     public void onClose() {
+         try { VoiceController.setDiagnosticCapture("testarena", false); } catch (Throwable ignored) {}
+-        if (minecraft != null) minecraft.setScreen(parent);
++        if (minecraft != null) minecraft.setScreenAndShow(parent);
+     }
+ 
+     @Override
+     public void removed() {
+-        // Safety net for exits that bypass onClose() — another mod calling setScreen, a
+-        // disconnect, a resource reload. Leaving the device open behind the title screen is
+-        // exactly the bug the gating work set out to kill. setDiagnosticCapture is idempotent.
+         try { VoiceController.setDiagnosticCapture("testarena", false); } catch (Throwable ignored) {}
+         super.removed();
+     }
+ 
+     @Override
+-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
+-        // honours the player's Menu Background Blur setting), then our own dim on top so
+-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
+-        // of all of that and was a large part of why the screens felt foreign.
+-        Theme.ground(this, g, mouseX, mouseY, partial);
++    public void extractRenderState(GuiGraphicsExtractor g) {
++        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
+ 
+-        super.render(g, mouseX, mouseY, partial);
++        super.extractRenderState(g);
+ 
+ 
+         int x = px + Theme.PAD;
+@@ -109,28 +101,25 @@ public final class TestArenaScreen extends Screen {
+         int discW = panelW - Theme.PAD * 2;
+         int discH = 24;
+         Theme.rowFace(g, x, y, discW, discH);
+-        g.drawString(font, Component.translatable("voicespells.arena.practice_warning"),
++        g.text(font, Component.translatable("voicespells.arena.practice_warning"),
+             x + 6, y + 3, Theme.C_TEXT, !Theme.lightSurface());
+-        g.drawString(font, Component.translatable("voicespells.arena.practice_hint"),
++        g.text(font, Component.translatable("voicespells.arena.practice_hint"),
+             x + 6, y + 13, Theme.C_MUTED, !Theme.lightSurface());
+         y += discH + 6;
+ 
+-        // Hard-warn if the player isn't in a world: capture is paused there, so nothing on
+-        // this screen will move. Without this banner the screen looks broken.
+         Minecraft mc = Minecraft.getInstance();
+         if (mc.player == null) {
+             int bannerW = panelW - Theme.PAD * 2;
+             int bannerH = 24;
+             Theme.rowFace(g, x, y, bannerW, bannerH);
+-            g.drawString(font, Component.translatable("voicespells.arena.no_world"), x + 6, y + 3,
++            g.text(font, Component.translatable("voicespells.arena.no_world"), x + 6, y + 3,
+                 Theme.C_DANGER, !Theme.lightSurface());
+-            g.drawString(font,
++            g.text(font,
+                 Component.translatable("voicespells.arena.no_world_hint"),
+                 x + 6, y + 13, Theme.C_MUTED, !Theme.lightSurface());
+             y += bannerH + 8;
+         }
+ 
+-        // Big audio meter so the player can confirm their mic is being heard.
+         int meterW = panelW - Theme.PAD * 2;
+         int meterH = 12;
+         Theme.well(g, x, y, meterW, meterH);
+@@ -141,39 +130,31 @@ public final class TestArenaScreen extends Screen {
+         }
+         y += meterH + 8;
+ 
+-        // "Try saying:" — pick a deterministic-per-session suggestion. Encourages the player
+-        // to attempt something specific rather than just stare at the meter.
+         String suggestion = sessionSuggestion();
+         if (!suggestion.isEmpty()) {
+             Component tryPrefix = Component.translatable("voicespells.arena.try_saying");
+             int prefixW = font.width(tryPrefix.getString());
+-            g.drawString(font, tryPrefix, x, y, Theme.C_MUTED, !Theme.lightSurface());
+-            g.drawString(font,
++            g.text(font, tryPrefix, x, y, Theme.C_MUTED, !Theme.lightSurface());
++            g.text(font,
+                 Component.literal(Theme.fit(font, suggestion, panelW - Theme.PAD * 2 - prefixW)),
+                 x + prefixW, y, Theme.C_TEXT, !Theme.lightSurface());
+             y += 14;
+         }
+ 
+-        // Last heard line — what Vosk thinks the player just said, regardless of match.
+-        // Vosk partials accumulate within an utterance, so a long continuous string of words
+-        // can pile up. Cap to the panel width so the line never bleeds off-screen.
+         String last = VoiceController.lastHeard();
+         if (last == null || last.isEmpty()) {
+             last = Component.translatable("voicespells.arena.nothing_heard").getString();
+         }
+         Component lastLabel = Component.translatable("voicespells.arena.last_heard");
+         int labelW = font.width(lastLabel.getString());
+-        int availW = meterW - labelW - 12;   // 6px inset each side of the face
++        int availW = meterW - labelW - 12;
+         last = Theme.fitFromRight(font, last, availW);
+-        // On a vanilla button face, like a setting on the config screen. These two lines are the
+-        // screen's live readouts and were bare text sitting on the backdrop.
+         Theme.rowFace(g, x, y - 3, meterW, 15);
+-        g.drawString(font, lastLabel, x + 6, y, Theme.C_MUTED, !Theme.lightSurface());
+-        g.drawString(font, Component.literal(last),
++        g.text(font, lastLabel, x + 6, y, Theme.C_MUTED, !Theme.lightSurface());
++        g.text(font, Component.literal(last),
+             x + 6 + labelW, y, Theme.C_TEXT, !Theme.lightSurface());
+         y += 17;
+ 
+-        // Status + transmission badges.
+         String status = VoiceController.statusLine();
+         String mic = Component.translatable(VoiceController.isHearingNow()
+             ? "voicespells.arena.mic_transmitting" : "voicespells.arena.mic_idle").getString();
+@@ -183,13 +164,11 @@ public final class TestArenaScreen extends Screen {
+                 : status)
+             + "    " + Component.translatable("voicespells.arena.mic_label").getString() + mic;
+         Theme.rowFace(g, x, y - 3, meterW, 15);
+-        g.drawString(font, Component.literal(Theme.fit(font, statusLine, meterW - 12)), x + 6, y,
++        g.text(font, Component.literal(Theme.fit(font, statusLine, meterW - 12)), x + 6, y,
+             Theme.C_TEXT, !Theme.lightSurface());
+         y += 18;
+ 
+-        // Recent recognition list — same source as the Live Monitor, narrower view. Entries
+-        // with the "(menu)" suffix are what *would have* cast; perfect for practice mode.
+-        g.drawString(font, Component.translatable("voicespells.arena.recent_heading"), x, y,
++        g.text(font, Component.translatable("voicespells.arena.recent_heading"), x, y,
+             Theme.C_MUTED, !Theme.lightSurface());
+         y += 12;
+         int listH = panelH - (y - py) - 36;
+@@ -197,7 +176,7 @@ public final class TestArenaScreen extends Screen {
+ 
+         List<VoiceController.RecognitionEvent> events = VoiceController.recentEvents();
+         if (events.isEmpty()) {
+-            g.drawString(font, Component.translatable("voicespells.arena.empty_feed"),
++            g.text(font, Component.translatable("voicespells.arena.empty_feed"),
+                 x + 6, y + 6, Theme.C_FAINT, !Theme.lightSurface());
+         } else {
+             long now = System.nanoTime();
+@@ -267,12 +246,12 @@ public final class TestArenaScreen extends Screen {
+                 // now and can be far longer than the English it was sized against - so a long name
+                 // ran out of the well and off the screen with nothing clipping it.
+                 line = Theme.fit(font, line, meterW - 8);
+-                g.drawString(font, Component.literal(line), x + 4, rowY, color, !Theme.lightSurface());
++                g.text(font, Component.literal(line), x + 4, rowY, color, !Theme.lightSurface());
+                 rowY += ROW_H;
+                 shown++;
+             }
+             if (shown == 0) {
+-                g.drawString(font, Component.translatable("voicespells.arena.empty_feed_session"),
++                g.text(font, Component.translatable("voicespells.arena.empty_feed_session"),
+                     x + 6, y + 6, Theme.C_FAINT, !Theme.lightSurface());
+             }
+         }
+diff --git a/src/main/java/com/niko/voicespells/client/Theme.java b/src/main/java/com/niko/voicespells/client/Theme.java
+index 0347c36..b5ef906 100644
+--- a/src/main/java/com/niko/voicespells/client/Theme.java
++++ b/src/main/java/com/niko/voicespells/client/Theme.java
+@@ -1,6 +1,8 @@
+ package com.niko.voicespells.client;
+ 
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
++import net.minecraft.client.gui.GuiPipeline;
++import net.minecraft.resources.Identifier;
+ 
+ /**
+  * Shared visual language for VoiceSpells screens.
+@@ -299,12 +301,12 @@ public final class Theme {
+      * 1.21.1 takes (graphics, mouseX, mouseY, partialTick); 1.20.1 takes just (graphics).
+      * Verified with javap against neoforge-21.1.219-merged and forge-1.20.1-47.4.10-merged.
+      */
+-    private static void background(net.minecraft.client.gui.screens.Screen screen, GuiGraphics g,
++    private static void background(net.minecraft.client.gui.screens.Screen screen, GuiGraphicsExtractor g,
+                                   int mouseX, int mouseY, float partialTick) {
+ //? if forge {
+ /*        screen.renderBackground(g);
+ *///?} else {
+-        screen.renderBackground(g, mouseX, mouseY, partialTick);
++        screen.extractBackground(g);
+ //?}
+     }
+ 
+@@ -325,7 +327,7 @@ public final class Theme {
+      * shows a soft one. That is where every vanilla 1.20.1 options screen already sits, because
+      * on that loader this is now exactly vanilla's own backdrop and nothing else.
+      */
+-    public static void ground(net.minecraft.client.gui.screens.Screen screen, GuiGraphics g,
++    public static void ground(net.minecraft.client.gui.screens.Screen screen, GuiGraphicsExtractor g,
+                               int mouseX, int mouseY, float partialTick) {
+         background(screen, g, mouseX, mouseY, partialTick);
+ //? if forge {
+@@ -361,17 +363,16 @@ public final class Theme {
+      * <p>1.20.1 ships no translucent GUI texture at all - its list ground is the OPAQUE dirt of
+      * options_background.png, which over an in-world screen is worse than the fill at night.
+      */
+-    public static void well(GuiGraphics g, int x, int y, int w, int h) {
++    public static void well(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+ //? if forge {
+ /*        g.fill(x, y, x + w, y + h, C_INSET);
+ *///?} else {
+-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+-        g.blit(net.minecraft.resources.ResourceLocation.withDefaultNamespace(
++        g.blit(GuiPipeline.TEXTURED,
++            Identifier.withDefaultNamespace(
+                 net.minecraft.client.Minecraft.getInstance().level == null
+                     ? "textures/gui/menu_list_background.png"
+                     : "textures/gui/inworld_menu_list_background.png"),
+             x, y, 0.0F, 0.0F, w, h, 32, 32);
+-        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+ //?}
+     }
+ 
+@@ -393,9 +394,9 @@ public final class Theme {
+     }
+ 
+     /** Draw text with the shadow convention the current surface calls for. */
+-    public static void text(GuiGraphics g, net.minecraft.client.gui.Font font, String s,
++    public static void text(GuiGraphicsExtractor g, net.minecraft.client.gui.Font font, String s,
+                             int x, int y, int color) {
+-        g.drawString(font, s, x, y, color, !lightSurface());
++        g.text(font, s, x, y, color, !lightSurface());
+     }
+ 
+     /** Centred, shadowed — vanilla's own title treatment. */
+@@ -411,7 +412,7 @@ public final class Theme {
+      * <p>{@code focused} picks vanilla's own two colours - white when the list has keyboard
+      * focus, grey when it does not.
+      */
+-    public static void rowSelection(GuiGraphics g, int x, int y, int w, int h, boolean focused) {
++    public static void rowSelection(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean focused) {
+         g.fill(x, y, x + w, y + h, focused ? 0xFFFFFFFF : 0xFF808080);
+         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF000000);
+     }
+@@ -426,7 +427,7 @@ public final class Theme {
+      * spell list held the last instance of it. An outline reads the same on any ground, and leaving the
+      * interior alone keeps hover and selection distinguishable.
+      */
+-    public static void rowHover(GuiGraphics g, int x, int y, int w, int h) {
++    public static void rowHover(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+         if (w <= 0 || h <= 0) return;
+         g.fill(x, y, x + w, y + 1, 0xFF808080);
+         g.fill(x, y + h - 1, x + w, y + h, 0xFF808080);
+@@ -452,7 +453,7 @@ public final class Theme {
+      * the config screen's tabs crashed the game on Forge. Below the size where every border
+      * survives the clamp, fill instead.
+      */
+-    public static void rowFace(GuiGraphics g, int x, int y, int w, int h) {
++    public static void rowFace(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+         if (w <= 0 || h <= 0) return;
+         if (w < 8 || h < 8) {           // borders would clamp toward zero; see the note above
+             g.fill(x, y, x + w, y + h, C_INSET);
+@@ -464,10 +465,8 @@ public final class Theme {
+         g.blitNineSliced(new net.minecraft.resources.ResourceLocation("textures/gui/widgets.png"),
+             x, y, w, h, 20, 4, 200, 20, 0, 46);
+ *///?} else {
+-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+-        g.blitSprite(net.minecraft.resources.ResourceLocation.withDefaultNamespace(
++        g.blitSprite(GuiPipeline.TEXTURED, Identifier.withDefaultNamespace(
+             "widget/button_disabled"), x, y, w, h);
+-        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+ //?}
+     }
+ 
+@@ -483,7 +482,7 @@ public final class Theme {
+      * mostly transparent so it merges into the panel beneath it. That merge is the whole idiom -
+      * their nine-slice border is {@code bottom: 0} precisely so the bottom edge is open.
+      */
+-    public static void tab(GuiGraphics g, int x, int y, int w, int h,
++    public static void tab(GuiGraphicsExtractor g, int x, int y, int w, int h,
+                            boolean selected, boolean hovered) {
+         if (w <= 0 || h <= 0) return;   // nothing to draw, and a zero dimension is a divisor below
+ //? if forge {
+@@ -508,12 +507,10 @@ public final class Theme {
+         g.blitNineSliced(new net.minecraft.resources.ResourceLocation("textures/gui/tab_button.png"),
+             x, y, w, h, 2, 2, 2, 1, 130, 24, 0, row * 24);
+ *///?} else {
+-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+-        g.blitSprite(net.minecraft.resources.ResourceLocation.withDefaultNamespace(
++        g.blitSprite(GuiPipeline.TEXTURED, Identifier.withDefaultNamespace(
+             selected ? (hovered ? "widget/tab_selected_highlighted" : "widget/tab_selected")
+                      : (hovered ? "widget/tab_highlighted"          : "widget/tab")),
+             x, y, w, h);
+-        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+ //?}
+     }
+ 
+@@ -533,13 +530,13 @@ public final class Theme {
+      * <p>Fully opaque, so this is the most blur-proof element in the mod - and it was the
+      * flimsiest. It appears only when the list overflows, matching vanilla's scrollbarVisible().
+      */
+-    public static void listScrollbar(GuiGraphics g, int x, int y, int h,
++    public static void listScrollbar(GuiGraphicsExtractor g, int x, int y, int h,
+                                      int total, int visible, int scroll) {
+         if (total <= visible) return;
+         int thumbH = Math.max(8, Math.min(h, h * visible / total));
+         // Vanilla clamps the thumb to 32..h-8. Guarded on h, because a list can be one row tall
+         // here and that clamp would then invert.
+-        if (h >= 40) thumbH = net.minecraft.util.Mth.clamp(thumbH, 32, h - 8);
++        if (h >= 40) thumbH = Math.clamp(thumbH, 32, h - 8);
+         int maxScroll = total - visible;
+         int thumbY = y + (h - thumbH) * Math.min(scroll, maxScroll) / Math.max(1, maxScroll);
+ //? if forge {
+@@ -547,12 +544,43 @@ public final class Theme {
+         g.fill(x, thumbY, x + 6, thumbY + thumbH,     0xFF808080);
+         g.fill(x, thumbY, x + 5, thumbY + thumbH - 1, 0xFFC0C0C0);
+ *///?} else {
+-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+-        g.blitSprite(net.minecraft.resources.ResourceLocation.withDefaultNamespace(
++        g.blitSprite(GuiPipeline.TEXTURED, Identifier.withDefaultNamespace(
+             "widget/scroller_background"), x, y, 6, h);
+-        g.blitSprite(net.minecraft.resources.ResourceLocation.withDefaultNamespace(
++        g.blitSprite(GuiPipeline.TEXTURED, Identifier.withDefaultNamespace(
+             "widget/scroller"), x, thumbY, 6, thumbH);
+-        com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+ //?}
+     }
++
++    public static final class Label extends net.minecraft.client.gui.components.AbstractStringWidget {
++        private int color = 0xFFFFFFFF;
++        private net.minecraft.client.gui.TextAlignment alignment = net.minecraft.client.gui.TextAlignment.CENTER;
++
++        public Label(int x, int y, int w, int h, net.minecraft.network.chat.Component message, net.minecraft.client.gui.Font font) {
++            super(x, y, w, h, message, font);
++        }
++
++        public Label setColor(int color) {
++            this.color = color;
++            return this;
++        }
++
++        public Label alignLeft() {
++            this.alignment = net.minecraft.client.gui.TextAlignment.LEFT;
++            return this;
++        }
++
++        public Label alignCenter() {
++            this.alignment = net.minecraft.client.gui.TextAlignment.CENTER;
++            return this;
++        }
++
++        @Override
++        public void visitLines(net.minecraft.client.gui.ActiveTextCollector collector) {
++            int anchorX = alignment == net.minecraft.client.gui.TextAlignment.CENTER
++                ? getX() + getWidth() / 2
++                : getX();
++            int y = getY() + Math.max(0, (getHeight() - 8) / 2);
++            collector.accept(alignment, anchorX, y, getMessage().copy().withColor(color));
++        }
++    }
+ }
+diff --git a/src/main/java/com/niko/voicespells/client/VoiceCodexScreen.java b/src/main/java/com/niko/voicespells/client/VoiceCodexScreen.java
+index 00c3616..2fb0825 100644
+--- a/src/main/java/com/niko/voicespells/client/VoiceCodexScreen.java
++++ b/src/main/java/com/niko/voicespells/client/VoiceCodexScreen.java
+@@ -1,9 +1,8 @@
+ package com.niko.voicespells.client;
+ 
+ import com.niko.voicespells.spells.SpellInfo;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.AbstractWidget;
+-import net.minecraft.client.gui.components.StringWidget;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.CommonComponents;
+@@ -47,7 +46,7 @@ public final class VoiceCodexScreen extends Screen {
+         px = (width - panelW) / 2;
+         py = (height - panelH) / 2;
+ 
+-        StringWidget titleW = new StringWidget(px, py + (Theme.HEADER_H - 9) / 2,
++        Theme.Label titleW = new Theme.Label(px, py + (Theme.HEADER_H - 9) / 2,
+             panelW, 9, title, font);
+         titleW.alignCenter();
+         titleW.setColor(Theme.C_TEXT);
+@@ -66,25 +65,21 @@ public final class VoiceCodexScreen extends Screen {
+ 
+     @Override
+     public void onClose() {
+-        if (minecraft != null) minecraft.setScreen(parent);
++        if (minecraft != null) minecraft.setScreenAndShow(parent);
+     }
+ 
+     @Override
+-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
+-        // honours the player's Menu Background Blur setting), then our own dim on top so
+-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
+-        // of all of that and was a large part of why the screens felt foreign.
+-        Theme.ground(this, g, mouseX, mouseY, partial);
++    public void extractRenderState(GuiGraphicsExtractor g) {
++        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
+ 
+-        super.render(g, mouseX, mouseY, partial);
++        super.extractRenderState(g);
+ 
+ 
+         renderSummary(g);
+     }
+ 
+     /** Left half: aggregate stats with quiet section headings. */
+-    private void renderSummary(GuiGraphics g) {
++    private void renderSummary(GuiGraphicsExtractor g) {
+         int x = px + Theme.PAD;
+         int y = py + Theme.HEADER_H + Theme.GAP_MD;
+         int colW = panelW / 2 - Theme.PAD - 6;
+@@ -124,11 +119,11 @@ public final class VoiceCodexScreen extends Screen {
+         String tierLabel = Component.translatable("voicespells.codex.tier").getString()
+             + ": " + currentTier;
+         int tierW = font.width(tierLabel);
+-        g.drawString(font, Component.literal(Theme.fit(font,
++        g.text(font, Component.literal(Theme.fit(font,
+                 Component.translatable("voicespells.codex.section_casting").getString(),
+                 colW - tierW - 22)),
+             x + 8, y + 5, Theme.C_MUTED, !Theme.lightSurface());
+-        g.drawString(font, Component.literal(tierLabel),
++        g.text(font, Component.literal(tierLabel),
+             x + colW - tierW - 8, y + 5, Theme.C_TEXT, !Theme.lightSurface());
+ 
+         // Row 2: count + next, same rule.
+@@ -137,9 +132,9 @@ public final class VoiceCodexScreen extends Screen {
+             : Component.translatable("voicespells.codex.next").getString() + ": "
+               + mileNames[nextIdx] + " (" + next + ")";
+         int nextW = font.width(nextLabel);
+-        g.drawString(font, Component.literal(Theme.fit(font, total + " casts", colW - nextW - 22)),
++        g.text(font, Component.literal(Theme.fit(font, total + " casts", colW - nextW - 22)),
+             x + 8, y + 18, Theme.C_TEXT, !Theme.lightSurface());
+-        g.drawString(font, Component.literal(nextLabel),
++        g.text(font, Component.literal(nextLabel),
+             x + colW - nextW - 8, y + 18, Theme.C_MUTED, !Theme.lightSurface());
+ 
+         // Row 3: progress bar
+@@ -164,7 +159,7 @@ public final class VoiceCodexScreen extends Screen {
+             int color    = reached ? Theme.C_SUCCESS
+                          : isNext  ? Theme.C_TEXT
+                                    : Theme.C_FAINT;
+-            g.drawString(font, Component.literal(mark + " " + mileVals[i]), bx, badgeY,
++            g.text(font, Component.literal(mark + " " + mileVals[i]), bx, badgeY,
+                 color, !Theme.lightSurface());
+         }
+ 
+@@ -250,7 +245,7 @@ public final class VoiceCodexScreen extends Screen {
+     private int rowPitch = ROW_H;
+     private int rowWidth = 0;
+ 
+-    private void line(GuiGraphics g, int x, int y, String labelKey, String value) {
++    private void line(GuiGraphicsExtractor g, int x, int y, String labelKey, String value) {
+         // A row that would draw below the well is dropped, not clipped. The pitch above already
+         // compresses to fit, and at every window size Minecraft allows all eight rows survive -
+         // this is the guard for the size that does not exist yet.
+@@ -276,8 +271,8 @@ public final class VoiceCodexScreen extends Screen {
+         // the two strings were drawn straight through each other.
+         String label = Component.translatable(labelKey).getString();
+         String shown = Theme.fit(font, label, colW - vw - 6);
+-        g.drawString(font, Component.literal(shown), x, y, Theme.C_MUTED, !Theme.lightSurface());
+-        g.drawString(font, Component.literal(value), x + colW - vw, y, Theme.C_TEXT, !Theme.lightSurface());
++        g.text(font, Component.literal(shown), x, y, Theme.C_MUTED, !Theme.lightSurface());
++        g.text(font, Component.literal(value), x + colW - vw, y, Theme.C_TEXT, !Theme.lightSurface());
+     }
+ 
+     /** Top-N spells by cast count. Single fixed view, not scrollable (keep it simple). */
+@@ -286,22 +281,18 @@ public final class VoiceCodexScreen extends Screen {
+             super(x, y, w, h, Component.empty());
+         }
+         @Override
+-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
++        protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+             Theme.well(g, x, y, w, h);
+ 
+-            // Header drawn inside the widget so it's clear of the accent rule glow up top.
+-            // No rule under it. It was the only horizontal separator in twelve screens, and the
+-            // 18px headerOffset below already supplies the gap it was drawing. x+8/y+5 matches
+-            // "VOICE CASTING" in the card to its left, which sat 4px further in and 1px lower.
+-            g.drawString(font, Component.translatable("voicespells.codex.most_cast"), x + 8, y + 5,
++            g.text(font, Component.translatable("voicespells.codex.most_cast"), x + 8, y + 5,
+                 Theme.C_MUTED, !Theme.lightSurface());
+ 
+             int headerOffset = 18;
+             int rowsArea = h - 4 - headerOffset;
+             List<Map.Entry<String, Integer>> top = VoiceStats.topSpells(Math.max(1, rowsArea / ROW_H));
+             if (top.isEmpty()) {
+-                g.drawString(font, Component.translatable("voicespells.codex.empty"),
++                g.text(font, Component.translatable("voicespells.codex.empty"),
+                     x + 8, y + headerOffset + 2, Theme.C_FAINT, !Theme.lightSurface());
+                 return;
+             }
+@@ -309,18 +300,15 @@ public final class VoiceCodexScreen extends Screen {
+             int rank = 1;
+             for (Map.Entry<String, Integer> e : top) {
+                 SpellInfo info = SpellInfo.of(e.getKey());
+-                // displayName(), not name - the localised spell name, not the registry path.
+                 String dn = info.displayName().getString();
+                 String name = (dn == null || dn.isEmpty()) ? shortId(e.getKey()) : dn;
+                 String countStr = "× " + e.getValue();
+-                g.drawString(font, Component.literal(rank + "."), x + 8, ry,
++                g.text(font, Component.literal(rank + "."), x + 8, ry,
+                     Theme.C_MUTED, !Theme.lightSurface());
+                 int cw = font.width(countStr);
+-                // Trim to what the count leaves. Long names ("Pillar of the Resounding Earth")
+-                // were drawn full-length straight through the right-aligned "x 22".
+                 String shown = Theme.fit(font, name, w - 22 - cw - 14);
+-                g.drawString(font, Component.literal(shown), x + 22, ry, Theme.C_TEXT, !Theme.lightSurface());
+-                g.drawString(font, Component.literal(countStr), x + w - cw - 8, ry,
++                g.text(font, Component.literal(shown), x + 22, ry, Theme.C_TEXT, !Theme.lightSurface());
++                g.text(font, Component.literal(countStr), x + w - cw - 8, ry,
+                     Theme.C_TEXT, !Theme.lightSurface());
+                 ry += ROW_H;
+                 rank++;
+diff --git a/src/main/java/com/niko/voicespells/client/VoiceController.java b/src/main/java/com/niko/voicespells/client/VoiceController.java
+index 2c14087..042fec3 100644
+--- a/src/main/java/com/niko/voicespells/client/VoiceController.java
++++ b/src/main/java/com/niko/voicespells/client/VoiceController.java
+@@ -8,7 +8,7 @@ import com.niko.voicespells.spells.SpellIndex;
+ import com.niko.voicespells.spells.SpellInfo;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ //? if forge {
+ /*import com.niko.voicespells.network.Network;
+ *///?} else {
+@@ -667,7 +667,7 @@ public final class VoiceController {
+         // A degree of turn is deliberate; mouse jitter does not reach it and aiming does.
+         boolean turned = Math.abs(player.getYRot() - lastYRot) > 1.0f
+                       || Math.abs(player.getXRot() - lastXRot) > 1.0f;
+-        boolean acting = player.swinging || player.isUsingItem();
++        boolean acting = player.isSwinging() || player.isUsingItem();
+         if (moved || turned || acting) {
+             lastPosX = player.getX();
+             lastPosY = player.getY();
+@@ -872,7 +872,7 @@ public final class VoiceController {
+      *  <p>One doc comment, not two. This record carried two consecutive javadoc blocks, and Java
+      *  attaches only the last one to the declaration - so the half that actually described the
+      *  record was invisible to every tool and IDE that reads doc comments. */
+-    public record QueueEntry(ResourceLocation id, long atNanos, float volume) {}
++    public record QueueEntry(Identifier id, long atNanos, float volume) {}
+     /** Multi-slot cast queue. While the player is casting, additional recognized spells get
+      *  pushed onto the back; the tick drainer pops one off the front each time the player
+      *  isn't casting. Bounded by {@link VoiceSpellsConfig#cCastQueueSize} — when full, the
+@@ -948,7 +948,7 @@ public final class VoiceController {
+     /** "Did you mean ...?" prompt state. Populated when a final result misses but lands close
+      *  to an indexed spell (via fuzzy/phonetic). HUD renders a small chip with the candidate
+      *  and a hint to add it as an alias. Cleared after the user clicks the chip or it ages out. */
+-    public record AliasSuggestion(String heardPhrase, ResourceLocation candidateSpellId,
++    public record AliasSuggestion(String heardPhrase, Identifier candidateSpellId,
+                                    String candidateDisplay, long shownAtNanos) {}
+     private static volatile AliasSuggestion lastSuggestion = null;
+     public static AliasSuggestion lastSuggestion() { return lastSuggestion; }
+@@ -1060,13 +1060,13 @@ public final class VoiceController {
+      *  player can repeat a cast without speaking again. Goes through the same network path,
+      *  so server-side rate limit + cooldown + preflight all still apply. */
+     public static void quickRecastLast() {
+-        ResourceLocation id;
++        Identifier id;
+         try {
+             if (lastDispatchedSpellId == null || lastDispatchedSpellId.isEmpty()) return;
+ //? if forge {
+-/*            id = ResourceLocation.tryParse(lastDispatchedSpellId);
++/*            id = Identifier.tryParse(lastDispatchedSpellId);
+ *///?} else {
+-            id = ResourceLocation.parse(lastDispatchedSpellId);
++            id = Identifier.parse(lastDispatchedSpellId);
+ //?}
+         } catch (Throwable t) { return; }
+ //? if forge {
+@@ -1074,7 +1074,7 @@ public final class VoiceController {
+         if (id == null) return;
+ *///?}
+         if (!clientCanCast(id)) return;
+-        ResourceLocation dispatched = id;
++        Identifier dispatched = id;
+         int totalForTrigger = VoiceStats.totalCasts();
+         int streakForTrigger = currentStreak();
+         Minecraft.getInstance().execute(() -> {
+@@ -1303,7 +1303,7 @@ public final class VoiceController {
+                         .withStyle(net.minecraft.ChatFormatting.DARK_GRAY))
+                 : Component.literal("  … " + phrase)
+                     .withStyle(net.minecraft.ChatFormatting.DARK_GRAY);
+-            mc.player.displayClientMessage(line, false);
++            mc.player.sendSystemMessage(line);
+         });
+     }
+ 
+@@ -1544,7 +1544,7 @@ public final class VoiceController {
+      * snapshot does not cover, exactly as the reflective version was about anything it could not
+      * read — the server's preflight is the authoritative gate.
+      */
+-    private static boolean clientCanCast(ResourceLocation spellId) {
++    private static boolean clientCanCast(Identifier spellId) {
+         if (!VoiceSpellsConfig.cClientPreflight) return true;
+         return !preflightBlocked.contains(spellId.toString());
+     }
+@@ -1559,14 +1559,14 @@ public final class VoiceController {
+      * refused before its packet goes out, which is clientCanCast's call, and this picker skipped
+      * uncastable entries long before the option existed.
+      */
+-    private static ResourceLocation pickCastableFromLoadout(List<ResourceLocation> ids) {
++    private static Identifier pickCastableFromLoadout(List<Identifier> ids) {
+         if (ids == null || ids.isEmpty()) return null;
+         java.util.Set<String> blocked = preflightBlocked;
+         // A read, never a resolve: the handles are resolved by tickPreflightSnapshot on the client
+         // thread. Before its first tick this is false, which only skips the unknown-id check below
+         // - the permissive direction, for a window of one tick after entering a world.
+         boolean ironsPresent = preflightReflectionTried && pfGetSpell != null;
+-        for (ResourceLocation rid : ids) {
++        for (Identifier rid : ids) {
+             String key = rid.toString();
+ 
+             // Unknown id? Skip. Loadout entries are only checked for being parseable when the
+@@ -1647,7 +1647,7 @@ public final class VoiceController {
+      */
+     public static void tickGateSnapshots(Minecraft mc) {
+         if (mc == null) return;
+-        screenOpen = mc.screen != null;
++        screenOpen = mc.gui.screen() != null;
+         inWorld    = mc.level != null && mc.player != null;
+         sneaking   = mc.player != null && mc.player.isShiftKeyDown();
+         // Only the two gating modes that consult it pay for the hands/armor/Curios walk.
+@@ -1886,12 +1886,12 @@ public final class VoiceController {
+     /** @param spoken false only for the quick-recast keybind, which repeats a spell the player
+      *                 is not saying again. The server needs to know, because incantationOnly
+      *                 = ALWAYS means every cast must be spoken and a recast is not. */
+-    private static void dispatchCast(ResourceLocation spellId, float volume,
++    private static void dispatchCast(Identifier spellId, float volume,
+                                      int totalForTrigger, int streakForTrigger) {
+         dispatchCast(spellId, volume, totalForTrigger, streakForTrigger, true);
+     }
+ 
+-    private static void dispatchCast(ResourceLocation spellId, float volume,
++    private static void dispatchCast(Identifier spellId, float volume,
+                                      int totalForTrigger, int streakForTrigger,
+                                      boolean spoken) {
+         // Order matters, and it used to be wrong. ClientCast.tryCast() was tried FIRST and
+@@ -1948,7 +1948,7 @@ public final class VoiceController {
+ 
+     /** Single place the cast packet leaves the client, so the loader split lives here rather than
+      *  at each of the call sites it used to be duplicated across. */
+-    private static void sendCastPayload(ResourceLocation spellId, float volume,
++    private static void sendCastPayload(Identifier spellId, float volume,
+                                         int totalForTrigger, int streakForTrigger,
+                                         boolean spoken) {
+         // The SIGN carries "was this spoken". Negative means the quick-recast key repeated a
+@@ -1959,7 +1959,7 @@ public final class VoiceController {
+ /*        Network.sendToServer(
+             new CastSpellPayload(spellId, wire, totalForTrigger, streakForTrigger));
+ *///?} else {
+-        PacketDistributor.sendToServer(
++        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
+             new CastSpellPayload(spellId, wire, totalForTrigger, streakForTrigger));
+ //?}
+     }
+@@ -2121,7 +2121,7 @@ public final class VoiceController {
+ 
+         long now = System.nanoTime();
+         QueueEntry entry;
+-        ResourceLocation unequipped = null;
++        Identifier unequipped = null;
+         synchronized (CAST_QUEUE) {
+             entry = CAST_QUEUE.pollFirst();
+             if (entry != null) {
+@@ -2140,7 +2140,7 @@ public final class VoiceController {
+         // at the new head.
+         if (unequipped != null) logRecog("Queued {} dropped — no longer equipped", unequipped);
+         if (entry == null) return;
+-        ResourceLocation queued = entry.id();
++        Identifier queued = entry.id();
+         // Refresh the dedup anchors to the drain time so a delayed Vosk re-emission of the
+         // same spell doesn't slip past the echo lockout and double-cast.
+         lastDispatchedSpellId    = queued.toString();
+@@ -2627,7 +2627,7 @@ public final class VoiceController {
+             Minecraft mc = Minecraft.getInstance();
+             if (mc.player != null) {
+                 pendingChatWarning = null;
+-                mc.player.displayClientMessage(warn, false);
++                mc.player.sendSystemMessage(warn);
+             }
+         }
+         if (!captureAllowedNow()) {
+@@ -2782,10 +2782,9 @@ public final class VoiceController {
+         Minecraft mc = Minecraft.getInstance();
+         mc.execute(() -> {
+             if (mc.player != null) {
+-                mc.player.displayClientMessage(
++                mc.player.sendSystemMessage(
+                     Component.translatable("text.voicespells.model_missing",
+-                        modelPath.toAbsolutePath().toString()),
+-                    false);
++                        modelPath.toAbsolutePath().toString()));
+             }
+         });
+     }
+@@ -2903,7 +2902,7 @@ public final class VoiceController {
+                 if (sug != null
+                         && System.nanoTime() - sug.shownAtNanos() <= SUGGESTION_LIFETIME_NANOS) {
+                     clearSuggestion();
+-                    Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(
++                    Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreenAndShow(
+                         new AddAliasScreen(null, sug.candidateSpellId().toString(),
+                             sug.heardPhrase())));
+                     recordEvent(phrase, tr("voicespells.monitor.alias_accepted"), confidence, ' ');
+@@ -2976,7 +2975,7 @@ public final class VoiceController {
+             return;
+         }
+ 
+-        Optional<ResourceLocation> id;
++        Optional<Identifier> id;
+         char matchTier = ' ';
+         // The grammar phrase that MATCHED, which is not the phrase that was heard for any tier
+         // but E. The completeness gate below looks for this one in the recogniser's word list to
+@@ -2993,14 +2992,14 @@ public final class VoiceController {
+         // Loadout lookup runs first: if the phrase matches a configured loadout name we pick
+         // the first castable spell from the list (cooldown + mana aware via ClientMagicData),
+         // rather than falling through to the generic phrase → single-spell lookup.
+-        List<ResourceLocation> loadoutSpells = null;
++        List<Identifier> loadoutSpells = null;
+         String loadoutPhrase = "";
+         for (String cand : matchCandidates) {
+             loadoutSpells = SpellIndex.lookupLoadout(cand);
+             if (loadoutSpells != null && !loadoutSpells.isEmpty()) { loadoutPhrase = cand; break; }
+         }
+         if (loadoutSpells != null && !loadoutSpells.isEmpty()) {
+-            ResourceLocation chosen = pickCastableFromLoadout(loadoutSpells);
++            Identifier chosen = pickCastableFromLoadout(loadoutSpells);
+             if (chosen == null) {
+                 recordEvent(phrase, tr("voicespells.monitor.loadout_none"), confidence, 'L');
+                 logRecog("Loadout '{}' matched but no spell is castable", phrase);
+@@ -3068,9 +3067,9 @@ public final class VoiceController {
+                 // Floor on confidence so the suggestion doesn't fire on noise / accidental
+                 // throat-clears.
+                 if (confidence >= 0.30) {
+-                    Optional<ResourceLocation> guess = SpellIndex.aggressiveLookup(phrase);
++                    Optional<Identifier> guess = SpellIndex.aggressiveLookup(phrase);
+                     if (guess.isPresent()) {
+-                        ResourceLocation gid = guess.get();
++                        Identifier gid = guess.get();
+                         lastSuggestion = new AliasSuggestion(
+                             phrase, gid, displayNameFor(gid), System.nanoTime());
+                         logRecog("Near-miss: heard '{}', suggesting alias for {}", phrase, gid);
+@@ -3079,7 +3078,7 @@ public final class VoiceController {
+             }
+             return;
+         }
+-        ResourceLocation spellId = id.get();
++        Identifier spellId = id.get();
+         String spellKey = spellId.toString();
+         long now = System.nanoTime();
+ 
+@@ -3412,7 +3411,7 @@ public final class VoiceController {
+             String.format(java.util.Locale.ROOT, "%.2f", vol),
+             Math.round(utterancePeak), loudnessReferenceLabel(),
+             spanMs, spanSrc, needMs);
+-        ResourceLocation dispatched = spellId;
++        Identifier dispatched = spellId;
+         lastCastVolume = vol;
+         Minecraft.getInstance().execute(() -> {
+             // Streak and stats belong on this side of the hop. bumpStreak is a read-modify-write
+@@ -3444,7 +3443,7 @@ public final class VoiceController {
+      * <p>Falls back to the prettified registry path if the key is missing or reflection fails,
+      * which is also what the mod displayed before.
+      */
+-    private static String displayNameFor(ResourceLocation spellId) {
++    private static String displayNameFor(Identifier spellId) {
+         try {
+             SpellInfo info = SpellInfo.of(spellId.toString());
+             if (info != null) {
+@@ -3460,7 +3459,7 @@ public final class VoiceController {
+      *  xylophone, nature → harp, etc.) so the audio cue carries information beyond
+      *  "something matched". {@link net.minecraft.client.resources.sounds.SimpleSoundInstance#forUI}
+      *  so the volume is independent of master-music and not positional. */
+-    private static void playEchoChime(ResourceLocation spellId) {
++    private static void playEchoChime(Identifier spellId) {
+         try {
+             Minecraft mc = Minecraft.getInstance();
+             if (mc.getSoundManager() == null) return;
+@@ -3470,7 +3469,7 @@ public final class VoiceController {
+             float pitch = cue.pitch() + (float) (Math.random() * 0.1 - 0.05); // tiny jitter
+             mc.getSoundManager().play(
+                 net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+-                    cue.sound().value(), pitch, 0.45f)
++                    cue.sound(), pitch, 0.45f)
+             );
+         } catch (Throwable ignored) {
+             // Sound failures shouldn't break a cast — swallow.
+diff --git a/src/main/java/com/niko/voicespells/client/VoiceSpellsConfigScreen.java b/src/main/java/com/niko/voicespells/client/VoiceSpellsConfigScreen.java
+index 51f9304..987678d 100644
+--- a/src/main/java/com/niko/voicespells/client/VoiceSpellsConfigScreen.java
++++ b/src/main/java/com/niko/voicespells/client/VoiceSpellsConfigScreen.java
+@@ -2,10 +2,9 @@ package com.niko.voicespells.client;
+ 
+ import com.niko.voicespells.VoiceSpellsConfig;
+ import net.minecraft.client.Minecraft;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.AbstractWidget;
+ import net.minecraft.client.gui.components.Button;
+-import net.minecraft.client.gui.components.StringWidget;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.CommonComponents;
+ import net.minecraft.network.chat.Component;
+@@ -166,7 +165,7 @@ public final class VoiceSpellsConfigScreen extends Screen {
+         footerY  = row1Y - 10;                           // rule above the footer
+ 
+         // --- Title ---
+-        StringWidget titleW = new StringWidget(0, titleY, width, 9, title, font);
++        Theme.Label titleW = new Theme.Label(0, titleY, width, 9, title, font);
+         titleW.alignCenter();
+         // On a panelless screen the backdrop is the blurred world, so the title has to be white
+         // and shadowed like vanilla's; on a container panel it is the panel's dark text tone.
+@@ -242,10 +241,10 @@ public final class VoiceSpellsConfigScreen extends Screen {
+             Component.translatable("voicespells.config.reset"), b -> resetDefaults()));
+         addRenderableWidget(NeonButton.of(gridX + thirdW + COL_GAP, row1Y, thirdW, 20,
+             Component.translatable("voicespells.config.spelllist"),
+-            b -> { if (minecraft != null) minecraft.setScreen(new VoiceSpellsSpellListScreen(this)); }));
++            b -> { if (minecraft != null) minecraft.setScreenAndShow(new VoiceSpellsSpellListScreen(this)); }));
+         addRenderableWidget(NeonButton.of(gridX + (thirdW + COL_GAP) * 2, row1Y,
+             avail - (thirdW + COL_GAP) * 2, 20, Component.translatable("voicespells.config.more"),
+-            b -> { if (minecraft != null) minecraft.setScreen(new ConfigMoreScreen(this)); }));
++            b -> { if (minecraft != null) minecraft.setScreenAndShow(new ConfigMoreScreen(this)); }));
+         int halfW = (avail - COL_GAP) / 2;
+         addRenderableWidget(NeonButton.of(gridX, row2Y, halfW, 20,
+             CommonComponents.GUI_CANCEL, b -> onClose()));
+@@ -633,39 +632,16 @@ public final class VoiceSpellsConfigScreen extends Screen {
+         try { VoiceController.setDiagnosticCapture("livemonitor", false); } catch (Throwable ignored) {}
+         // Nothing to undo on cancel any more: there is no live theme preview to roll back,
+         // because there is no theme. Every remaining option is committed only by Done.
+-        if (minecraft != null) minecraft.setScreen(parent);
++        if (minecraft != null) minecraft.setScreenAndShow(parent);
+     }
+ 
+     @Override
+-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
+-        // honours the player's Menu Background Blur setting), then our own dim on top so
+-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
+-        // of all of that and was a large part of why the screens felt foreign.
+-        Theme.ground(this, g, mouseX, mouseY, partial);
+-        // The dim went missing here when the dead panelled branch was deleted — it used to sit
+-        // inside it — so this was the one screen with no ground under its controls at all.
+-        // The two separator lines vanilla puts under its header and above its footer. They
+-        // are what stop an options screen from being controls floating on scenery: the eye
+-        // reads a header band, a content band and a footer band instead of one soup. Drawn
+-        // rather than blitted because the sprites for them only exist from 1.20.5 on, and
+-        // this has to look the same on 1.20.1.
+-
+-        // Drawn before the widgets so the tab row overlaps its top edge and the controls sit on
+-        // its face, which is the order vanilla draws a tabbed screen in.
+-        if (contentWellH > 0) Theme.well(g, contentWellX, contentWellY, contentWellW, contentWellH);
+-
+-        super.render(g, mouseX, mouseY, partial);
++    public void extractRenderState(GuiGraphicsExtractor g) {
++        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
+ 
+-        // Nothing drawn over the tabs. They paint their own state from Minecraft's tab art -
+-        // see TabButton.renderWidget. This used to fill a black rectangle plus a 1px rule over
+-        // each unselected tab, i.e. hand-drawn chrome on top of a real vanilla Button.
++        if (contentWellH > 0) Theme.well(g, contentWellX, contentWellY, contentWellW, contentWellH);
+ 
+-        // No accent rule under the title and no divider under the tabs. Neither exists in any
+-        // vanilla screen: a container has its title sitting straight on the panel, and an
+-        // options screen has nothing but the title and the buttons. Both lines were decoration
+-        // holding the two halves of the screen apart, and removing them is what lets the panel
+-        // shrink to hug its content.
++        super.extractRenderState(g);
+     }
+ 
+ 
+@@ -707,7 +683,7 @@ public final class VoiceSpellsConfigScreen extends Screen {
+         }
+ 
+         @Override
+-        public void onPress() {
++        public void onPress(net.minecraft.client.input.InputWithModifiers input) {
+             if (currentTab != tab) {
+                 currentTab = tab;
+                 rebuildWidgets();
+@@ -721,11 +697,11 @@ public final class VoiceSpellsConfigScreen extends Screen {
+          * TabButton.renderString - it is what makes an unselected tab read as pushed back.
+          */
+         @Override
+-        public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
++        protected void extractContents(GuiGraphicsExtractor g) {
+             boolean sel = currentTab == tab;
+-            Theme.tab(g, getX(), getY(), width, height, sel, isHoveredOrFocused());
++            Theme.tab(g, getX(), getY(), width, height, sel, isHighlighted());
+             int ty = getY() + (height - 8) / 2 + (sel ? 0 : 3) - 1;
+-            g.drawCenteredString(net.minecraft.client.Minecraft.getInstance().font, getMessage(),
++            g.centeredText(net.minecraft.client.Minecraft.getInstance().font, getMessage(),
+                 getX() + width / 2, ty, sel ? Theme.C_TEXT : Theme.C_MUTED);
+         }
+     }
+diff --git a/src/main/java/com/niko/voicespells/client/VoiceSpellsSpellListScreen.java b/src/main/java/com/niko/voicespells/client/VoiceSpellsSpellListScreen.java
+index f556330..dbf5b0c 100644
+--- a/src/main/java/com/niko/voicespells/client/VoiceSpellsSpellListScreen.java
++++ b/src/main/java/com/niko/voicespells/client/VoiceSpellsSpellListScreen.java
+@@ -2,10 +2,9 @@ package com.niko.voicespells.client;
+ 
+ import com.niko.voicespells.spells.SpellIndex;
+ import com.niko.voicespells.spells.SpellInfo;
+-import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.components.AbstractWidget;
+ import net.minecraft.client.gui.components.EditBox;
+-import net.minecraft.client.gui.components.StringWidget;
+ import net.minecraft.client.gui.narration.NarrationElementOutput;
+ import net.minecraft.client.gui.screens.Screen;
+ import net.minecraft.network.chat.CommonComponents;
+@@ -21,7 +20,7 @@ import java.util.Locale;
+  * copy its id to the clipboard so it can be pasted straight into {@code customPhrases} /
+  * {@code blockedSpells}.
+  *
+- * All text is rendered through vanilla widgets (StringWidget for the title/footer, a custom
++ * All text is rendered through vanilla widgets (Theme.Label for the title/footer, a custom
+  * AbstractWidget for the scrollable list). Hand-drawn {@code g.drawString} text in this
+  * environment was being dimmed by something between the pre-widget draws and the widget pass;
+  * widget-pass text isn't, so everything that must be legible is a widget.
+@@ -83,7 +82,7 @@ public final class VoiceSpellsSpellListScreen extends Screen {
+         px = (width - panelW) / 2;
+         py = 46;
+ 
+-        StringWidget titleW = new StringWidget(0, 14, width, 9, title, font);
++        Theme.Label titleW = new Theme.Label(0, 14, width, 9, title, font);
+         titleW.alignCenter();
+         titleW.setColor(Theme.C_TEXT);
+         addRenderableWidget(titleW);
+@@ -200,7 +199,7 @@ public final class VoiceSpellsSpellListScreen extends Screen {
+ 
+     private void openAliasEditor() {
+         if (selectedId.isEmpty() || minecraft == null) return;
+-        minecraft.setScreen(new AddAliasScreen(this, selectedId));
++        minecraft.setScreenAndShow(new AddAliasScreen(this, selectedId));
+     }
+ 
+     private Component footerText() {
+@@ -254,27 +253,18 @@ public final class VoiceSpellsSpellListScreen extends Screen {
+ 
+     @Override
+     public void onClose() {
+-        if (minecraft != null) minecraft.setScreen(parent);
++        if (minecraft != null) minecraft.setScreenAndShow(parent);
+     }
+ 
+     @Override
+-    public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
+-        // Midnight scrim + panel + gradient header band BEFORE widgets.
+-        // Vanilla backdrop first (blurred world in-game, dirt on the title screen, and it
+-        // honours the player's Menu Background Blur setting), then our own dim on top so
+-        // the panel still reads. Painting only a flat scrim, as this did before, opted out
+-        // of all of that and was a large part of why the screens felt foreign.
+-        Theme.ground(this, g, mouseX, mouseY, partial);
++    public void extractRenderState(GuiGraphicsExtractor g) {
++        Theme.ground(this, g, g.mouseX(), g.mouseY(), g.partialTicks());
+         tooltipId = null;
+-        super.render(g, mouseX, mouseY, partial);
++        super.extractRenderState(g);
+ 
+-        // Tooltip last, and raised in Z so its background lands above the rows' text rather
+-        // than beneath it. 400 is the offset vanilla uses for its own tooltips.
+         if (tooltipId != null && list != null) {
+-            g.pose().pushPose();
+-            g.pose().translate(0.0F, 0.0F, 400.0F);
++            g.nextStratum();
+             list.drawSpellTooltip(g, tooltipId, tooltipX, tooltipY);
+-            g.pose().popPose();
+         }
+     }
+ 
+@@ -284,7 +274,7 @@ public final class VoiceSpellsSpellListScreen extends Screen {
+ 
+     /**
+      * Custom footer widget — recomputes the message every frame and draws it inside the widget
+-     * pass (so its text isn't dimmed). Avoids StringWidget's apparent ghosting on rapid
++     * pass (so its text isn't dimmed). Avoids Theme.Label's apparent ghosting on rapid
+      * message changes (e.g. when transitioning "Copied: id" → "Selected: id" → "N spells").
+      */
+     private final class FooterWidget extends AbstractWidget {
+@@ -292,14 +282,14 @@ public final class VoiceSpellsSpellListScreen extends Screen {
+             super(x, y, w, h, Component.empty());
+         }
+         @Override
+-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
++        protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+             Component msg = footerText();
+             // Truncate to fit if a long selected-id pushes the text past the panel width.
+             String text = msg.getString();
+             if (font.width(text) > getWidth()) {
+                 text = font.plainSubstrByWidth(text, getWidth() - font.width("…")) + "…";
+             }
+-            g.drawString(font, text, getX(), getY(), Theme.C_MUTED, !Theme.lightSurface());
++            g.text(font, text, getX(), getY(), Theme.C_MUTED, !Theme.lightSurface());
+         }
+         @Override
+         protected void updateWidgetNarration(NarrationElementOutput n) {}
+@@ -319,12 +309,14 @@ public final class VoiceSpellsSpellListScreen extends Screen {
+         }
+ 
+         @Override
+-        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
++        protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
++            int mouseX = g.mouseX();
++            int mouseY = g.mouseY();
+             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+             Theme.well(g, x, y, w, h);
+ 
+             if (filtered.isEmpty()) {
+-                g.drawString(font, Component.translatable("voicespells.spelllist.empty"),
++                g.text(font, Component.translatable("voicespells.spelllist.empty"),
+                     x + 6, y + 6, Theme.C_FAINT, !Theme.lightSurface());
+                 return;
+             }
+@@ -365,10 +357,10 @@ public final class VoiceSpellsSpellListScreen extends Screen {
+                 String id = r.id();
+                 int idW = font.width(id);
+                 int textColor = Theme.C_TEXT;   // hover and selection are carried by the row, not the text
+-                g.drawString(font, Component.literal(id), x + 6, ry + 2, textColor, !Theme.lightSurface());
++                g.text(font, Component.literal(id), x + 6, ry + 2, textColor, !Theme.lightSurface());
+                 int avail = (contentRight - x) - idW - 14;
+                 if (avail > 30) {
+-                    g.drawString(font, Component.literal(trim(r.phrases(), avail)),
++                    g.text(font, Component.literal(trim(r.phrases(), avail)),
+                         x + idW + 12, ry + 2, Theme.C_MUTED, !Theme.lightSurface());
+                 }
+             }
+@@ -393,7 +385,7 @@ public final class VoiceSpellsSpellListScreen extends Screen {
+         /** Neon tooltip card for the hovered row: spell name in accent, school + mana + cast
+          *  time in muted, then phrases ("say X") and the spell id. Positioned to stay
+          *  on-screen relative to the cursor. */
+-        void drawSpellTooltip(GuiGraphics g, String spellId, int mouseX, int mouseY) {
++        void drawSpellTooltip(GuiGraphicsExtractor g, String spellId, int mouseX, int mouseY) {
+             SpellInfo info = SpellInfo.of(spellId);
+             // displayName(), not name: the first is Iron's Spells' translation key resolved in
+             // the player's own language, the second is the English fallback.
+@@ -475,7 +467,7 @@ public final class VoiceSpellsSpellListScreen extends Screen {
+                 else                                        style = net.minecraft.ChatFormatting.GRAY;
+                 lines.add(Component.literal(body.get(i)).withStyle(style));
+             }
+-            g.renderComponentTooltip(font, lines, mouseX, mouseY);
++            g.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
+         }
+ 
+         private String prettifyId(String spellId) {
+@@ -515,7 +507,9 @@ public final class VoiceSpellsSpellListScreen extends Screen {
+         }
+ 
+         @Override
+-        public void onClick(double mx, double my) {
++        public void onClick(net.minecraft.client.input.MouseButtonEvent event, boolean isDoubleClick) {
++            double mx = event.x();
++            double my = event.y();
+             // Ignore clicks in the scrollbar gutter (rightmost ~8px).
+             if (mx > getX() + getWidth() - 8) return;
+             // Only rows that were actually DRAWN are clickable. The well is rarely an exact
+diff --git a/src/main/java/com/niko/voicespells/server/VoiceSpellsCommands.java b/src/main/java/com/niko/voicespells/server/VoiceSpellsCommands.java
+index 29bd612..7f65055 100644
+--- a/src/main/java/com/niko/voicespells/server/VoiceSpellsCommands.java
++++ b/src/main/java/com/niko/voicespells/server/VoiceSpellsCommands.java
+@@ -7,6 +7,10 @@ import net.minecraft.ChatFormatting;
+ import net.minecraft.commands.CommandSourceStack;
+ import net.minecraft.commands.Commands;
+ import net.minecraft.network.chat.Component;
++//? if >=26.4 {
++import net.minecraft.server.permissions.PermissionCheck;
++import net.minecraft.server.permissions.Permissions;
++//?}
+ //? if forge {
+ /*import net.minecraftforge.common.MinecraftForge;
+ import net.minecraftforge.event.RegisterCommandsEvent;
+@@ -46,7 +50,11 @@ public final class VoiceSpellsCommands {
+         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
+ 
+         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("voicespells")
+-            .requires(src -> src.hasPermission(2));
++//? if >=26.4 {
++            .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)));
++//?} else {
++            /*.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS));
++*///?}
+ 
+         root.then(Commands.literal("diag").executes(ctx -> {
+             CommandSourceStack src = ctx.getSource();
+diff --git a/src/main/java/com/niko/voicespells/spells/SpellCaster.java b/src/main/java/com/niko/voicespells/spells/SpellCaster.java
+index 548b38a..a6a6d6c 100644
+--- a/src/main/java/com/niko/voicespells/spells/SpellCaster.java
++++ b/src/main/java/com/niko/voicespells/spells/SpellCaster.java
+@@ -2,7 +2,7 @@ package com.niko.voicespells.spells;
+ 
+ import com.niko.voicespells.VoiceSpells;
+ import net.minecraft.network.chat.Component;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.world.entity.EquipmentSlot;
+ import net.minecraft.world.entity.LivingEntity;
+@@ -138,7 +138,7 @@ public final class SpellCaster {
+      * them at the boundary instead of threading them down to where something might believe them
+      * again.
+      */
+-    public static boolean cast(ServerPlayer player, ResourceLocation spellId,
++    public static boolean cast(ServerPlayer player, Identifier spellId,
+                                 float volumeScale, boolean spoken) {
+         if (!spoken && SpellRules.requiresSpeechEveryCast(player)) {
+             feedback(player, "voicespells.cast.recast_blocked",
+@@ -856,7 +856,7 @@ public final class SpellCaster {
+     }
+ 
+     private static String preflightCheck(ServerPlayer player, Object spell,
+-                                          ResourceLocation spellId, int level,
++                                          Identifier spellId, int level,
+                                           Class<?> spellClass) {
+         Object magicData;
+         Class<?> magicDataCls;
+@@ -1003,7 +1003,7 @@ public final class SpellCaster {
+     }
+ 
+     private static void feedback(ServerPlayer player, String translationKey, Object... args) {
+-        player.displayClientMessage(Component.translatable(translationKey, args), true);
++        player.sendOverlayMessage(Component.translatable(translationKey, args));
+     }
+ 
+     /** Resolve the spell's school (lowercase, no namespace) via reflection so the advancement
+@@ -1057,7 +1057,7 @@ public final class SpellCaster {
+      *  cases where the loudness is not the one you just spoke at, are exactly the ones worth
+      *  checking. Appended as a fifth tab-separated column so anything reading the first four by
+      *  index keeps working. */
+-    private static void appendCastLog(ServerPlayer player, ResourceLocation spellId, int castLevel) {
++    private static void appendCastLog(ServerPlayer player, Identifier spellId, int castLevel) {
+         // The in-memory mirror is built first and unconditionally. It used to be populated at
+         // the bottom of this method — behind the logVoiceCasts gate AND behind a successful file
+         // write — so on a default server (logVoiceCasts is off) /voicespells diag always
+@@ -1076,7 +1076,7 @@ public final class SpellCaster {
+         }
+         try {
+             if (!com.niko.voicespells.VoiceSpellsServerConfig.SERVER.logVoiceCasts.get()) return;
+-            net.minecraft.server.MinecraftServer server = player.getServer();
++            net.minecraft.server.MinecraftServer server = player.level().getServer();
+             if (server == null) return;
+ //? if forge {
+ /*            java.nio.file.Path logDir = server.getServerDirectory().toPath().resolve("logs");
+@@ -1096,7 +1096,7 @@ public final class SpellCaster {
+     /** Server-side chat broadcast of a voice cast to nearby players. Off by default; opt-in
+      *  via the server config. Useful for RP / streaming servers where the table wants to know
+      *  what their teammate just yelled. */
+-    private static void broadcastNearby(ServerPlayer player, ResourceLocation spellId) {
++    private static void broadcastNearby(ServerPlayer player, Identifier spellId) {
+         try {
+             boolean broadcast = com.niko.voicespells.VoiceSpellsServerConfig.SERVER.broadcastVoiceCasts.get();
+             // /voicespells follow is an admin tool and is deliberately independent of the
+@@ -1123,7 +1123,7 @@ public final class SpellCaster {
+                     sent.add(player.getUUID());
+                 } else {
+                     double r2 = (double) radius * radius;
+-                    for (ServerPlayer other : player.serverLevel().players()) {
++                    for (ServerPlayer other : player.level().players()) {
+                         if (other != player && other.distanceToSqr(player) > r2) continue;
+                         other.sendSystemMessage(msg);
+                         sent.add(other.getUUID());
+@@ -1132,10 +1132,10 @@ public final class SpellCaster {
+             }
+             // Notify any /voicespells follow subscribers regardless of distance —
+             // intended for admins watching from the lobby.
+-            if (!SUBSCRIBERS.isEmpty() && player.getServer() != null) {
++            if (!SUBSCRIBERS.isEmpty() && player.level().getServer() != null) {
+                 for (java.util.UUID uuid : SUBSCRIBERS) {
+                     if (uuid.equals(player.getUUID()) || sent.contains(uuid)) continue;
+-                    ServerPlayer admin = player.getServer().getPlayerList().getPlayer(uuid);
++                    ServerPlayer admin = player.level().getServer().getPlayerList().getPlayer(uuid);
+                     if (admin != null) admin.sendSystemMessage(msg);
+                 }
+             }
+@@ -1366,7 +1366,7 @@ public final class SpellCaster {
+         return out;
+     }
+ 
+-    public static String prettyName(ResourceLocation id) {
++    public static String prettyName(Identifier id) {
+         // ID paths are lowercase snake_case (e.g. "ray_of_siphoning") → Title Case: "Ray Of
+         // Siphoning". The previous .toLowerCase() at the end was undoing the per-word
+         // capitalisation and forcing the HUD layer to redo it; leave the casing intact.
+diff --git a/src/main/java/com/niko/voicespells/spells/SpellIndex.java b/src/main/java/com/niko/voicespells/spells/SpellIndex.java
+index 57bd6ad..e952564 100644
+--- a/src/main/java/com/niko/voicespells/spells/SpellIndex.java
++++ b/src/main/java/com/niko/voicespells/spells/SpellIndex.java
+@@ -2,7 +2,7 @@ package com.niko.voicespells.spells;
+ 
+ import com.niko.voicespells.VoiceSpells;
+ import net.minecraft.core.Registry;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ 
+ import java.lang.reflect.Field;
+ import java.lang.reflect.Method;
+@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicReference;
+  * (underscores become spaces), and expose:
+  *   - {@link #getPhrases()} for building the Vosk grammar
+  *   - {@link #lookupWithTier(String)} for resolving a heard phrase to a spell's
+- *     ResourceLocation, which the server side then casts.
++ *     Identifier, which the server side then casts.
+  *
+  * Reflection lets us avoid compile-time coupling to Iron's Spells — convenient
+  * when its jar isn't on the dev classpath, and harmless at runtime since the
+@@ -94,7 +94,7 @@ public final class SpellIndex {
+      * view always coherent — worst case it sees the old or the new entry, never a broken table.
+      * Insertion order is not relied on: lookups are by key.
+      */
+-    private static final Map<String, List<ResourceLocation>> LOADOUTS = new java.util.concurrent.ConcurrentHashMap<>();
++    private static final Map<String, List<Identifier>> LOADOUTS = new java.util.concurrent.ConcurrentHashMap<>();
+ 
+     /** Soundex code (per-word, hyphen-joined) → spell ids that hash to that code. Computed once
+      *  after the phrase index is built; powers {@link #phoneticLookup(String)} as the final
+@@ -102,7 +102,7 @@ public final class SpellIndex {
+     /** One phrase in a Soundex bucket. The phrase text is kept beside the id because the code
+      *  alone is four characters and says nothing about how long the phrase was — see the length
+      *  plausibility check in {@link #phoneticLookup(String)}. */
+-    private record SoundexEntry(String phrase, ResourceLocation id) {}
++    private record SoundexEntry(String phrase, Identifier id) {}
+     private static volatile Map<String, List<SoundexEntry>> phraseSoundex = Map.of();
+ 
+     private SpellIndex() {}
+@@ -178,7 +178,7 @@ public final class SpellIndex {
+                 // Per-namespace breakdown — addons show up as separate rows here, which doubles
+                 // as a sanity check that the user's Iron's Spells addon is contributing.
+                 Map<String, Integer> perNs = new LinkedHashMap<>();
+-                for (ResourceLocation id : Set.copyOf(built.phraseToId.values())) {
++                for (Identifier id : Set.copyOf(built.phraseToId.values())) {
+                     perNs.merge(id.getNamespace(), 1, Integer::sum);
+                 }
+                 perNs.forEach((ns, count) ->
+@@ -220,12 +220,12 @@ public final class SpellIndex {
+      * @param floor    minimum number of spell phrases to keep in the grammar
+      */
+     public static List<String> phrasesFor(Set<String> ownedIds, int floor) {
+-        Map<String, ResourceLocation> all = STATE.get().phraseToId;
++        Map<String, Identifier> all = STATE.get().phraseToId;
+         if (ownedIds == null || ownedIds.isEmpty()) return getPhrases();
+ 
+         List<String> owned = new java.util.ArrayList<>();
+         List<String> rest  = new java.util.ArrayList<>();
+-        for (Map.Entry<String, ResourceLocation> e : all.entrySet()) {
++        for (Map.Entry<String, Identifier> e : all.entrySet()) {
+             if (ownedIds.contains(e.getValue().toString()) || loadoutIsOwned(e.getKey(), ownedIds)) {
+                 owned.add(e.getKey());
+             } else {
+@@ -244,7 +244,7 @@ public final class SpellIndex {
+     }
+ 
+     public static List<String> getPhrases() {
+-        Map<String, ResourceLocation> all = STATE.get().phraseToId;
++        Map<String, Identifier> all = STATE.get().phraseToId;
+         List<String> base = List.copyOf(all.keySet());
+         return withVoiceCommands(base);
+     }
+@@ -259,9 +259,9 @@ public final class SpellIndex {
+      * word at all, and a loadout whose other spells were perfectly castable became unusable.
+      */
+     private static boolean loadoutIsOwned(String phrase, java.util.Set<String> ownedIds) {
+-        List<ResourceLocation> ids = LOADOUTS.get(phrase);
++        List<Identifier> ids = LOADOUTS.get(phrase);
+         if (ids == null) return false;
+-        for (ResourceLocation rid : ids) {
++        for (Identifier rid : ids) {
+             if (ownedIds.contains(rid.toString())) return true;
+         }
+         return false;
+@@ -364,9 +364,9 @@ public final class SpellIndex {
+      *  over audio that exists, while {@code gatePhrase} stays the grammar phrase, so a tail word
+      *  cannot buy a long name for less audio than the name itself costs. See the comment there.
+      */
+-    public record LookupResult(ResourceLocation id, char tier, String phrase, String gatePhrase) {
++    public record LookupResult(Identifier id, char tier, String phrase, String gatePhrase) {
+         /** Every tier but the fragment rescue measures and charges the same phrase. */
+-        public LookupResult(ResourceLocation id, char tier, String phrase) {
++        public LookupResult(Identifier id, char tier, String phrase) {
+             this(id, tier, phrase, phrase);
+         }
+     }
+@@ -374,13 +374,13 @@ public final class SpellIndex {
+     /** What a private matcher found: the index phrase it matched and the spell that phrase
+      *  belongs to. The phrase has to come back out of these helpers because only they know
+      *  which key won, and by the time the caller has an id that is gone. */
+-    private record Hit(String phrase, ResourceLocation id) {}
++    private record Hit(String phrase, Identifier id) {}
+ 
+     /** One row per indexed spell id (deduped across alias phrases), sorted by id, each paired
+      *  with the spoken phrases that map to it. Backs the in-game spell browser. */
+     public static List<SpellRow> allSpells() {
+         Map<String, java.util.TreeSet<String>> byId = new java.util.TreeMap<>();
+-        for (Map.Entry<String, ResourceLocation> e : STATE.get().phraseToId.entrySet()) {
++        for (Map.Entry<String, Identifier> e : STATE.get().phraseToId.entrySet()) {
+             byId.computeIfAbsent(e.getValue().toString(), k -> new java.util.TreeSet<>())
+                 .add(e.getKey());
+         }
+@@ -396,8 +396,8 @@ public final class SpellIndex {
+     public static Optional<LookupResult> lookupWithTier(String phrase) {
+         if (phrase == null) return Optional.empty();
+         String norm = normalize(phrase);
+-        Map<String, ResourceLocation> phrases = STATE.get().phraseToId;
+-        ResourceLocation id = phrases.get(norm);
++        Map<String, Identifier> phrases = STATE.get().phraseToId;
++        Identifier id = phrases.get(norm);
+         if (id != null) return Optional.of(new LookupResult(id, 'E', norm));
+         // Fuzzy fallback — edit-distance tolerance is configurable (0 disables it). Ambiguous
+         // near-misses (multiple different spells tied at the minimum distance) still reject.
+@@ -445,7 +445,7 @@ public final class SpellIndex {
+         if (code.isEmpty()) return Optional.empty();
+         List<SoundexEntry> candidates = phraseSoundex.get(code);
+         if (candidates == null || candidates.isEmpty()) return Optional.empty();
+-        java.util.Set<ResourceLocation> distinct = new java.util.HashSet<>();
++        java.util.Set<Identifier> distinct = new java.util.HashSet<>();
+         for (SoundexEntry e : candidates) distinct.add(e.id());
+         if (distinct.size() != 1) return Optional.empty(); // phonetic collision
+         // Length plausibility. Soundex is FOUR characters - an initial letter and three consonant
+@@ -471,7 +471,7 @@ public final class SpellIndex {
+                 phrase, code);
+             return Optional.empty();
+         }
+-        ResourceLocation hit = distinct.iterator().next();
++        Identifier hit = distinct.iterator().next();
+         VoiceSpells.LOGGER.debug("Phonetic match \"{}\" ({}) -> {}", phrase, code, hit);
+         return Optional.of(new Hit(plausible, hit));
+     }
+@@ -557,13 +557,13 @@ public final class SpellIndex {
+      * "sunbeam" the user actually said.
+      */
+     private static Optional<Hit> substringLookup(String input,
+-            Map<String, ResourceLocation> phrases) {
++            Map<String, Identifier> phrases) {
+         String padded = " " + input + " ";
+-        ResourceLocation best = null;
++        Identifier best = null;
+         String bestPhrase = null;
+         int bestStart = Integer.MAX_VALUE;
+         int bestLen = 0;
+-        for (Map.Entry<String, ResourceLocation> e : phrases.entrySet()) {
++        for (Map.Entry<String, Identifier> e : phrases.entrySet()) {
+             String phrase = e.getKey();
+             int start = padded.indexOf(" " + phrase + " ");
+             if (start < 0) continue;
+@@ -656,7 +656,7 @@ public final class SpellIndex {
+      * side door.
+      */
+     private static Optional<Hit> suffixFragmentLookup(String input,
+-            Map<String, ResourceLocation> phrases) {
++            Map<String, Identifier> phrases) {
+         if (input == null || input.length() < 3) return Optional.empty();
+         // Leading space is the word boundary, and it also guarantees the phrase is strictly
+         // longer than the fragment — an equal-length "suffix" is an exact match, and tier E
+@@ -667,10 +667,10 @@ public final class SpellIndex {
+         // the fragment satisfies it too, so this is the superset the ambiguity check needs and
+         // the endsWith below is what picks the one answer out of it.
+         String wholeNeedle = " " + input + " ";
+-        ResourceLocation found = null;      // the tail match this would resolve to
++        Identifier found = null;      // the tail match this would resolve to
+         String foundPhrase = null;
+-        ResourceLocation owner = null;      // any spell using the fragment as a whole word
+-        for (Map.Entry<String, ResourceLocation> e : phrases.entrySet()) {
++        Identifier owner = null;      // any spell using the fragment as a whole word
++        for (Map.Entry<String, Identifier> e : phrases.entrySet()) {
+             String key = e.getKey();
+             if (!(" " + key + " ").contains(wholeNeedle)) continue;
+             if (owner == null) {
+@@ -701,13 +701,13 @@ public final class SpellIndex {
+      * rejected so we never autocorrect into the wrong spell.
+      */
+     private static Optional<Hit> fuzzyLookup(String input,
+-            Map<String, ResourceLocation> phrases, int maxDistance) {
++            Map<String, Identifier> phrases, int maxDistance) {
+         if (input.length() < 4) return Optional.empty(); // too short to safely autocorrect
+-        ResourceLocation best = null;
++        Identifier best = null;
+         String bestPhrase = null;
+         int bestDist = maxDistance + 1;
+         boolean tied = false;
+-        for (Map.Entry<String, ResourceLocation> e : phrases.entrySet()) {
++        for (Map.Entry<String, Identifier> e : phrases.entrySet()) {
+             int d = boundedLevenshtein(input, e.getKey(), maxDistance);
+             if (d < bestDist) {
+                 bestDist = d;
+@@ -793,7 +793,7 @@ public final class SpellIndex {
+         // take effect on every indexed entry from the very first pass.
+         Phrasebook.load();
+ 
+-        Map<String, ResourceLocation> phraseToId = new LinkedHashMap<>();
++        Map<String, Identifier> phraseToId = new LinkedHashMap<>();
+         phraseCollisions.clear();   // this build's clashes only; the index is rebuilt wholesale
+         // Capture the English-default phrase for every spell as we go, so we can rewrite
+         // phrasebook.json with the current installed-spell set at the end of indexing.
+@@ -808,10 +808,10 @@ public final class SpellIndex {
+ //? if forge {
+ /*                // tryParse returns null for a malformed id where 1.21's parse() threw; a spell
+                 // with an unparseable id is simply skipped rather than aborting the index.
+-                ResourceLocation id = ResourceLocation.tryParse(idString);
++                Identifier id = Identifier.tryParse(idString);
+                 if (id == null) continue;
+ *///?} else {
+-                ResourceLocation id = ResourceLocation.parse(idString);
++                Identifier id = Identifier.parse(idString);
+ //?}
+                 String defaultPhrase = phraseFromPath(id.getPath());
+                 if (defaultPhrase.isEmpty()) continue;
+@@ -835,7 +835,7 @@ public final class SpellIndex {
+                 // which quietly cost the player one of them. Whichever spell was indexed first
+                 // keeps the phrase, and the collision is recorded so the player can be told
+                 // exactly which two ids to disambiguate.
+-                ResourceLocation clash = phraseToId.putIfAbsent(phrase, id);
++                Identifier clash = phraseToId.putIfAbsent(phrase, id);
+                 if (clash != null && !clash.equals(id)) {
+                     phraseCollisions.add(phrase + "  ->  " + clash + "  /  " + idString);
+                 }
+@@ -855,7 +855,7 @@ public final class SpellIndex {
+                             // Same guard as the primary phrase: an alias that collides used to
+                             // overwrite whatever held the phrase, silently. Tagged so the player
+                             // knows the fix is to drop the colliding override, not rename a spell.
+-                            ResourceLocation prevAlias = phraseToId.putIfAbsent(alias, id);
++                            Identifier prevAlias = phraseToId.putIfAbsent(alias, id);
+                             if (prevAlias != null && !prevAlias.equals(id)) {
+                                 phraseCollisions.add(alias + "  ->  " + prevAlias + "  /  "
+                                     + idString + "  (alias)");
+@@ -910,9 +910,9 @@ public final class SpellIndex {
+      * player will actually be heard saying, and therefore the one the near-miss rescue most needs
+      * to recognise.
+      */
+-    private static void rebuildSoundex(Map<String, ResourceLocation> phrases) {
++    private static void rebuildSoundex(Map<String, Identifier> phrases) {
+         Map<String, List<SoundexEntry>> sx = new HashMap<>();
+-        for (Map.Entry<String, ResourceLocation> e : phrases.entrySet()) {
++        for (Map.Entry<String, Identifier> e : phrases.entrySet()) {
+             String code = soundexPhrase(e.getKey());
+             if (code.isEmpty()) continue;
+             sx.computeIfAbsent(code, k -> new ArrayList<>())
+@@ -928,7 +928,7 @@ public final class SpellIndex {
+      *    so Vosk actively listens for the spoken category and {@link #lookupLoadout(String)} can
+      *    later override the grammar's default with a smarter pick.
+      */
+-    private static void applyLoadouts(Map<String, ResourceLocation> phraseToId) {
++    private static void applyLoadouts(Map<String, Identifier> phraseToId) {
+         LOADOUTS.clear();
+         List<? extends String> entries;
+         try {
+@@ -947,18 +947,18 @@ public final class SpellIndex {
+             }
+             String name = normalize(entry.substring(0, eq));
+             if (name.isEmpty()) continue;
+-            List<ResourceLocation> ids = new ArrayList<>();
++            List<Identifier> ids = new ArrayList<>();
+             for (String token : entry.substring(eq + 1).split(",")) {
+                 String trimmed = token.trim();
+                 if (trimmed.isEmpty()) continue;
+ //? if forge {
+ /*                // tryParse returns null rather than throwing, so a bad id has to be caught by
+                 // the null check, not only by the catch below.
+-                ResourceLocation parsed = ResourceLocation.tryParse(trimmed);
++                Identifier parsed = Identifier.tryParse(trimmed);
+                 if (parsed == null) {
+ *///?} else {
+                 try {
+-                    ids.add(ResourceLocation.parse(trimmed));
++                    ids.add(Identifier.parse(trimmed));
+                 } catch (Throwable bad) {
+ //?}
+                     VoiceSpells.LOGGER.warn("Bad spell id in loadouts entry: {}", trimmed);
+@@ -992,14 +992,14 @@ public final class SpellIndex {
+ 
+     /** Returns the ordered spell-id list for the loadout matching the (normalized) phrase,
+      *  or {@code null} if the phrase isn't a known loadout. */
+-    public static List<ResourceLocation> lookupLoadout(String phrase) {
++    public static List<Identifier> lookupLoadout(String phrase) {
+         if (phrase == null) return null;
+-        List<ResourceLocation> ids = LOADOUTS.get(normalize(phrase));
++        List<Identifier> ids = LOADOUTS.get(normalize(phrase));
+         if (ids == null || blockedIds.isEmpty()) return ids;
+         // Second gate at the runtime path: the config can change between a reindex and a cast,
+         // and "blocked" is a promise that should not depend on which order two lists were parsed.
+-        List<ResourceLocation> allowed = new ArrayList<>(ids.size());
+-        for (ResourceLocation id : ids) {
++        List<Identifier> allowed = new ArrayList<>(ids.size());
++        for (Identifier id : ids) {
+             if (!blockedIds.contains(id.toString())) allowed.add(id);
+         }
+         return allowed.isEmpty() ? null : allowed;
+@@ -1015,7 +1015,7 @@ public final class SpellIndex {
+      *  {@link #applyLoadouts} so a blocked spell cannot be reached through a category either. */
+     private static volatile java.util.Set<String> blockedIds = java.util.Set.of();
+ 
+-    private static void applyBlocklist(Map<String, ResourceLocation> phraseToId) {
++    private static void applyBlocklist(Map<String, Identifier> phraseToId) {
+         blockedIds = java.util.Set.of();
+         List<? extends String> entries;
+         try {
+@@ -1044,7 +1044,7 @@ public final class SpellIndex {
+      * (technical pronunciation aliases) and {@code incantations} (flavor phrases). The two lists
+      * have identical semantics, only the user-facing separation differs.
+      */
+-    private static void applyPhraseList(Map<String, ResourceLocation> phraseToId,
++    private static void applyPhraseList(Map<String, Identifier> phraseToId,
+                                          List<? extends String> entries,
+                                          String labelForLogs) {
+         if (entries == null || entries.isEmpty()) return;
+@@ -1060,12 +1060,12 @@ public final class SpellIndex {
+             String phrase = normalize(entry.substring(0, eq));
+             String idStr  = entry.substring(eq + 1).trim();
+             if (phrase.isEmpty()) continue;
+-            ResourceLocation id;
++            Identifier id;
+             try {
+ //? if forge {
+-/*                id = ResourceLocation.tryParse(idStr);
++/*                id = Identifier.tryParse(idStr);
+ *///?} else {
+-                id = ResourceLocation.parse(idStr);
++                id = Identifier.parse(idStr);
+ //?}
+             } catch (Throwable bad) {
+ //? if forge {
+@@ -1102,14 +1102,14 @@ public final class SpellIndex {
+     public static int registerRespellings() {
+         if (!com.niko.voicespells.speech.Lexicon.ready()) return 0;
+         State current = STATE.get();
+-        Map<String, ResourceLocation> existing = current.phraseToId();
++        Map<String, Identifier> existing = current.phraseToId();
+         if (existing.isEmpty()) return 0;
+ 
+-        Map<String, ResourceLocation> merged = new HashMap<>(existing);
++        Map<String, Identifier> merged = new HashMap<>(existing);
+         List<String> examples = new ArrayList<>();
+         List<String> unfixable = new ArrayList<>();
+         int added = 0;
+-        for (Map.Entry<String, ResourceLocation> e : existing.entrySet()) {
++        for (Map.Entry<String, Identifier> e : existing.entrySet()) {
+             String phrase = e.getKey();
+             String respelled = com.niko.voicespells.speech.Lexicon.respell(phrase);
+             if (respelled == null) {
+@@ -1165,8 +1165,8 @@ public final class SpellIndex {
+         List<String> rescued = new ArrayList<>();
+         List<String> dead    = new ArrayList<>();
+         if (size > 0) {
+-            Map<String, ResourceLocation> phrases = STATE.get().phraseToId();
+-            for (Map.Entry<String, ResourceLocation> e : phrases.entrySet()) {
++            Map<String, Identifier> phrases = STATE.get().phraseToId();
++            for (Map.Entry<String, Identifier> e : phrases.entrySet()) {
+                 String phrase = e.getKey();
+                 if (sayable(phrase)) continue;
+                 String route = sayableRouteFor(phrases, e.getValue(), phrase);
+@@ -1180,10 +1180,10 @@ public final class SpellIndex {
+     }
+ 
+     /** The first sayable alternative phrase for this spell, or {@code null} if there is none. */
+-    private static String sayableRouteFor(Map<String, ResourceLocation> phrases,
+-                                          ResourceLocation id, String except) {
++    private static String sayableRouteFor(Map<String, Identifier> phrases,
++                                          Identifier id, String except) {
+         String best = null;
+-        for (Map.Entry<String, ResourceLocation> e : phrases.entrySet()) {
++        for (Map.Entry<String, Identifier> e : phrases.entrySet()) {
+             if (e.getKey().equals(except)) continue;
+             if (!e.getValue().equals(id) || !sayable(e.getKey())) continue;
+             if (best == null || e.getKey().compareTo(best) < 0) best = e.getKey();
+@@ -1195,8 +1195,8 @@ public final class SpellIndex {
+      * Whether some OTHER phrase for the same spell is sayable - an alias, a respelling, or a
+      * custom phrase. If one is, the spell is castable and the unsayable spelling is harmless.
+      */
+-    private static boolean hasSayableRoute(Map<String, ResourceLocation> phrases,
+-                                           ResourceLocation id, String except) {
++    private static boolean hasSayableRoute(Map<String, Identifier> phrases,
++                                           Identifier id, String except) {
+         return sayableRouteFor(phrases, id, except) != null;
+     }
+ 
+@@ -1220,15 +1220,15 @@ public final class SpellIndex {
+      * X?" prompt can fire even when {@code cFuzzyMaxDistance == 0} or substring matching is
+      * off. Never used for actual casting; only for suggestion UX.
+      */
+-    public static Optional<ResourceLocation> aggressiveLookup(String phrase) {
++    public static Optional<Identifier> aggressiveLookup(String phrase) {
+         if (phrase == null) return Optional.empty();
+         String norm = normalize(phrase);
+-        Map<String, ResourceLocation> phrases = STATE.get().phraseToId;
+-        ResourceLocation id = phrases.get(norm);
++        Map<String, Identifier> phrases = STATE.get().phraseToId;
++        Identifier id = phrases.get(norm);
+         if (id != null) return Optional.of(id);
+-        Optional<ResourceLocation> fuzzy = fuzzyLookup(norm, phrases, 2).map(Hit::id);
++        Optional<Identifier> fuzzy = fuzzyLookup(norm, phrases, 2).map(Hit::id);
+         if (fuzzy.isPresent()) return fuzzy;
+-        Optional<ResourceLocation> sub = substringLookup(norm, phrases).map(Hit::id);
++        Optional<Identifier> sub = substringLookup(norm, phrases).map(Hit::id);
+         if (sub.isPresent()) return sub;
+         return phoneticLookup(norm).map(Hit::id);
+     }
+@@ -1237,7 +1237,7 @@ public final class SpellIndex {
+     public static Optional<LookupResult> lookupExactWithTier(String phrase) {
+         if (phrase == null) return Optional.empty();
+         String norm = normalize(phrase);
+-        ResourceLocation id = STATE.get().phraseToId.get(norm);
++        Identifier id = STATE.get().phraseToId.get(norm);
+         return id == null ? Optional.empty() : Optional.of(new LookupResult(id, 'E', norm));
+     }
+ 
+@@ -1249,21 +1249,21 @@ public final class SpellIndex {
+         if (phrase == null) return Optional.empty();
+         String norm = normalize(phrase);
+         if (norm.isEmpty()) return Optional.empty();
+-        Map<String, ResourceLocation> phrases = STATE.get().phraseToId;
++        Map<String, Identifier> phrases = STATE.get().phraseToId;
+         // Direct hit on the whole text (covers single-word utterances).
+-        ResourceLocation direct = phrases.get(norm);
++        Identifier direct = phrases.get(norm);
+         if (direct != null) return Optional.of(new LookupResult(direct, 'S', norm));
+         // Walk word-boundaries from left to right; each candidate is "input substring starting
+         // at this boundary, through end-of-text". Take the LONGEST match so a "fire" prefix
+         // doesn't beat the actual "fireball" trailing match.
+         int n = norm.length();
+-        ResourceLocation best = null;
++        Identifier best = null;
+         String bestTail = null;
+         int bestLen = 0;
+         for (int i = 0; i < n; i++) {
+             if (i > 0 && norm.charAt(i - 1) != ' ') continue;
+             String tail = norm.substring(i);
+-            ResourceLocation rid = phrases.get(tail);
++            Identifier rid = phrases.get(tail);
+             if (rid != null && tail.length() > bestLen) {
+                 best = rid;
+                 bestTail = tail;
+@@ -1291,7 +1291,7 @@ public final class SpellIndex {
+         synchronized (phraseCollisions) { return java.util.List.copyOf(phraseCollisions); }
+     }
+ 
+-    private record State(Map<String, ResourceLocation> phraseToId) {
++    private record State(Map<String, Identifier> phraseToId) {
+         static final State EMPTY = new State(Collections.unmodifiableMap(new HashMap<>()));
+     }
+ }
+diff --git a/src/main/java/com/niko/voicespells/spells/SpellRules.java b/src/main/java/com/niko/voicespells/spells/SpellRules.java
+index 77236a5..f1d1d81 100644
+--- a/src/main/java/com/niko/voicespells/spells/SpellRules.java
++++ b/src/main/java/com/niko/voicespells/spells/SpellRules.java
+@@ -548,9 +548,9 @@ public final class SpellRules {
+             String key = rule == VoiceSpellsServerConfig.IncantationRule.ALWAYS
+                 ? "voicespells.incantation.always"
+                 : "voicespells.incantation.first";
+-            player.displayClientMessage(
++            player.sendOverlayMessage(
+                 net.minecraft.network.chat.Component.translatable(key,
+-                    SpellInfo.of(spellId).displayName()), true);
++                    SpellInfo.of(spellId).displayName()));
+         } catch (Throwable t) {
+             VoiceSpells.LOGGER.debug("Could not explain blocked cast: {}", t.toString());
+         }
+diff --git a/stonecutter.gradle.kts b/stonecutter.gradle.kts
+index 549b089..d12ad7d 100644
+--- a/stonecutter.gradle.kts
++++ b/stonecutter.gradle.kts
+@@ -2,11 +2,11 @@ plugins {
+     id("dev.kikugie.stonecutter")
+     // Both loaders come from ONE artifact at one version — legacyforge covers Forge 1.17–1.20.1,
+     // moddev covers NeoForge. Applied for real inside the per-node buildscripts.
+-    id("net.neoforged.moddev")             version "2.0.143" apply false
+-    id("net.neoforged.moddev.legacyforge") version "2.0.143" apply false
++    id("net.neoforged.moddev")             version "2.0.150" apply false
++    id("net.neoforged.moddev.legacyforge") version "2.0.150" apply false
+ }
+ 
+-stonecutter active "1.21.1-neoforge" /* [SC] DO NOT EDIT */
++stonecutter active "26.4-neoforge" /* [SC] DO NOT EDIT */
+ 
+ stonecutter parameters {
+     // Exposes the loader as a preprocessor constant, so shared source can branch on LOADER and
+diff --git a/versions/26.4-neoforge/gradle.properties b/versions/26.4-neoforge/gradle.properties
+new file mode 100644
+index 0000000..f62eed1
+--- /dev/null
++++ b/versions/26.4-neoforge/gradle.properties
+@@ -0,0 +1,7 @@
++# NeoForge 26.4 port target.
++deps.minecraft=26.4
++deps.minecraft_range=[26.4,)
++deps.neoforge=26.4.0.32-beta
++deps.neoforge_range=[26.4,)
++deps.loader_range=[1,)
++deps.pack_format=80

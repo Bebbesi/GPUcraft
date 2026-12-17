@@ -1,14 +1,14 @@
-# occultism (`klikli-dev/occultism`) — MC 26.4 / NeoForge
+# Occultism
 
-- **Upstream:** `https://github.com/klikli-dev/occultism`
-- **License:** MIT
-- **Status:** **UPSTREAM_26.4_JAR** (downloaded from Modrinth, no source patch needed)
-- **Jar:** `_build/port-26-extra-bump/occultism-26.4-neoforge-1.272.1.jar` (`10,535,279` B)
-- **Version:** `26.4-neoforge-1.272.1`
-- **SHA-512:** verified OK (`145cfcfb80b265c4...`)
-- **Bytecode scan:** `GL=0 / GLFW=0 / GSM=0` (`org/lwjgl/opengl/`, `org/lwjgl/opengles/`, `blaze3d/opengl`, `org/lwjgl/glfw/`, `GlStateManager`)
-- **Required deps (all present in `_build/port-26-bump-jars/`):**
-  - `curios` (`curios-neoforge-18.0.0-beta.2+26.4.jar`)
-  - `geckolib` (`geckolib-neoforge-26.4-5.6-alpha-1.jar`)
-  - `modonomicon` (`modonomicon-26.4-neoforge-2.28.0.jar`)
-- **Optional deps:** `theurgy`, `magic-particles-lib`, `jei`, `emi`
+- **Upstream**: https://github.com/klikli-dev/occultism
+- **License**: MIT (source), CC-BY-4.0 (assets/docs)
+- **Upstream Tag**: `release/v26.4-1.272.1`
+- **Target Version**: `26.4-neoforge-1.272.1`
+- **Required Dependencies**: `curios`, `geckolib`, `modonomicon` (bundles `codedefinedgui` 1.17.2 and `magicparticleslib` 1.11.2 via Jar-in-Jar)
+- **Optional Dependencies**: `theurgy`, `jei`, `emi`
+
+## Notes
+
+- Rebuilt from upstream tag `release/v26.4-1.272.1` with patched Jar-in-Jar `magicparticleslib-26.4-neoforge-1.11.2.jar` (see `../magic-particles-lib/`).
+- Audited `occultism` and embedded `codedefinedgui` + `magicparticleslib`: 0 references to `minecraft:core/rendertype_text`; `occultism`'s `OccultismRenderType` uses `core/position_color` + `BindGroupLayouts`.
+- Verified `scan_gl.py`: `0/0/0/0/0 GL11=0` on outer jar and all embedded JiJ jars (`codedefinedgui`, `magicparticleslib`); 7659/7659 outer entry parity; 0 `PipelineBuilder` / `ShaderCompileException` errors on Native Vulkan client (`NVIDIA GeForce GTX 1080 Ti`).

@@ -4,9 +4,9 @@
 - **Upstream repo:** `https://github.com/jaquadro/StorageDrawers`
 - **Branch / Commit:** `26.3` @ `3af5f8e`
 - **Outcome:** `BUILT` (MC 26.4 / NeoForge `26.4.0.32-beta` / Temurin JDK 25, Gradle `9.9.4`, ModDevGradle `2.0.150`)
-- **Artifact:** `StorageDrawers-neoforge-26.4.0.2.jar` (1,188,871 bytes) copied to `_build/port-26-jars/`
-- **Bytecode scan:** `385` classes, **`0` GL hits, `0` GLFW hits**
-- **Patch:** `changes.patch.txt` (37,988 bytes, UTF-8 no BOM, `NUL=False`, relative paths via `git diff --output=...`)
+- **Artifact:** `StorageDrawers-neoforge-26.4.0.2.jar` (1,189,565 bytes) copied to `_build/port-26-jars/`
+- **Bytecode scan:** `385` classes, **`0` GL hits, `0` GLFW hits** (`GL_SCAN=0/0/0/0/0 GL11=0`)
+- **Patch:** `changes.patch.txt` (39,622 bytes, UTF-8 no BOM, `NUL=False`, relative paths via `git diff --output=...`)
 - **Summary of changes:**
   1. Build scripts:
      - `buildSrc/src/main/kotlin/com/texelsaurus/Versions.kt`: bumped `mod` `26.3.0.2` -> `26.4.0.2`, `minecraft` `26.3` -> `26.4`, `minecraftRange` `[26.4.0,26.5.0)`, `neoForge` `26.3.0.69-beta` -> `26.4.0.32-beta`, `neoForgeVersionRange` `[26.4.0.32-beta,)`.
@@ -25,6 +25,6 @@
      - `BaseBlockEntity`: `getUpdateTag(HolderLookup.Provider)` -> `HolderGetter.Provider`.
      - `UpgradeData`: `Mth.clamp` -> `Math.clamp`.
   3. NeoForge 26.4 API fixes (`:neoforge`, 5 errors -> 0):
-     - `ClientModBusSubscriber.java`: migrated `RegisterMenuScreensEvent`, `EntityRenderersEvent.RegisterRenderers`, and `RegisterItemModelsEvent` into `RegisterEvent` targeting `ClientRegistries.MENU_SCREEN`, `ClientRegistries.BLOCK_ENTITY_RENDERER` (typed with `DrawersRenderState` / `FramingRenderState`), and `ClientRegistries.ITEM_MODEL_TYPE` (class is `@EventBusSubscriber(value = Dist.CLIENT)`).
+     - `ClientModBusSubscriber.java`: migrated `RegisterMenuScreensEvent`, `EntityRenderersEvent.RegisterRenderers`, and `RegisterItemModelsEvent` into `RegisterEvent` targeting `ClientRegistries.MENU_SCREEN`, `ClientRegistries.BLOCK_ENTITY_RENDERER` (typed with `DrawersRenderState` / `FramingRenderState`; uses per-registration anonymous `BlockEntityRendererProvider` instances inside `DRAWER_TYPES.forEach` to avoid MC 26.4 `MappedRegistry` duplicate-value crash), and `ClientRegistries.ITEM_MODEL_TYPE` (class is `@EventBusSubscriber(value = Dist.CLIENT)`).
      - `NeoforgeContainer.java`: implemented `IMenuProviderExtension` on `PlatformContainerFactory` and switched to `player.openMenu(provider)`.
 - **Note for server test:** Not yet runtime-tested on dedicated server; verify `ClientModBusSubscriber` (`Dist.CLIENT`) does not trigger `ClientRegistries` loading on dedicated server.

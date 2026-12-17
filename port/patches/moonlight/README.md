@@ -3,9 +3,61 @@
 - **Upstream repo:** `https://github.com/MehVahdJukaar/Moonlight` (`26.1.2`)
 - **MC / NeoForge target:** `26.4` / `26.4.0.32-beta` (`neoformVersion = "26.4-1"`, `neoForge.neoFormRuntime.version = 2.0.31`, JDK 25)
 - **Dependency resolved:** `net.mehvahdjukaar:codecui-{common,neoforge}:26.4-1.4.12` (published to `mavenLocal()`).
-- **GL scan (`common` + `neoforge`, `548` `.java`):** `0/0/0/0/0` (`opengl`/`opengles`/`glfw`/`GlStateManager`/`blaze3d/opengl`).
-- **Artifacts:** `:common:createMinecraftArtifacts` **UP-TO-DATE (GREEN)**, `:common:transformAccessWidener` **UP-TO-DATE (GREEN)**.
-- **Status:** **`:common` GREEN (`BUILD SUCCESSFUL`!) — `:common:compileJava` reduced `746 → 574 → 496 → 380 → 267 → 244 → 77 → 38 → 4 → 0` errors (`-746`, `-100%`!). `:common:jar` + `:common:publishToMavenLocal` `BUILD SUCCESSFUL` (`moonlight-26.1.2-4.4.3-common.jar`, `1,759,938` B copied to `_build/port-26-jars/`).**
+- **GL scan (`common` + `neoforge` jars, incl. nested `META-INF/jarjar/*.jar`):** `0/0/0/0/0` (`GL11=0`).
+- **Artifacts:** `:common:createMinecraftArtifacts` **UP-TO-DATE (GREEN)**, `:neoforge:createMinecraftArtifacts` **GREEN** (`transformSources` + AccessTransformers validated), `:common:transformAccessWidener` / `:neoforge:transformAccessWidener` **GREEN**.
+- **Status:** **`:common` + `:neoforge` GREEN (`BUILD SUCCESSFUL`!) — `:common:jar` + `:neoforge:jar` + `:common:publishToMavenLocal` + `:neoforge:publishToMavenLocal` (`net.mehvahdjukaar:moonlight-{common,neoforge}:26.1.2-4.4.3`) `BUILD SUCCESSFUL`. `moonlight-26.1.2-4.4.3-neoforge.jar` (`2,271,947` B) staged to `_build/port-26-jars/`.**
+
+## T1.3 Completed Fixes (`:neoforge` + buildscript, `187` total in patch)
+
+1. **Buildscript & Candlelight ASM 9.11 (`build.gradle.kts`):**
+   - Removed unused `com.possible-triangle.fabric` declaration (`settings.gradle.kts` includes only `common`, `neoforge`) so Gradle `9.4.1` configures cleanly without pulling `fabric-loom:1.18.4`.
+   - Forced `org.ow2.asm:asm*:9.11` in root `buildscript` classpath so `:common:candleLightTransform` (`candlelight:1.2.7`) handles Java 25 classfile major version `69`.
+2. **AccessWidener (`moonlight.accesswidener`):**
+   - Added `accessible method net/minecraft/world/entity/Entity unsetRemoved ()V` (vanilla MC 26.4) for `ForgeHelperImpl.reviveEntity`.
+   - Kept NeoForge-patched `MappedRegistry.unfreeze(boolean)` out of common AW and invoked it via `ObfuscationReflectionHelper.findMethod` in `SoftFluidInternalImpl`.
+3. **NeoForge Client Registration & Rendering (`ClientHelperImpl.java`, `MoonlightForgeClient.java`, `ClientHooksMixin.java`, `QuadEmitterImpl.java`):**
+   - Migrated removed NeoForge 26.1 client registration events (`RegisterParticleProvidersEvent`, `EntityRenderersEvent.RegisterRenderers`, `RegisterColorHandlersEvent.ItemTintSources`, `RegisterItemModelsEvent`, `RegisterConditionalItemModelPropertyEvent`, `RegisterSelectItemModelPropertyEvent`, `RegisterRangeSelectItemModelPropertyEvent`, `RegisterBlockStateModels`, `RegisterSpecialModelRendererEvent`, `RegisterMenuScreensEvent`) to `RegisterEvent` against `BuiltInClientRegistries` (`ClientRegistries.*`) and `NeoForgeClientRegistries.Keys.BLOCK_STATE_MODEL_TYPE`.
+   - Updated `EntityType.PLAYER` → `EntityTypes.PLAYER`; `RegisterFluidModelsEvent.register(fluid, model)` argument order; `Pack.ResourcesSupplier` → `openMetadata` / `openResources`; `RegisterRenderPipelinesEvent` → `registerStaticPipeline(..., RenderPassLayouts.COLOR_DEPTH, RenderPassLayouts.COLOR_ONLY)`; `RegisterPictureInPictureRenderersEvent` → `event::register`.
+   - `MoonlightForgeClient`: `IClientItemExtensions.renderFirstPersonOverlay` dropped `DeltaTracker` (uses `Minecraft.getInstance().getDeltaTracker()`).
+   - `ClientHooksMixin`: updated `@WrapOperation` target `GameRenderer.setSpectatedEntityPostEffect` and `clearSpectatedEntityPostEffect()`.
+   - `QuadEmitterImpl`: `MutableQuad.setShadeOverride(this.shade ? null : Direction.UP)`.
+4. **NeoForge Common Platform, Fluids, Configs, Loot (`PlatHelperImpl.java`, `ForgeHelperImpl.java`, `RegHelperImpl.java`, `SoftFluidImpl.java`, `SoftFluidInternalImpl.java`, `ForgeConfigHolder.java`, `NeoforgeConfigBridge.java`, `ModLootModifiers.java`):**
+   - `PlatHelperImpl`: migrated `getBurnTime` to `DataComponents.COOKING_FUEL` + `ResolvableInt.getFromItem`; `getIgniteOdds` / `getBurnOdds` / 5-arg `onCaughtFire`; `properties.spawns(...)` for `SpawnEggItem`; removed `setShouldReceiveVelocityUpdates`; wrapped `MenuProvider.writeClientSideData` in `openCustomMenu`.
+   - `ForgeHelperImpl`: `timer::accept` in `canLivingConvert`, `railBlock.getRailShape`, `entity.unsetRemoved()`, `RegistryManager.getBlockItemMap()`, `fluid.canExtinguish(level, pos)`.
+   - `RegHelperImpl`: `DeferredHolder.key()`, `RegistryBuilder` + `NewRegistryEvent` in `registerRegistry`, `NewDatapackRegistryEvent.worldRegistry`, and `event.getRegistries().get(...)` for `NestedLootTable.lootTableReference`.
+   - `SoftFluidImpl` & `SoftFluidInternalImpl`: `fluid.getLightEmission()` / `fluid.getDescription()`, unified MC 26.4 `FlowingFluid` (`flowingFluid.getSource().getType() != f`), `ObfuscationReflectionHelper` for `MappedRegistry.unfreeze`.
+   - `ForgeConfigHolder` & `NeoforgeConfigBridge`: `ModConfig.Type.COMMON`/`SERVER` → `LOCAL`/`SYNCED`, `I18n.exists` → `Language.getInstance().has`.
+   - `ModLootModifiers`: updated `LootModifier` constructors from `LootItemCondition[]` to `Optional<Holder<LootItemCondition>>`.
+5. **Restored Mixins (`ChunkMapMixin.java`, `MapInstanceMixin.java`):**
+   - `ChunkMapMixin.java`: restored `FakeServerLevel` hooks on `ChunkMap.<init>` (`RandomState.createForGenerator` -> `NoiseRouterData.none()` + `VerticalAnchor.Context.from(...)`, `ChunkGenerator.createState` -> `ChunkGeneratorStructureState.createForFlat(..., ChunkPos.ZERO, ...)`).
+   - `MapInstanceMixin.java`: restored `ClientConfigs.MAPS_MIPMAP` on `MapTextureManager$MapInstance` (`GpuDevice.createTexture` mipLevels, `SamplerCache.getRepeat(..., true)`, `MipmapGenerator.generateMipLevels` + `writeToGpuTexture(..., level, ...)`).
+6. **Commands Brigadier SerializableArgument Migration (`ConfigCommand.java`, `IUsedToRollTheDice.java`, `RandomTeleportCommand.java`, `RegistryCommand.java`):**
+   - Migrated all `5` raw Brigadier `*ArgumentType` usages (`StringArgumentType`, `IntegerArgumentType`, `DoubleArgumentType`) to MC 26.4 `net.minecraft.commands.arguments.{String,Integer,Double}Argument` (`0` `*ArgumentType` hits remaining in jar).
+7. **Live Boot Mixin & MC 26.4 Mixin Audit Fixes (`FireBlockMixin.java`, `PistonStructureResolverMixin.java`, `InventoryMixin.java`, `ThrownPotionMixin.java`, `MapDataMixin.java`, `ServerLevelMixin.java`, `MapRendererMixin.java`, `ChunkGeneratorMixin.java`, `JigsawReplacementProcessorMixin.java`, `ShearItemMixin.java`, `moonlight-common.mixins.json`):**
+   - `FireBlockMixin.java` (`ml$afterFireReplace`): updated `checkBurnOut` target from 3-arg `Level;setBlock(BlockPos, BlockState, int)` to MC 26.4's 2-arg `Level;setBlockAndUpdate(BlockPos, BlockState)`.
+   - `PistonStructureResolverMixin.java`: updated `moonlight$stickyOnAnyFace` (`@WrapOperation` on `isSticky`), `moonlight$stickAlongLine`, and `moonlight$stickSideways` to target MC 26.4 `PistonStructureResolver.canStickToEachOther(BlockState, BlockState)`.
+   - `InventoryMixin.java` (`ml$fireDropEvent`): updated `dropAll` target from `Player;drop` to NeoForge MC 26.4 `Player;createItemStackToDrop`.
+   - `ThrownPotionMixin.java` (`moonlight$extinguishILightables`): updated target method `dowseFire` → `douseFire` on `AbstractThrownPotion`.
+   - `MapDataMixin.java`: removed obsolete `ml$isExplorationMap` (`MapItemSavedData.isExplorationMap()` removed in MC 26.4).
+   - `moonlight-common.mixins.json`: removed unused `accessor.DispenserBlockAccessor` (`DispenserBlock.DISPENSER_REGISTRY` removed in MC 26.4).
+   - `ServerLevelMixin.java` (`ml$assignFakeChunkCache` in `<init>`): updated `@At(value = "NEW", target = "...ServerChunkCache;")` from 11 args to MC 26.4's 10 args (removed `Supplier<SavedDataStorage>`, passing `null` to `FakeServerLevel.createDummyChunkCache`).
+   - `MapRendererMixin.java`: updated `method = "render"` → `method = "submit"` for MC 26.4 `MapRenderer.submit`.
+   - `ChunkGeneratorMixin.java` (`ml$getSpecialSpawnsOverrides` on `getMobsAt`): updated first parameter from `Holder<Biome>` → `Level` (MC 26.4 `ChunkGenerator.getMobsAt(Level, StructureManager, MobCategory, BlockPos)`).
+   - `JigsawReplacementProcessorMixin.java` (`ml$processSpawnBoxes` on `processBlock`): updated `@ModifyReturnValue` parameter signature to MC 26.4 `StructureProcessor.processBlock(LevelReader, BlockPos targetPosition, BlockPos referencePos, BlockPos templateRelativePos, StructureBlockInfo processedBlockInfo, StructurePlaceSettings settings)`.
+   - `ShearItemMixin.java` (`ml$addShearableTag` on `createToolProperties`): replaced eager `BuiltInRegistries.BLOCK.getOrThrow(MoonlightTags.SHEARABLE_TAG)` (crashes `DataComponentInitializers.build` before tags bind) with `@Local(argsOnly = true) HolderGetter.Provider context` → `context.lookupOrThrow(Registries.BLOCK).getOrThrow(MoonlightTags.SHEARABLE_TAG)`.
+8. **Commands `SuggestionProviders.serverOnly` Migration (`ConfigCommand.java`, `RegistryCommand.java`):**
+   - Migrated both `.suggests(...)` calls (`ConfigCommand` mod list lambda and `RegistryCommand::suggestRegistries`) to MC 26.4 `SuggestionProviders.serverOnly((server, ctx, builder) -> ...)` (`ServerOnlyCustomSuggestion`), verified via `javap` (`0` raw `SuggestionProvider` lambdas in jar).
+9. **Static Client Mixin Audit Fixes (`LoomScreenMixin.java`, `IconRadioButtonMixin.java`, `ILoomPatternButton.java`, `ItemInHandRendererMixin.java`, `moonlight-common.mixins.json`):**
+   - `LoomScreenMixin.java`: updated `moonlight$skipVanillaBannerIcon` `blitSprite` target to `GuiPipeline`, `moonlight$cycleBannerSlotIcons` & `moonlight$customLoomPreview` to single-arg `extractBackground(GuiGraphicsExtractor)` (`graphics.partialTicks()`), and attached `(bannerStack, pattern)` via `@WrapOperation` on `new IconRadioButton(...)` in `LoomScreen.initPatterns`.
+   - `IconRadioButtonMixin.java` & `ILoomPatternButton.java`: wrapped `IconRadioButton$BannerPatternIcon.extractContents(GuiGraphicsExtractor, int, int)` to run `LoomItemRenderer.renderPatternIcon(...)` cleanly in MC 26.4.
+   - `ItemInHandRendererMixin.java`: migrated both injectors from `renderArmWithItem` → `FirstPersonHandsAndItemsRenderer.submitArmWithItem` (`ItemStackRenderState;submit` ordinal 1 and `GETFIELD AvatarRenderState;isUsingItem` ordinal 1), using `@Shadow @Final private Minecraft minecraft` and `@Local HumanoidArm`.
+10. **Live Vulkan Client `Minecraft.<init>` Fix (`ClientLanguagesMixin.java`):**
+   - MC `26.4` NeoForge `ClientLanguage.loadFrom` passes `componentMap` directly to `new ClientLanguage(Map.copyOf(translations), defaultRightToLeft, componentMap)` without a second `Map.copyOf(...)`. Migrated `moonlight$addDynamicEntries2` `@ModifyArg` from `Map.copyOf` (`ordinal = 1`) to `Lnet/minecraft/client/resources/language/ClientLanguage;<init>(Ljava/util/Map;ZLjava/util/Map;)V` (`index = 2`), preserving dynamic component language entries intact.
+11. **Live Vulkan Client Shader & SPIR-V Fixes (`MoonlightClient.java`, `additive_particle.fsh`, `text_alpha_color.fsh`):**
+   - `MoonlightClient.MLDynamicClientResources.regenerateDynamicAssets`: removed `#version 330` from dynamically generated `shaders/include/light.glsl` (MC 26.4 uses C-preprocessor `#include <minecraft:light.glsl>` after `#version 330`, which failed Vulkan `shaderc` with `'#version' : must occur first in shader`) and wrapped it in vanilla `#ifndef MINECRAFT_LIGHT_GLSL` / `#define MINECRAFT_LIGHT_GLSL` ... `#endif`, preserving `FIX_SHADE` (`Lighting` `std140` UBO + swapped power/ambient constants) intact.
+   - `assets/moonlight/shaders/core/additive_particle.fsh` & `text_alpha_color.fsh`: migrated `#moj_import` → `#include`, added `#extension GL_ARB_separate_shader_objects : require`, explicit `layout(location = ...)` matching MC 26.4 `core/particle.vsh` and `core/text.vsh` (`vertexColor` at `2`, `texCoord0` at `3`), `#include <minecraft:oit.glsl>` (`OIT_ALPHA_ONLY`/`OIT_ACCUMULATE`), and `layout(location = 0) out vec4 fragColor`.
+- **Patch:** `port/patches/moonlight/changes.patch.txt` (`420,166` B, `187` files, UTF-8 no-BOM, LF, `CR=0`, `NUL=0`, `git apply --check --reverse` clean).
+- **Next step:** Runtime boot verification in W31 staging (`T3.1`), unblocking `amendments` (`T2.1`) and `supplementaries` (`T2.2`).
 
 ## Wave 29 Completed Fixes (`162` modified files total)
 
@@ -14,7 +66,7 @@
    - `MipmappedDynamicTexture.java`: rewritten on `TextureHandle`/`AutoCloseable` with `GpuFormat.RGBA8_UNORM` and `NativeImage.writeToGpuTexture`.
    - `DynamicTextureRenderer.java`: migrated to `mc.gameRenderer.lighting()`, `featureRenderDispatcher()`, `SubmitNodeStorage` + `PreparedFrame` + `RenderPass` (`RenderPassLayouts.COLOR_DEPTH`).
    - `ModIconCache.java` & `RemoteImagesCache.java`: migrated to `ExternalTextureProvider(TextureResources.from2dImage(...))`.
-   - `MapInstanceMixin.java`: no-op placeholder (`DynamicTexture` removed in MC 26.4).
+   - `MapInstanceMixin.java`: ported to MC 26.4 `MapTextureManager$MapInstance` (`GpuDevice.createTexture` mipLevels, `SamplerCache.getRepeat(..., true)`, `MipmapGenerator.generateMipLevels` + per-level `writeToGpuTexture` for `ClientConfigs.MAPS_MIPMAP`).
 2. **GUI / Client / Rendering (`45+ → 0` errors):**
    - `AnimatedGuiItem.java` & `QuickPictureInPicture.java` & `ClientHelper.PictureInPictureEvent`: migrated to MC 26.4 `PictureInPictureRenderer` (no-arg ctor, `renderToTexture(..., SubmitNodeCollector)`, `GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA`).
    - `RenderUtil.java`, `FallingBlockRendererGeneric.java`, `GuiHelper.java`, `MoonlightClient.java`, `LOD.java`, `PostShadersHelper.java`, `DynamicRenderedBlockTile.java`, `MoonlightConfigScreen.java`, `GearButton.java`, `IconButton.java`, `BooleanToggleWidget.java`, `ChatBubbleWidget.java`, `SyntaxEditBox.java`, `MediaButton.java`, `ConfigGuiColors.java`, `TextUtil.java`, `VertexUtil.java`, `MapDecorationClientManager.java`, `DiscoverModsScreen.java`, `ModsTilesScreen.java`, `ConfigAvailability.java`, `ItemCarouselWidget.java`, `BakedQuadEmitter.java`, `QuadEmitter.java`, `SoftFluidColors.java`.
@@ -27,7 +79,7 @@
    - `RPUtils.java` (`HolderGetter.Provider`, `Recipe.CODEC` with `Holder`), `PalettedPermutationsHelper.java` (self-contained ARGB palette mapping), `MapHelper.java`, `MLJsonMapDecorationType.java`, `SoftFluid.java`, `SoftFluidTank.java`, `FoodProvider.java`, `ModLiquidBlock.java`, `ModStairBlock.java`, `WaterBlock.java`, `ILightable.java`, `BlockTypeRegistry.java`, `BlockSetInternal.java`, `LenientHolderSetCodec.java`, `CodecUtils.java`, `Utils.java`, `InvPlacer.java`.
    - `StaticPackResourcesSupplier.java`, `DynamicResourcesProvider.java`, `MergedDynamicClientResourcesProvider.java`, `CachePathPackResources.java`, `CacheZipPackResources.java`, `FilteredResManager.java`, `ResourceSink.java` (`LootTable.DIRECT_CODEC`, `ints.ConstantValue`).
    - `RegistryCommand.java`, `ConfigCommand.java`, `ChangeDimensionCommand.java`, `MapMarkerCommand.java`, `BlockStateStatsCommand.java`, `IUsedToRollTheDice.java`.
-   - `ChunkMapMixin.java` (no-op placeholder), `LoomMenuMixin.java` (`Items.BANNER.white()`), `MinecraftMixin.java` (`SwingAnimation.DEFAULT`), `ServerLevelMixin.java` (6-arg `Level` ctor), `ShearItemMixin.java`, `DispenserBlockAccessor.java`.
+   - `ChunkMapMixin.java` (restored for `FakeServerLevel` via `new RandomState(..., NoiseRouterData.none(), VerticalAnchor.Context.from(...))` and `ChunkGeneratorStructureState.createForFlat(..., ChunkPos.ZERO, ...)`), `LoomMenuMixin.java` (`Items.BANNER.white()`), `MinecraftMixin.java` (`SwingAnimation.DEFAULT`), `ServerLevelMixin.java` (6-arg `Level` ctor), `ShearItemMixin.java`, `DispenserBlockAccessor.java`.
 - **Patch:** `port/patches/moonlight/changes.patch.txt` (`335,002` B, `162` files, UTF-8 no-BOM, LF, `CR=0`, `NUL=0`).
 - **Next step:** `:neoforge:createMinecraftArtifacts` (update NeoForge access transformer entries for MC 26.4) + `:neoforge:compileJava` + `:neoforge:jar`.
 

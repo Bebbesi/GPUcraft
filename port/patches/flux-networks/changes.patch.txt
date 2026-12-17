@@ -3042,7 +3042,7 @@ index 61bb7a8..079fbc9 100644
  
      private static final float START = 2.0f / 16.0f;
      private static final float END = 14.0f / 16.0f;
-@@ -25,6 +30,13 @@ public class FluxStorageEntityRenderer implements BlockEntityRenderer<TileFluxSt
+@@ -25,6 +30,16 @@ public class FluxStorageEntityRenderer implements BlockEntityRenderer<TileFluxSt
      private static final float HEIGHT = 13.0f / 16.0f;
  
      private static final int ALPHA = 150;
@@ -3056,7 +3056,10 @@ index 61bb7a8..079fbc9 100644
  
      private FluxStorageEntityRenderer() {
      }
-@@ -35,13 +47,32 @@ public class FluxStorageEntityRenderer implements BlockEntityRenderer<TileFluxSt
++
++    public FluxStorageEntityRenderer(@Nonnull BlockEntityRendererProvider.Context context) {
++    }
+@@ -35,13 +50,32 @@ public class FluxStorageEntityRenderer implements BlockEntityRenderer<TileFluxSt
      }
  
      @Override
@@ -3094,7 +3097,7 @@ index 61bb7a8..079fbc9 100644
                         int overlay, long energy, long capacity) {
          if (energy <= 0 || capacity <= 0) {
              return;
-@@ -52,16 +83,18 @@ public class FluxStorageEntityRenderer implements BlockEntityRenderer<TileFluxSt
+@@ -52,16 +86,18 @@ public class FluxStorageEntityRenderer implements BlockEntityRenderer<TileFluxSt
          int g = color >> 8 & 0xFF;
          int b = color & 0xFF;
  
@@ -3118,7 +3121,7 @@ index 61bb7a8..079fbc9 100644
                      END, -END, r, g, b, overlay, 1);
          }
      }
-@@ -71,21 +104,21 @@ public class FluxStorageEntityRenderer implements BlockEntityRenderer<TileFluxSt
+@@ -71,21 +107,21 @@ public class FluxStorageEntityRenderer implements BlockEntityRenderer<TileFluxSt
                                     int r, int g, int b, int overlay, int normalY) {
          stack.pushPose();
          stack.translate(0.5, 0.5, 0.5);
@@ -5715,20 +5718,21 @@ index 874ccf2..562a3c4 100644
  import net.minecraft.client.gui.screens.MenuScreens;
  import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
  import net.minecraft.client.player.LocalPlayer;
-@@ -8,11 +10,8 @@ import net.neoforged.api.distmarker.OnlyIn;
+@@ -8,11 +10,9 @@ import net.neoforged.api.distmarker.OnlyIn;
  import net.neoforged.bus.api.SubscribeEvent;
  import net.neoforged.fml.common.EventBusSubscriber;
  import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 -import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 -import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 -import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
++import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
 +import net.neoforged.neoforge.registries.RegisterEvent;
  import sonar.fluxnetworks.FluxNetworks;
 -import sonar.fluxnetworks.client.FluxColorHandler;
  import sonar.fluxnetworks.client.gui.GuiFluxAdminHome;
  import sonar.fluxnetworks.client.gui.GuiFluxDeviceHome;
  import sonar.fluxnetworks.client.render.FluxStorageEntityRenderer;
-@@ -23,26 +22,36 @@ import sonar.fluxnetworks.client.mui.MUIIntegration;
+@@ -23,26 +23,44 @@ import sonar.fluxnetworks.client.mui.MUIIntegration;
  import javax.annotation.Nonnull;
  
  @OnlyIn(Dist.CLIENT)
@@ -5746,6 +5750,11 @@ index 874ccf2..562a3c4 100644
      }
  
      @SubscribeEvent
++    public static void registerClientPayloads(RegisterClientPayloadHandlersEvent event) {
++        event.register(Channel.Message.TYPE, Channel.Message::handle);
++    }
++
++    @SubscribeEvent
 -    public static void registerMenuScreens(RegisterMenuScreensEvent event) {
 -        if (FluxNetworks.isModernUILoaded()) {
 -            event.register(RegistryMenuTypes.FLUX_MENU.get(),
@@ -5766,16 +5775,19 @@ index 874ccf2..562a3c4 100644
 +        });
 +        event.register(ClientRegistries.BLOCK_ENTITY_RENDERER, helper -> {
 +            helper.register(RegistryBlockEntityTypes.BASIC_FLUX_STORAGE.getId(),
-+                    FluxStorageEntityRenderer.PROVIDER);
++                    (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider<sonar.fluxnetworks.common.device.TileFluxStorage, FluxStorageEntityRenderer.State>)
++                            ctx -> new FluxStorageEntityRenderer(ctx));
 +            helper.register(RegistryBlockEntityTypes.HERCULEAN_FLUX_STORAGE.getId(),
-+                    FluxStorageEntityRenderer.PROVIDER);
++                    (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider<sonar.fluxnetworks.common.device.TileFluxStorage, FluxStorageEntityRenderer.State>)
++                            ctx -> new FluxStorageEntityRenderer(ctx));
 +            helper.register(RegistryBlockEntityTypes.GARGANTUAN_FLUX_STORAGE.getId(),
-+                    FluxStorageEntityRenderer.PROVIDER);
++                    (net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider<sonar.fluxnetworks.common.device.TileFluxStorage, FluxStorageEntityRenderer.State>)
++                            ctx -> new FluxStorageEntityRenderer(ctx));
 +        });
      }
  
      @Nonnull
-@@ -57,35 +66,4 @@ public class ClientRegistration {
+@@ -57,35 +75,4 @@ public class ClientRegistration {
              return new GuiFluxAdminHome(menu, inventory.player);
          };
      }

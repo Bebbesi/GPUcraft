@@ -1,0 +1,963 @@
+diff --git a/build.gradle b/build.gradle
+index 79a5875..3f354aa 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,14 +1,11 @@
+-
+ plugins {
+     id 'java-library'
+     id 'eclipse'
+     id 'idea'
+     id 'maven-publish'
+-    id 'net.neoforged.gradle.userdev' version "${neogradle_version}"
+-    id 'io.github.0ffz.github-packages' version '[1,2)'
++    id 'net.neoforged.moddev' version "${moddevgradle_version}"
+ }
+ 
+-
+ tasks.named('wrapper', Wrapper).configure {
+     distributionType = Wrapper.DistributionType.BIN
+ }
+@@ -20,33 +17,19 @@ base {
+     archivesName = mod_id
+ }
+ 
+-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+-
+-minecraft.accessTransformers.file rootProject.file('src/main/resources/META-INF/accesstransformer.cfg')
++java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+ 
+-runs {
+-    configureEach {
+-        systemProperty 'forge.logging.markers', 'REGISTRIES'
+-        systemProperty  'forge.logging.console.level', 'info'
++neoForge {
++    version = project.neo_version
+ 
+-        modSource project.sourceSets.main
++    accessTransformers {
++        file('src/main/resources/META-INF/accesstransformer.cfg')
+     }
+ 
+-    client {
+-        systemProperty 'forge.enabledGameTestNamespaces', mod_id
+-    }
+-
+-    server {
+-        systemProperty 'forge.enabledGameTestNamespaces', mod_id
+-        programArgument '--nogui'
+-    }
+-
+-    gameTestServer {
+-        systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+-    }
+-
+-    data {
+-        programArguments.addAll '--mod', mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath(), '--existing', file('src/generated/resources/').getAbsolutePath(), '--existing-mod', 'nitrogen_internals', '--existing-mod', 'cumulus_menus'
++    mods {
++        "${mod_id}" {
++            sourceSet(sourceSets.main)
++        }
+     }
+ }
+ 
+@@ -55,42 +38,24 @@ sourceSets.main.resources {
+ }
+ 
+ repositories {
+-    maven githubPackage.invoke("The-Aether-Team/The-Aether")
+-    maven githubPackage.invoke("The-Aether-Team/Nitrogen")
+-    maven githubPackage.invoke("The-Aether-Team/Cumulus")
+-    maven { url = 'https://maven.minecraftforge.net/' }
+-    maven { url = "https://maven.blamejared.com" }
+-    maven { url = "https://maven.wispforest.io" }
+-    maven { url = "https://maven.wispforest.io/releases" }
+-    maven { url = "https://maven.shedaniel.me/" }
+-    maven { url 'https://maven.su5ed.dev/releases' }
+-    maven { url 'https://maven.fabricmc.net' }
+-
+-    flatDir {
+-        dir 'libs'
+-    }
+     mavenLocal()
+ }
+ 
+-
+ processResources {
+     exclude '.cache/'
+ }
+ 
++def localModsDir = findProperty("oalgocraftModsDir") ?: System.getenv("OALGO_MODS_DIR") ?: "${rootDir}/libs"
++
+ dependencies {
+-    implementation "net.neoforged:neoforge:${neo_version}"
+-    implementation ("com.github.glitchfiend:TerraBlender-neoforge:${project.terrablender_version}")
+-    implementation ("local:aether:${project.aether_version}")
+-    implementation ("com.aetherteam.nitrogen:nitrogen_internals:${project.nitrogen_version}")
+-    implementation ("com.aetherteam.cumulus:cumulus_menus:${project.cumulus_version}")
+-    implementation "io.wispforest:accessories-neoforge:${project.accessories_version}+${project.minecraft_version}"
+-
+-    compileOnly "me.shedaniel.cloth:cloth-config-neoforge:${cloth_config_version}"
+-    compileOnly "dev.architectury:architectury-neoforge:${architectury_version}"
++    implementation files("${localModsDir}/TerraBlender-neoforge-26.4-26.3.0.0.10.jar")
++    implementation "com.aetherteam.aether:aether:${project.aether_version}"
++    implementation "com.aetherteam.nitrogen:nitrogen_internals:${project.nitrogen_version}"
++    implementation "com.aetherteam.cumulus:cumulus_menus:${project.cumulus_version}"
++    implementation files("${localModsDir}/curios-neoforge-18.0.0-beta.2+26.4.jar")
+ }
+ 
+-
+-tasks.withType(ProcessResources).configureEach {
++var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+     var replaceProperties = [
+             mod_id                    : mod_id,
+             mod_name                  : mod_name,
+@@ -111,39 +76,46 @@ tasks.withType(ProcessResources).configureEach {
+             loader_version_range      : loader_version_range
+     ]
+     inputs.properties replaceProperties
++    expand replaceProperties
++    from "src/main/templates"
++    into "build/generated/sources/modMetadata"
++}
+ 
++tasks.named('processResources', ProcessResources).configure {
++    var replaceProperties = [
++            mod_id                    : mod_id,
++            mod_name                  : mod_name,
++            mod_version               : mod_version,
++            mod_license               : mod_license,
++            mod_url                   : mod_url,
++            mod_update                : mod_update,
++            mod_tracker               : mod_tracker,
++            mod_credits               : mod_credits,
++            mod_authors               : mod_authors,
++            mod_description           : mod_description,
++            minecraft_version         : minecraft_version,
++            minecraft_version_range   : minecraft_version_range,
++            neo_version               : neo_version,
++            neo_version_range         : neo_version_range,
++            terrablender_version_range: terrablender_version_range,
++            aether_version_range      : aether_version_range,
++            loader_version_range      : loader_version_range
++    ]
++    inputs.properties replaceProperties
+     filesMatching(['META-INF/neoforge.mods.toml']) {
+         expand replaceProperties
+     }
+ }
+ 
+ tasks.withType(JavaCompile).configureEach {
+-    options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
++    options.encoding = 'UTF-8'
+     options.compilerArgs << "-Xmaxerrs" << "9000"
+ }
+ 
+-tasks.register('sourceJar', Jar) {
+-    dependsOn 'classes'
+-    from sourceSets.main.allSource
+-    archiveClassifier = 'sources'
+-}
+-
+ publishing {
+     publications {
+         register('mavenJava', MavenPublication) {
+             from components.java
+         }
+     }
+-    repositories {
+-        maven {
+-            url "file://${project.projectDir}/repo"
+-        }
+-    }
+-}
+-
+-idea {
+-    module {
+-        downloadSources = true
+-        downloadJavadoc = true
+-    }
+ }
+diff --git a/gradle.properties b/gradle.properties
+index 695999c..a19352d 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -2,12 +2,9 @@ org.gradle.jvmargs=-Xmx3G
+ org.gradle.daemon=false
+ org.gradle.debug=false
+ 
+-neogradle.subsystems.parchment.minecraftVersion=1.21
+-neogradle.subsystems.parchment.mappingsVersion=2024.06.23
+-
+ # Mod
+ mod_id=aeroblender
+-mod_group=io.github.razordevs.aeroblender
++mod_group=com.github.razordevs
+ mod_version=1.0.0
+ mod_name=AeroBlender
+ mod_license=LGPL-3.0
+@@ -18,23 +15,20 @@ mod_credits=Credits goes to Glitchfiend Mods.
+ mod_description=AeroBlender is a library mod for adding biomes in a simple and compatible manner with Aether's biome/terrain system, using Terrablender.
+ mod_authors=razordevs
+ 
+-minecraft_version=1.21.1
+-minecraft_version_range=[1.21.1,1.21.2)
++minecraft_version=26.4
++minecraft_version_range=[26.4]
+ 
+-neogradle_version=7.0.165
++moddevgradle_version=2.0.150
+ 
+-neo_version=21.1.72
+-neo_version_range=[21.1.72,)
++neo_version=26.4.0.32-beta
++neo_version_range=[26.4.0.32-beta,)
+ 
+ loader_version_range=[4,)
+ 
+ # Dependencies
+-aether_version=1.21.1-1.5.0-neoforge
+-aether_version_range=1.21.1-1.5.0-neoforge,)
+-nitrogen_version=1.21.1-1.1.15-neoforge
+-cumulus_version=1.21.1-1.0.4-neoforge
+-accessories_version=1.1.0-beta.7
+-terrablender_version=1.21.1-4.1.0.3
+-terrablender_version_range=[1.21.1-4.1.0.0,)
+-cloth_config_version=15.0.140
+-architectury_version=13.0.6
+\ No newline at end of file
++aether_version=26.4-1.5.10-neoforge
++aether_version_range=[1.5.10,)
++nitrogen_version=26.4-1.3.5-neoforge
++cumulus_version=26.4-2.0.15-neoforge
++terrablender_version=26.4-26.3.0.0.10
++terrablender_version_range=[26.3.0.0.10,)
+diff --git a/src/main/java/io/github/razordevs/aeroblender/Aeroblender.java b/src/main/java/io/github/razordevs/aeroblender/Aeroblender.java
+index 7efe6fb..ac9ad48 100644
+--- a/src/main/java/io/github/razordevs/aeroblender/Aeroblender.java
++++ b/src/main/java/io/github/razordevs/aeroblender/Aeroblender.java
+@@ -2,26 +2,33 @@ package io.github.razordevs.aeroblender;
+ 
+ import com.google.common.collect.ImmutableMap;
+ import io.github.razordevs.aeroblender.mixin.SurfaceRuleManagerAccessor;
+-import net.minecraft.world.level.levelgen.SurfaceRules;
++import net.minecraft.world.level.levelgen.material.rule.MaterialRule;
+ import net.neoforged.fml.ModContainer;
+ import net.neoforged.fml.common.Mod;
+ import net.neoforged.fml.config.ModConfig;
+-import terrablender.api.SurfaceRuleManager;
++import terrablender.api.MaterialRuleManager;
+ import terrablender.worldgen.surface.NamespacedSurfaceRuleSource;
+ 
++import java.util.Map;
++
+ @Mod(Aeroblender.MODID)
+ public class Aeroblender {
+     public static final String MODID = "aeroblender";
+ 
+     public Aeroblender(ModContainer modContainer) {
+-        modContainer.registerConfig(ModConfig.Type.COMMON, AeroBlenderConfig.COMMON_SPEC);
++        modContainer.registerConfig(ModConfig.Type.STARTUP, AeroBlenderConfig.COMMON_SPEC);
+     }
+ 
+-    public static SurfaceRules.RuleSource getAetherNamespacedRules(SurfaceRuleManager.RuleCategory category, SurfaceRules.RuleSource fallback) {
+-        ImmutableMap.Builder<String, SurfaceRules.RuleSource> builder = ImmutableMap.builder();
+-        builder.put("aether", SurfaceRuleManager.getDefaultSurfaceRules(category));
+-        builder.putAll(SurfaceRuleManagerAccessor.getSurfaceRules().get(category));
+-        System.out.println(builder);
++    public static MaterialRule getAetherNamespacedRules(MaterialRuleManager.RuleCategory category, MaterialRule fallback) {
++        ImmutableMap.Builder<String, MaterialRule> builder = ImmutableMap.builder();
++        MaterialRule defaultRule = MaterialRuleManager.getDefaultRules(category);
++        if (defaultRule != null) {
++            builder.put("aether", defaultRule);
++        }
++        Map<String, MaterialRule> categoryRules = SurfaceRuleManagerAccessor.getRuntimeMaterialRules().get(category);
++        if (categoryRules != null) {
++            builder.putAll(categoryRules);
++        }
+         return new NamespacedSurfaceRuleSource(fallback, builder.build());
+     }
+ }
+diff --git a/src/main/java/io/github/razordevs/aeroblender/DimensionTypeTags.java b/src/main/java/io/github/razordevs/aeroblender/DimensionTypeTags.java
+index 4a02e53..8e7f751 100644
+--- a/src/main/java/io/github/razordevs/aeroblender/DimensionTypeTags.java
++++ b/src/main/java/io/github/razordevs/aeroblender/DimensionTypeTags.java
+@@ -1,7 +1,7 @@
+ package io.github.razordevs.aeroblender;
+ 
+ import net.minecraft.core.registries.Registries;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.tags.TagKey;
+ import net.minecraft.world.level.dimension.DimensionType;
+ import terrablender.core.TerraBlender;
+@@ -10,6 +10,6 @@ public class DimensionTypeTags {
+     public static final TagKey<DimensionType> AETHER_REGIONS = create("aether_regions");
+ 
+     private static TagKey<DimensionType> create(String id) {
+-        return TagKey.create(Registries.DIMENSION_TYPE, ResourceLocation.fromNamespaceAndPath(TerraBlender.MOD_ID, id));
++        return TagKey.create(Registries.DIMENSION_TYPE, Identifier.fromNamespaceAndPath(TerraBlender.MOD_ID, id));
+     }
+ }
+diff --git a/src/main/java/io/github/razordevs/aeroblender/aether/AetherRuleCategory.java b/src/main/java/io/github/razordevs/aeroblender/aether/AetherRuleCategory.java
+index 4789673..d7e125c 100644
+--- a/src/main/java/io/github/razordevs/aeroblender/aether/AetherRuleCategory.java
++++ b/src/main/java/io/github/razordevs/aeroblender/aether/AetherRuleCategory.java
+@@ -1,11 +1,11 @@
+ package io.github.razordevs.aeroblender.aether;
+ 
+-import terrablender.api.SurfaceRuleManager;
++import terrablender.api.MaterialRuleManager;
+ 
+ //based on https://gist.github.com/LlamaLad7/0b553d5ae04e4eb44d3a1e8558be9151
+ public class AetherRuleCategory {
+     static {
+-        SurfaceRuleManager.RuleCategory.values(); // Ensure class is loaded before the variant is accessed
++        MaterialRuleManager.RuleCategory.values(); // Ensure class is loaded before the variant is accessed
+     }
+-    public static SurfaceRuleManager.RuleCategory THE_AETHER;
+-}
+\ No newline at end of file
++    public static MaterialRuleManager.RuleCategory THE_AETHER;
++}
+diff --git a/src/main/java/io/github/razordevs/aeroblender/aether/AetherSurfaceRuleData.java b/src/main/java/io/github/razordevs/aeroblender/aether/AetherSurfaceRuleData.java
+index 6e9a010..fc6e8d7 100644
+--- a/src/main/java/io/github/razordevs/aeroblender/aether/AetherSurfaceRuleData.java
++++ b/src/main/java/io/github/razordevs/aeroblender/aether/AetherSurfaceRuleData.java
+@@ -3,18 +3,23 @@ package io.github.razordevs.aeroblender.aether;
+ import com.aetherteam.aether.block.AetherBlockStateProperties;
+ import com.aetherteam.aether.block.AetherBlocks;
+ import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.levelgen.SurfaceRules;
++import net.minecraft.world.level.levelgen.material.MaterialRules;
++import net.minecraft.world.level.levelgen.material.rule.MaterialRule;
++import net.minecraft.world.level.levelgen.placement.CaveSurface;
+ 
+ public class AetherSurfaceRuleData {
+-    private static final SurfaceRules.RuleSource AETHER_GRASS_BLOCK = makeStateRule(AetherBlocks.AETHER_GRASS_BLOCK.get());
+-    private static final SurfaceRules.RuleSource AETHER_DIRT = makeStateRule(AetherBlocks.AETHER_DIRT.get());
++    private static final MaterialRule AETHER_GRASS_BLOCK = makeStateRule(AetherBlocks.AETHER_GRASS_BLOCK.get());
++    private static final MaterialRule AETHER_DIRT = makeStateRule(AetherBlocks.AETHER_DIRT.get());
+ 
+-    private static SurfaceRules.RuleSource makeStateRule(Block block) {
+-        return SurfaceRules.state(block.defaultBlockState().setValue(AetherBlockStateProperties.DOUBLE_DROPS, true));
++    private static MaterialRule makeStateRule(Block block) {
++        return MaterialRules.state(block.defaultBlockState().setValue(AetherBlockStateProperties.DOUBLE_DROPS, true));
+     }
+ 
+-    public static SurfaceRules.RuleSource aether() {
+-         SurfaceRules.RuleSource surface = SurfaceRules.sequence(SurfaceRules.ifTrue(SurfaceRules.waterBlockCheck(-1, 0), AETHER_GRASS_BLOCK), AETHER_DIRT);
+-         return SurfaceRules.sequence(SurfaceRules.ifTrue(SurfaceRules.ON_FLOOR, surface), SurfaceRules.ifTrue(SurfaceRules.UNDER_FLOOR, AETHER_DIRT));
++    public static MaterialRule aether() {
++        MaterialRule surface = MaterialRules.sequence(MaterialRules.ifTrue(MaterialRules.waterBlockCheck(-1, 0), AETHER_GRASS_BLOCK), AETHER_DIRT);
++        return MaterialRules.sequence(
++                MaterialRules.ifTrue(MaterialRules.stoneDepthCheck(0, false, CaveSurface.FLOOR), surface),
++                MaterialRules.ifTrue(MaterialRules.stoneDepthCheck(0, true, CaveSurface.FLOOR), AETHER_DIRT)
++        );
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/java/io/github/razordevs/aeroblender/aether/DefaultAetherRegion.java b/src/main/java/io/github/razordevs/aeroblender/aether/DefaultAetherRegion.java
+index 1516e28..94f208a 100644
+--- a/src/main/java/io/github/razordevs/aeroblender/aether/DefaultAetherRegion.java
++++ b/src/main/java/io/github/razordevs/aeroblender/aether/DefaultAetherRegion.java
+@@ -5,7 +5,7 @@ import com.aetherteam.aether.data.resources.registries.AetherBiomes;
+ import com.mojang.datafixers.util.Pair;
+ import net.minecraft.core.Registry;
+ import net.minecraft.resources.ResourceKey;
+-import net.minecraft.resources.ResourceLocation;
++import net.minecraft.resources.Identifier;
+ import net.minecraft.world.level.biome.Biome;
+ import net.minecraft.world.level.biome.Climate;
+ import terrablender.api.Region;
+@@ -14,7 +14,7 @@ import java.util.function.Consumer;
+ 
+ public class DefaultAetherRegion extends Region
+ {
+-    public static final ResourceLocation LOCATION = ResourceLocation.fromNamespaceAndPath(Aether.MODID,"the_aether");
++    public static final Identifier LOCATION = Identifier.fromNamespaceAndPath(Aether.MODID,"the_aether");
+ 
+     public DefaultAetherRegion(int weight)
+     {
+diff --git a/src/main/java/io/github/razordevs/aeroblender/mixin/LevelUtilsMixin.java b/src/main/java/io/github/razordevs/aeroblender/mixin/LevelUtilsMixin.java
+index 9c8c89e..1fc286b 100644
+--- a/src/main/java/io/github/razordevs/aeroblender/mixin/LevelUtilsMixin.java
++++ b/src/main/java/io/github/razordevs/aeroblender/mixin/LevelUtilsMixin.java
+@@ -21,9 +21,9 @@ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
++import terrablender.api.MaterialRuleManager;
+ import terrablender.api.RegionType;
+ import terrablender.api.Regions;
+-import terrablender.api.SurfaceRuleManager;
+ import terrablender.core.TerraBlender;
+ import terrablender.util.LevelUtils;
+ import terrablender.worldgen.IExtendedBiomeSource;
+@@ -52,33 +52,35 @@ public class LevelUtilsMixin {
+ 
+     @Inject(at = @At(value = "HEAD"), method = "initializeBiomes(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/core/Holder;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/world/level/chunk/ChunkGenerator;J)V", remap = false, cancellable = true)
+     private static void initializeAetherBiomes(RegistryAccess registryAccess, Holder<DimensionType> dimensionType, ResourceKey<LevelStem> levelResourceKey, ChunkGenerator chunkGenerator, long seed, CallbackInfo ci) {
+-        {
+-            RegionType regionType = getRegionTypeForDimension(dimensionType);
+-            if (regionType == AetherRegionType.THE_AETHER) {
+-                if (shouldApplyToBiomeSource(chunkGenerator.getBiomeSource())) {
+-                    NoiseBasedChunkGenerator noiseBasedChunkGenerator = (NoiseBasedChunkGenerator) chunkGenerator;
++        RegionType regionType = getRegionTypeForDimension(dimensionType);
++        if (regionType == AetherRegionType.THE_AETHER) {
++            if (shouldApplyToBiomeSource(chunkGenerator.getBiomeSource())) {
++                NoiseBasedChunkGenerator noiseBasedChunkGenerator = (NoiseBasedChunkGenerator) chunkGenerator;
+ 
+-                    NoiseGeneratorSettings generatorSettings = noiseBasedChunkGenerator.generatorSettings().value();
++                NoiseGeneratorSettings generatorSettings = noiseBasedChunkGenerator.generatorSettings().value();
+ 
+-                    MultiNoiseBiomeSource biomeSource = (MultiNoiseBiomeSource) chunkGenerator.getBiomeSource();
+-                    IExtendedBiomeSource biomeSourceEx = (IExtendedBiomeSource) biomeSource;
+-                    SurfaceRuleManager.RuleCategory ruleCategory = AetherRuleCategory.THE_AETHER;
+-                    ((IExtendedNoiseGeneratorSettings) (Object) generatorSettings).setRuleCategory(ruleCategory);
++                MultiNoiseBiomeSource biomeSource = (MultiNoiseBiomeSource) chunkGenerator.getBiomeSource();
++                IExtendedBiomeSource biomeSourceEx = (IExtendedBiomeSource) biomeSource;
++                MaterialRuleManager.RuleCategory ruleCategory = AetherRuleCategory.THE_AETHER;
++                ((IExtendedNoiseGeneratorSettings) (Object) generatorSettings).setRuleCategory(ruleCategory);
+ 
+-                    Climate.ParameterList parameters = biomeSource.parameters();
+-                    IExtendedParameterList parametersEx = (IExtendedParameterList) parameters;
++                Climate.ParameterList parameters = biomeSource.parameters();
++                IExtendedParameterList parametersEx = (IExtendedParameterList) parameters;
+ 
+-                    parametersEx.initializeForTerraBlender(registryAccess, regionType, seed);
++                parametersEx.initializeForTerraBlender(registryAccess, regionType, seed);
+ 
+-                    Registry<Biome> biomeRegistry = registryAccess.registryOrThrow(Registries.BIOME);
+-                    ImmutableList.Builder<Holder<Biome>> builder = ImmutableList.builder();
+-                    Regions.get(regionType).forEach(region -> region.addBiomes(biomeRegistry, pair -> builder.add(biomeRegistry.getHolderOrThrow(pair.getSecond()))));
+-                    biomeSourceEx.appendDeferredBiomesList(builder.build());
++                Registry<Biome> biomeRegistry = registryAccess.lookupOrThrow(Registries.BIOME);
++                ImmutableList.Builder<Holder<Biome>> builder = ImmutableList.builder();
++                Regions.get(regionType).forEach(region -> region.addBiomes(biomeRegistry, pair -> {
++                    if (biomeRegistry.containsKey(pair.getSecond())) {
++                        builder.add(biomeRegistry.getOrThrow(pair.getSecond()));
++                    }
++                }));
++                biomeSourceEx.appendDeferredBiomesList(builder.build());
+ 
+-                    TerraBlender.LOGGER.info(String.format("Initialized TerraBlender biomes for level stem %s", levelResourceKey.location()));
+-                    ci.cancel();
+-                }
++                TerraBlender.LOGGER.info(String.format("Initialized TerraBlender biomes for level stem %s", levelResourceKey.identifier()));
++                ci.cancel();
+             }
+         }
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/java/io/github/razordevs/aeroblender/mixin/NoiseGeneratorSettingsMixin.java b/src/main/java/io/github/razordevs/aeroblender/mixin/NoiseGeneratorSettingsMixin.java
+index a1cf611..414d8e3 100644
+--- a/src/main/java/io/github/razordevs/aeroblender/mixin/NoiseGeneratorSettingsMixin.java
++++ b/src/main/java/io/github/razordevs/aeroblender/mixin/NoiseGeneratorSettingsMixin.java
+@@ -1,9 +1,10 @@
+ package io.github.razordevs.aeroblender.mixin;
+ 
+-
++import io.github.razordevs.aeroblender.Aeroblender;
+ import io.github.razordevs.aeroblender.aether.AetherRuleCategory;
++import net.minecraft.core.Holder;
+ import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+-import net.minecraft.world.level.levelgen.SurfaceRules;
++import net.minecraft.world.level.levelgen.material.rule.MaterialRule;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Shadow;
+@@ -11,8 +12,7 @@ import org.spongepowered.asm.mixin.Unique;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+-import io.github.razordevs.aeroblender.Aeroblender;
+-import terrablender.api.SurfaceRuleManager;
++import terrablender.api.MaterialRuleManager;
+ import terrablender.worldgen.IExtendedNoiseGeneratorSettings;
+ 
+ @Mixin(value = NoiseGeneratorSettings.class, priority = 900)
+@@ -20,25 +20,29 @@ public class NoiseGeneratorSettingsMixin implements IExtendedNoiseGeneratorSetti
+ 
+     @Final
+     @Shadow
+-    private SurfaceRules.RuleSource surfaceRule;
++    private Holder<MaterialRule> materialRule;
+ 
+     @Unique
+-    private SurfaceRuleManager.RuleCategory aeroBlender$ruleCategory = null;
++    private MaterialRuleManager.RuleCategory aeroBlender$ruleCategory = null;
+ 
+     @Unique
+-    private SurfaceRules.RuleSource aeroBlender$namespacedSurfaceRuleSource = null;
++    private Holder<MaterialRule> aeroBlender$namespacedSurfaceRuleSource = null;
+ 
+-    @Inject(method = "surfaceRule", at = @At("HEAD"), cancellable = true)
+-    private void surfaceRule(CallbackInfoReturnable<SurfaceRules.RuleSource> cir) {
++    @Inject(method = "materialRule", at = @At("HEAD"), cancellable = true)
++    private void materialRule(CallbackInfoReturnable<Holder<MaterialRule>> cir) {
+         if (this.aeroBlender$ruleCategory == AetherRuleCategory.THE_AETHER) {
+-            if (this.aeroBlender$namespacedSurfaceRuleSource == null)
+-                this.aeroBlender$namespacedSurfaceRuleSource = Aeroblender.getAetherNamespacedRules(AetherRuleCategory.THE_AETHER, this.surfaceRule);
++            if (this.aeroBlender$namespacedSurfaceRuleSource == null) {
++                this.aeroBlender$namespacedSurfaceRuleSource = Holder.direct(
++                        Aeroblender.getAetherNamespacedRules(AetherRuleCategory.THE_AETHER, new MaterialRule.HolderHolder(this.materialRule))
++                );
++            }
+             cir.setReturnValue(this.aeroBlender$namespacedSurfaceRuleSource);
+         }
+     }
+ 
+     @Override
+-    public void setRuleCategory(SurfaceRuleManager.RuleCategory ruleCategory) {
++    public void setRuleCategory(MaterialRuleManager.RuleCategory ruleCategory) {
+         this.aeroBlender$ruleCategory = ruleCategory;
++        this.aeroBlender$namespacedSurfaceRuleSource = null;
+     }
+ }
+diff --git a/src/main/java/io/github/razordevs/aeroblender/mixin/RegionTypeMixin.java b/src/main/java/io/github/razordevs/aeroblender/mixin/RegionTypeMixin.java
+index 0505e7f..d5d6460 100644
+--- a/src/main/java/io/github/razordevs/aeroblender/mixin/RegionTypeMixin.java
++++ b/src/main/java/io/github/razordevs/aeroblender/mixin/RegionTypeMixin.java
+@@ -25,14 +25,14 @@ abstract class RegionTypeMixin {
+ 
+     @SuppressWarnings("InvokerTarget")
+     @Invoker("<init>")
+-    private static RegionType newVariant(String internalName, int internalId) {
++    private static RegionType newVariant(String internalName, int internalId, String serializedName) {
+         throw new AssertionError();
+     }
+ 
+     @Inject(method = "<clinit>", at = @At(value = "FIELD", opcode = Opcodes.PUTSTATIC, target = "Lterrablender/api/RegionType;$VALUES:[Lterrablender/api/RegionType;", shift = At.Shift.AFTER))
+     private static void addCustomVariant(CallbackInfo ci) {
+         var variants = new ArrayList<>(Arrays.asList(RegionType.values()));
+-        var aether = newVariant("THE_AETHER", variants.getLast().ordinal() + 1);
++        var aether = newVariant("THE_AETHER", variants.getLast().ordinal() + 1, "the_aether");
+         AetherRegionType.THE_AETHER = aether;
+         variants.add(aether);
+         $VALUES = variants.toArray(new RegionType[0]);
+diff --git a/src/main/java/io/github/razordevs/aeroblender/mixin/RuleCategoryMixin.java b/src/main/java/io/github/razordevs/aeroblender/mixin/RuleCategoryMixin.java
+index d8e5b81..6c9d2af 100644
+--- a/src/main/java/io/github/razordevs/aeroblender/mixin/RuleCategoryMixin.java
++++ b/src/main/java/io/github/razordevs/aeroblender/mixin/RuleCategoryMixin.java
+@@ -10,32 +10,32 @@ import org.spongepowered.asm.mixin.gen.Invoker;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+-import terrablender.api.SurfaceRuleManager;
++import terrablender.api.MaterialRuleManager;
+ 
+ import java.util.ArrayList;
+ import java.util.Arrays;
+ 
+ //Based on https://gist.github.com/LlamaLad7/0b553d5ae04e4eb44d3a1e8558be9151
+-@Mixin(value = SurfaceRuleManager.RuleCategory.class, remap = false)
++@Mixin(value = MaterialRuleManager.RuleCategory.class, remap = false)
+ abstract class RuleCategoryMixin {
+ 
+     @Shadow
+     @Final
+     @Mutable
+-    private static SurfaceRuleManager.RuleCategory[] $VALUES;
++    private static MaterialRuleManager.RuleCategory[] $VALUES;
+ 
+     @SuppressWarnings("InvokerTarget")
+     @Invoker("<init>")
+-    private static SurfaceRuleManager.RuleCategory newVariant(String internalName, int internalId) {
++    private static MaterialRuleManager.RuleCategory newVariant(String internalName, int internalId) {
+         throw new AssertionError();
+     }
+ 
+-    @Inject(method = "<clinit>", at = @At(value = "FIELD", opcode = Opcodes.PUTSTATIC, target = "Lterrablender/api/SurfaceRuleManager$RuleCategory;$VALUES:[Lterrablender/api/SurfaceRuleManager$RuleCategory;", shift = At.Shift.AFTER))
++    @Inject(method = "<clinit>", at = @At(value = "FIELD", opcode = Opcodes.PUTSTATIC, target = "Lterrablender/api/MaterialRuleManager$RuleCategory;$VALUES:[Lterrablender/api/MaterialRuleManager$RuleCategory;", shift = At.Shift.AFTER))
+     private static void addCustomVariant(CallbackInfo ci) {
+         var variants = new ArrayList<>(Arrays.asList($VALUES));
+         var aether = newVariant("THE_AETHER", variants.getLast().ordinal() + 1);
+         AetherRuleCategory.THE_AETHER = aether;
+         variants.add(aether);
+-        $VALUES = variants.toArray(new SurfaceRuleManager.RuleCategory[0]);
++        $VALUES = variants.toArray(new MaterialRuleManager.RuleCategory[0]);
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/java/io/github/razordevs/aeroblender/mixin/SurfaceRuleManagerAccessor.java b/src/main/java/io/github/razordevs/aeroblender/mixin/SurfaceRuleManagerAccessor.java
+index a4ced9b..27d6b12 100644
+--- a/src/main/java/io/github/razordevs/aeroblender/mixin/SurfaceRuleManagerAccessor.java
++++ b/src/main/java/io/github/razordevs/aeroblender/mixin/SurfaceRuleManagerAccessor.java
+@@ -1,17 +1,18 @@
+ package io.github.razordevs.aeroblender.mixin;
+ 
+-import net.minecraft.world.level.levelgen.SurfaceRules;
++import net.minecraft.world.level.levelgen.material.rule.MaterialRule;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.gen.Accessor;
+-import terrablender.api.SurfaceRuleManager;
++import terrablender.api.MaterialRuleManager;
++import terrablender.worldgen.surface.MaterialRuleResolver;
+ 
+ import java.util.Map;
+ 
+-@Mixin(value = SurfaceRuleManager.class, remap = false)
++@Mixin(value = MaterialRuleResolver.class, remap = false)
+ public interface SurfaceRuleManagerAccessor {
+ 
+-    @Accessor
+-    static Map<SurfaceRuleManager.RuleCategory, Map<String, SurfaceRules.RuleSource>> getSurfaceRules() {
++    @Accessor("runtimeMaterialRules")
++    static Map<MaterialRuleManager.RuleCategory, Map<String, MaterialRule>> getRuntimeMaterialRules() {
+         throw new UnsupportedOperationException();
+     }
+ }
+diff --git a/src/main/java/io/github/razordevs/aeroblender/mixin/SurfaceRuleManagerMixin.java b/src/main/java/io/github/razordevs/aeroblender/mixin/SurfaceRuleManagerMixin.java
+index 813b624..b141dc4 100644
+--- a/src/main/java/io/github/razordevs/aeroblender/mixin/SurfaceRuleManagerMixin.java
++++ b/src/main/java/io/github/razordevs/aeroblender/mixin/SurfaceRuleManagerMixin.java
+@@ -1,27 +1,28 @@
+ package io.github.razordevs.aeroblender.mixin;
+ 
++import io.github.razordevs.aeroblender.aether.AetherRuleCategory;
+ import io.github.razordevs.aeroblender.aether.AetherSurfaceRuleData;
+-import net.minecraft.world.level.levelgen.SurfaceRules;
++import net.minecraft.world.level.levelgen.material.rule.MaterialRule;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Shadow;
+ import org.spongepowered.asm.mixin.injection.At;
+ import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+-import io.github.razordevs.aeroblender.aether.AetherRuleCategory;
+-import terrablender.api.SurfaceRuleManager;
++import terrablender.api.MaterialRuleManager;
++import terrablender.worldgen.surface.MaterialRuleResolver;
+ 
+ import java.util.Map;
+ 
+-@Mixin(value = SurfaceRuleManager.class, remap = false)
++@Mixin(value = MaterialRuleResolver.class, remap = false)
+ public class SurfaceRuleManagerMixin {
+ 
+     @Shadow
+-    private static Map<SurfaceRuleManager.RuleCategory, SurfaceRules.RuleSource> defaultSurfaceRules;
++    private static Map<MaterialRuleManager.RuleCategory, MaterialRule> defaultMaterialRules;
+ 
+-    @Inject(method = "getDefaultSurfaceRules", at = @At("HEAD"), cancellable = true)
+-    private static void getDefaultSurfaceRules(SurfaceRuleManager.RuleCategory category, CallbackInfoReturnable<SurfaceRules.RuleSource> cir) {
+-        if (defaultSurfaceRules.containsKey(category)) {
+-            cir.setReturnValue(defaultSurfaceRules.get(category));
++    @Inject(method = "getDefaultRules(Lterrablender/api/MaterialRuleManager$RuleCategory;)Lnet/minecraft/world/level/levelgen/material/rule/MaterialRule;", at = @At("HEAD"), cancellable = true)
++    private static void getDefaultRules(MaterialRuleManager.RuleCategory category, CallbackInfoReturnable<MaterialRule> cir) {
++        if (defaultMaterialRules.containsKey(category)) {
++            cir.setReturnValue(defaultMaterialRules.get(category));
+         } else if (category == AetherRuleCategory.THE_AETHER) {
+             cir.setReturnValue(AetherSurfaceRuleData.aether());
+         }
+diff --git a/src/main/resources/META-INF/neoforge.mods.toml b/src/main/resources/META-INF/neoforge.mods.toml
+index 1c27723..7497d62 100644
+--- a/src/main/resources/META-INF/neoforge.mods.toml
++++ b/src/main/resources/META-INF/neoforge.mods.toml
+@@ -40,4 +40,7 @@ ordering = "NONE"
+ side = "BOTH"
+ 
+ [[mixins]]
+-config = "${mod_id}.mixins.json"
+\ No newline at end of file
++config = "${mod_id}.mixins.json"
++
++[[accessTransformers]]
++file = "META-INF/accesstransformer.cfg"
+\ No newline at end of file
+diff --git a/src/main/resources/aeroblender.mixins.json b/src/main/resources/aeroblender.mixins.json
+index 229726d..d4ea6df 100644
+--- a/src/main/resources/aeroblender.mixins.json
++++ b/src/main/resources/aeroblender.mixins.json
+@@ -2,8 +2,7 @@
+   "required": true,
+   "package": "io.github.razordevs.aeroblender.mixin",
+   "minVersion": "0.8",
+-  "compatibilityLevel": "JAVA_17",
+-  "refmap": "aeroblender.refmap.json",
++  "compatibilityLevel": "JAVA_25",
+   "mixins": [
+     "LayeredNoiseUtilMixin",
+     "LevelUtilsMixin",
+diff --git a/src/main/resources/data/aeroblender/worldgen/density_function/depth.json b/src/main/resources/data/aeroblender/worldgen/density_function/depth.json
+index 8460e3d..e095571 100644
+--- a/src/main/resources/data/aeroblender/worldgen/density_function/depth.json
++++ b/src/main/resources/data/aeroblender/worldgen/density_function/depth.json
+@@ -1,7 +1,8 @@
+ {
+-  "type": "minecraft:y_clamped_gradient",
++  "type": "minecraft:gradient",
++  "axis": "y",
++  "from_coordinate": 0,
+   "from_value": 1.5,
+-  "from_y": 0,
+-  "to_value": -1.5,
+-  "to_y": 255
+-}
+\ No newline at end of file
++  "to_coordinate": 255,
++  "to_value": -1.5
++}
+diff --git a/src/main/resources/data/aeroblender/worldgen/noise/temperature.json b/src/main/resources/data/aeroblender/worldgen/noise/temperature.json
+index ff3e28e..d994a3d 100644
+--- a/src/main/resources/data/aeroblender/worldgen/noise/temperature.json
++++ b/src/main/resources/data/aeroblender/worldgen/noise/temperature.json
+@@ -1,5 +1,5 @@
+ {
+-  "amplitudes": [
++  "amplitude_modifiers": [
+     1.5,
+     0.0,
+     1.0,
+@@ -7,5 +7,8 @@
+     0.0,
+     0.0
+   ],
+-  "firstOctave": -9
+-}
+\ No newline at end of file
++  "base_amplitude": 1.0,
++  "base_octave": -9,
++  "normalize": "legacy",
++  "octave_count": 6
++}
+diff --git a/src/main/resources/data/aether/worldgen/noise_settings/skylands.json b/src/main/resources/data/aether/worldgen/noise_settings/skylands.json
+index 63e5a3e..a8f8ef3 100644
+--- a/src/main/resources/data/aether/worldgen/noise_settings/skylands.json
++++ b/src/main/resources/data/aether/worldgen/noise_settings/skylands.json
+@@ -1,14 +1,7 @@
+ {
+-  "aquifers_enabled": false,
+-  "default_block": {
+-    "Name": "aether:holystone",
+-    "Properties": {
+-      "double_drops": "true"
+-    }
+-  },
+   "default_fluid": {
+-    "Name": "minecraft:water",
+-    "Properties": {
++    "id": "minecraft:water",
++    "properties": {
+       "level": "0"
+     }
+   },
+@@ -16,58 +9,58 @@
+   "legacy_random_source": false,
+   "noise": {
+     "height": 128,
+-    "min_y": 0,
+-    "size_horizontal": 2,
+-    "size_vertical": 1
++    "min_y": 0
+   },
+   "noise_router": {
+-    "barrier": 0.0,
++    "chunk_surface_level": 0.0,
+     "continents": 0.0,
+     "depth": "aeroblender:depth",
+     "erosion": 0.0,
+     "final_density": {
+       "type": "minecraft:squeeze",
+-      "argument": {
+-        "type": "minecraft:interpolated",
+-        "argument": {
++      "input": {
++        "type": "minecraft:upscale",
++        "input": {
+           "type": "minecraft:blend_density",
+-          "argument": {
++          "input": {
+             "type": "minecraft:add",
+-            "argument1": -0.05,
+-            "argument2": {
++            "left": -0.05,
++            "right": {
+               "type": "minecraft:add",
+-              "argument1": -0.1,
+-              "argument2": {
++              "left": -0.1,
++              "right": {
+                 "type": "minecraft:mul",
+-                "argument1": {
+-                  "type": "minecraft:y_clamped_gradient",
++                "left": {
++                  "type": "minecraft:gradient",
++                  "axis": "y",
++                  "from_coordinate": 8,
+                   "from_value": 0.0,
+-                  "from_y": 8,
+-                  "to_value": 1.0,
+-                  "to_y": 40
++                  "to_coordinate": 40,
++                  "to_value": 1.0
+                 },
+-                "argument2": {
++                "right": {
+                   "type": "minecraft:add",
+-                  "argument1": 0.1,
+-                  "argument2": {
++                  "left": 0.1,
++                  "right": {
+                     "type": "minecraft:add",
+-                    "argument1": -0.2,
+-                    "argument2": {
++                    "left": -0.2,
++                    "right": {
+                       "type": "minecraft:mul",
+-                      "argument1": {
+-                        "type": "minecraft:y_clamped_gradient",
++                      "left": {
++                        "type": "minecraft:gradient",
++                        "axis": "y",
++                        "from_coordinate": 56,
+                         "from_value": 1.0,
+-                        "from_y": 56,
+-                        "to_value": 0.0,
+-                        "to_y": 128
++                        "to_coordinate": 128,
++                        "to_value": 0.0
+                       },
+-                      "argument2": {
++                      "right": {
+                         "type": "minecraft:add",
+-                        "argument1": 0.2,
+-                        "argument2": {
++                        "left": 0.2,
++                        "right": {
+                           "type": "minecraft:add",
+-                          "argument1": -0.13,
+-                          "argument2": "aether:base_3d_noise_aether"
++                          "left": -0.13,
++                          "right": "aether:base_3d_noise_aether"
+                         }
+                       }
+                     }
+@@ -76,40 +69,42 @@
+               }
+             }
+           }
++        },
++        "x": {
++          "cell_size": 8,
++          "mode": "interpolate_linear"
++        },
++        "y": {
++          "cell_size": 4,
++          "mode": "interpolate_linear"
++        },
++        "z": {
++          "cell_size": 8,
++          "mode": "interpolate_linear"
+         }
+       }
+     },
+-    "fluid_level_floodedness": 0.0,
+-    "fluid_level_spread": 0.0,
+-    "initial_density_without_jaggedness": 0.0,
+-    "lava": 0.0,
+     "ridges": 0.0,
+     "temperature": {
+-      "type": "minecraft:shifted_noise",
++      "type": "minecraft:noise",
+       "noise": "aeroblender:temperature",
+       "shift_x": "minecraft:shift_x",
+-      "shift_y": 0.0,
+       "shift_z": "minecraft:shift_z",
+       "xz_scale": 0.25,
+       "y_scale": 0.0
+     },
+     "vegetation": {
+-      "type": "minecraft:shifted_noise",
++      "type": "minecraft:noise",
+       "noise": "aether:vegetation",
+       "shift_x": "minecraft:shift_x",
+-      "shift_y": 0.0,
+       "shift_z": "minecraft:shift_z",
+       "xz_scale": 0.25,
+       "y_scale": 0.0
+-    },
+-    "vein_gap": 0.0,
+-    "vein_ridged": 0.0,
+-    "vein_toggle": 0.0
++    }
+   },
+-  "ore_veins_enabled": false,
+   "sea_level": -64,
+   "spawn_target": [],
+-  "surface_rule": {
++  "material_rule": {
+     "type": "minecraft:sequence",
+     "sequence": [
+       {
+@@ -135,8 +130,8 @@
+               "then_run": {
+                 "type": "minecraft:block",
+                 "result_state": {
+-                  "Name": "aether:aether_grass_block",
+-                  "Properties": {
++                  "id": "aether:aether_grass_block",
++                  "properties": {
+                     "double_drops": "true",
+                     "snowy": "false"
+                   }
+@@ -146,8 +141,8 @@
+             {
+               "type": "minecraft:block",
+               "result_state": {
+-                "Name": "aether:aether_dirt",
+-                "Properties": {
++                "id": "aether:aether_dirt",
++                "properties": {
+                   "double_drops": "true"
+                 }
+               }
+@@ -167,13 +162,22 @@
+         "then_run": {
+           "type": "minecraft:block",
+           "result_state": {
+-            "Name": "aether:aether_dirt",
+-            "Properties": {
++            "id": "aether:aether_dirt",
++            "properties": {
+               "double_drops": "true"
+             }
+           }
+         }
++      },
++      {
++        "type": "minecraft:block",
++        "result_state": {
++          "id": "aether:holystone",
++          "properties": {
++            "double_drops": "true"
++          }
++        }
+       }
+     ]
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/src/main/resources/pack.mcmeta b/src/main/resources/pack.mcmeta
+index 22d1390..89af9da 100644
+--- a/src/main/resources/pack.mcmeta
++++ b/src/main/resources/pack.mcmeta
+@@ -1,9 +1,9 @@
+ {
+   "pack": {
+     "description": {
+-      "text": "examplemod resources"
++      "text": "AeroBlender resources"
+     },
+-    "forge:server_data_pack_format": 12,
+-    "pack_format": 13
++    "min_format": 104,
++    "max_format": [129, 0]
+   }
+ }
+\ No newline at end of file

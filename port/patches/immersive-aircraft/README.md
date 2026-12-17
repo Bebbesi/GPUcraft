@@ -12,7 +12,7 @@
 
 ## Key MC 26.4 / NeoForge 26.4 migrations
 - Disabled `:fabric` in `settings.gradle`, removed `foojay-resolver-convention` (uses local JDK 25), set `controller_mod=none`.
-- Excluded optional Fabric-oriented `MidnightControlsInput.java` and `MidnightControlsHintsMixin.java` (depends on removed `GLFWGamepadState`).
+- Excluded optional Fabric-oriented `MidnightControlsInput.java` and `MidnightControlsHintsMixin.java` (depends on removed `GLFWGamepadState`), and removed `"client.MidnightControlsHintsMixin"` from `common/src/main/resources/immersive_aircraft.mixins.json` so Mixin client prepare succeeds when MidnightControls is absent.
 - `MultiKeyMapping`, `KeyBindings`, `KeyboardHandlerMixin`: dropped `org.lwjgl.glfw.GLFW` → `InputConstants.KEY_*` / `InputConstants.MOUSE_BUTTON_RIGHT` / `InputConstants.MOD_CONTROL` / `InputConstants.Type.KEYBOARD` / `InputConstants.isKeyDown(key)`.
 - `RenderPipelines.GUI_TEXTURED` / `CROSSHAIR` → `GuiPipeline.TEXTURED` / `CROSSHAIR` (`OverlayRenderer`, `MouseFlight`, `VehicleScreen`).
 - `NeoForgeOverlayRenderer`: `RegisterGuiLayersEvent` / `VanillaGuiLayers` → `RegisterHudLayersEvent` / `VanillaHudLayers` with single-arg `HudLayer`.
@@ -28,7 +28,10 @@
 - `Utils`: `BuiltInRegistries.FLUID.wrapAsHolder(fluid).is(...)` and `BuiltInRegistries.ITEM.getValue(fluid.getBucket())`.
 - `FlowingText`: `line.visit(...)` → `line.visitWithoutResult(...)`.
 
-## Caveats (not yet runtime-tested)
-- `CobaltFuelRegistryImpl.get(ItemStack)` returns `0` because `FuelValues` / `ItemStack.getBurnTime` were removed in MC 26.4; fuel burn times need a data-component-based implementation.
-- `MidnightControls` compat is excluded on NeoForge 26.4.
-- Jar not yet runtime-tested in a booted MC 26.4 server/client.
+## Verification (W31)
+- Rebuilt all 4 suite mods (`immersive-aircraft`, `immersive-armors`, `immersive-machinery`, `immersive-optimization`) cleanly from upstream OSS + `changes.patch.txt` and merged via `port/tools/merge_mod_jars.py` into `Immersive-Suite-26.4.jar` (`1,338` entries, `0` missing mixin classes across all 4 mixin configs, `scan_gl.py` = `0/0/0/0/0 GL11=0` on both outer jar and embedded `META-INF/jarjar/MathParser.org-mXparser-5.2.1.jar`).
+- Updated client mixins for MC `26.4` signatures (`T3.3` Vulkan boot audit):
+  - `CameraMixin.java`: removed missing `@Shadow createProjectionMatrixForCulling()` and computed culling frustum projection from `fov`/`depthFar`/window aspect matching MC `26.4` `Camera.createCullFrustum()`.
+  - `GameRendererMixin.java`: removed `DeltaTracker` arg from `renderLevel()` injection and read `Minecraft.getInstance().getDeltaTracker()`.
+  - `GuiMixin.java`: removed `DeltaTracker` arg from `extractCrosshair` and `extractItemHotbar` (`Hud` methods take `GuiGraphicsExtractor` only in MC `26.4`).
+- Note: `CobaltFuelRegistryImpl.get(ItemStack)` still returns `0` because `FuelValues` / `ItemStack.getBurnTime` were removed in MC 26.4.

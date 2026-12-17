@@ -8,7 +8,7 @@
 
 ## Wave 10 Diagnosis (`repurposed_structures-7.8.5+26.4-neoforge.jar`, JDK 26)
 
-Reproduced cleanly in isolation (`server-w10-fix`, world `w10_rs_diag`, log `C:\Users\SHC\Desktop\bebbe\_build\logs\w10_repurposed_diag.log`).
+Reproduced cleanly in isolation (`server-w10-fix`, world `w10_rs_diag`, log `_build/logs/w10_repurposed_diag.log`).
 
 ### Exact Stacktrace
 ```text
@@ -49,3 +49,8 @@ Caused by: java.lang.IllegalStateException: Requested chunk unavailable during w
 - **`repurposed_structures-common.mixins.json:level.WorldGenRegionMixin` is NOT the cause**: it only wraps `warnIfReadOutsideWriteZone` inside `getBlockState(BlockPos)` and `getFluidState(BlockPos)` to silence MC-308792 logspam. It does not touch `getChunk(...)`.
 - The crash occurs in vanilla `ChunkGenerator.createReferences(ChunkGenerator.java:588)` calling `WorldGenRegion.getChunk(...)` during `ChunkStatusTasks.generateStructureReferences`, which throws `IllegalStateException: Requested chunk unavailable during world generation`.
 - Same MC `26.4.0.32-beta` worldgen `STRUCTURE_REFERENCES` chunk-availability issue affecting `formations*` and `dungeons-and-taverns*`. Leave quarantined pending upstream NeoForge 26.4 / Repurposed Structures 26.4 fix (or a pack-wide `ChunkGenerator.createReferences` bounds patch).
+
+## Wave 31 `NoiseColumn.SOLID` Fix (`repurposed_structures-7.8.5+26.4-neoforge.jar`)
+
+- **Fix**: Rebuilt W30 `repurposed_structures-7.8.5+26.4-neoforge.jar` in `port-src-lan/projects/repurposed-structures` (`LGPL-3.0-only`) with `GeneralUtils.getNoiseColumnBlock(NoiseColumn, int)` returning `Blocks.STONE.defaultBlockState()` when `column.getBlock(y) == NoiseColumn.SOLID` (`null`), and routed all 10 `NoiseColumn.getBlock` call sites across `GeneralUtils` (`6`), `CityNetherStructure` (`1`), `GenericJigsawStructure` (`1`), `MineshaftEndStructure` (`1`), and `ShipwreckNetherStructure` (`1`) through it.
+- **Verification**: `6437/6437` jar entry parity vs W30 `repurposed_structures-7.8.5+26.4-neoforge.jar`, `javap` verified single `NoiseColumn.SOLID`-guarded caller in `GeneralUtils.class`, and `scan_gl.py` passed (`GL_SCAN=0/0/0/0/0 GL11=0`).

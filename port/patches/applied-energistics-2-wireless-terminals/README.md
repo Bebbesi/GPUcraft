@@ -1,18 +1,15 @@
 # applied-energistics-2-wireless-terminals (AE2WTLib)
 
 - **Upstream**: https://github.com/Mari023/AE2WirelessTerminalLibrary
-- **Branch/Base**: `main`
-- **License**: `MIT` (verified in repo `LICENSE`)
-- **Status**: `PASS` (`BUILD SUCCESSFUL in 1m 5s`, 0 errors, 1 deprecation warning on `DeferredRegister.create`)
-- **Built jar**: `_build/port-26-jars/ae2wtlib-260.0.0-SNAPSHOT.jar` (249,294 bytes, includes JarJar `ae2wtlib_api`)
-- **Toolchain**: JDK 25 (`Temurin 25.0.5.1`), Gradle `9.2.1`, ModDevGradle `2.0.150`, NeoForge `26.4.0.32-beta`
-- **Local deps**: `_build/port-26-jars/appliedenergistics2-26.4.0-homebaked.jar`, `_build/port-26-bump-jars/jei-26.4-neoforge-32.4.0.8.jar`, `_build/port-26-bump-jars/curios-neoforge-18.0.0-beta.2+26.4.jar`
-- **Diff patch**: [changes.patch.txt](changes.patch.txt) (UTF-8 no BOM, relative paths)
+- **Branch/Base**: `main` (commit `b120401`, includes upstream `5b90910` 26.4 port)
+- **License**: `MIT`
+- **Status**: `PASS` (`BUILD SUCCESSFUL`, GL scan `0/0/0/0/0 GL11=0`, merged cleanly into staged `AE2-Suite-26.4.jar`)
+- **Toolchain**: JDK 25, Gradle `9.4.1`, ModDevGradle `2.0.150`, NeoForge `26.4.0.32-beta`
+- **Local deps**: `AE2-Suite-26.4.jar`, `jei-26.4-neoforge-32.4.0.8.jar`, `curios-neoforge-18.0.0-beta.2+26.4.jar`
+- **Diff patch**: [changes.patch.txt](changes.patch.txt) (UTF-8 no BOM, LF, relative paths)
 
-## Patches applied (26.3 -> MC 26.4 / NeoForge 26.4)
-- `gradle.properties`, `settings.gradle.kts`, `build.gradle.kts`, `ae2wtlib_api/build.gradle.kts`: bumped ModDevGradle `2.0.148` -> `2.0.150`, `neoforgeVersion=26.4.0.32-beta`, pointed `appliedenergistics2`, `jei`, and `curios` to local 26.4 jars.
-- `ae2wtlib_api/.../IconButton.java`: `extractContents(GuiGraphicsExtractor)` (removed `mouseX, mouseY, a` args).
-- `AE2wtlib.java`: replaced removed `RegisterMenuScreensEvent` with `RegisterEvent` on `ClientRegistries.MENU_SCREEN` via `InitScreens.ScreenRegistrar`.
-- `AE2wtlibForge.java`: replaced removed `ArrowLooseEvent.hasAmmo()` with `player.getProjectile(event.getBow()).isEmpty()`.
-- `WCTScreen.java`: updated `extractSlot(GuiGraphicsExtractor, AESlotWidget)` using `slotWidget.slot()`.
-- `PlayerEntityWidget.java`: `extractWidgetRenderState(GuiGraphicsExtractor)` (no-op stub; MC 26.4 removed `InventoryScreen.extractEntityInInventoryFollowsMouse`).
+## Patches applied (MC 26.4 / NeoForge 26.4)
+- `gradle.properties`, `settings.gradle.kts`, `build.gradle.kts`, `ae2wtlib_api/build.gradle.kts`: bumped ModDevGradle to `2.0.150`, NeoForge to `26.4.0.32-beta`, JEI to `32.4.0.8`, Curios to `18.0.0-beta.2+26.4`.
+- `ae2wtlib_api/.../AE2wtlibSlotSemantics.java`: adapted `register(...)` to AE2's 2-arg `SlotSemantics.register(String, boolean)` signature.
+- `AE2wtlib.java`, `AE2wtlibForge.java`, `AE2wtlibClient.java`: isolated `registerScreens` (`ClientRegistries.MENU_SCREEN`) and client bus subscribers (`ClientTickEvent.Post`, `InputEvent.MouseScrollingEvent`) inside `AE2wtlibClient` (`@Mod(dist = Dist.CLIENT)`, `@EventBusSubscriber(value = Dist.CLIENT)`), leaving 0 client class references in common `AE2wtlib.class` / `AE2wtlibForge.class` for dedicated server boots.
+- `src/main/resources/ae2wtlib.mixins.json`: bumped `compatibilityLevel` to `JAVA_25`.

@@ -827,6 +827,149 @@ index 68e7d0a..8fcfd5e 100644
      }
  
      public void encode(FriendlyByteBuf buffer) {
+diff --git a/common/src/main/java/immersive_aircraft/mixin/client/CameraMixin.java b/common/src/main/java/immersive_aircraft/mixin/client/CameraMixin.java
+index a3dd304..808c14e 100644
+--- a/common/src/main/java/immersive_aircraft/mixin/client/CameraMixin.java
++++ b/common/src/main/java/immersive_aircraft/mixin/client/CameraMixin.java
+@@ -6,11 +6,13 @@ import immersive_aircraft.client.VehicleCameraTransform;
+ import immersive_aircraft.entity.VehicleEntity;
+ import net.minecraft.client.Camera;
+ import net.minecraft.client.DeltaTracker;
++import net.minecraft.client.Minecraft;
+ import net.minecraft.client.renderer.culling.Frustum;
+ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.phys.Vec3;
+ import org.joml.Matrix4f;
++import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Shadow;
+ import org.spongepowered.asm.mixin.injection.At;
+@@ -50,12 +52,17 @@ public abstract class CameraMixin {
+     public abstract float getCameraEntityPartialTicks(DeltaTracker deltaTracker);
+ 
+     @Shadow
+-    public abstract Matrix4f getViewRotationMatrix(Matrix4f matrix);
++    @Final
++    private Minecraft minecraft;
+ 
+     @Shadow
+-    private Matrix4f createProjectionMatrixForCulling() {
+-        throw new AssertionError();
+-    }
++    private float fov;
++
++    @Shadow
++    private float depthFar;
++
++    @Shadow
++    public abstract Matrix4f getViewRotationMatrix(Matrix4f matrix);
+ 
+     @Inject(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"))
+     private void immersiveAircraft$mouseFlightView(float tickDelta, CallbackInfo ci) {
+@@ -85,7 +92,16 @@ public abstract class CameraMixin {
+         PoseStack poseStack = new PoseStack();
+         VehicleCameraTransform.apply(poseStack, partialTicks, entity, vehicle, xRot(), yRot());
+ 
+-        Matrix4f projection = createProjectionMatrixForCulling().mul(poseStack.last().pose());
++        float effectiveFov = Math.max(this.fov, (float) minecraft.options.fov().get());
++        Matrix4f projection = new Matrix4f()
++                .perspective(
++                        effectiveFov * 0.017453292f,
++                        (float) minecraft.getWindow().getWidth() / (float) minecraft.getWindow().getHeight(),
++                        0.05f,
++                        this.depthFar,
++                        false
++                )
++                .mul(poseStack.last().pose());
+         cullFrustum = new Frustum(getViewRotationMatrix(new Matrix4f()), projection);
+         cullFrustum.prepare(position.x, position.y, position.z);
+     }
+diff --git a/common/src/main/java/immersive_aircraft/mixin/client/GameRendererMixin.java b/common/src/main/java/immersive_aircraft/mixin/client/GameRendererMixin.java
+index 14217bd..4d0d03f 100644
+--- a/common/src/main/java/immersive_aircraft/mixin/client/GameRendererMixin.java
++++ b/common/src/main/java/immersive_aircraft/mixin/client/GameRendererMixin.java
+@@ -4,17 +4,14 @@ import com.mojang.blaze3d.vertex.PoseStack;
+ import immersive_aircraft.client.VehicleCameraTransform;
+ import immersive_aircraft.entity.VehicleEntity;
+ import net.minecraft.client.Camera;
+-import net.minecraft.client.DeltaTracker;
++import net.minecraft.client.Minecraft;
+ import net.minecraft.client.renderer.GameRenderer;
+ import net.minecraft.world.entity.Entity;
+ import org.spongepowered.asm.mixin.Final;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.Shadow;
+-import org.spongepowered.asm.mixin.Unique;
+ import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.Inject;
+ import org.spongepowered.asm.mixin.injection.ModifyArgs;
+-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+ import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
+ 
+ @Mixin(GameRenderer.class)
+@@ -23,21 +20,13 @@ public abstract class GameRendererMixin {
+     @Final
+     private Camera mainCamera;
+ 
+-    @Unique
+-    private DeltaTracker immersiveAircraft$deltaTracker;
+-
+-    @Inject(method = "renderLevel", at = @At("HEAD"))
+-    private void immersiveAircraft$captureDeltaTracker(DeltaTracker deltaTracker, CallbackInfo ci) {
+-        immersiveAircraft$deltaTracker = deltaTracker;
+-    }
+-
+     @ModifyArgs(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;bobHurt(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V"))
+     public void immersiveAircraft$renderWorld(Args args) {
+         PoseStack poseStack = args.get(1);
+         Entity entity = mainCamera.entity();
+         //noinspection ConstantValue
+         if (entity != null && !mainCamera.isDetached() && entity.getRootVehicle() instanceof VehicleEntity vehicle) {
+-            float partialTicks = mainCamera.getCameraEntityPartialTicks(immersiveAircraft$deltaTracker);
++            float partialTicks = mainCamera.getCameraEntityPartialTicks(Minecraft.getInstance().getDeltaTracker());
+             VehicleCameraTransform.apply(poseStack, partialTicks, entity, vehicle, mainCamera.xRot(), mainCamera.yRot());
+         }
+     }
+diff --git a/common/src/main/java/immersive_aircraft/mixin/client/GuiMixin.java b/common/src/main/java/immersive_aircraft/mixin/client/GuiMixin.java
+index 75ada8b..6c1ab28 100644
+--- a/common/src/main/java/immersive_aircraft/mixin/client/GuiMixin.java
++++ b/common/src/main/java/immersive_aircraft/mixin/client/GuiMixin.java
+@@ -4,7 +4,6 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+ import immersive_aircraft.Main;
+ import immersive_aircraft.client.MouseFlight;
+ import immersive_aircraft.client.OverlayRenderer;
+-import net.minecraft.client.DeltaTracker;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.GuiGraphicsExtractor;
+ import net.minecraft.client.gui.Hud;
+@@ -28,7 +27,7 @@ public class GuiMixin {
+     }
+ 
+     @Inject(method = "extractCrosshair", at = @At("HEAD"))
+-    private void immersiveAircraft$moveCrosshair(GuiGraphicsExtractor graphics, DeltaTracker delta, CallbackInfo ci) {
++    private void immersiveAircraft$moveCrosshair(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+         if (MouseFlight.isEnabled()) {
+             graphics.pose().pushMatrix();
+             graphics.pose().translate(0, graphics.guiHeight() * (MouseFlight.CROSSHAIR_HEIGHT - 0.5f));
+@@ -36,14 +35,14 @@ public class GuiMixin {
+     }
+ 
+     @Inject(method = "extractCrosshair", at = @At("RETURN"))
+-    private void immersiveAircraft$restoreCrosshair(GuiGraphicsExtractor graphics, DeltaTracker delta, CallbackInfo ci) {
++    private void immersiveAircraft$restoreCrosshair(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+         if (MouseFlight.isEnabled()) {
+             graphics.pose().popMatrix();
+         }
+     }
+ 
+     @Inject(method = "extractItemHotbar", at = @At("RETURN"))
+-    private void immersiveAircraft$renderEngineGauge(GuiGraphicsExtractor graphics, DeltaTracker delta, CallbackInfo ci) {
+-        OverlayRenderer.renderEngineGauge(graphics, delta.getGameTimeDeltaPartialTick(false));
++    private void immersiveAircraft$renderEngineGauge(GuiGraphicsExtractor graphics, CallbackInfo ci) {
++        OverlayRenderer.renderEngineGauge(graphics, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false));
+     }
+ }
 diff --git a/common/src/main/java/immersive_aircraft/mixin/client/KeyboardHandlerMixin.java b/common/src/main/java/immersive_aircraft/mixin/client/KeyboardHandlerMixin.java
 index a8f6951..0d3328c 100644
 --- a/common/src/main/java/immersive_aircraft/mixin/client/KeyboardHandlerMixin.java
@@ -1007,6 +1150,18 @@ index 45339ad..04a8e07 100644
      }
  
      public static boolean getBooleanElement(JsonObject object, String member, boolean defaultValue) {
+diff --git a/common/src/main/resources/immersive_aircraft.mixins.json b/common/src/main/resources/immersive_aircraft.mixins.json
+index 1204af5..d91fdf9 100644
+--- a/common/src/main/resources/immersive_aircraft.mixins.json
++++ b/common/src/main/resources/immersive_aircraft.mixins.json
+@@ -13,6 +13,6 @@
+     "client.EntityHitboxDebugRendererMixin", "client.GameRendererMixin", "client.GuiMixin",
+     "client.HumanoidModelMixin", "client.KeyboardHandlerMixin", "client.KeyMappingAccessorMixin", "client.KeyMappingMixin", "client.LivingEntityRendererMixin",
+     "client.LivingEntityRenderStateMixin",
+-    "client.PlayerEntityRendererMixin", "client.ControllableHintsMixin", "client.MidnightControlsHintsMixin"
++    "client.PlayerEntityRendererMixin", "client.ControllableHintsMixin"
+   ]
+ }
 diff --git a/gradle.properties b/gradle.properties
 index 9bf469c..430fb24 100644
 --- a/gradle.properties

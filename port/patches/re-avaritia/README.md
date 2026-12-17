@@ -3,17 +3,27 @@
 - **Modrinth slug:** `re-avaritia`
 - **License:** `MIT`
 - **Upstream repo:** `https://github.com/Nova-Committee/Re-Avaritia`
-- **Branch / Commit:** `neo/26.3` @ `ef72cd5`
-- **Outcome:** **`BLOCKED (>100 compile errors)`** — hit `javac` 100-error cap across `32` files during `:compileJava` on MC 26.4 / NeoForge `26.4.0.32-beta` (`createMinecraftArtifacts` succeeded cleanly in `80.62s`).
-- **Build environment target:** Temurin JDK 25, Gradle `9.9.4`, NeoForge `26.4.0.32-beta`, ModDevGradle `2.0.150`
-- **Patch:** `changes.patch.txt` (`1,527 B`, UTF-8 no BOM, `NUL=False`, relative paths — pre-bumped build config only)
-- **Summary of prepared changes:**
-  1. `gradle.properties`: bumped `minecraft_version` `26.3` -> `26.4`, `minecraft_version_range` `[26.4,26.5)`, `neo_version` `26.3.0.45-beta` -> `26.4.0.32-beta`, `neo_version_range` `[26.4.0.32-beta,)`.
-  2. `gradle/libs.versions.toml`: bumped `minecraft` -> `26.4`, `neoforge` -> `26.4.0.32-beta`, `moddevgradle` `2.0.148` -> `2.0.150`.
-  3. `gradle/wrapper/gradle-wrapper.properties`: bumped Gradle `9.1.0` -> `9.9.4`.
-- **Exact MC 26.4 compile blockers (first 100 errors, 32 files):**
-  - `RenderPipeline` (22x) & `RenderPipelines` (18x): `com.mojang.renderpearl.api.pipeline.RenderPipeline` / `net.minecraft.client.renderer.RenderPipelines` missing -> migrate to MC 26.4 `GuiPipeline` / new render pipeline API.
-  - `VertexFormat` (18x) & `VertexFormatElement` (2x) & `package com.mojang.renderpearl.api.vertex does not exist` (8x): custom vertex/model/shader helpers (`CachedFormat`, `IVertexConsumer`, `Quad`, `AvaritiaRenderTypes`, `AvaritiaRenderTypeHelper`) need full rewrite for 26.4.
-  - `net.minecraft.world.level.block.SoundType` (19x): removed in 26.4 -> migrate to `BlockSoundSets`.
-  - Removed NeoForge 26.3 client registration events (`RegisterGuiLayersEvent`, `RegisterItemModelsEvent`, `RegisterMenuScreensEvent`, `RegisterParticleProvidersEvent`, `RegisterSpecialModelRendererEvent`, `VanillaGuiLayers`, `RegisterRenderers`, `ItemTintSources`) -> migrate to `RegisterEvent` + `ClientRegistries` (guarded by `Dist.CLIENT`) and `RegisterHudLayersEvent`.
-- **Note:** `libs.versions.toml` also pins `26.3` optional deps (`jei`, `jade`, `curios`, `kubejs`, `rhino`, `equivox`) that will need 26.4 updates or stubbing when porting.
+- **Base branch / commit:** `neo/26.3` @ `ef72cd5`
+- **Outcome:** **COMPILED (`GL_SCAN=0/0/0/0/0 GL11=0`)**
+- **Build environment:** Temurin JDK 25, Gradle `9.4.1`, Minecraft `26.4`, NeoForge `26.4.0.32-beta`, ModDevGradle `2.0.150`
+- **Artifact:** `Re-Avaritia-neoforge-26.4-1.4.4-release.jar` (`3,884,669 B`, `0` nested JiJ jars, `GL_SCAN=0/0/0/0/0 GL11=0`)
+- **Patch:** `changes.patch.txt` (`296,378 B`, UTF-8 no BOM, LF `CR=0`, `NUL=0`, relative paths only)
+
+## Summary of Changes
+
+1. **Build & platform (`gradle.properties`, `gradle/libs.versions.toml`, `build.gradle`):**
+   - Pinned `minecraft_version=26.4`, `minecraft_version_range=[26.4,26.5)`, `neo_version=26.4.0.32-beta`, `neo_version_range=[26.4.0.32-beta,)`, `moddevgradle=2.0.150`, and Java `25`.
+   - Excluded offline 26.3 datagen providers (`init/data/provider/**`, `init/data/AvaritiaData.java`); pre-generated resources in `src/generated/resources/` are preserved and migrated for 26.4 recipes.
+2. **MC 26.4 RenderPearl, GUI, sound, item/block, and NeoForge API port:**
+   - Migrated client renderers, shaders, particles, `RenderType`/`PreparedRenderType`/`RenderSystem` hooks, screens (`GuiGraphicsExtractor`), `BlockSoundSets`, NeoForge client registration events, and transfer/entity/crafting/registry APIs to MC `26.4` / NF `26.4.0.32-beta`.
+3. **Client mixin audit & fix (`avaritia.mixins.json`, 15/15 verified):**
+   - Fixed `committee.nova.mods.avaritia.mixin.client.RenderSystemMixin#avaritia$setActivePipeline`: added missing 2nd parameter `com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass` to `@Inject(method = "getCompiledPipeline", at = @At("RETURN"))` so its descriptor matches MC `26.4` `RenderSystem.getCompiledPipeline(RenderPipeline, RenderPassLayout$Subpass)CompiledRenderPipeline`.
+   - Verified all remaining 14 mixins in `avaritia.mixins.json` (`EnchantmentHelperMixin`, `IItemStackExtensionMixin`, `ItemMixin`, `ItemStackMixin`, `NetherWartBlockMixin`, `PlayerMixin`, `ServerPlayerDeathMixin`, `RecipeManagerMixin`, `MappedRegistryAccessor`, `ServerPlayerGameModeAccessor`, `ApplyExhaustionMixin`, `JeiModIdHelperMixin`, `RenderPassMixin`, `RenderTypeMixin`) against MC `26.4`, NeoForge `26.4.0.32-beta`, and JEI `32.4.0.8`.
+4. **Client particle provider registration (`AvaritiaClient.java`):**
+   - Registered `ClientRegistries.PARTICLE_PROVIDER` entries for both `avaritia:charge` (`ChargeParticle.Factory::new`) and `avaritia:shockwave` (`ShockwaveParticle.Provider::new`) via `ParticleResources.instantiateSpriteParticleRegistration(...)` in `registerClientRegistries(RegisterEvent)`, fixing the `ParticleResources.buildProviderLookup` NPE during `Minecraft.<init>`.
+5. **Genuine Vulkan + OIT Shader Wiring (`13/13` shaders, `7/7` pipelines, `3/3` atlases):**
+   - Wired `AvaritiaShaders.onRegisterShaders` genuinely on MC `26.4` RenderPearl Vulkan:
+     - Registered `COMPRESSED_CHEST_GUI` via `RenderPipelines.MATRICES_FOG_SNIPPET` + `event.registerStaticPipeline(..., RenderPassLayouts.COLOR_ONLY, RenderPassLayouts.COLOR_DEPTH)` and wired `CompressedChestItemRender#guiCutout` to use it.
+     - Registered all `6` translucent effect pipelines (`COSMIC_SHADER`, `COSMIC_ARMOR_SHADER`, `HELL_SHADER`, `ETERNAL_SHADER`, `UNSTABLE_SHADER`, `BLACK_HOLE_SHADER`) via `RenderPipelines.dynamicPipeline` + `RenderPipelines.finishDynamicPipeline` (`supportsOit = true`) and `event.registerDynamicPipelines` (`registrar.registerOit(...)` + `registrar.register(nonOit, COLOR_DEPTH, COLOR_ONLY)`), calling `AvaritiaRenderTypes.reloadEffectTypes()`.
+   - Restored `AvaritiaRenderTypeHelper.textured` (`RenderSetup.builder(AvaritiaShaders.pipelineProvider(pipeline))` for OIT-capable pipelines; `RenderSetup.nonOitBuilder` for opaque `COMPRESSED_CHEST_GUI`) and added `AvaritiaShaderUniforms.registerPipeline` so all OIT + non-OIT pipeline permutations bind `AvaritiaCosmic` cleanly.
+   - Updated all `6` translucent `.fsh` (`cosmic`, `hell`, `eternal`, `unstable`, `black_hole`, plus optional `resourcepacks/avaritia/.../cosmic.fsh`) with `#include <minecraft:oit.glsl>`, `#ifndef OIT_ALPHA_ONLY layout(location = 0) out vec4 fragColor;`, and `#ifdef OIT_ACCUMULATE` / `#ifdef OIT_ALPHA_ONLY` (`executeAlphaOnlyPhase` / `sampleColorForAccumulation`), and guarded `Sampler2` with `#ifndef OIT_ALPHA_ONLY` in all `6` `.vsh` files (`13/13` jar shaders verified `#version 330` + `GL_ARB_separate_shader_objects`, `0` `#moj_import`). Verified `atlases/{halo,blocks,chests}.json` textures exist.

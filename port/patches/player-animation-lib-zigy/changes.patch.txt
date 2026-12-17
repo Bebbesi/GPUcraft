@@ -1,0 +1,149 @@
+diff --git a/gradle.properties b/gradle.properties
+index c531445..0d35891 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -1,6 +1,6 @@
+ # Done to increase the memory available to Gradle.
+ org.gradle.tooling.parallel=true
+-org.gradle.jvmargs=-Xmx4G
++org.gradle.jvmargs=-Xmx1536m
+ org.gradle.parallel=true
+ 
+ # Mod properties
+@@ -20,10 +20,11 @@ fabric_api_version = 0.169.2
+ fabric_api_version_26_3 = 0.160.5
+ fabric_api_version_26_2 = 0.160.0
+ fabric_api_version_26_1 = 0.144.0
+-neoforge_version = 26.4.0.0-beta
++neoforge_version = 26.4.0.32-beta
+ neoforge_version_26_3 = 26.3.0.118
+ neoforge_version_26_2 = 26.2.0.88
+ neoforge_version_26_1 = 26.1.0.19-beta
+ molang_version = 6.3.0
+ commonutils_version = 1.5.3
+ smalt_version = 0.1.0-pal.5
++earth.terrarium.cloche.allow-maven-artifact-id=true
+diff --git a/minecraft/build.gradle b/minecraft/build.gradle
+index 7b0c5e0..0c08d4a 100644
+--- a/minecraft/build.gradle
++++ b/minecraft/build.gradle
+@@ -28,6 +28,7 @@ graft {
+         }
+ 
+         includes {
++            include(project(":core")) { transitive = false }
+             include("org.redlance.smalt:smalt:${rootProject.smalt_version}") { transitive = false }
+             include("org.redlance.common-utils:services:${rootProject.commonutils_version}") { transitive = false }
+             include("org.redlance.mochafloats:parser:${rootProject.molang_version}") { transitive = false }
+@@ -127,5 +128,12 @@ publishing {
+                 configurePom(it, "PlayerAnimationLib")
+             }
+         }
++        register("neoforge264", MavenPublication) {
++            artifactId = "PlayerAnimationLibNeo"
++            artifact(tasks.named("264NeoforgeIncludeJar"))
++            pom {
++                configurePom(it, "PlayerAnimationLibNeo")
++            }
++        }
+     }
+ }
+diff --git a/minecraft/src/26.4/common/java/com/zigythebird/playeranim/v26_4/Pal26_4VersionCompat.java b/minecraft/src/26.4/common/java/com/zigythebird/playeranim/v26_4/Pal26_4VersionCompat.java
+index 77d5199..77f4c83 100644
+--- a/minecraft/src/26.4/common/java/com/zigythebird/playeranim/v26_4/Pal26_4VersionCompat.java
++++ b/minecraft/src/26.4/common/java/com/zigythebird/playeranim/v26_4/Pal26_4VersionCompat.java
+@@ -2,6 +2,7 @@ package com.zigythebird.playeranim.v26_4;
+ 
+ import com.mojang.blaze3d.systems.RenderSystem;
+ import com.mojang.brigadier.arguments.ArgumentType;
++import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.suggestion.SuggestionProvider;
+ import com.mojang.renderpearl.api.device.GpuDevice;
+ import com.mojang.renderpearl.api.textures.FilterMode;
+@@ -63,6 +64,11 @@ public final class Pal26_4VersionCompat extends AbstractPal263PlusCompat {
+         return IntegerArgument.integer(min, max);
+     }
+ 
++    @Override
++    public int getInteger(CommandContext<?> context, String name) {
++        return IntegerArgument.getInteger(context, name);
++    }
++
+     @Override
+     public <T> SuggestionProvider<T> suggestResources(Supplier<Iterable<Identifier>> resources) {
+         return new ResourceSuggestion(resources).toBrigadier();
+diff --git a/minecraft/src/main/java/com/zigythebird/playeranim/PalVersionCompat.java b/minecraft/src/main/java/com/zigythebird/playeranim/PalVersionCompat.java
+index 1975e67..4de85b1 100644
+--- a/minecraft/src/main/java/com/zigythebird/playeranim/PalVersionCompat.java
++++ b/minecraft/src/main/java/com/zigythebird/playeranim/PalVersionCompat.java
+@@ -3,6 +3,7 @@ package com.zigythebird.playeranim;
+ import com.google.j2objc.annotations.J2ObjCIncompatible;
+ import com.mojang.blaze3d.vertex.PoseStack;
+ import com.mojang.brigadier.arguments.ArgumentType;
++import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.suggestion.SuggestionProvider;
+ import com.mojang.math.Axis;
+ import com.zigythebird.playeranim.animation.cmm.BoneModel;
+@@ -70,6 +71,8 @@ public interface PalVersionCompat extends AdvancedService {
+ 
+     ArgumentType<Integer> integerArgument(int min, int max);
+ 
++    int getInteger(CommandContext<?> context, String name);
++
+     <T> SuggestionProvider<T> suggestResources(Supplier<Iterable<Identifier>> resources);
+ 
+     Holder<Biome> getBiome(Level level, BlockPos pos);
+diff --git a/minecraft/src/main/java/com/zigythebird/playeranim/commands/PlayerAnimCommands.java b/minecraft/src/main/java/com/zigythebird/playeranim/commands/PlayerAnimCommands.java
+index 630385c..cf8b487 100644
+--- a/minecraft/src/main/java/com/zigythebird/playeranim/commands/PlayerAnimCommands.java
++++ b/minecraft/src/main/java/com/zigythebird/playeranim/commands/PlayerAnimCommands.java
+@@ -2,7 +2,6 @@ package com.zigythebird.playeranim.commands;
+ 
+ import com.google.j2objc.annotations.J2ObjCIncompatible;
+ import com.mojang.brigadier.CommandDispatcher;
+-import com.mojang.brigadier.arguments.IntegerArgumentType;
+ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+ import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.suggestion.SuggestionProvider;
+@@ -75,7 +74,7 @@ public class PlayerAnimCommands {
+ 
+     private static int executeLegacy(CommandContext<CommandSourceStack> context) {
+         Animation animation = Objects.requireNonNull(PlayerAnimResources.getAnimation(IdentifierArgument.getId(context, "animationID")));
+-        int version = IntegerArgumentType.getInteger(context, "version");
++        int version = PalVersionCompat.INSTANCE.getInteger(context, "version");
+ 
+         ByteBuf byteBuffer = Unpooled.buffer(LegacyAnimationBinary.calculateSize(animation, version));
+         LegacyAnimationBinary.write(animation, byteBuffer, version);
+@@ -91,7 +90,7 @@ public class PlayerAnimCommands {
+ 
+     private static int executeBinary(CommandContext<CommandSourceStack> context) {
+         Animation animation = Objects.requireNonNull(PlayerAnimResources.getAnimation(IdentifierArgument.getId(context, "animationID")));
+-        int version = IntegerArgumentType.getInteger(context, "version");
++        int version = PalVersionCompat.INSTANCE.getInteger(context, "version");
+ 
+         ByteBuf byteBuf = Unpooled.buffer();
+         AnimationBinary.write(byteBuf, version, animation);
+diff --git a/minecraft/src/pre264/java/com/zigythebird/playeranim/pre264/PalPre264VersionCompat.java b/minecraft/src/pre264/java/com/zigythebird/playeranim/pre264/PalPre264VersionCompat.java
+index 4cf2cea..849eee4 100644
+--- a/minecraft/src/pre264/java/com/zigythebird/playeranim/pre264/PalPre264VersionCompat.java
++++ b/minecraft/src/pre264/java/com/zigythebird/playeranim/pre264/PalPre264VersionCompat.java
+@@ -2,6 +2,7 @@ package com.zigythebird.playeranim.pre264;
+ 
+ import com.mojang.brigadier.arguments.ArgumentType;
+ import com.mojang.brigadier.arguments.IntegerArgumentType;
++import com.mojang.brigadier.context.CommandContext;
+ import com.mojang.brigadier.suggestion.SuggestionProvider;
+ import com.zigythebird.playeranim.PalVersionCompat;
+ import net.minecraft.commands.SharedSuggestionProvider;
+@@ -32,6 +33,11 @@ public interface PalPre264VersionCompat extends PalVersionCompat {
+         return IntegerArgumentType.integer(min, max);
+     }
+ 
++    @Override
++    default int getInteger(CommandContext<?> context, String name) {
++        return IntegerArgumentType.getInteger(context, name);
++    }
++
+     @Override
+     default <T> SuggestionProvider<T> suggestResources(Supplier<Iterable<Identifier>> resources) {
+         return (_, builder) -> SharedSuggestionProvider.suggestResource(resources.get(), builder);
