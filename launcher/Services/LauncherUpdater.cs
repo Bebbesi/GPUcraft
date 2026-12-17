@@ -79,11 +79,18 @@ public sealed class LauncherUpdater : IDisposable
                 try
                 {
                     using var old = Process.GetProcessById(oldLauncher);
-                    old.WaitForExit(60_000);
+                    if (!old.WaitForExit(20_000) && IsLauncherAt(old, target))
+                    {
+                        // The old launcher did not close by itself (it should within seconds): end it, or it would
+                        // keep its exe locked and the update could never finish.
+                        old.Kill();
+                        old.WaitForExit(10_000);
+                    }
                 }
-                catch (ArgumentException)
+                catch (Exception exception) when (exception is ArgumentException or InvalidOperationException
+                                                      or System.ComponentModel.Win32Exception)
                 {
-                    // already closed
+                    // already closed, or it closed while being checked
                 }
             }
 
@@ -94,7 +101,7 @@ public sealed class LauncherUpdater : IDisposable
                     File.Copy(CurrentExe, target, overwrite: true);
                     break;
                 }
-                catch (IOException) when (attempt < 40)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && attempt < 40)
                 {
                     Thread.Sleep(500); // the old launcher can take a moment to let go of its exe
                 }
@@ -110,6 +117,20 @@ public sealed class LauncherUpdater : IDisposable
                 "Launcher update", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
         }
         return true;
+    }
+
+    /// <summary>True when <paramref name="process"/> runs the installed launcher exe (never end any other process).</summary>
+    private static bool IsLauncherAt(Process process, string exe)
+    {
+        try
+        {
+            return string.Equals(Path.GetFullPath(process.MainModule?.FileName ?? ""), Path.GetFullPath(exe),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>

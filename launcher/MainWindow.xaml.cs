@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private bool _busy;
     private string? _playClosed; // the admin's notice while Play is switched off on the server; null when Play is on
     private readonly DispatcherTimer _playRecheck = new() { Interval = TimeSpan.FromMinutes(1) };
+    private readonly DispatcherTimer _gameWatch = new() { Interval = TimeSpan.FromSeconds(3) };
     private bool _panoramaRunning;
     private string _readyText = "";
 
@@ -84,6 +85,8 @@ public partial class MainWindow : Window
         Closed += (_, _) => _updater.Dispose();
         Closed += (_, _) => _playRecheck.Stop();
         _playRecheck.Tick += async (_, _) => await RecheckPlayAsync();
+        _gameWatch.Tick += GameWatch_Tick;
+        Closed += (_, _) => _gameWatch.Stop();
         PlayNotice.SizeChanged += (_, _) => PlaceMenu();
     }
 
@@ -531,9 +534,9 @@ public partial class MainWindow : Window
             }
 
             SetPanoramaRunning(false);
-            ShowProgress(false);
             SetStatus("OalgoCraft is running. Have a good journey.");
-            UpdateButtons();
+            SetBusy(false); // the game runs on its own: the launcher stays usable (only Play, Repair and Change wait)
+            _gameWatch.Start();
         }
         catch (Exception exception)
         {
@@ -585,7 +588,11 @@ public partial class MainWindow : Window
         try
         {
             await _updater.ApplyAsync(update, new Progress<string>(text => SetStatus(text)), CancellationToken.None);
-            Close(); // the new launcher has started
+            SetStatus("Restarting the launcher…");
+            // The helper waits for this process to end before it replaces the exe. Closing the window is not always
+            // enough (a dialog or a pending task can keep the app alive), so shut down, and exit for sure soon after.
+            _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => Environment.Exit(0), TaskScheduler.Default);
+            Application.Current.Shutdown();
         }
         catch (Exception exception)
         {
@@ -657,14 +664,45 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// A fallback for the Exited event: every few seconds while the game runs, checks whether it has closed, so the
+    /// launcher never stays in "running" after the game is gone.
+    /// </summary>
+    private void GameWatch_Tick(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (_gameProcess is null || _gameProcess.HasExited)
+                HandleGameExit(ExitCodeOf(_gameProcess));
+        }
+        catch (InvalidOperationException)
+        {
+            HandleGameExit(0);
+        }
+    }
+
+    private static int ExitCodeOf(Process? process)
+    {
+        try
+        {
+            return process is { HasExited: true } ? process.ExitCode : 0;
+        }
+        catch (InvalidOperationException)
+        {
+            return 0;
+        }
+    }
+
     private void GameProcess_Exited(object? sender, EventArgs e)
     {
-        var code = _gameProcess?.ExitCode ?? 0;
-        Dispatcher.Invoke(() => HandleGameExit(code));
+        Dispatcher.BeginInvoke(() => HandleGameExit(ExitCodeOf(_gameProcess)));
     }
 
     private void HandleGameExit(int exitCode)
     {
+        _gameWatch.Stop();
+        if (_gameProcess is null)
+            return; // already handled (the Exited event and the watch timer can both see the exit)
         _gameProcess?.Dispose();
         _gameProcess = null;
         SetBusy(false);
@@ -812,12 +850,14 @@ public partial class MainWindow : Window
     {
         var idle = !_busy && _gameProcess is null;
         var open = idle && _accessGranted;
+        var usable = !_busy && _accessGranted; // also while the game runs: these only affect the next start
         PlayButton.IsEnabled = open && _playClosed is null;
-        RepairButton.IsEnabled = open;
+        PlayButton.Content = _gameProcess is null ? "Play" : "Running…";
+        RepairButton.IsEnabled = open;   // the running game holds the files open
         FilesButton.IsEnabled = _accessGranted;
-        MemorySlider.IsEnabled = open;
+        MemorySlider.IsEnabled = usable;
         ChangeFolderButton.IsEnabled = open;
-        AccountActionButton.IsEnabled = open;
+        AccountActionButton.IsEnabled = usable;
         LauncherLogoutButton.IsEnabled = idle;
     }
 
