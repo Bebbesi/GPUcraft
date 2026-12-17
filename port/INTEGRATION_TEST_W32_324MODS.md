@@ -25,7 +25,7 @@
    - Replaced all 20 `GETSTATIC KeyHandler.MINECRAFT` reads in `ars_nouveau-26.4-5.14.0.jar` with `Minecraft.getInstance()`, preventing `NullPointerException` when keys are pressed during/after early classloading.
 6. **Supplementaries mixin & animation metadata fixes (`supplementaries-26.1.2-4.0.3-neoforge.jar`)**
    - Removed incompatible `compat.CompatIFMapTextureMixin2` from `supplementaries.mixins.json` (eliminated `MixinTransformerError` against `ImmediatelyFast 1.18.0+26.4`).
-   - Removed invalid `"height": -1, "width": -1` from `assets/supplementaries/textures/block/redstone_lantern.png.mcmeta`.
+   - Removed invalid `"height": -1`, `"width": -1`, and empty `"frames": []` from `assets/supplementaries/textures/block/redstone_lantern.png.mcmeta` (prevents `Dest texture (16x16) is not large enough to write a rectangle of 16x48 at 0x0` resource-pack reload failure / black screen).
 7. **Sodium Title Screen banner fix (`sodium-neoforge-0.9.4+mc26.4.jar`)**
    - Patched `ResourcePackScanner.isExternalResourcePack(PackResources)` in the JiJ mod jar to ignore built-in `mod/neoforge`, eliminating the false-positive red `"The following resource packs are incompatible with Sodium: mod/neoforge"` banner on the Title Screen (`0` scanner warnings).
 8. **Jade plugin compatibility (`Jade-mc26.4-NeoForge-26.4.1.jar`)**
@@ -34,8 +34,12 @@
    - Deferred `JEIModularRoutersPlugin.registerGhostStackCreator(...)` from `MRJeiPlugin.<init>()` to `registerIngredientAliases(...)` so Mekanism's chemical ingredient helper is initialized first (`0` JEI plugin errors).
 10. **Stale `kubejs.plugins.txt` cleanup (`AE2-Suite-26.4.jar`, `createoreexcavation-26.4-1.6.8.jar`, `kubejs-neoforge-26.4-8.0.6.jar`)**
     - Removed nonexistent KubeJS plugin class entries (`extendedae.xmod.kjs.KJSPlugin`, `KubeJSExcavation`, `ArchitecturyIntegration`), eliminating 11 `ClassNotFoundException` log errors (`0` KubeJS plugin or script errors).
+11. **Goety Title Screen key-press guard (`goety-3.2.3.jar`)**
+    - Guarded `ClientEvents.KeyInputs(InputEvent$Key)` with `if (Minecraft.getInstance().player == null) return;`, preventing `IllegalStateException: Cannot get config value before config is loaded` when keys are pressed before joining a world.
+12. **Just Enough Guns Vulkan logout/shutdown fence fix (`jegn-1.8.5+neoforge26.4.jar`)**
+    - Made `GunClientEvents.flushRenderQueue()` a no-op on MC 26.4 Vulkan, preventing `IllegalStateException: Cannot wait on a fence for the current submit` at `VulkanCommandEncoder.awaitSubmitCompletion` during disconnect/shutdown.
 
 ## Verification
 
 - `python port/tools/patch_neoforge_26_4_32.py --check <mods_dir>` -> `0 problem(s)` across all 324 jars.
-- `python port/tools/test_client_launch.py` -> `LAUNCH_SUCCESS after 96.1s` (exit code `0`, `0` FATAL, `0` Sodium banner warnings, `0` Jade/JEI/KubeJS plugin errors, `2/2 KubeJS startup scripts` loaded with `0` errors and `0` warnings).
+- `python port/tools/test_client_launch.py` -> `LAUNCH_SUCCESS after 88.6s` (exit code `0`, `0` FATAL, `0` resource-pack reload errors, all 18 texture atlases stitched on first reload, `0` Sodium banner warnings, `0` Jade/JEI/KubeJS plugin errors, `2/2 KubeJS startup scripts` loaded with `0` errors and `0` warnings).
