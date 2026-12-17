@@ -129,11 +129,18 @@ public sealed class LauncherUpdater : IDisposable
             try
             {
                 using var old = Process.GetProcessById(pid);
-                old.WaitForExit(60_000);
+                if (!old.WaitForExit(20_000) && IsLauncherAt(old, targetExe))
+                {
+                    // The old launcher did not close by itself (it should within seconds): end it, or it would keep
+                    // its exe locked and the update could never finish.
+                    old.Kill();
+                    old.WaitForExit(10_000);
+                }
             }
-            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException
+                                                  or System.ComponentModel.Win32Exception)
             {
-                // already closed
+                // already closed, or it closed while being checked
             }
         }
 
@@ -157,6 +164,20 @@ public sealed class LauncherUpdater : IDisposable
                     // already exited or cannot be queried
                 }
             }
+        }
+    }
+
+    /// <summary>True when <paramref name="process"/> runs the installed launcher exe (never end any other process).</summary>
+    private static bool IsLauncherAt(Process process, string exe)
+    {
+        try
+        {
+            return string.Equals(Path.GetFullPath(process.MainModule?.FileName ?? ""), Path.GetFullPath(exe),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return false;
         }
     }
 
