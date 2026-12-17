@@ -586,6 +586,7 @@ public partial class MainWindow : Window
         {
             await _updater.ApplyAsync(update, new Progress<string>(text => SetStatus(text)), CancellationToken.None);
             Close(); // the new launcher has started
+            Application.Current.Shutdown();
         }
         catch (Exception exception)
         {
