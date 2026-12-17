@@ -764,6 +764,10 @@ La pack 1.21.1 resta completamente invariata.
   - Benchmark 7 jar → 2 bundle: `EarlyServiceDiscovery` `74 → 69`, MC `Done` **`1.835s → 0.954s` (−48.0%)**, wall **`44.317s → 36.781s` (−17.0%)**, RSS **`1413.6 MB → 1182.3 MB` (−231.3 MB / −16.4%)**, 5.267 advancement identici.
 - **QA (`port/REVIEW_SCASSABALLE_W5.md`)**: riesportate le 3 patch appiattite (`skills`, `hybrid-api`, `almostunified`) con newline reali e normalizzati gli EOL di `torchmaster`/`cerbons-api`.
 
+### TechOptimizer (MC 26.4 client optimization mod)
+- Aggiunto in `port/mods-src/techoptimizer/` il mod client-only **TechOptimizer** (`techoptimizer-1.0.0-mc26.4.jar`, NeoForge MC 26.4, Java 25): **39/39** unit test passati, **0** chiamate OpenGL/GLFW/`GlStateManager` (rendering Vulkan-compatibile, `LOGIC TICK != VISUAL UPDATE`).
+- Fix post-audit: `RenderStateCache` per evitare flicker su LOD1–LOD3, interpolazione fluida delle animazioni, bypass occlusion culling per multiblock AABB, eviction chunk/blocchi su unload/rimozione, e telemetria FPS per render-frame.
+
 ### Aggiornamento Wave 4 — Porting `better-library` e `farmers-delight` (2026-12-14)
 - **2 nuovi jar open-source compilati per MC 26.4 / NeoForge `26.4.0.32-beta`** (**30 jar propri/portati totali**, inclusi i 28 di Wave 5, **0** chiamate OpenGL/GLFW/GlStateManager):
   - `better_lib-neoforge-26.4-2.1.3.jar` (`MIT`, da `Reggarfgod/Better_Lib` branch `Multi-Ver` @ `0390813`): portate 31 file (`Gradle 9.6.0`, `ModDevGradle 2.0.150`, `GatherDataEvent` `event.addProvider`/`event.registries()`, `GuiGraphicsExtractor`/`extractRenderState`, `TextureProvider`, `Math.clamp`, visibilità widget). Patch: `port/patches/better-library/changes.patch.txt`.
