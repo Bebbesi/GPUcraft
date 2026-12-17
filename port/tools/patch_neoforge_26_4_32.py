@@ -423,6 +423,66 @@ public class NeoForge26432Patcher {
                         anyChanged = true;
                     }
                 }
+                if (name.equals("com/Polarice3/Goety/client/events/ClientEvents.class")) {
+                    ClassReader cr = new ClassReader(bytes);
+                    ClassNode cn = new ClassNode();
+                    cr.accept(cn, 0);
+                    boolean goetyChanged = false;
+                    for (MethodNode mn : cn.methods) {
+                        if (mn.name.equals("KeyInputs") && mn.desc.equals("(Lnet/neoforged/neoforge/client/event/InputEvent$Key;)V")) {
+                            boolean already = false;
+                            int checked = 0;
+                            for (AbstractInsnNode insn : mn.instructions) {
+                                if (insn instanceof FieldInsnNode fi && fi.owner.equals("net/minecraft/client/Minecraft") && fi.name.equals("player")) {
+                                    already = true;
+                                    break;
+                                }
+                                if (++checked > 10) break;
+                            }
+                            if (!already) {
+                                InsnList prefix = new InsnList();
+                                LabelNode cont = new LabelNode();
+                                prefix.add(new MethodInsnNode(Opcodes.INVOKESTATIC,
+                                    "net/minecraft/client/Minecraft", "getInstance", "()Lnet/minecraft/client/Minecraft;", false));
+                                prefix.add(new FieldInsnNode(Opcodes.GETFIELD,
+                                    "net/minecraft/client/Minecraft", "player", "Lnet/minecraft/client/player/LocalPlayer;"));
+                                prefix.add(new JumpInsnNode(Opcodes.IFNONNULL, cont));
+                                prefix.add(new InsnNode(Opcodes.RETURN));
+                                prefix.add(cont);
+                                prefix.add(new FrameNode(Opcodes.F_SAME, 0, null, 0, null));
+                                mn.instructions.insert(prefix);
+                                goetyChanged = true;
+                            }
+                        }
+                    }
+                    if (goetyChanged) {
+                        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+                        cn.accept(cw);
+                        bytes = cw.toByteArray();
+                        anyChanged = true;
+                    }
+                }
+                if (name.equals("ttv/migami/jeg/client/GunClientEvents.class")) {
+                    ClassReader cr = new ClassReader(bytes);
+                    ClassNode cn = new ClassNode();
+                    cr.accept(cn, 0);
+                    boolean jegChanged = false;
+                    for (MethodNode mn : cn.methods) {
+                        if (mn.name.equals("flushRenderQueue") && mn.desc.equals("()V") && mn.instructions.size() > 2) {
+                            mn.instructions.clear();
+                            mn.tryCatchBlocks.clear();
+                            mn.localVariables = null;
+                            mn.instructions.add(new InsnNode(Opcodes.RETURN));
+                            jegChanged = true;
+                        }
+                    }
+                    if (jegChanged) {
+                        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+                        cn.accept(cw);
+                        bytes = cw.toByteArray();
+                        anyChanged = true;
+                    }
+                }
                 zos.putNextEntry(new ZipEntry(name));
                 zos.write(bytes);
                 zos.closeEntry();
@@ -633,6 +693,9 @@ def patch_jar_resources(jars: list[Path]) -> None:
                         if isinstance(anim.get(k), int) and anim[k] <= 0:
                             del anim[k]
                             local_chg = True
+                    if isinstance(anim.get("frames"), list) and len(anim["frames"]) == 0:
+                        del anim["frames"]
+                        local_chg = True
                     if local_chg:
                         data = (json.dumps(obj, indent=2) + "\n").encode("utf-8")
                         changed = True
