@@ -8,7 +8,8 @@ namespace OalgoCraft.Launcher.Services;
 /// <summary>
 /// The published launcher is one exe that installs itself, for the current Windows user only (no administrator
 /// rights): it copies itself to %LOCALAPPDATA%\Programs\OalgoCraft, adds Desktop and Start menu shortcuts and an entry
-/// in Settings → Apps so it can be uninstalled. The game goes in %LOCALAPPDATA%\OalgoCraft on the first Play.
+/// in Settings → Apps so it can be uninstalled. The game goes in %LOCALAPPDATA%\OalgoCraft (or the folder chosen in the
+/// launcher) on the first Play.
 /// A developer build (dotnet run) is not a single file and skips all of this.
 /// </summary>
 public static class SelfInstaller
