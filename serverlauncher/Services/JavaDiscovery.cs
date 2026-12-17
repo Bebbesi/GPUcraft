@@ -28,7 +28,7 @@ public static class JavaDiscovery
         var versionText = match.Success ? match.Groups["version"].Value : version.Trim();
         var majorMatch = Regex.Match(versionText, @"^(?:1\.)?(?<major>\d+)");
         var major = majorMatch.Success && int.TryParse(majorMatch.Groups["major"].Value, out var parsed) ? parsed : -1;
-        return new JavaInfo(executable, versionText, major, major == 21);
+        return new JavaInfo(executable, versionText, major, major >= PackPlatform.JavaMajor);
     }
 
     public static string? FindOnPath()

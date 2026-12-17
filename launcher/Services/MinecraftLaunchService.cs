@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -10,9 +10,6 @@ namespace OalgoCraft.Launcher.Services;
 
 public sealed class MinecraftLaunchService
 {
-    public const string MinecraftVersion = "1.21.1";
-    public const string NeoForgeVersion = "21.1.268";
-    private const string ProfileId = "neoforge-21.1.268";
 
     // G1 tuned for the client (scripts/jvm_flags.py client_args); measured with scripts/bench_client.py, see
     // documentation/PERFORMANCE.md. Together with ModernFix's dynamic resources (config/modernfix-mixins.properties)
@@ -40,18 +37,17 @@ public sealed class MinecraftLaunchService
 
     public string VerifyPack()
     {
-        RequireFile(Paths.NeoForgeVersionJson, "NeoForge profile");
-        RequireFile(Paths.MinecraftVersionJson, "Minecraft profile");
+        RequireFile(Paths.NeoForgeVersionJson, $"NeoForge {Paths.Platform.NeoForge} profile (install the client with the NeoForge installer)");
+        RequireFile(Paths.MinecraftVersionJson, $"Minecraft {Paths.MinecraftVersion} profile");
         RequireDirectory(Paths.GameDirectory, "Minecraft game folder");
         RequireDirectory(Path.Combine(Paths.GameDirectory, "mods"), "Mod folder");
         RequireDirectory(Path.Combine(Paths.GameDirectory, "config"), "Config folder");
         RequireDirectory(Path.Combine(Paths.GameDirectory, "kubejs"), "KubeJS folder");
 
+        // The mods are ported to a new Minecraft version separately (documentation/PORT_26_4.md): until then the game
+        // starts with NeoForge alone.
         var modCount = Directory.EnumerateFiles(Path.Combine(Paths.GameDirectory, "mods"), "*.jar").Count();
-        if (modCount == 0)
-            throw new InvalidOperationException("No mod jars were found in the installed client.");
-
-        return $"LOCAL PACK READY  ·  {modCount} MODS";
+        return modCount == 0 ? "LOCAL PACK READY  ·  NO MODS" : $"LOCAL PACK READY  ·  {modCount} MODS";
     }
 
     public Task<int> RepairPackAsync(CancellationToken cancellationToken = default) =>
@@ -92,7 +88,7 @@ public sealed class MinecraftLaunchService
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("This launcher currently starts the prepared Windows client.");
 
-        var javaPath = FindJavaExecutable();
+        var javaPath = FindJavaExecutable(Paths.Platform.JavaMajor);
         var gameDirectory = Paths.GameDirectory;
         var libraryDirectory = Path.Combine(Paths.ClientRoot, "libraries");
         var nativesDirectory = Path.Combine(Paths.ClientRoot, "natives");
@@ -103,7 +99,7 @@ public sealed class MinecraftLaunchService
         var forgeVersion = forgeDocument.RootElement;
         var assetIndex = baseVersion.GetProperty("assetIndex").GetProperty("id").GetString() ?? "19";
         var assetsDirectory = FindAssetsDirectory(assetIndex);
-        var versionName = forgeVersion.GetProperty("id").GetString() ?? ProfileId;
+        var versionName = forgeVersion.GetProperty("id").GetString() ?? Paths.ProfileId;
         var placeholders = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["${auth_player_name}"] = session.Name,
@@ -128,10 +124,10 @@ public sealed class MinecraftLaunchService
 
         var classpathEntries = ResolveLibraries(baseVersion, forgeVersion, libraryDirectory);
         // Like the official launcher, put the vanilla jar on the classpath under the NeoForge profile's own name:
-        // NeoForge's -DignoreList skips "${version_name}.jar". Under its vanilla name (1.21.1.jar) it would become an
-        // automatic module "_1._21._1" exporting net.minecraft.* next to NeoForge's "minecraft" module, and the game
-        // stops at "Error while resolving modules" before the loading screen finishes.
-        var vanillaJar = Path.Combine(Paths.ClientRoot, "versions", MinecraftVersion, $"{MinecraftVersion}.jar");
+        // NeoForge's -DignoreList skips "${version_name}.jar". Under its vanilla name (e.g. 1.21.1.jar) it would become an
+        // automatic module exporting net.minecraft.* next to NeoForge's "minecraft" module, and the game stops at
+        // "Error while resolving modules" before the loading screen finishes.
+        var vanillaJar = Path.Combine(Paths.ClientRoot, "versions", Paths.MinecraftVersion, $"{Paths.MinecraftVersion}.jar");
         var clientJar = Path.Combine(Paths.ClientRoot, "versions", versionName, $"{versionName}.jar");
         if (!File.Exists(clientJar) ||
             (File.Exists(vanillaJar) && new FileInfo(clientJar).Length != new FileInfo(vanillaJar).Length))
@@ -160,9 +156,8 @@ public sealed class MinecraftLaunchService
         foreach (var flag in ClientGcFlags)
             startInfo.ArgumentList.Add(flag);
         // 8-byte object headers instead of 12: 0.57 GB less live heap in the client (documentation/PERFORMANCE.md,
-        // RAM pass 4). Java 21 refuses the flag and would not start, so it is added only for Java 25 or newer.
-        if (JavaMajorVersion(javaPath) >= 25)
-            startInfo.ArgumentList.Add("-XX:+UseCompactObjectHeaders");
+        // RAM pass 4). FindJavaExecutable only returns Java 25 or newer, which has the flag.
+        startInfo.ArgumentList.Add("-XX:+UseCompactObjectHeaders");
         // NeoForge's early loading window reads this before Default Options has copied options.txt, so without it the
         // very first launch shows the red Mojang background instead of the dark one the rest of the pack uses.
         startInfo.Environment["FML_EARLY_WINDOW_DARK"] = "1";
@@ -246,7 +241,8 @@ public sealed class MinecraftLaunchService
                     Architecture.Arm64 => "aarch64",
                     _ => RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()
                 };
-                if (!Regex.IsMatch(processArch, architecture.GetString() ?? "", RegexOptions.IgnoreCase))
+                // Whole-word match: the rule for "x86" (32-bit) must not apply to "x86_64".
+                if (!Regex.IsMatch(processArch, "^(?:" + (architecture.GetString() ?? "") + ")$", RegexOptions.IgnoreCase))
                     return false;
             }
 
@@ -379,7 +375,7 @@ public sealed class MinecraftLaunchService
                    File.Exists(Path.Combine(directory, "indexes", assetIndex + ".json")) &&
                    Directory.Exists(Path.Combine(directory, "objects")))
                ?? throw new DirectoryNotFoundException(
-                   $"Minecraft's assets (index {assetIndex}) were not found. Start Minecraft {MinecraftVersion} once from the " +
+                   $"Minecraft's assets (index {assetIndex}) were not found. Start Minecraft {Paths.MinecraftVersion} once from the " +
                    "official Minecraft Launcher to download them, or copy an assets folder to " +
                    Path.Combine(Paths.ClientRoot, "assets") + ".");
     }
@@ -392,25 +388,46 @@ public sealed class MinecraftLaunchService
             "neoformruntime", "assets");
     }
 
-    private static string FindJavaExecutable()
+    // JAVA_HOME, then PATH, then the JDKs installed in the usual folders: the first that is at least the Java the
+    // Minecraft version needs. JAVA_HOME often still points at an older Java the previous Minecraft version used.
+    internal static string FindJavaExecutable(int minimumMajor)
     {
         var candidates = new List<string>();
         var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
         if (!string.IsNullOrWhiteSpace(javaHome))
-        {
             candidates.Add(Path.Combine(javaHome, "bin", "java.exe"));
-            candidates.Add(Path.Combine(javaHome, "bin", "javaw.exe"));
-        }
 
         var path = Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            candidates.Add(Path.Combine(directory, "java.exe"));
-            candidates.Add(Path.Combine(directory, "javaw.exe"));
-        }
+            candidates.Add(Path.Combine(directory.Trim('"'), "java.exe"));
 
-        return candidates.FirstOrDefault(File.Exists)
-            ?? throw new FileNotFoundException("Java was not found. Install Java 21 or newer (Java 25 uses less memory) and try again.");
+        // Newest first, so a machine with Java 25 and 26 installed uses 26 only if nothing on JAVA_HOME/PATH fits.
+        var installed = new List<string>();
+        foreach (var programFiles in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) }
+                     .Where(directory => !string.IsNullOrEmpty(directory)).Distinct())
+        {
+            foreach (var vendor in new[] { "Java", "Microsoft", "Eclipse Adoptium", "Zulu", "Amazon Corretto", "BellSoft", "OpenJDK", "OpenLogic" })
+            {
+                var vendorDirectory = Path.Combine(programFiles, vendor);
+                if (!Directory.Exists(vendorDirectory))
+                    continue;
+                try { installed.AddRange(Directory.GetDirectories(vendorDirectory).Select(jdk => Path.Combine(jdk, "bin", "java.exe"))); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        candidates.AddRange(installed.Where(File.Exists).OrderByDescending(JavaMajorVersion));
+
+        var found = new List<string>();
+        foreach (var candidate in candidates.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var major = JavaMajorVersion(candidate);
+            if (major >= minimumMajor)
+                return candidate;
+            found.Add($"{candidate} (Java {(major == 0 ? "?" : major)})");
+        }
+        throw new FileNotFoundException(found.Count == 0
+            ? $"Java was not found. Install Java {minimumMajor} or newer and try again."
+            : $"This Minecraft version needs Java {minimumMajor} or newer. Found only: {string.Join(", ", found)}. Install Java {minimumMajor} and try again.");
     }
 
     // The JAVA_VERSION line of the release file next to the JDK's bin folder, e.g. JAVA_VERSION="25.0.4". A PATH stub
@@ -496,26 +513,68 @@ public sealed class MinecraftLaunchService
     }
 }
 
+/// <summary>The Minecraft, NeoForge and Java versions the pack runs on, from scripts/platform.json.</summary>
+public sealed record PackPlatform(string Minecraft, string NeoForge, int JavaMajor)
+{
+    public static readonly PackPlatform BuiltIn = new("26.4", "26.4.0.32-beta", 25);
+
+    public static PackPlatform Load(string projectRoot)
+    {
+        try
+        {
+            using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(projectRoot, "scripts", "platform.json")));
+            var json = file.RootElement;
+            return new PackPlatform(
+                json.TryGetProperty("minecraft", out var mc) && mc.GetString() is { Length: > 0 } m ? m : BuiltIn.Minecraft,
+                json.TryGetProperty("neoforge", out var nf) && nf.GetString() is { Length: > 0 } n ? n : BuiltIn.NeoForge,
+                json.TryGetProperty("java", out var java) && java.TryGetInt32(out var j) ? j : BuiltIn.JavaMajor);
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return BuiltIn;
+        }
+    }
+}
+
 public sealed class LauncherPaths
 {
     public string ProjectRoot { get; }
+    public PackPlatform Platform { get; }
+    public string ProfileId => $"neoforge-{Platform.NeoForge}";
     public string ClientRoot => Path.Combine(ProjectRoot, "_client");
     public string GameDirectory => Path.Combine(ClientRoot, "game");
-    public string NeoForgeVersionJson => Path.Combine(ClientRoot, "versions", "neoforge-21.1.268", "neoforge-21.1.268.json");
-    public string MinecraftVersionJson => Path.Combine(ClientRoot, "versions", "1.21.1", "1.21.1.json");
+    public string NeoForgeVersionJson => Path.Combine(ClientRoot, "versions", ProfileId, ProfileId + ".json");
+    public string MinecraftVersionJson => Path.Combine(ClientRoot, "versions", MinecraftVersion, MinecraftVersion + ".json");
+
+    /// <summary>The vanilla version the NeoForge profile builds on ("inheritsFrom"), else the platform's.</summary>
+    public string MinecraftVersion
+    {
+        get
+        {
+            try
+            {
+                using var profile = JsonDocument.Parse(File.ReadAllText(NeoForgeVersionJson));
+                if (profile.RootElement.TryGetProperty("inheritsFrom", out var parent) && parent.GetString() is { Length: > 0 } id)
+                    return id;
+            }
+            catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
+            return Platform.Minecraft;
+        }
+    }
 
     private LauncherPaths(string projectRoot)
     {
         ProjectRoot = projectRoot;
+        Platform = PackPlatform.Load(projectRoot);
     }
 
     public static LauncherPaths FindProjectRoot()
     {
+        // The project folder: the first one above the launcher with the pack's client folder and scripts/platform.json.
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            var clientRoot = Path.Combine(directory.FullName, "_client");
-            var profile = Path.Combine(clientRoot, "versions", "neoforge-21.1.268", "neoforge-21.1.268.json");
-            if (File.Exists(profile) && Directory.Exists(Path.Combine(clientRoot, "game")))
+            if (Directory.Exists(Path.Combine(directory.FullName, "_client", "game")) &&
+                File.Exists(Path.Combine(directory.FullName, "scripts", "platform.json")))
                 return new LauncherPaths(directory.FullName);
         }
 

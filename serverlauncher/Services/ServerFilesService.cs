@@ -11,19 +11,19 @@ public static class ServerFilesService
     private const string LegacyWgAccelCudaMarker = "# NeoForge Server Manager: WGAccel CUDA preference";
     private const int RestartManagerMoreData = 234;
     public static bool IsInstalled(string directory) => File.Exists(Path.Combine(directory, "run.bat"));
-    public static bool IsNeoForge1211(string directory)
+    /// <summary>True when the folder holds a NeoForge server for the pack's Minecraft version (scripts/platform.json).</summary>
+    public static bool IsTargetNeoForge(string directory)
     {
         var launcher = Path.Combine(directory, "run.bat");
         try
         {
             var text = File.ReadAllText(launcher);
-            var declaredVersion = Regex.Match(text, @"neoforge[\\/](?<version>\d+\.\d+\.\d+)", RegexOptions.IgnoreCase);
-            if (declaredVersion.Success) return declaredVersion.Groups["version"].Value.StartsWith("21.1.", StringComparison.Ordinal);
-            if (text.Contains("21.1.", StringComparison.Ordinal)) return true;
+            var declaredVersion = Regex.Match(text, @"neoforge[\\/](?<version>\d+(?:\.\d+){2,3})", RegexOptions.IgnoreCase);
+            if (declaredVersion.Success) return PackPlatform.IsTargetNeoForge(declaredVersion.Groups["version"].Value);
         }
         catch { }
         var versions = Path.Combine(directory, "libraries", "net", "neoforged", "neoforge");
-        try { if (Directory.Exists(versions) && Directory.GetDirectories(versions).Any(path => Path.GetFileName(path).StartsWith("21.1.", StringComparison.Ordinal))) return true; }
+        try { if (Directory.Exists(versions) && Directory.GetDirectories(versions).Any(path => PackPlatform.IsTargetNeoForge(Path.GetFileName(path)))) return true; }
         catch { }
         return false;
     }
@@ -367,8 +367,8 @@ public static class ServerFilesService
         using (var launcherReader = new StreamReader(launchers[0].Open()))
         {
             var launcherText = await launcherReader.ReadToEndAsync(cancellationToken);
-            if (!launcherText.Contains("21.1.", StringComparison.Ordinal))
-                throw new InvalidDataException("The selected server pack does not appear to target Minecraft 1.21.1 NeoForge (21.1.x).");
+            if (!launcherText.Contains(PackPlatform.NeoForgePrefix, StringComparison.Ordinal))
+                throw new InvalidDataException($"The selected server pack does not appear to target {PackPlatform.Label}.");
         }
         var selectedEntries = fileEntries.Where(entry => entry.FullName.Replace('\\', '/').StartsWith(prefix, StringComparison.Ordinal)).ToArray();
         long expandedBytes = 0;

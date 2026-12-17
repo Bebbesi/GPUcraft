@@ -16,8 +16,8 @@ public sealed class ServerProcessService : IDisposable
     {
         if (!File.Exists(Path.Combine(serverDirectory, "run.bat")))
             throw new InvalidOperationException("This folder does not contain a NeoForge run.bat. Install the server first.");
-        if (!ServerFilesService.IsNeoForge1211(serverDirectory))
-            throw new InvalidOperationException("This manager only starts Minecraft 1.21.1 NeoForge 21.1.x servers.");
+        if (!ServerFilesService.IsTargetNeoForge(serverDirectory))
+            throw new InvalidOperationException($"This manager only starts {PackPlatform.Label} servers.");
         var eula = Path.Combine(serverDirectory, "eula.txt");
         if (!File.Exists(eula) || !File.ReadLines(eula).Any(line => line.Trim().Equals("eula=true", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("The Minecraft EULA has not been accepted for this server. Review it in the EULA section before starting.");
