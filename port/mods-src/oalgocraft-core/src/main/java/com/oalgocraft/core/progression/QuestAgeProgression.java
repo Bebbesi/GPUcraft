@@ -5,48 +5,253 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.oalgocraft.core.OalgoCraft;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.common.NeoForge;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Bridges FTB Quests team completion into the server-authoritative player Age.
+ * Bridges FTB Quests 26.4 team completion into the server-authoritative player Age.
  *
- * <p>MC 26.4 PORT GUARD: FTB Quests / Library / Teams (ARR) do not yet have NeoForge 26.4 releases on
- * {@code maven.ftb.dev} (latest is 26.1.2). Quest completion listener registration and team lookup are guarded/stubbed
- * until FTB Quests 26.4 is published; {@link #unlockTeam} falls back to unlocking the claimant directly, and
- * {@link #highestCompletedAge} returns {@link AgeState#MIN_AGE}. The unlock map loader remains active.
+ * <p>Uses cached reflection handles guarded by {@link ModList} so standalone Gradle builds succeed
+ * without requiring FTB Quests / FTB Teams jars on the compile classpath, while executing at
+ * full native speed with zero per-call class lookups when the mods are loaded at runtime.
  */
 public final class QuestAgeProgression {
-    private static final Path UNLOCKS_FILE = FMLPaths.CONFIGDIR.get()
-            .resolve("oalgocraft").resolve("age_unlock_quests.json");
+    private static final AtomicBoolean LISTENER_REGISTERED = new AtomicBoolean(false);
     private static volatile Map<Long, Integer> ageByQuestId = Map.of();
     private static volatile long lastLoadMillis;
+    private static volatile FtbHandles ftbHandles;
+
+    private static Path unlocksFile() {
+        return FMLPaths.CONFIGDIR.get().resolve("oalgocraft").resolve("age_unlock_quests.json");
+    }
+
+    private record FtbHandles(
+            Class<? extends Event> questProgressEventClass,
+            Method getEventData,
+            Method dataType,
+            Method dataProgressData,
+            Method progressObject,
+            Method progressTeamData,
+            Method progressOnlineMembers,
+            Method questObjectId,
+            Method serverQuestFileExists,
+            Method serverQuestFileInstance,
+            Method questFileGetQuest,
+            Method questFileGetTeamData,
+            Method teamDataIsCompleted,
+            Method teamDataOnlineMembers,
+            Method teamsApi,
+            Method teamsIsManagerLoaded,
+            Method teamsGetManager,
+            Method teamManagerGetTeamForPlayer,
+            Method teamOnlineMembers
+    ) {
+        static FtbHandles resolve() throws ReflectiveOperationException {
+            @SuppressWarnings("unchecked")
+            Class<? extends Event> qpClass = (Class<? extends Event>)
+                    Class.forName("dev.ftb.mods.ftbquests.api.neoforge.FTBQuestsEvent$QuestProgress");
+            Class<?> baseEventClass = Class.forName("dev.ftb.mods.ftblibrary.api.neoforge.BaseEventWithData");
+            Class<?> dataClass = Class.forName("dev.ftb.mods.ftbquests.api.event.progress.QuestProgressEvent$Data");
+            Class<?> progressDataClass = Class.forName("dev.ftb.mods.ftbquests.api.event.progress.ProgressEventData");
+            Class<?> questObjectBaseClass = Class.forName("dev.ftb.mods.ftbquests.quest.QuestObjectBase");
+            Class<?> questObjectClass = Class.forName("dev.ftb.mods.ftbquests.quest.QuestObject");
+            Class<?> serverQuestFileClass = Class.forName("dev.ftb.mods.ftbquests.quest.ServerQuestFile");
+            Class<?> baseQuestFileClass = Class.forName("dev.ftb.mods.ftbquests.quest.BaseQuestFile");
+            Class<?> teamDataClass = Class.forName("dev.ftb.mods.ftbquests.quest.TeamData");
+
+            Method teamsApi = null;
+            Method teamsIsManagerLoaded = null;
+            Method teamsGetManager = null;
+            Method teamManagerGetTeamForPlayer = null;
+            Method teamOnlineMembers = null;
+            if (ModList.get().isLoaded("ftbteams")) {
+                Class<?> ftbTeamsApiClass = Class.forName("dev.ftb.mods.ftbteams.api.FTBTeamsAPI");
+                Class<?> ftbTeamsApiIface = Class.forName("dev.ftb.mods.ftbteams.api.FTBTeamsAPI$API");
+                Class<?> teamManagerClass = Class.forName("dev.ftb.mods.ftbteams.api.TeamManager");
+                Class<?> teamClass = Class.forName("dev.ftb.mods.ftbteams.api.Team");
+                teamsApi = ftbTeamsApiClass.getMethod("api");
+                teamsIsManagerLoaded = ftbTeamsApiIface.getMethod("isManagerLoaded");
+                teamsGetManager = ftbTeamsApiIface.getMethod("getManager");
+                teamManagerGetTeamForPlayer = teamManagerClass.getMethod("getTeamForPlayer", ServerPlayer.class);
+                teamOnlineMembers = teamClass.getMethod("getOnlineMembers");
+            }
+
+            return new FtbHandles(
+                    qpClass,
+                    baseEventClass.getMethod("getEventData"),
+                    dataClass.getMethod("type"),
+                    dataClass.getMethod("progressData"),
+                    progressDataClass.getMethod("object"),
+                    progressDataClass.getMethod("teamData"),
+                    progressDataClass.getMethod("onlineMembers"),
+                    questObjectBaseClass.getMethod("getId"),
+                    serverQuestFileClass.getMethod("exists"),
+                    serverQuestFileClass.getMethod("getInstance"),
+                    baseQuestFileClass.getMethod("getQuest", long.class),
+                    baseQuestFileClass.getMethod("getTeamData", Player.class),
+                    teamDataClass.getMethod("isCompleted", questObjectClass),
+                    teamDataClass.getMethod("getOnlineMembers"),
+                    teamsApi,
+                    teamsIsManagerLoaded,
+                    teamsGetManager,
+                    teamManagerGetTeamForPlayer,
+                    teamOnlineMembers
+            );
+        }
+    }
 
     private QuestAgeProgression() {
     }
 
     public static void registerCompletionListener() {
-        OalgoCraft.LOG.info("[oalgocraft] FTB Quests 26.4 integration is guarded/disabled until upstream FTB Quests 26.4 is available");
+        if (!ModList.get().isLoaded("ftbquests")) {
+            OalgoCraft.LOG.info("[oalgocraft] FTB Quests not loaded; quest completion listener disabled");
+            return;
+        }
+        if (!LISTENER_REGISTERED.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            FtbHandles handles = FtbHandles.resolve();
+            ftbHandles = handles;
+            NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, handles.questProgressEventClass(),
+                    QuestAgeProgression::onQuestProgress);
+            OalgoCraft.LOG.info("[oalgocraft] wired QuestAgeProgression to FTB Quests 26.4");
+        } catch (Throwable t) {
+            LISTENER_REGISTERED.set(false);
+            OalgoCraft.LOG.warn("[oalgocraft] failed to wire FTB Quests 26.4 listener; falling back to direct unlocks", t);
+        }
     }
 
     public static void loadUnlockMap() {
         readUnlockMap(true);
     }
 
-    /** Raises the claimant's Age (FTB team broadcast is guarded until FTB Quests 26.4 is available). */
+    /** Raises the claimant's FTB team's online members (or claimant directly if teams are unavailable) to {@code requestedAge}. */
     public static void unlockTeam(ServerPlayer claimant, int requestedAge) {
+        if (claimant == null) return;
+        FtbHandles handles = ftbHandles;
+        if (handles != null && handles.teamsApi() != null) {
+            try {
+                Object api = handles.teamsApi().invoke(null);
+                if (api != null && Boolean.TRUE.equals(handles.teamsIsManagerLoaded().invoke(api))) {
+                    Object manager = handles.teamsGetManager().invoke(api);
+                    Object optTeam = handles.teamManagerGetTeamForPlayer().invoke(manager, claimant);
+                    if (optTeam instanceof Optional<?> opt && opt.isPresent()) {
+                        Object membersObj = handles.teamOnlineMembers().invoke(opt.get());
+                        if (membersObj instanceof Collection<?> members && !members.isEmpty()) {
+                            boolean unlockedAny = false;
+                            for (Object m : members) {
+                                if (m instanceof ServerPlayer sp) {
+                                    AgeState.unlock(sp, requestedAge);
+                                    unlockedAny = true;
+                                }
+                            }
+                            if (unlockedAny) return;
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                OalgoCraft.LOG.warn("[oalgocraft] FTB Teams lookup failed for {}, unlocking claimant only",
+                        claimant.getGameProfile().name(), t);
+            }
+        }
         AgeState.unlock(claimant, requestedAge);
     }
 
-    /** Returns the highest Age whose final quest is completed by this player's FTB team (guarded on 26.4). */
+    /** Returns the highest Age whose final quest is completed by this player's FTB team. */
     public static int highestCompletedAge(ServerPlayer player) {
-        return AgeState.MIN_AGE;
+        if (player == null) return AgeState.MIN_AGE;
+        FtbHandles handles = ftbHandles;
+        if (handles == null) return AgeState.MIN_AGE;
+        Map<Long, Integer> map = ageByQuestId();
+        if (map.isEmpty()) return AgeState.MIN_AGE;
+
+        int highest = AgeState.MIN_AGE;
+        try {
+            if (!Boolean.TRUE.equals(handles.serverQuestFileExists().invoke(null))) {
+                return AgeState.MIN_AGE;
+            }
+            Object file = handles.serverQuestFileInstance().invoke(null);
+            if (file == null) return AgeState.MIN_AGE;
+            Object optTeamData = handles.questFileGetTeamData().invoke(file, player);
+            if (!(optTeamData instanceof Optional<?> opt) || opt.isEmpty()) {
+                return AgeState.MIN_AGE;
+            }
+            Object teamData = opt.get();
+            for (Map.Entry<Long, Integer> entry : map.entrySet()) {
+                Object quest = handles.questFileGetQuest().invoke(file, entry.getKey());
+                if (quest != null && Boolean.TRUE.equals(handles.teamDataIsCompleted().invoke(teamData, quest))) {
+                    highest = Math.max(highest, entry.getValue());
+                }
+            }
+        } catch (Throwable t) {
+            OalgoCraft.LOG.warn("[oalgocraft] failed querying FTB Quests completion for {}",
+                    player.getGameProfile().name(), t);
+        }
+        return highest;
+    }
+
+    private static void onQuestProgress(Event event) {
+        FtbHandles handles = ftbHandles;
+        if (handles == null) return;
+        try {
+            Object data = handles.getEventData().invoke(event);
+            if (data == null) return;
+            Object type = handles.dataType().invoke(data);
+            if (type == null || !"COMPLETED".equals(type.toString())) return;
+
+            Object progressData = handles.dataProgressData().invoke(data);
+            if (progressData == null) return;
+            Object quest = handles.progressObject().invoke(progressData);
+            if (quest == null) return;
+
+            long questId = ((Number) handles.questObjectId().invoke(quest)).longValue();
+            Integer unlockedAge = ageByQuestId().get(questId);
+            if (unlockedAge == null) return;
+
+            Object teamData = handles.progressTeamData().invoke(progressData);
+            Collection<?> members = null;
+            if (teamData != null) {
+                Object tdMembers = handles.teamDataOnlineMembers().invoke(teamData);
+                if (tdMembers instanceof Collection<?> c && !c.isEmpty()) {
+                    members = c;
+                }
+            }
+            if (members == null) {
+                Object pdMembers = handles.progressOnlineMembers().invoke(progressData);
+                if (pdMembers instanceof Collection<?> c) {
+                    members = c;
+                }
+            }
+            if (members == null) return;
+
+            for (Object m : members) {
+                if (m instanceof ServerPlayer sp) {
+                    AgeState.unlock(sp, unlockedAge);
+                    if (unlockedAge >= AgeState.MAX_AGE) {
+                        sp.getPersistentData().putBoolean("oalgocraft_boss_unlocked", true);
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            OalgoCraft.LOG.warn("[oalgocraft] error handling FTB Quests completion event", t);
+        }
     }
 
     private static Map<Long, Integer> ageByQuestId() {
@@ -59,32 +264,40 @@ public final class QuestAgeProgression {
     private static synchronized void readUnlockMap(boolean force) {
         if (!force && !ageByQuestId.isEmpty() && System.currentTimeMillis() - lastLoadMillis <= 30_000L) return;
         lastLoadMillis = System.currentTimeMillis();
-        if (!Files.isRegularFile(UNLOCKS_FILE)) {
+        Path file = unlocksFile();
+        if (!Files.isRegularFile(file)) {
             OalgoCraft.LOG.warn("[oalgocraft] no FTB quest unlock map at {}; quest completion will not advance Age until it is generated",
-                    UNLOCKS_FILE);
+                    file);
             ageByQuestId = Map.of();
             return;
         }
 
-        try (var reader = Files.newBufferedReader(UNLOCKS_FILE, StandardCharsets.UTF_8)) {
-            JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-            Map<Long, Integer> parsed = new ConcurrentHashMap<>();
-            for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
-                try {
-                    int age = Integer.parseInt(entry.getKey());
-                    String questHex = entry.getValue().getAsString();
-                    long questId = Long.parseUnsignedLong(questHex, 16);
-                    if (age > AgeState.MIN_AGE && age <= AgeState.MAX_AGE) parsed.put(questId, age);
-                } catch (RuntimeException exception) {
-                    OalgoCraft.LOG.warn("[oalgocraft] ignoring invalid Age unlock entry {}:{} in {}",
-                            entry.getKey(), entry.getValue(), UNLOCKS_FILE);
-                }
-            }
-            ageByQuestId = Map.copyOf(parsed);
+        try {
+            String raw = Files.readString(file, StandardCharsets.UTF_8);
+            ageByQuestId = parseUnlockMap(raw);
             OalgoCraft.LOG.info("[oalgocraft] loaded {} FTB quest Age unlocks", ageByQuestId.size());
         } catch (IOException | RuntimeException exception) {
-            OalgoCraft.LOG.error("[oalgocraft] could not read FTB quest unlock map {}", UNLOCKS_FILE, exception);
+            OalgoCraft.LOG.error("[oalgocraft] could not read FTB quest unlock map {}", file, exception);
             ageByQuestId = Map.of();
         }
+    }
+
+    static Map<Long, Integer> parseUnlockMap(String rawJson) {
+        JsonObject json = JsonParser.parseString(rawJson).getAsJsonObject();
+        Map<Long, Integer> parsed = new HashMap<>();
+        for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
+            try {
+                int age = Integer.parseInt(entry.getKey());
+                String questHex = entry.getValue().getAsString().trim();
+                long questId = Long.parseUnsignedLong(questHex, 16);
+                if (age > AgeState.MIN_AGE && age <= AgeState.MAX_AGE) {
+                    parsed.put(questId, age);
+                }
+            } catch (RuntimeException exception) {
+                OalgoCraft.LOG.warn("[oalgocraft] ignoring invalid Age unlock entry {}:{}",
+                        entry.getKey(), entry.getValue());
+            }
+        }
+        return Map.copyOf(parsed);
     }
 }

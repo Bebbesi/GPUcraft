@@ -15,17 +15,17 @@ import org.spongepowered.asm.mixin.injection.At;
 import java.util.List;
 
 /**
- * Explorer's Compass 3.4.0: right-clicking the compass sends the player the list of structures it can search for
- * ({@code StructureUtils.getAllowedStructureKeys}, inside {@code ExplorersCompassItem.use}). Structures above the
+ * Explorer's Compass 26.4: right-clicking the compass sends the player the list of structures it can search for
+ * ({@code StructureUtils.getAllowedStructureIds}, inside {@code ExplorersCompassItem.use}). Structures above the
  * player's Age are left out, so the compass screen only lists what the player may look for. The search itself is
  * gated separately (ExplorersCompassSearchMixin). {@link Pseudo} and {@code require = 0}.
  */
 @Pseudo
-@Mixin(targets = "com.chaosthedude.explorerscompass.items.ExplorersCompassItem")
+@Mixin(targets = "com.chaosthedude.explorerscompass.item.ExplorersCompassItem")
 public abstract class ExplorersCompassListMixin {
     @WrapOperation(method = "use",
             at = @At(value = "INVOKE",
-                    target = "Lcom/chaosthedude/explorerscompass/util/StructureUtils;getAllowedStructureKeys(Lnet/minecraft/server/level/ServerLevel;)Ljava/util/List;"),
+                    target = "Lcom/chaosthedude/explorerscompass/util/StructureUtils;getAllowedStructureIds(Lnet/minecraft/server/level/ServerLevel;)Ljava/util/List;"),
             require = 0)
     private List<Identifier> oalgocraft$ageGate(ServerLevel level, Operation<List<Identifier>> original,
                                                       @Local(argsOnly = true) Player player) {

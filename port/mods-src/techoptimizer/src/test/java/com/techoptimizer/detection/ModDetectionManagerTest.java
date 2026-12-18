@@ -1,6 +1,7 @@
 package com.techoptimizer.detection;
 
 import com.techoptimizer.api.TechMachineCategory;
+import com.techoptimizer.api.TechModAdapter;
 import java.util.Set;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import org.junit.jupiter.api.Test;
@@ -99,6 +100,35 @@ class ModDetectionManagerTest {
         assertEquals(0, manager.getCachedTypeCount());
         manager.clearCache();
         assertEquals(0, manager.getCachedTypeCount());
+    }
+
+    @Test
+    void findAdapterCachesLookupsAndInvalidatesOnRegister() {
+        ModDetectionManager manager = new ModDetectionManager(simplePolicy(Set.of(), Set.of(), Set.of()));
+        assertTrue(manager.findAdapter("customtech").isEmpty());
+        assertTrue(manager.findAdapter("CUSTOMTECH").isEmpty());
+
+        TechModAdapter adapter = new TechModAdapter() {
+            @Override
+            public String getModId() {
+                return "customtech";
+            }
+
+            @Override
+            public boolean isAvailable() {
+                return true;
+            }
+
+            @Override
+            public TechMachineCategory classify(net.minecraft.world.level.block.entity.BlockEntity be) {
+                return TechMachineCategory.PROCESSING_MACHINE;
+            }
+        };
+        manager.registerAdapter(adapter);
+        assertEquals("customtech", manager.findAdapter("CUSTOMTECH").orElseThrow().getModId());
+        assertEquals("create", manager.findAdapter("CREATE").orElseThrow().getModId());
+        manager.clearCache();
+        assertEquals("customtech", manager.findAdapter("customtech").orElseThrow().getModId());
     }
 
     private static DetectionPolicy simplePolicy(Set<String> whitelist, Set<String> blacklist, Set<String> excludedMods) {
