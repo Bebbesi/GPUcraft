@@ -41,7 +41,7 @@ public final class ModDetectionManager {
     private final DetectionPolicy policy;
     private final List<TechModAdapter> adapters = new CopyOnWriteArrayList<>();
     private final ConcurrentHashMap<BlockEntityType<?>, DetectionResult> typeCache = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, DetectionResult> metadataCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Optional<TechModAdapter>> adapterCache = new ConcurrentHashMap<>();
 
     public ModDetectionManager(ConfigManager configManager) {
         this(DetectionPolicy.fromConfig(configManager));
@@ -57,6 +57,7 @@ public final class ModDetectionManager {
     public void registerAdapter(TechModAdapter adapter) {
         if (adapter != null) {
             adapters.add(adapter);
+            adapterCache.clear();
         }
     }
 
@@ -69,16 +70,18 @@ public final class ModDetectionManager {
             return Optional.empty();
         }
         String normalized = modId.toLowerCase(Locale.ROOT);
-        for (TechModAdapter adapter : adapters) {
-            if (adapter instanceof AbstractTechModAdapter abstractAdapter) {
-                if (abstractAdapter.matchesModId(normalized)) {
+        return adapterCache.computeIfAbsent(normalized, key -> {
+            for (TechModAdapter adapter : adapters) {
+                if (adapter instanceof AbstractTechModAdapter abstractAdapter) {
+                    if (abstractAdapter.matchesModId(key)) {
+                        return Optional.of(adapter);
+                    }
+                } else if (adapter.getModId().equalsIgnoreCase(key)) {
                     return Optional.of(adapter);
                 }
-            } else if (adapter.getModId().equalsIgnoreCase(normalized)) {
-                return Optional.of(adapter);
             }
-        }
-        return Optional.empty();
+            return Optional.empty();
+        });
     }
 
     public DetectionResult detect(BlockEntity blockEntity) {
@@ -180,7 +183,7 @@ public final class ModDetectionManager {
 
     public void clearCache() {
         typeCache.clear();
-        metadataCache.clear();
+        adapterCache.clear();
     }
 
     public int getCachedTypeCount() {

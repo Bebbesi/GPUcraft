@@ -24,10 +24,12 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onTooltip(ItemTooltipEvent event) {
-        if (event.getEntity() == null || !AgeLock.isLocked(event.getEntity(), event.getItemStack())) return;
+        var player = event.getEntity();
+        if (player == null) return;
+        int required = AgeLock.requiredAge(player, event.getItemStack());
+        if (required <= AgeLock.playerAge(player)) return;
         event.getToolTip().clear();
         event.getToolTip().add(Component.literal("???"));
-        int required = AgeLock.requiredAge(event.getEntity(), event.getItemStack());
         event.getToolTip().add(Component.literal("Requires the " + RulesManager.forSide(true).rules().ageName(required))
                 .withStyle(net.minecraft.ChatFormatting.GRAY));
     }

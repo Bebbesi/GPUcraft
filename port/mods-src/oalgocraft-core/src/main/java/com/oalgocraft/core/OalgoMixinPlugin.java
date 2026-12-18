@@ -1,0 +1,52 @@
+package com.oalgocraft.core;
+
+import java.io.IOException;
+import java.util.Set;
+import java.util.function.Predicate;
+import org.objectweb.asm.ClassReader;
+import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
+import org.spongepowered.asm.service.MixinService;
+
+/**
+ * Gates optional {@code @Pseudo} compatibility mixins whose target classes are absent in the current
+ * mod roster so SpongePowered Mixin skips them before resolving {@code ClassInfo} (avoiding spurious
+ * {@code ClassNotFoundException} warnings at startup while automatically re-enabling them if the
+ * target mod/class is installed).
+ */
+public final class OalgoMixinPlugin implements IMixinConfigPlugin {
+    private static final int CLASS_EXISTS_FLAGS =
+            ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES;
+
+    static final Set<String> OPTIONAL_MIXINS = Set.of(
+            "com.oalgocraft.core.mixin.PaviseBlockEntityMixin",
+            "com.oalgocraft.core.mixin.PropulsionRcsThrusterUnloadMixin",
+            "com.oalgocraft.core.mixin.TfmgEngineBlockStatesMixin",
+            "com.oalgocraft.core.mixin.SpringlingEggBlockMixin",
+            "com.oalgocraft.core.mixin.client.UndergardenInfusingRecipeTypeMixin"
+    );
+
+    @Override
+    public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        return shouldApplyMixin(targetClassName, mixinClassName, OalgoMixinPlugin::targetClassExists);
+    }
+
+    static boolean shouldApplyMixin(
+            String targetClassName,
+            String mixinClassName,
+            Predicate<String> targetExists) {
+        if (!OPTIONAL_MIXINS.contains(mixinClassName)) {
+            return true;
+        }
+        return targetClassName != null && targetExists.test(targetClassName);
+    }
+
+    private static boolean targetClassExists(String targetClassName) {
+        try {
+            return MixinService.getService()
+                    .getBytecodeProvider()
+                    .getClassNode(targetClassName, true, CLASS_EXISTS_FLAGS) != null;
+        } catch (ClassNotFoundException | IOException ignored) {
+            return false;
+        }
+    }
+}
