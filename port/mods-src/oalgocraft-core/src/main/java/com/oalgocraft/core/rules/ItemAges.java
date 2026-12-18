@@ -5,10 +5,11 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * {@link AgeRules} bound to the item registry, with two caches cleared on tag reload: the full resolution per Item
@@ -71,10 +72,12 @@ public final class ItemAges {
 
     private AgeRules.Resolution compute(Item item) {
         String id = BuiltInRegistries.ITEM.getKey(item).toString();
-        Collection<String> tags = rules.usesTags()
-                ? item.builtInRegistryHolder().tags().map(t -> t.location().toString()).toList()
-                : List.of();
-        return rules.resolve(id, tags);
+        if (!rules.usesTags()) {
+            return rules.resolve(id, List.of());
+        }
+        return rules.resolve(id, () -> item.builtInRegistryHolder().tags()
+                .map(t -> t.location().toString())
+                .collect(Collectors.toCollection(HashSet::new)));
     }
 
     public void clearCache() {

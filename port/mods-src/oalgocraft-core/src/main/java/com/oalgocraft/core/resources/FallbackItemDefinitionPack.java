@@ -150,9 +150,8 @@ public final class FallbackItemDefinitionPack implements PackResources {
                 continue;
             }
 
-            // Pass 2: match models/item/<id>.json first; track models/block/<id>.json as fallback.
+            // Pass 2a: match models/item/<id>.json across all packs first so item models take priority.
             Map<Identifier, byte[]> nsOut = new HashMap<>();
-            Set<String> blockCandidates = null;
             for (PackResources pack : nsPacks) {
                 if (remaining.isEmpty()) {
                     break;
@@ -163,29 +162,19 @@ public final class FallbackItemDefinitionPack implements PackResources {
                         putDefinition(nsOut, ns, modelId, "item");
                     }
                 });
-                if (!remaining.isEmpty()) {
-                    Set<String> foundBlocks = blockCandidates;
-                    List<String> added = new ArrayList<>();
+            }
+            // Pass 2b: only scan models/block when some items still lack a models/item definition.
+            if (!remaining.isEmpty()) {
+                for (PackResources pack : nsPacks) {
+                    if (remaining.isEmpty()) {
+                        break;
+                    }
                     pack.listResources(PackType.CLIENT_RESOURCES, ns, "models/block", (resId, supplier) -> {
                         String modelId = extractId(resId, BLOCK_MODELS_PREFIX);
-                        if (modelId != null && remaining.contains(modelId)
-                                && (foundBlocks == null || !foundBlocks.contains(modelId))) {
-                            added.add(modelId);
+                        if (modelId != null && remaining.remove(modelId)) {
+                            putDefinition(nsOut, ns, modelId, "block");
                         }
                     });
-                    if (!added.isEmpty()) {
-                        if (blockCandidates == null) {
-                            blockCandidates = new HashSet<>();
-                        }
-                        blockCandidates.addAll(added);
-                    }
-                }
-            }
-            if (blockCandidates != null) {
-                for (String modelId : blockCandidates) {
-                    if (remaining.remove(modelId)) {
-                        putDefinition(nsOut, ns, modelId, "block");
-                    }
                 }
             }
             if (!nsOut.isEmpty()) {

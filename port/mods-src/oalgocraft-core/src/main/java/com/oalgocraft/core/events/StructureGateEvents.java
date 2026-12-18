@@ -67,7 +67,13 @@ public final class StructureGateEvents {
         ServerLevel level = player.level();
         StructureGate.Locked locked = StructureGate.lockedAt(level, player.blockPosition(), age);
         if (locked == null) {
-            SAFE.put(player.getUUID(), new SafeSpot(level.dimension(), player.position()));
+            UUID uuid = player.getUUID();
+            ResourceKey<Level> dimension = level.dimension();
+            Vec3 pos = player.position();
+            SafeSpot prev = SAFE.get(uuid);
+            if (prev == null || prev.dimension() != dimension || !prev.pos().equals(pos)) {
+                SAFE.put(uuid, new SafeSpot(dimension, pos));
+            }
             return;
         }
         pushOut(player, level, locked, age);

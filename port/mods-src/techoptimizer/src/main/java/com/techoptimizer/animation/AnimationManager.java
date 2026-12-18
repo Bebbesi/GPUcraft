@@ -1,9 +1,10 @@
 package com.techoptimizer.animation;
 
 import com.techoptimizer.api.LodLevel;
-import java.util.Iterator;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import net.minecraft.core.BlockPos;
 
 /**
@@ -49,7 +50,10 @@ public final class AnimationManager {
         }
     }
 
-    private final Map<Long, AnimationState> states = new ConcurrentHashMap<>();
+    private final Long2ObjectOpenHashMap<AnimationState> states = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<LongOpenHashSet> chunkIndex = new Long2ObjectOpenHashMap<>();
+    private final Object indexLock = new Object();
+    private volatile int trackedCount;
     private final int resyncDurationTicks;
     private volatile long currentTick = 0L;
     private volatile int activeAnimationsThisFrame = 0;
@@ -65,7 +69,7 @@ public final class AnimationManager {
 
     public void onClientTick(long tick) {
         this.currentTick = tick;
-        if ((tick & 0x3F) == 0L && !states.isEmpty()) {
+        if ((tick & 0x3F) == 0L && trackedCount > 0) {
             pruneStaleEntries(tick);
         }
     }
@@ -76,20 +80,56 @@ public final class AnimationManager {
     }
 
     public void clear() {
-        states.clear();
+        synchronized (indexLock) {
+            states.clear();
+            chunkIndex.clear();
+            trackedCount = 0;
+        }
         resetFrameCounters();
     }
 
     public void invalidate(BlockPos pos) {
         if (pos != null) {
-            states.remove(pos.asLong());
+            invalidate(pos.asLong());
+        }
+    }
+
+    public void invalidate(long posLong) {
+        if (trackedCount == 0) {
+            return;
+        }
+        synchronized (indexLock) {
+            if (states.remove(posLong) == null) {
+                return;
+            }
+            removeFromChunkIndexLocked(posLong);
+            trackedCount = states.size();
         }
     }
 
     public void removeChunk(int chunkX, int chunkZ) {
-        states.keySet().removeIf(posLong ->
-            (BlockPos.getX(posLong) >> 4) == chunkX && (BlockPos.getZ(posLong) >> 4) == chunkZ
-        );
+        if (trackedCount == 0) {
+            return;
+        }
+        long cKey = chunkKey(chunkX, chunkZ);
+        synchronized (indexLock) {
+            LongOpenHashSet bucket = chunkIndex.remove(cKey);
+            if (bucket != null) {
+                for (var it = bucket.longIterator(); it.hasNext(); ) {
+                    states.remove(it.nextLong());
+                }
+                trackedCount = states.size();
+            }
+        }
+    }
+
+    public boolean hasState(long posLong) {
+        if (trackedCount == 0) {
+            return false;
+        }
+        synchronized (indexLock) {
+            return states.containsKey(posLong);
+        }
     }
 
     /**
@@ -135,13 +175,27 @@ public final class AnimationManager {
      *   partialTick steady.
      */
     public float getInterpolatedPartialTick(BlockPos pos, LodLevel lod, long tick, float rawPartialTick) {
+        return getInterpolatedPartialTick(pos.asLong(), lod, tick, rawPartialTick);
+    }
+
+    public float getInterpolatedPartialTick(long key, LodLevel lod, long tick, float rawPartialTick) {
         float clampedRaw = clamp01(rawPartialTick);
-        long key = pos.asLong();
-        AnimationState state = states.get(key);
-        if (state == null) {
-            state = new AnimationState(lod, tick, clampedRaw);
-            states.put(key, state);
-            return lod.shouldRenderAnimations() ? clampedRaw : 0.0f;
+        AnimationState state;
+        synchronized (indexLock) {
+            state = states.get(key);
+            if (state == null) {
+                state = new AnimationState(lod, tick, clampedRaw);
+                states.put(key, state);
+                long cKey = chunkKey(BlockPos.getX(key) >> 4, BlockPos.getZ(key) >> 4);
+                LongOpenHashSet bucket = chunkIndex.get(cKey);
+                if (bucket == null) {
+                    bucket = new LongOpenHashSet();
+                    chunkIndex.put(cKey, bucket);
+                }
+                bucket.add(key);
+                trackedCount = states.size();
+                return lod.shouldRenderAnimations() ? clampedRaw : 0.0f;
+            }
         }
 
         state.lastSeenTick = tick;
@@ -211,21 +265,46 @@ public final class AnimationManager {
     }
 
     private void pruneStaleEntries(long tick) {
-        Iterator<Map.Entry<Long, AnimationState>> it = states.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<Long, AnimationState> entry = it.next();
-            if ((tick - entry.getValue().lastSeenTick) > STALE_ENTRY_TICKS) {
-                it.remove();
+        synchronized (indexLock) {
+            ObjectIterator<Long2ObjectMap.Entry<AnimationState>> it = states.long2ObjectEntrySet().fastIterator();
+            while (it.hasNext()) {
+                Long2ObjectMap.Entry<AnimationState> entry = it.next();
+                if ((tick - entry.getValue().lastSeenTick) > STALE_ENTRY_TICKS) {
+                    long key = entry.getLongKey();
+                    it.remove();
+                    removeFromChunkIndexLocked(key);
+                }
+            }
+            trackedCount = states.size();
+        }
+    }
+
+    private void removeFromChunkIndexLocked(long posLong) {
+        long cKey = chunkKey(BlockPos.getX(posLong) >> 4, BlockPos.getZ(posLong) >> 4);
+        LongOpenHashSet bucket = chunkIndex.get(cKey);
+        if (bucket != null) {
+            bucket.remove(posLong);
+            if (bucket.isEmpty()) {
+                chunkIndex.remove(cKey);
             }
         }
     }
 
+    private static long chunkKey(int chunkX, int chunkZ) {
+        return ((long) chunkX & 0xFFFFFFFFL) | (((long) chunkZ & 0xFFFFFFFFL) << 32);
+    }
+
     public AnimationState getState(BlockPos pos) {
-        return states.get(pos.asLong());
+        if (pos == null || trackedCount == 0) {
+            return null;
+        }
+        synchronized (indexLock) {
+            return states.get(pos.asLong());
+        }
     }
 
     public int getTrackedAnimationCount() {
-        return states.size();
+        return trackedCount;
     }
 
     public int getActiveAnimationsThisFrame() {

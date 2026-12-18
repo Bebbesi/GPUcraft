@@ -2,11 +2,14 @@ package com.oalgocraft.core.rules;
 
 import com.oalgocraft.core.progression.AgeState;
 import com.oalgocraft.core.sync.ClientState;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 /** Shared lock predicate used by server events and client presentation. */
 public final class AgeLock {
+    public static final Component HIDDEN_NAME = Component.literal("???");
+
     private AgeLock() {
     }
 

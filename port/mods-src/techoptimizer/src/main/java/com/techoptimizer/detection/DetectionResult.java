@@ -1,6 +1,8 @@
 package com.techoptimizer.detection;
 
 import com.techoptimizer.api.TechMachineCategory;
+import com.techoptimizer.api.TechModAdapter;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Cached classification result for a {@link net.minecraft.world.level.block.entity.BlockEntityType}.
@@ -16,8 +18,23 @@ public record DetectionResult(
     boolean blacklisted,
     boolean modExcluded,
     String adapterId,
-    String reason
+    String reason,
+    @Nullable TechModAdapter adapter
 ) {
+    public DetectionResult(
+        String blockEntityId,
+        String modId,
+        boolean techMachine,
+        TechMachineCategory category,
+        boolean hasCustomRenderer,
+        boolean whitelisted,
+        boolean blacklisted,
+        boolean modExcluded,
+        String adapterId,
+        String reason
+    ) {
+        this(blockEntityId, modId, techMachine, category, hasCustomRenderer, whitelisted, blacklisted, modExcluded, adapterId, reason, null);
+    }
     public static DetectionResult excluded(String blockEntityId, String modId) {
         return new DetectionResult(
             blockEntityId,

@@ -11,12 +11,12 @@ import com.techoptimizer.detection.ModDetectionManager;
 import com.techoptimizer.lod.LODManager;
 import com.techoptimizer.update.AdaptiveUpdateManager;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -38,10 +38,11 @@ public final class BlockEntityTracker implements IMachineTracker {
     private final LODManager lodManager;
     private final AdaptiveUpdateManager adaptiveUpdateManager;
 
-    private final Long2ObjectOpenHashMap<Long2ObjectOpenHashMap<TrackedMachineState>> chunkIndex = new Long2ObjectOpenHashMap<>();
-    private final ConcurrentHashMap<Long, TrackedMachineState> byPos = new ConcurrentHashMap<>();
-    private final List<Long> roundRobinKeys = new ArrayList<>();
+    private final Long2ObjectOpenHashMap<LongOpenHashSet> chunkIndex = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<TrackedMachineState> byPos = new Long2ObjectOpenHashMap<>();
+    private final LongArrayList roundRobinKeys = new LongArrayList();
     private final Object indexLock = new Object();
+    private volatile int trackedCount;
 
     private volatile double cameraX;
     private volatile double cameraY;
@@ -93,18 +94,30 @@ public final class BlockEntityTracker implements IMachineTracker {
         if (blockEntity == null) {
             return VisualDecision.FULL;
         }
+        return evaluateBlockEntity(blockEntity, detectionManager.detect(blockEntity), cameraX, cameraY, cameraZ, inFrustum);
+    }
+
+    public VisualDecision evaluateBlockEntity(
+        BlockEntity blockEntity,
+        DetectionResult detection,
+        double cameraX,
+        double cameraY,
+        double cameraZ,
+        boolean inFrustum
+    ) {
+        if (blockEntity == null) {
+            return VisualDecision.FULL;
+        }
         this.cameraX = cameraX;
         this.cameraY = cameraY;
         this.cameraZ = cameraZ;
 
-        DetectionResult detection = detectionManager.detect(blockEntity);
-        if (!detection.shouldTrack()) {
+        if (detection == null || !detection.shouldTrack()) {
             return VisualDecision.FULL;
         }
 
-        boolean hasActiveAnimation = detectionManager.findAdapter(detection.modId())
-            .map(adapter -> safeHasActiveAnimation(adapter, blockEntity))
-            .orElse(true);
+        TechModAdapter adapter = detection.adapter();
+        boolean hasActiveAnimation = adapter == null || safeHasActiveAnimation(adapter, blockEntity);
 
         BlockPos pos = blockEntity.getBlockPos();
         return evaluateEntry(
@@ -139,19 +152,19 @@ public final class BlockEntityTracker implements IMachineTracker {
             return VisualDecision.FULL;
         }
 
-        BlockPos immutablePos = pos.immutable();
-        double dx = (immutablePos.getX() + 0.5) - cameraX;
-        double dy = (immutablePos.getY() + 0.5) - cameraY;
-        double dz = (immutablePos.getZ() + 0.5) - cameraZ;
+        double dx = (pos.getX() + 0.5) - cameraX;
+        double dy = (pos.getY() + 0.5) - cameraY;
+        double dz = (pos.getZ() + 0.5) - cameraZ;
         double distanceSq = dx * dx + dy * dy + dz * dz;
 
-        TrackedMachineState existing = byPos.get(posLong);
+        long tick = currentClientTick;
+        TrackedMachineState existing = getTrackedStateOrNull(posLong);
         LodLevel previousLod = existing != null ? existing.lodLevel() : null;
         LodLevel newLod = lodManager.resolveLod(distanceSq, previousLod, detection.whitelisted(), detection.blacklisted());
 
         VisualDecision decision = adaptiveUpdateManager.evaluateVisualDecision(
             posLong,
-            currentClientTick,
+            tick,
             newLod,
             inFrustum,
             occluded,
@@ -160,15 +173,31 @@ public final class BlockEntityTracker implements IMachineTracker {
         );
 
         long lastUpdate = decision.shouldExtractAndSubmit()
-            ? currentClientTick
-            : (existing != null ? existing.lastVisualUpdateTick() : currentClientTick);
+            ? tick
+            : (existing != null ? existing.lastVisualUpdateTick() : tick);
         boolean effectiveOccluded = occluded
             || (!decision.shouldExtractAndSubmit()
                 && inFrustum
                 && newLod != LodLevel.SUSPENDED
                 && existing != null
                 && existing.occluded());
+        int interval = decision.effectiveIntervalTicks();
 
+        if (existing != null
+            && Double.compare(existing.distanceSq(), distanceSq) == 0
+            && existing.lodLevel() == newLod
+            && existing.updateIntervalTicks() == interval
+            && existing.lastVisualUpdateTick() == lastUpdate
+            && existing.visibleInFrustum() == inFrustum
+            && existing.occluded() == effectiveOccluded
+            && existing.whitelisted() == detection.whitelisted()
+            && existing.blacklisted() == detection.blacklisted()
+            && existing.category() == detection.category()
+            && existing.blockEntityId().equals(detection.blockEntityId())) {
+            return decision;
+        }
+
+        BlockPos immutablePos = existing != null ? existing.pos() : pos.immutable();
         TrackedMachineState updated = new TrackedMachineState(
             immutablePos,
             detection.blockEntityId(),
@@ -176,7 +205,7 @@ public final class BlockEntityTracker implements IMachineTracker {
             detection.category(),
             distanceSq,
             newLod,
-            decision.effectiveIntervalTicks(),
+            interval,
             lastUpdate,
             inFrustum,
             effectiveOccluded,
@@ -189,20 +218,36 @@ public final class BlockEntityTracker implements IMachineTracker {
     }
 
     public void updateOcclusion(BlockPos pos, boolean occluded) {
-        if (pos == null) {
+        if (pos == null || trackedCount == 0) {
             return;
         }
-        long posLong = pos.asLong();
-        TrackedMachineState existing = byPos.get(posLong);
-        if (existing != null && existing.occluded() != occluded) {
-            TrackedMachineState updated = existing.withVisualDecision(
-                existing.lodLevel(),
-                existing.updateIntervalTicks(),
-                existing.lastVisualUpdateTick(),
-                existing.visibleInFrustum(),
-                occluded
-            );
-            putState(posLong, existing.pos(), updated);
+        updateOcclusion(pos.asLong(), occluded);
+    }
+
+    public void updateOcclusion(long posLong, boolean occluded) {
+        if (trackedCount == 0) {
+            return;
+        }
+        synchronized (indexLock) {
+            TrackedMachineState existing = byPos.get(posLong);
+            if (existing != null && existing.occluded() != occluded) {
+                byPos.put(posLong, existing.withVisualDecision(
+                    existing.lodLevel(),
+                    existing.updateIntervalTicks(),
+                    existing.lastVisualUpdateTick(),
+                    existing.visibleInFrustum(),
+                    occluded
+                ));
+            }
+        }
+    }
+
+    public @Nullable TrackedMachineState getTrackedStateOrNull(long posLong) {
+        if (trackedCount == 0) {
+            return null;
+        }
+        synchronized (indexLock) {
+            return byPos.get(posLong);
         }
     }
 
@@ -211,12 +256,17 @@ public final class BlockEntityTracker implements IMachineTracker {
         if (pos == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(byPos.get(pos.asLong()));
+        return Optional.ofNullable(getTrackedStateOrNull(pos.asLong()));
     }
 
     @Override
     public Collection<TrackedMachineState> getAllTrackedStates() {
-        return Collections.unmodifiableCollection(byPos.values());
+        if (trackedCount == 0) {
+            return List.of();
+        }
+        synchronized (indexLock) {
+            return byPos.isEmpty() ? List.of() : List.copyOf(byPos.values());
+        }
     }
 
     public Collection<TrackedMachineState> getTrackedInChunk(ChunkPos chunkPos) {
@@ -227,45 +277,65 @@ public final class BlockEntityTracker implements IMachineTracker {
     }
 
     public Collection<TrackedMachineState> getTrackedInChunk(int chunkX, int chunkZ) {
+        if (trackedCount == 0) {
+            return List.of();
+        }
         long chunkKey = chunkKey(chunkX, chunkZ);
         synchronized (indexLock) {
-            Long2ObjectOpenHashMap<TrackedMachineState> bucket = chunkIndex.get(chunkKey);
+            LongOpenHashSet bucket = chunkIndex.get(chunkKey);
             if (bucket == null || bucket.isEmpty()) {
                 return List.of();
             }
-            return List.copyOf(bucket.values());
+            List<TrackedMachineState> result = new ArrayList<>(bucket.size());
+            for (var it = bucket.longIterator(); it.hasNext(); ) {
+                TrackedMachineState s = byPos.get(it.nextLong());
+                if (s != null) {
+                    result.add(s);
+                }
+            }
+            return result;
         }
     }
 
     public void removeBlockEntity(BlockPos pos) {
-        if (pos == null) {
+        if (pos == null || trackedCount == 0) {
             return;
         }
-        long posLong = pos.asLong();
-        TrackedMachineState removed = byPos.remove(posLong);
-        if (removed == null) {
+        removeBlockEntity(pos.asLong());
+    }
+
+    public void removeBlockEntity(long posLong) {
+        if (trackedCount == 0) {
             return;
         }
-        long chunkKey = chunkKey(pos.getX() >> 4, pos.getZ() >> 4);
         synchronized (indexLock) {
-            Long2ObjectOpenHashMap<TrackedMachineState> bucket = chunkIndex.get(chunkKey);
+            if (byPos.remove(posLong) == null) {
+                return;
+            }
+            long chunkKey = chunkKey(BlockPos.getX(posLong) >> 4, BlockPos.getZ(posLong) >> 4);
+            LongOpenHashSet bucket = chunkIndex.get(chunkKey);
             if (bucket != null) {
                 bucket.remove(posLong);
                 if (bucket.isEmpty()) {
                     chunkIndex.remove(chunkKey);
                 }
             }
+            trackedCount = byPos.size();
         }
     }
 
     public void removeChunk(int chunkX, int chunkZ) {
+        if (trackedCount == 0) {
+            return;
+        }
         long chunkKey = chunkKey(chunkX, chunkZ);
         synchronized (indexLock) {
-            Long2ObjectOpenHashMap<TrackedMachineState> removed = chunkIndex.remove(chunkKey);
+            LongOpenHashSet removed = chunkIndex.remove(chunkKey);
             if (removed != null) {
-                for (long posKey : removed.keySet()) {
-                    byPos.remove(posKey);
+                for (var it = removed.longIterator(); it.hasNext(); ) {
+                    byPos.remove(it.nextLong());
                 }
+                trackedCount = byPos.size();
             }
         }
     }
@@ -317,6 +387,7 @@ public final class BlockEntityTracker implements IMachineTracker {
             }
 
             long posKey;
+            TrackedMachineState state;
             synchronized (indexLock) {
                 if (roundRobinKeys.isEmpty()) {
                     break;
@@ -324,26 +395,21 @@ public final class BlockEntityTracker implements IMachineTracker {
                 if (roundRobinCursor >= roundRobinKeys.size()) {
                     roundRobinCursor = 0;
                 }
-                posKey = roundRobinKeys.get(roundRobinCursor);
-                TrackedMachineState state = byPos.get(posKey);
+                posKey = roundRobinKeys.getLong(roundRobinCursor);
+                state = byPos.get(posKey);
                 if (state == null) {
                     // Lazy compaction of removed entries in O(1) swap-remove.
                     int lastIdx = roundRobinKeys.size() - 1;
-                    roundRobinKeys.set(roundRobinCursor, roundRobinKeys.get(lastIdx));
-                    roundRobinKeys.remove(lastIdx);
+                    roundRobinKeys.set(roundRobinCursor, roundRobinKeys.getLong(lastIdx));
+                    roundRobinKeys.removeLong(lastIdx);
                     continue;
                 }
                 roundRobinCursor++;
             }
 
-            TrackedMachineState state = byPos.get(posKey);
-            if (state == null) {
-                continue;
-            }
-
             BlockPos pos = state.pos();
             if (validityPredicate != null && !validityPredicate.test(state)) {
-                removeBlockEntity(pos);
+                removeBlockEntity(posKey);
                 if (onPruned != null) {
                     onPruned.accept(pos);
                 }
@@ -364,21 +430,25 @@ public final class BlockEntityTracker implements IMachineTracker {
             );
             int interval = adaptiveUpdateManager.getEffectiveIntervalTicks(newLod);
 
-            TrackedMachineState refreshed = new TrackedMachineState(
-                pos,
-                state.blockEntityId(),
-                state.modId(),
-                state.category(),
-                distanceSq,
-                newLod,
-                interval,
-                state.lastVisualUpdateTick(),
-                state.visibleInFrustum(),
-                state.occluded(),
-                state.whitelisted(),
-                state.blacklisted()
-            );
-            putState(posKey, pos, refreshed);
+            if (Double.compare(state.distanceSq(), distanceSq) != 0
+                || state.lodLevel() != newLod
+                || state.updateIntervalTicks() != interval) {
+                TrackedMachineState refreshed = new TrackedMachineState(
+                    pos,
+                    state.blockEntityId(),
+                    state.modId(),
+                    state.category(),
+                    distanceSq,
+                    newLod,
+                    interval,
+                    state.lastVisualUpdateTick(),
+                    state.visibleInFrustum(),
+                    state.occluded(),
+                    state.whitelisted(),
+                    state.blacklisted()
+                );
+                putState(posKey, pos, refreshed);
+            }
             processed++;
         }
 
@@ -389,14 +459,15 @@ public final class BlockEntityTracker implements IMachineTracker {
     public void clear() {
         synchronized (indexLock) {
             chunkIndex.clear();
+            byPos.clear();
             roundRobinKeys.clear();
             roundRobinCursor = 0;
+            trackedCount = 0;
         }
-        byPos.clear();
     }
 
     public int getTrackedCount() {
-        return byPos.size();
+        return trackedCount;
     }
 
     public int getChunkCount() {
@@ -406,17 +477,18 @@ public final class BlockEntityTracker implements IMachineTracker {
     }
 
     private void putState(long posLong, BlockPos pos, TrackedMachineState state) {
-        boolean isNew = byPos.put(posLong, state) == null;
-        long chunkKey = chunkKey(pos.getX() >> 4, pos.getZ() >> 4);
         synchronized (indexLock) {
-            Long2ObjectOpenHashMap<TrackedMachineState> bucket = chunkIndex.get(chunkKey);
-            if (bucket == null) {
-                bucket = new Long2ObjectOpenHashMap<>();
-                chunkIndex.put(chunkKey, bucket);
-            }
-            bucket.put(posLong, state);
+            boolean isNew = byPos.put(posLong, state) == null;
             if (isNew) {
+                long chunkKey = chunkKey(pos.getX() >> 4, pos.getZ() >> 4);
+                LongOpenHashSet bucket = chunkIndex.get(chunkKey);
+                if (bucket == null) {
+                    bucket = new LongOpenHashSet();
+                    chunkIndex.put(chunkKey, bucket);
+                }
+                bucket.add(posLong);
                 roundRobinKeys.add(posLong);
+                trackedCount = byPos.size();
             }
         }
     }

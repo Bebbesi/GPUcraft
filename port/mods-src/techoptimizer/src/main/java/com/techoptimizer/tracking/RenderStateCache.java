@@ -1,7 +1,7 @@
 package com.techoptimizer.tracking;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import java.util.concurrent.ConcurrentHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import org.jspecify.annotations.Nullable;
 
@@ -16,10 +16,20 @@ public final class RenderStateCache<S> {
     public record CachedEntry<S>(S state, @Nullable Object blockEntityType) {
     }
 
-    private final ConcurrentHashMap<Long, CachedEntry<S>> byPos = new ConcurrentHashMap<>();
-    private final Long2ObjectOpenHashMap<Long2ObjectOpenHashMap<CachedEntry<S>>> chunkIndex =
-        new Long2ObjectOpenHashMap<>();
+    private static final class Slot<S> {
+        S state;
+        @Nullable Object blockEntityType;
+
+        Slot(S state, @Nullable Object blockEntityType) {
+            this.state = state;
+            this.blockEntityType = blockEntityType;
+        }
+    }
+
+    private final Long2ObjectOpenHashMap<Slot<S>> byPos = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<LongOpenHashSet> chunkIndex = new Long2ObjectOpenHashMap<>();
     private final Object indexLock = new Object();
+    private volatile int cachedSize;
 
     /**
      * Returns the cached render state if present, {@code hasBreakProgress} is false,
@@ -27,71 +37,110 @@ public final class RenderStateCache<S> {
      * and returns {@code null}.
      */
     public @Nullable S get(BlockPos pos, @Nullable Object expectedType, boolean hasBreakProgress) {
-        if (pos == null) {
+        if (pos == null || cachedSize == 0) {
+            return null;
+        }
+        return get(pos.asLong(), expectedType, hasBreakProgress);
+    }
+
+    public @Nullable S get(long posLong, @Nullable Object expectedType, boolean hasBreakProgress) {
+        if (cachedSize == 0) {
             return null;
         }
         if (hasBreakProgress) {
-            invalidate(pos);
+            invalidate(posLong);
             return null;
         }
-        long posLong = pos.asLong();
-        CachedEntry<S> entry = byPos.get(posLong);
-        if (entry == null) {
-            return null;
+        synchronized (indexLock) {
+            Slot<S> slot = byPos.get(posLong);
+            if (slot == null) {
+                return null;
+            }
+            if (expectedType != null && slot.blockEntityType != null && slot.blockEntityType != expectedType) {
+                removeLocked(posLong);
+                return null;
+            }
+            return slot.state;
         }
-        if (expectedType != null && entry.blockEntityType() != null && entry.blockEntityType() != expectedType) {
-            invalidate(pos);
-            return null;
-        }
-        return entry.state();
     }
 
     public void put(BlockPos pos, S state, @Nullable Object blockEntityType) {
         if (pos == null || state == null) {
             return;
         }
-        long posLong = pos.asLong();
-        CachedEntry<S> entry = new CachedEntry<>(state, blockEntityType);
-        byPos.put(posLong, entry);
-        long chunkKey = chunkKey(pos.getX() >> 4, pos.getZ() >> 4);
+        put(pos.asLong(), pos.getX() >> 4, pos.getZ() >> 4, state, blockEntityType);
+    }
+
+    public void put(long posLong, S state, @Nullable Object blockEntityType) {
+        if (state == null) {
+            return;
+        }
+        put(posLong, BlockPos.getX(posLong) >> 4, BlockPos.getZ(posLong) >> 4, state, blockEntityType);
+    }
+
+    private void put(long posLong, int chunkX, int chunkZ, S state, @Nullable Object blockEntityType) {
+        long chunkKey = chunkKey(chunkX, chunkZ);
         synchronized (indexLock) {
-            Long2ObjectOpenHashMap<CachedEntry<S>> bucket = chunkIndex.get(chunkKey);
+            Slot<S> existing = byPos.get(posLong);
+            if (existing != null) {
+                existing.state = state;
+                existing.blockEntityType = blockEntityType;
+                return;
+            }
+            byPos.put(posLong, new Slot<>(state, blockEntityType));
+            LongOpenHashSet bucket = chunkIndex.get(chunkKey);
             if (bucket == null) {
-                bucket = new Long2ObjectOpenHashMap<>();
+                bucket = new LongOpenHashSet();
                 chunkIndex.put(chunkKey, bucket);
             }
-            bucket.put(posLong, entry);
+            bucket.add(posLong);
+            cachedSize = byPos.size();
         }
     }
 
     public void invalidate(BlockPos pos) {
-        if (pos == null) {
+        if (pos == null || cachedSize == 0) {
             return;
         }
-        long posLong = pos.asLong();
-        if (byPos.remove(posLong) == null) {
+        invalidate(pos.asLong());
+    }
+
+    public void invalidate(long posLong) {
+        if (cachedSize == 0) {
             return;
         }
-        long chunkKey = chunkKey(pos.getX() >> 4, pos.getZ() >> 4);
         synchronized (indexLock) {
-            Long2ObjectOpenHashMap<CachedEntry<S>> bucket = chunkIndex.get(chunkKey);
-            if (bucket != null) {
-                bucket.remove(posLong);
-                if (bucket.isEmpty()) {
-                    chunkIndex.remove(chunkKey);
-                }
-            }
+            removeLocked(posLong);
         }
     }
 
+    private void removeLocked(long posLong) {
+        if (byPos.remove(posLong) == null) {
+            return;
+        }
+        long chunkKey = chunkKey(BlockPos.getX(posLong) >> 4, BlockPos.getZ(posLong) >> 4);
+        LongOpenHashSet bucket = chunkIndex.get(chunkKey);
+        if (bucket != null) {
+            bucket.remove(posLong);
+            if (bucket.isEmpty()) {
+                chunkIndex.remove(chunkKey);
+            }
+        }
+        cachedSize = byPos.size();
+    }
+
     public void invalidateChunk(int chunkX, int chunkZ) {
+        if (cachedSize == 0) {
+            return;
+        }
         long chunkKey = chunkKey(chunkX, chunkZ);
         synchronized (indexLock) {
-            Long2ObjectOpenHashMap<CachedEntry<S>> removed = chunkIndex.remove(chunkKey);
+            LongOpenHashSet removed = chunkIndex.remove(chunkKey);
             if (removed != null) {
-                for (long posKey : removed.keySet()) {
-                    byPos.remove(posKey);
+                for (var it = removed.longIterator(); it.hasNext(); ) {
+                    byPos.remove(it.nextLong());
                 }
+                cachedSize = byPos.size();
             }
         }
     }
@@ -99,12 +148,13 @@ public final class RenderStateCache<S> {
     public void clear() {
         synchronized (indexLock) {
             chunkIndex.clear();
+            byPos.clear();
+            cachedSize = 0;
         }
-        byPos.clear();
     }
 
     public int size() {
-        return byPos.size();
+        return cachedSize;
     }
 
     private static long chunkKey(int chunkX, int chunkZ) {

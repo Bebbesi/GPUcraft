@@ -199,10 +199,20 @@ public final class PerformanceMonitor {
     }
 
     /**
-     * Completes the current frame with an explicit frame duration in nanoseconds (useful for tests
-     * and external frame timers) and publishes an immutable {@link PerformanceSnapshot}.
+     * Completes the current frame using elapsed wall-clock time since {@link #beginFrame()},
+     * optionally skipping immutable snapshot allocation when no HUD or command needs a fresh publish.
      */
-    public PerformanceSnapshot endFrameWithDurationNs(long frameTimeNs, OptimizationPreset activePreset) {
+    public void endFrameDeferred(OptimizationPreset activePreset, boolean publishSnapshot) {
+        long now = System.nanoTime();
+        long elapsedNs = lastFrameStartNs > 0L ? Math.max(1L, now - lastFrameStartNs) : 16_666_667L;
+        if (publishSnapshot) {
+            endFrameWithDurationNs(elapsedNs, activePreset);
+        } else {
+            recordFrameTimingOnly(elapsedNs);
+        }
+    }
+
+    private void recordFrameTimingOnly(long frameTimeNs) {
         long clampedNs = Math.max(1L, frameTimeNs);
         double estimatedSavedUs =
             (frameCulledMachines * ESTIMATED_US_PER_CULLED_ENTITY)
@@ -221,6 +231,14 @@ public final class PerformanceMonitor {
         rollingFrameTimeNsSum += clampedNs;
         rollingSavedTimeUsSum += estimatedSavedUs;
         ringIndex = (ringIndex + 1) % ROLLING_WINDOW_SIZE;
+    }
+
+    /**
+     * Completes the current frame with an explicit frame duration in nanoseconds (useful for tests
+     * and external frame timers) and publishes an immutable {@link PerformanceSnapshot}.
+     */
+    public PerformanceSnapshot endFrameWithDurationNs(long frameTimeNs, OptimizationPreset activePreset) {
+        recordFrameTimingOnly(frameTimeNs);
 
         double avgFrameTimeMs = (rollingFrameTimeNsSum / (double) ringCount) / 1_000_000.0;
         double estimatedFps = avgFrameTimeMs > 0.0001 ? Math.min(9999.0, 1000.0 / avgFrameTimeMs) : 0.0;

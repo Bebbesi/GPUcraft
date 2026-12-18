@@ -11,13 +11,51 @@ import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria.RenderType;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntSupplier;
+
 /** Server-authoritative player Age stored in the shared scoreboard objective. */
 public final class AgeState {
     public static final String OBJECTIVE_NAME = "oalgo_age";
     public static final int MIN_AGE = 1;
     public static final int MAX_AGE = 16;
 
+    private static final ConcurrentHashMap<UUID, Integer> CACHE = new ConcurrentHashMap<>();
+    private static volatile MinecraftServer activeServer;
+
     private AgeState() {
+    }
+
+    private static void ensureServer(MinecraftServer server) {
+        if (server != activeServer) {
+            synchronized (AgeState.class) {
+                if (server != activeServer) {
+                    CACHE.clear();
+                    activeServer = server;
+                }
+            }
+        }
+    }
+
+    public static void invalidate(UUID playerId) {
+        if (playerId != null) {
+            CACHE.remove(playerId);
+        }
+    }
+
+    public static void clearCache() {
+        CACHE.clear();
+        activeServer = null;
+    }
+
+    static int getOrLoad(UUID playerId, IntSupplier loader) {
+        Integer cached = CACHE.get(playerId);
+        if (cached != null) return cached;
+        int loaded = loader.getAsInt();
+        int age = (loaded < MIN_AGE || loaded > MAX_AGE) ? MIN_AGE : loaded;
+        CACHE.put(playerId, age);
+        return age;
     }
 
     public static Objective ensureObjective(MinecraftServer server) {
@@ -31,19 +69,28 @@ public final class AgeState {
     }
 
     public static int getAge(ServerPlayer player) {
-        ScoreAccess score = player.level().getServer().getScoreboard()
-                .getOrCreatePlayerScore(player, ensureObjective(player.level().getServer()));
+        MinecraftServer server = player.level().getServer();
+        ensureServer(server);
+        UUID playerId = player.getUUID();
+        Integer cached = CACHE.get(playerId);
+        if (cached != null) return cached;
+        ScoreAccess score = server.getScoreboard()
+                .getOrCreatePlayerScore(player, ensureObjective(server));
         int age = score.get();
         if (age < MIN_AGE || age > MAX_AGE) {
             score.set(MIN_AGE);
-            return MIN_AGE;
+            age = MIN_AGE;
         }
+        CACHE.put(playerId, age);
         return age;
     }
 
     public static int setAge(ServerPlayer player, int requestedAge, boolean announce) {
+        MinecraftServer server = player.level().getServer();
+        ensureServer(server);
         int age = Math.max(MIN_AGE, Math.min(MAX_AGE, requestedAge));
-        player.level().getServer().getScoreboard().getOrCreatePlayerScore(player, ensureObjective(player.level().getServer())).set(age);
+        server.getScoreboard().getOrCreatePlayerScore(player, ensureObjective(server)).set(age);
+        CACHE.put(player.getUUID(), age);
         PacketDistributor.sendToPlayer(player, new AgeStatePayload(age));
         if (announce) {
             player.sendSystemMessage(Component.literal("You have entered the " +
@@ -54,8 +101,10 @@ public final class AgeState {
 
     /** Quest rewards use this method so replaying an older reward cannot lower Age. */
     public static int unlock(ServerPlayer player, int requestedAge) {
-        int target = Math.max(getAge(player), Math.max(MIN_AGE, Math.min(MAX_AGE, requestedAge)));
-        return setAge(player, target, target > getAge(player));
+        int current = getAge(player);
+        int target = Math.max(current, Math.max(MIN_AGE, Math.min(MAX_AGE, requestedAge)));
+        if (target <= current) return current;
+        return setAge(player, target, true);
     }
 
     public static void sync(ServerPlayer player) {

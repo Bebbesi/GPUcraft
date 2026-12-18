@@ -75,4 +75,19 @@ class RenderStateCacheTest {
         cache.clear();
         assertEquals(0, cache.size());
     }
+
+    @Test
+    void overwritesExistingSlotInPlaceAndPreservesChunkEviction() {
+        RenderStateCache<String> cache = new RenderStateCache<>();
+        BlockPos pos = new BlockPos(5, 64, 5);
+        Object type = new Object();
+        cache.put(pos.asLong(), "v1", type);
+        cache.put(pos.asLong(), "v2", type);
+        assertEquals(1, cache.size());
+        assertSame("v2", cache.get(pos.asLong(), type, false));
+
+        cache.invalidateChunk(0, 0);
+        assertEquals(0, cache.size());
+        assertNull(cache.get(pos.asLong(), type, false));
+    }
 }

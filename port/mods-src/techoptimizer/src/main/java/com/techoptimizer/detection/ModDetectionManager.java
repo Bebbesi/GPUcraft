@@ -15,6 +15,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Detects and classifies tech-mod {@link BlockEntity} types using registered {@link TechModAdapter}s
@@ -38,6 +39,10 @@ public final class ModDetectionManager {
         "fluidhandler", "itemhandler", "energystorage"
     );
 
+    private static final DetectionResult NULL_RESULT = new DetectionResult(
+        "unknown:null", "unknown", false, TechMachineCategory.OTHER, false, false, false, false, "none", "null_block_entity"
+    );
+
     private final DetectionPolicy policy;
     private final List<TechModAdapter> adapters = new CopyOnWriteArrayList<>();
     private final ConcurrentHashMap<BlockEntityType<?>, DetectionResult> typeCache = new ConcurrentHashMap<>();
@@ -58,6 +63,7 @@ public final class ModDetectionManager {
         if (adapter != null) {
             adapters.add(adapter);
             adapterCache.clear();
+            typeCache.clear();
         }
     }
 
@@ -65,35 +71,67 @@ public final class ModDetectionManager {
         return Collections.unmodifiableList(adapters);
     }
 
+    public @Nullable TechModAdapter findAdapterOrNull(@Nullable String modId) {
+        return findAdapter(modId).orElse(null);
+    }
+
     public Optional<TechModAdapter> findAdapter(String modId) {
         if (modId == null || modId.isEmpty()) {
             return Optional.empty();
         }
-        String normalized = modId.toLowerCase(Locale.ROOT);
-        return adapterCache.computeIfAbsent(normalized, key -> {
-            for (TechModAdapter adapter : adapters) {
-                if (adapter instanceof AbstractTechModAdapter abstractAdapter) {
-                    if (abstractAdapter.matchesModId(key)) {
-                        return Optional.of(adapter);
-                    }
-                } else if (adapter.getModId().equalsIgnoreCase(key)) {
-                    return Optional.of(adapter);
-                }
+        Optional<TechModAdapter> cached = adapterCache.get(modId);
+        if (cached != null) {
+            return cached;
+        }
+        String normalized = toLowerIfNeeded(modId);
+        if (normalized != modId) {
+            cached = adapterCache.get(normalized);
+            if (cached != null) {
+                return cached;
             }
-            return Optional.empty();
-        });
+        }
+        Optional<TechModAdapter> resolved = Optional.empty();
+        for (TechModAdapter adapter : adapters) {
+            if (adapter instanceof AbstractTechModAdapter abstractAdapter) {
+                if (abstractAdapter.matchesModId(normalized)) {
+                    resolved = Optional.of(adapter);
+                    break;
+                }
+            } else if (adapter.getModId().equalsIgnoreCase(normalized)) {
+                resolved = Optional.of(adapter);
+                break;
+            }
+        }
+        Optional<TechModAdapter> existing = adapterCache.putIfAbsent(normalized, resolved);
+        return existing != null ? existing : resolved;
+    }
+
+    private static String toLowerIfNeeded(String value) {
+        for (int i = 0, n = value.length(); i < n; i++) {
+            char c = value.charAt(i);
+            if ((c >= 'A' && c <= 'Z') || c > 127) {
+                return value.toLowerCase(Locale.ROOT);
+            }
+        }
+        return value;
     }
 
     public DetectionResult detect(BlockEntity blockEntity) {
         if (blockEntity == null) {
-            return new DetectionResult("unknown:null", "unknown", false, TechMachineCategory.OTHER, false, false, false, false, "none", "null_block_entity");
+            return NULL_RESULT;
         }
         BlockEntityType<?> type = blockEntity.getType();
         if (type == null) {
             String classId = "unknown:" + blockEntity.getClass().getSimpleName().toLowerCase(Locale.ROOT);
             return detectByMetadata(classId, "unknown", blockEntity.getClass(), false, blockEntity);
         }
-        return typeCache.computeIfAbsent(type, t -> computeForType(t, blockEntity));
+        DetectionResult cached = typeCache.get(type);
+        if (cached != null) {
+            return cached;
+        }
+        DetectionResult computed = computeForType(type, blockEntity);
+        DetectionResult existing = typeCache.putIfAbsent(type, computed);
+        return existing != null ? existing : computed;
     }
 
     public DetectionResult detect(BlockEntityType<?> type, Class<?> blockEntityClass) {
@@ -103,7 +141,13 @@ public final class ModDetectionManager {
                 : "unknown:null";
             return detectByMetadata(classId, "unknown", blockEntityClass, false, null);
         }
-        return typeCache.computeIfAbsent(type, t -> computeForTypeWithClass(t, blockEntityClass));
+        DetectionResult cached = typeCache.get(type);
+        if (cached != null) {
+            return cached;
+        }
+        DetectionResult computed = computeForTypeWithClass(type, blockEntityClass);
+        DetectionResult existing = typeCache.putIfAbsent(type, computed);
+        return existing != null ? existing : computed;
     }
 
     public DetectionResult detectByMetadata(
@@ -148,7 +192,8 @@ public final class ModDetectionManager {
                 blacklisted,
                 false,
                 adapter.getModId(),
-                "adapter:" + adapter.getModId()
+                "adapter:" + adapter.getModId(),
+                adapter
             );
         }
 

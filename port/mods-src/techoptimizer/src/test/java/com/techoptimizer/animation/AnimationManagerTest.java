@@ -68,4 +68,24 @@ class AnimationManagerTest {
         float p2 = manager.getInterpolatedPhase(pos, LodLevel.LOD0, 10L, 0.5f, 0.1f);
         assertTrue(p2 > p1, "Phase should advance smoothly with partialTick");
     }
+
+    @Test
+    void removeChunkEvictsOnlyTargetChunkAndUpdatesHasState() {
+        AnimationManager manager = new AnimationManager(10);
+        BlockPos c0 = new BlockPos(3, 64, 5);
+        BlockPos c1 = new BlockPos(20, 64, 20);
+        manager.getInterpolatedPartialTick(c0, LodLevel.LOD2, 1L, 0.5f);
+        manager.getInterpolatedPartialTick(c1, LodLevel.LOD2, 1L, 0.5f);
+        assertTrue(manager.hasState(c0.asLong()));
+        assertEquals(2, manager.getTrackedAnimationCount());
+
+        manager.removeChunk(0, 0);
+        assertFalse(manager.hasState(c0.asLong()));
+        assertTrue(manager.hasState(c1.asLong()));
+        assertEquals(1, manager.getTrackedAnimationCount());
+
+        manager.invalidate(c1);
+        assertFalse(manager.hasState(c1.asLong()));
+        assertEquals(0, manager.getTrackedAnimationCount());
+    }
 }

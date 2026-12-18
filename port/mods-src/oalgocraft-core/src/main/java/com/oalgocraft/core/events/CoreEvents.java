@@ -43,6 +43,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -52,6 +53,9 @@ import java.util.Set;
 
 @EventBusSubscriber(modid = OalgoCraft.MOD_ID)
 public final class CoreEvents {
+    private static final Component LOCKED_NOTICE =
+            Component.literal("This item is sealed by your Age. Complete the current chapter to unlock it.");
+
     private static final Map<Integer, ResourceKey<Level>> ATTUNEMENT_DIMENSIONS = Map.of(
             7, ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, Identifier.fromNamespaceAndPath("oalgocraft", "age07")),
             9, ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, Identifier.fromNamespaceAndPath("oalgocraft", "age09")),
@@ -66,6 +70,7 @@ public final class CoreEvents {
 
     @SubscribeEvent
     public static void onServerStarting(ServerStartingEvent event) {
+        AgeState.clearCache();
         AgeState.ensureObjective(event.getServer());
         QuestAgeProgression.loadUnlockMap();
         try {
@@ -77,14 +82,27 @@ public final class CoreEvents {
     }
 
     @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        AgeState.clearCache();
+    }
+
+    @SubscribeEvent
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        AgeState.invalidate(event.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         int savedAge = AgeState.getAge(player); // New players receive Age 1; persisted scores survive death.
         int questAge = QuestAgeProgression.highestCompletedAge(player);
-        if (questAge > savedAge) AgeState.setAge(player, questAge, true);
         if (questAge >= AgeState.MAX_AGE) player.getPersistentData().putBoolean("oalgocraft_boss_unlocked", true);
         PacketDistributor.sendToPlayer(player, new RulesSyncPayload(RulesManager.server().rules().rawJson()));
-        AgeState.sync(player);
+        if (questAge > savedAge) {
+            AgeState.setAge(player, questAge, true);
+        } else {
+            AgeState.sync(player);
+        }
     }
 
     /** NeoForge copies only the PlayerPersisted sub-tag to the new player entity, so carry the boss flag over death. */
@@ -270,7 +288,7 @@ public final class CoreEvents {
         long previous = player.getPersistentData().getLongOr("oalgocraft_last_lock_notice", 0L);
         if (now - previous < 20) return;
         player.getPersistentData().putLong("oalgocraft_last_lock_notice", now);
-        player.sendSystemMessage(Component.literal("This item is sealed by your Age. Complete the current chapter to unlock it."));
+        player.sendSystemMessage(LOCKED_NOTICE);
     }
 
     private static boolean isItem(ItemStack stack, String id) {

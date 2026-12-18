@@ -25,6 +25,10 @@ public interface IRenderOptimizer {
         }
     }
 
+    default boolean shouldBypassBeforeBounds(BlockEntity blockEntity) {
+        return false;
+    }
+
     default ExtractionDecision evaluateRenderExtraction(
         BlockEntity blockEntity,
         @Nullable Frustum frustum,
