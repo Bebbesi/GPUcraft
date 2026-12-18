@@ -131,4 +131,19 @@ class PerformanceMonitorTest {
         assertNotNull(monitor.getDetailedMetrics());
         assertTrue(monitor.getDetailedMetrics().estimatedSavedTimeUs() > 0.0);
     }
+
+    @Test
+    void endFrameDeferredSkipsPublishingUntilRequested() {
+        monitor.beginFrame();
+        monitor.recordParticleAvoided();
+        monitor.endFrameDeferred(OptimizationPreset.BALANCED, false);
+        assertEquals(PerformanceSnapshot.EMPTY, monitor.getSnapshot());
+        assertEquals(0L, monitor.getDetailedMetrics().totalParticlesAvoided());
+
+        monitor.beginFrame();
+        monitor.recordParticleAvoided();
+        monitor.endFrameDeferred(OptimizationPreset.BALANCED, true);
+        assertEquals(2L, monitor.getDetailedMetrics().totalParticlesAvoided());
+        assertTrue(monitor.getSnapshot().averageFrameTimeMs() > 0.0);
+    }
 }

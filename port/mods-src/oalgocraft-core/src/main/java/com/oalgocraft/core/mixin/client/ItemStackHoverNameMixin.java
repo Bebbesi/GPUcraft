@@ -17,7 +17,7 @@ public abstract class ItemStackHoverNameMixin {
         if (!Minecraft.getInstance().isSameThread()) return;
         var player = Minecraft.getInstance().player;
         if (player != null && AgeLock.isLocked(player, (ItemStack) (Object) this)) {
-            cir.setReturnValue(Component.literal("???"));
+            cir.setReturnValue(AgeLock.HIDDEN_NAME);
         }
     }
 }

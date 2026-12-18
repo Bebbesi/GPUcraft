@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -59,6 +60,7 @@ public final class AgeRules {
             "oblivion", "singularity"};
 
     private final List<AgeInfo> ages;
+    private final AgeInfo[] ageById;
     private final int maxAge;
     private final int fallbackAge;
     private final boolean exemptCreative;
@@ -80,6 +82,14 @@ public final class AgeRules {
                      boolean gateNaturalMonsterSpawns, StructureRules structures, List<String> warnings, String rawJson) {
         this.ages = List.copyOf(ages);
         this.maxAge = ages.isEmpty() ? DEFAULT_MAX_AGE : ages.stream().mapToInt(AgeInfo::id).max().orElse(DEFAULT_MAX_AGE);
+        AgeInfo[] byId = new AgeInfo[this.maxAge + 1];
+        for (AgeInfo a : this.ages) {
+            int id = a.id();
+            if (id >= 0 && id < byId.length && byId[id] == null) {
+                byId[id] = a;
+            }
+        }
+        this.ageById = byId;
         this.fallbackAge = fallbackAge;
         this.exemptCreative = exemptCreative;
         this.exemptIds = Set.copyOf(exemptIds);
@@ -325,6 +335,19 @@ public final class AgeRules {
      * @param itemTags ids of the item tags the item is in (without '#'), may be empty
      */
     public Resolution resolve(String itemId, Collection<String> itemTags) {
+        return resolveInternal(itemId, itemTags, null);
+    }
+
+    /**
+     * Resolves an item id while deferring {@code itemTagsSupplier} until the tag-rule stage (step 4),
+     * avoiding tag collection when an exempt rule, exact item rule, or pattern already matches.
+     */
+    public Resolution resolve(String itemId, Supplier<Collection<String>> itemTagsSupplier) {
+        return resolveInternal(itemId, null, itemTagsSupplier);
+    }
+
+    private Resolution resolveInternal(String itemId, Collection<String> itemTags,
+                                       Supplier<Collection<String>> itemTagsSupplier) {
         String id = normalizeId(itemId);
         if (exemptIds.contains(id)) return new Resolution(0, Source.EXEMPT, id);
         for (GlobRule g : exemptGlobs) {
@@ -335,10 +358,15 @@ public final class AgeRules {
         for (GlobRule g : patterns) {
             if (g.regex().matcher(id).matches()) return new Resolution(g.age(), Source.PATTERN, g.glob());
         }
-        if (!tags.isEmpty() && itemTags != null && !itemTags.isEmpty()) {
-            Set<String> set = itemTags instanceof Set<String> s ? s : new HashSet<>(itemTags);
-            for (TagRule t : tags) {
-                if (set.contains(t.tag())) return new Resolution(t.age(), Source.TAG, t.tag());
+        if (!tags.isEmpty()) {
+            Collection<String> resolvedTags = itemTags != null
+                    ? itemTags
+                    : (itemTagsSupplier != null ? itemTagsSupplier.get() : null);
+            if (resolvedTags != null && !resolvedTags.isEmpty()) {
+                Set<String> set = resolvedTags instanceof Set<String> s ? s : new HashSet<>(resolvedTags);
+                for (TagRule t : tags) {
+                    if (set.contains(t.tag())) return new Resolution(t.age(), Source.TAG, t.tag());
+                }
             }
         }
         int colon = id.indexOf(':');
@@ -400,7 +428,10 @@ public final class AgeRules {
     }
 
     public AgeInfo age(int id) {
-        for (AgeInfo a : ages) if (a.id() == id) return a;
+        if (id >= 0 && id < ageById.length) {
+            AgeInfo info = ageById[id];
+            if (info != null) return info;
+        }
         return new AgeInfo(id, "age" + id, "Age " + id, 0xFFFFFF);
     }
 

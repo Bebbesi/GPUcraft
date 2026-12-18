@@ -1,7 +1,6 @@
 package com.techoptimizer.mixin.client;
 
 import com.techoptimizer.TechOptimizerCore;
-import com.techoptimizer.api.IManagerRegistry;
 import com.techoptimizer.api.IRenderOptimizer;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
@@ -35,15 +34,8 @@ public abstract class ParticleEngineMixin {
         double za,
         CallbackInfoReturnable<@Nullable Particle> cir
     ) {
-        IManagerRegistry registry = TechOptimizerCore.getRegistryIfPresent().orElse(null);
-        if (registry == null) {
-            return;
-        }
-        IRenderOptimizer optimizer = registry.getRenderOptimizer().orElse(null);
-        if (optimizer == null) {
-            return;
-        }
-        if (!optimizer.shouldSpawnParticle(x, y, z)) {
+        IRenderOptimizer optimizer = TechOptimizerCore.getActiveRenderOptimizer();
+        if (optimizer != null && !optimizer.shouldSpawnParticle(x, y, z)) {
             cir.setReturnValue(null);
         }
     }

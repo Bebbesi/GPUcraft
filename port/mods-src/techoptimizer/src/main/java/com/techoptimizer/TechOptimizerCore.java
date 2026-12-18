@@ -17,6 +17,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -64,6 +65,15 @@ public final class TechOptimizerCore implements IManagerRegistry {
         return Optional.ofNullable(instance);
     }
 
+    public static @Nullable IManagerRegistry getRegistryOrNull() {
+        return instance;
+    }
+
+    public static @Nullable IRenderOptimizer getActiveRenderOptimizer() {
+        TechOptimizerCore current = instance;
+        return current != null ? current.renderOptimizer.get() : null;
+    }
+
     private void onClientSetup(FMLClientSetupEvent event) {
         LOGGER.info(
             "TechOptimizer client setup complete (preset={}, adaptive={}, lod={}, occlusion={}, animationOpt={}).",
@@ -98,6 +108,11 @@ public final class TechOptimizerCore implements IManagerRegistry {
     @Override
     public Optional<IRenderOptimizer> getRenderOptimizer() {
         return Optional.ofNullable(renderOptimizer.get());
+    }
+
+    @Override
+    public @Nullable IRenderOptimizer getRenderOptimizerOrNull() {
+        return renderOptimizer.get();
     }
 
     @Override

@@ -1,6 +1,8 @@
 package com.techoptimizer.culling;
 
 import com.techoptimizer.api.TechMachineCategory;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.Arrays;
 import java.util.Objects;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -52,8 +54,18 @@ public final class OcclusionCullingManager {
     private volatile long currentTick = 0L;
     private volatile int invalidationEpoch = 0;
 
-    // Reusable mutable BlockPos for Minecraft BlockGetter lookups (client render thread only).
+    // Reusable mutable BlockPos and OccluderLookup for Minecraft BlockGetter lookups (client render thread only).
     private final BlockPos.MutableBlockPos scratchPos = new BlockPos.MutableBlockPos();
+    private @Nullable BlockGetter activeLevel;
+    private final OccluderLookup activeLevelLookup = this::isActiveLevelOpaqueOccluder;
+    private final Long2ObjectOpenHashMap<IntArrayList> chunkSlots = new Long2ObjectOpenHashMap<>();
+    private int occupiedCount;
+
+    private boolean isActiveLevelOpaqueOccluder(int x, int y, int z) {
+        scratchPos.set(x, y, z);
+        BlockState state = activeLevel.getBlockState(scratchPos);
+        return state.canOcclude() && state.isSolidRender();
+    }
 
     public OcclusionCullingManager() {
         this(DEFAULT_MIN_OCCLUSION_DISTANCE, DEFAULT_TTL_TICKS);
@@ -71,24 +83,40 @@ public final class OcclusionCullingManager {
 
     public void invalidateAll() {
         this.invalidationEpoch++;
-        Arrays.fill(this.cacheMeta, 0L);
+        if (this.occupiedCount > 0) {
+            Arrays.fill(this.cacheMeta, 0L);
+            this.chunkSlots.clear();
+            this.occupiedCount = 0;
+        }
     }
 
     /**
      * Invalidates cached entries belonging to the given chunk section (16x16x16).
      */
     public void invalidateChunkSection(int sectionX, int sectionY, int sectionZ) {
-        for (int i = 0; i < TOTAL_SLOTS; i++) {
-            long meta = cacheMeta[i];
-            if ((meta & 1L) != 0L) {
-                long packedPos = cacheKeys[i];
-                int bx = BlockPos.getX(packedPos);
-                int by = BlockPos.getY(packedPos);
-                int bz = BlockPos.getZ(packedPos);
-                if ((bx >> 4) == sectionX && (by >> 4) == sectionY && (bz >> 4) == sectionZ) {
-                    cacheMeta[i] = 0L;
-                }
+        if (occupiedCount == 0) {
+            return;
+        }
+        long cKey = chunkKey(sectionX, sectionZ);
+        IntArrayList slots = chunkSlots.get(cKey);
+        if (slots == null) {
+            return;
+        }
+        for (int i = slots.size() - 1; i >= 0; i--) {
+            int slot = slots.getInt(i);
+            long meta = cacheMeta[slot];
+            if ((meta & 1L) == 0L) {
+                removeSlotAt(slots, i);
+                continue;
             }
+            if ((BlockPos.getY(cacheKeys[slot]) >> 4) == sectionY) {
+                cacheMeta[slot] = 0L;
+                occupiedCount--;
+                removeSlotAt(slots, i);
+            }
+        }
+        if (slots.isEmpty()) {
+            chunkSlots.remove(cKey);
         }
     }
 
@@ -96,13 +124,18 @@ public final class OcclusionCullingManager {
      * Invalidates all cached entries belonging to the given chunk (all Y sections).
      */
     public void invalidateChunk(int chunkX, int chunkZ) {
-        for (int i = 0; i < TOTAL_SLOTS; i++) {
-            long meta = cacheMeta[i];
-            if ((meta & 1L) != 0L) {
-                long packedPos = cacheKeys[i];
-                if ((BlockPos.getX(packedPos) >> 4) == chunkX && (BlockPos.getZ(packedPos) >> 4) == chunkZ) {
-                    cacheMeta[i] = 0L;
-                }
+        if (occupiedCount == 0) {
+            return;
+        }
+        IntArrayList slots = chunkSlots.remove(chunkKey(chunkX, chunkZ));
+        if (slots == null) {
+            return;
+        }
+        for (int i = 0, n = slots.size(); i < n; i++) {
+            int slot = slots.getInt(i);
+            if ((cacheMeta[slot] & 1L) != 0L) {
+                cacheMeta[slot] = 0L;
+                occupiedCount--;
             }
         }
     }
@@ -134,19 +167,21 @@ public final class OcclusionCullingManager {
             return false;
         }
 
-        return isBlockVisible(
-            (x, y, z) -> {
-                scratchPos.set(x, y, z);
-                BlockState state = level.getBlockState(scratchPos);
-                return state.canOcclude() && state.isSolidRender();
-            },
-            pos.getX(),
-            pos.getY(),
-            pos.getZ(),
-            camX,
-            camY,
-            camZ
-        );
+        BlockGetter previous = this.activeLevel;
+        this.activeLevel = level;
+        try {
+            return isBlockVisible(
+                activeLevelLookup,
+                pos.getX(),
+                pos.getY(),
+                pos.getZ(),
+                camX,
+                camY,
+                camZ
+            );
+        } finally {
+            this.activeLevel = previous;
+        }
     }
 
     /**
@@ -221,22 +256,24 @@ public final class OcclusionCullingManager {
         int maxBy = Math.max(minBy + 1, (int) Math.ceil(bounds.maxY));
         int maxBz = Math.max(minBz + 1, (int) Math.ceil(bounds.maxZ));
 
-        return isBoxVisibleUncached(
-            (x, y, z) -> {
-                scratchPos.set(x, y, z);
-                BlockState state = level.getBlockState(scratchPos);
-                return state.canOcclude() && state.isSolidRender();
-            },
-            minBx,
-            minBy,
-            minBz,
-            maxBx,
-            maxBy,
-            maxBz,
-            camX,
-            camY,
-            camZ
-        );
+        BlockGetter previous = this.activeLevel;
+        this.activeLevel = level;
+        try {
+            return isBoxVisibleUncached(
+                activeLevelLookup,
+                minBx,
+                minBy,
+                minBz,
+                maxBx,
+                maxBy,
+                maxBz,
+                camX,
+                camY,
+                camZ
+            );
+        } finally {
+            this.activeLevel = previous;
+        }
     }
 
     /**
@@ -466,12 +503,64 @@ public final class OcclusionCullingManager {
     }
 
     private void storeCache(int slot, long packedPos, boolean visible, int cellHash, long tick) {
+        boolean wasValid = (cacheMeta[slot] & 1L) != 0L;
+        if (wasValid) {
+            long oldPos = cacheKeys[slot];
+            if (oldPos != packedPos) {
+                long oldChunk = chunkKey(BlockPos.getX(oldPos) >> 4, BlockPos.getZ(oldPos) >> 4);
+                long newChunk = chunkKey(BlockPos.getX(packedPos) >> 4, BlockPos.getZ(packedPos) >> 4);
+                if (oldChunk != newChunk) {
+                    removeSlotFromChunk(oldChunk, slot);
+                    addSlotToChunk(newChunk, slot);
+                }
+            }
+        } else {
+            occupiedCount++;
+            addSlotToChunk(chunkKey(BlockPos.getX(packedPos) >> 4, BlockPos.getZ(packedPos) >> 4), slot);
+        }
         cacheKeys[slot] = packedPos;
         long meta = 1L
             | (visible ? 2L : 0L)
             | ((cellHash & 0xFFFFFFL) << 2)
             | ((tick & 0x3FFFFFFFFFL) << 26);
         cacheMeta[slot] = meta;
+    }
+
+    private void addSlotToChunk(long cKey, int slot) {
+        IntArrayList slots = chunkSlots.get(cKey);
+        if (slots == null) {
+            slots = new IntArrayList(4);
+            chunkSlots.put(cKey, slots);
+        }
+        slots.add(slot);
+    }
+
+    private void removeSlotFromChunk(long cKey, int slot) {
+        IntArrayList slots = chunkSlots.get(cKey);
+        if (slots == null) {
+            return;
+        }
+        for (int i = slots.size() - 1; i >= 0; i--) {
+            if (slots.getInt(i) == slot) {
+                removeSlotAt(slots, i);
+                break;
+            }
+        }
+        if (slots.isEmpty()) {
+            chunkSlots.remove(cKey);
+        }
+    }
+
+    private static void removeSlotAt(IntArrayList slots, int index) {
+        int last = slots.size() - 1;
+        if (index != last) {
+            slots.set(index, slots.getInt(last));
+        }
+        slots.removeInt(last);
+    }
+
+    private static long chunkKey(int chunkX, int chunkZ) {
+        return ((long) chunkX & 0xFFFFFFFFL) | (((long) chunkZ & 0xFFFFFFFFL) << 32);
     }
 
     private int computeCameraCellHash(double camX, double camY, double camZ) {

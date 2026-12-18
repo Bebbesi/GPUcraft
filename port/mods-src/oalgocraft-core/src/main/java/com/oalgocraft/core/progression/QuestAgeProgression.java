@@ -17,6 +17,7 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -31,9 +32,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * full native speed with zero per-call class lookups when the mods are loaded at runtime.
  */
 public final class QuestAgeProgression {
+    static final long RELOAD_INTERVAL_MILLIS = 30_000L;
     private static final AtomicBoolean LISTENER_REGISTERED = new AtomicBoolean(false);
     private static volatile Map<Long, Integer> ageByQuestId = Map.of();
+    private static volatile boolean initialized;
     private static volatile long lastLoadMillis;
+    private static volatile long lastFileMillis = Long.MIN_VALUE;
+    private static volatile long lastFileSize = -1L;
+    private static volatile boolean lastMissing;
     private static volatile FtbHandles ftbHandles;
 
     private static Path unlocksFile() {
@@ -255,31 +261,68 @@ public final class QuestAgeProgression {
     }
 
     private static Map<Long, Integer> ageByQuestId() {
-        if (ageByQuestId.isEmpty() || System.currentTimeMillis() - lastLoadMillis > 30_000L) {
-            readUnlockMap(false);
+        long now = System.currentTimeMillis();
+        if (!initialized || now - lastLoadMillis > RELOAD_INTERVAL_MILLIS) {
+            readUnlockMap(unlocksFile(), false, now);
         }
         return ageByQuestId;
     }
 
     private static synchronized void readUnlockMap(boolean force) {
-        if (!force && !ageByQuestId.isEmpty() && System.currentTimeMillis() - lastLoadMillis <= 30_000L) return;
-        lastLoadMillis = System.currentTimeMillis();
-        Path file = unlocksFile();
+        readUnlockMap(unlocksFile(), force, System.currentTimeMillis());
+    }
+
+    static synchronized boolean readUnlockMap(Path file, boolean force, long nowMillis) {
+        if (!force && initialized && nowMillis - lastLoadMillis <= RELOAD_INTERVAL_MILLIS) return false;
+        lastLoadMillis = nowMillis;
+        initialized = true;
         if (!Files.isRegularFile(file)) {
-            OalgoCraft.LOG.warn("[oalgocraft] no FTB quest unlock map at {}; quest completion will not advance Age until it is generated",
-                    file);
+            if (force || !lastMissing) {
+                OalgoCraft.LOG.warn("[oalgocraft] no FTB quest unlock map at {}; quest completion will not advance Age until it is generated",
+                        file);
+            }
+            lastMissing = true;
+            lastFileMillis = Long.MIN_VALUE;
+            lastFileSize = -1L;
             ageByQuestId = Map.of();
-            return;
+            return false;
         }
 
         try {
+            BasicFileAttributes attrs = Files.readAttributes(file, BasicFileAttributes.class);
+            long mtime = attrs.lastModifiedTime().toMillis();
+            long size = attrs.size();
+            if (!force && !lastMissing && mtime == lastFileMillis && size == lastFileSize) {
+                return false;
+            }
             String raw = Files.readString(file, StandardCharsets.UTF_8);
             ageByQuestId = parseUnlockMap(raw);
+            lastMissing = false;
+            lastFileMillis = mtime;
+            lastFileSize = size;
             OalgoCraft.LOG.info("[oalgocraft] loaded {} FTB quest Age unlocks", ageByQuestId.size());
+            return true;
         } catch (IOException | RuntimeException exception) {
             OalgoCraft.LOG.error("[oalgocraft] could not read FTB quest unlock map {}", file, exception);
+            lastMissing = false;
+            lastFileMillis = Long.MIN_VALUE;
+            lastFileSize = -1L;
             ageByQuestId = Map.of();
+            return false;
         }
+    }
+
+    static synchronized Map<Long, Integer> cachedUnlockMap() {
+        return ageByQuestId;
+    }
+
+    static synchronized void resetCacheForTest() {
+        ageByQuestId = Map.of();
+        initialized = false;
+        lastLoadMillis = 0L;
+        lastFileMillis = Long.MIN_VALUE;
+        lastFileSize = -1L;
+        lastMissing = false;
     }
 
     static Map<Long, Integer> parseUnlockMap(String rawJson) {

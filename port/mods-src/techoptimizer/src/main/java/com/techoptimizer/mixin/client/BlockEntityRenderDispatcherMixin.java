@@ -1,7 +1,6 @@
 package com.techoptimizer.mixin.client;
 
 import com.techoptimizer.TechOptimizerCore;
-import com.techoptimizer.api.IManagerRegistry;
 import com.techoptimizer.api.IRenderOptimizer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -53,16 +52,15 @@ public abstract class BlockEntityRenderDispatcherMixin {
         if (blockEntity == null || isGloballyRendered) {
             return;
         }
+        IRenderOptimizer optimizer = TechOptimizerCore.getActiveRenderOptimizer();
+        if (optimizer == null) {
+            return;
+        }
         BlockEntityRenderer<E, S> renderer = ((BlockEntityRenderDispatcher) (Object) this).getRenderer(blockEntity);
         if (renderer == null || !blockEntity.hasLevel() || !blockEntity.getType().isValid(blockEntity.getBlockState())) {
             return;
         }
-        IManagerRegistry registry = TechOptimizerCore.getRegistryIfPresent().orElse(null);
-        if (registry == null) {
-            return;
-        }
-        IRenderOptimizer optimizer = registry.getRenderOptimizer().orElse(null);
-        if (optimizer == null) {
+        if (optimizer.shouldBypassBeforeBounds(blockEntity)) {
             return;
         }
         AABB renderBounds = renderer.getRenderBoundingBox(blockEntity);
@@ -101,11 +99,7 @@ public abstract class BlockEntityRenderDispatcherMixin {
         if (blockEntity == null || isGloballyRendered) {
             return partialTicks;
         }
-        IManagerRegistry registry = TechOptimizerCore.getRegistryIfPresent().orElse(null);
-        if (registry == null) {
-            return partialTicks;
-        }
-        IRenderOptimizer optimizer = registry.getRenderOptimizer().orElse(null);
+        IRenderOptimizer optimizer = TechOptimizerCore.getActiveRenderOptimizer();
         if (optimizer == null) {
             return partialTicks;
         }
@@ -124,11 +118,7 @@ public abstract class BlockEntityRenderDispatcherMixin {
         if (blockEntity == null || isGloballyRendered) {
             return;
         }
-        IManagerRegistry registry = TechOptimizerCore.getRegistryIfPresent().orElse(null);
-        if (registry == null) {
-            return;
-        }
-        IRenderOptimizer optimizer = registry.getRenderOptimizer().orElse(null);
+        IRenderOptimizer optimizer = TechOptimizerCore.getActiveRenderOptimizer();
         if (optimizer == null) {
             return;
         }

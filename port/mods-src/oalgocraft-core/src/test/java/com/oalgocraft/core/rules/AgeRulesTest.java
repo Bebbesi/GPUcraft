@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -150,5 +151,41 @@ class AgeRulesTest {
         assertTrue(r.gateNaturalMonsterSpawns());
         assertFalse(AgeRules.parse("{\"gate_natural_monster_spawns\": false}").gateNaturalMonsterSpawns());
         assertFalse(AgeRules.permissiveDefaults().gateNaturalMonsterSpawns());
+    }
+
+    @Test
+    void lazyTagSupplierSkippedWhenMatchedBeforeTags() {
+        AtomicInteger calls = new AtomicInteger();
+        assertEquals(AgeRules.Source.EXEMPT, r.resolve("ftbquests:book", () -> {
+            calls.incrementAndGet();
+            return Set.of("c:ingots");
+        }).source());
+        assertEquals(AgeRules.Source.EXEMPT, r.resolve("minecraft:red_bed", () -> {
+            calls.incrementAndGet();
+            return Set.of("c:ingots");
+        }).source());
+        assertEquals(AgeRules.Source.ITEM, r.resolve("minecraft:diamond_pickaxe", () -> {
+            calls.incrementAndGet();
+            return Set.of("c:ingots");
+        }).source());
+        assertEquals(AgeRules.Source.PATTERN, r.resolve("minecraft:iron_pickaxe", () -> {
+            calls.incrementAndGet();
+            return Set.of("c:ingots");
+        }).source());
+        assertEquals(0, calls.get(), "Tag supplier must not be invoked when matched prior to tag stage");
+
+        AgeRules.Resolution tagRes = r.resolve("create:steel_ingot", () -> {
+            calls.incrementAndGet();
+            return Set.of("c:ingots/steel");
+        });
+        assertEquals(AgeRules.Source.TAG, tagRes.source());
+        assertEquals(1, calls.get());
+
+        AgeRules.Resolution nsRes = r.resolve("create:cogwheel", () -> {
+            calls.incrementAndGet();
+            return Set.of();
+        });
+        assertEquals(AgeRules.Source.NAMESPACE, nsRes.source());
+        assertEquals(2, calls.get());
     }
 }
