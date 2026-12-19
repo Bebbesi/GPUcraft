@@ -2,7 +2,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Text.Json;
 
 namespace OalgoCraft.Launcher.Services;
@@ -24,7 +23,6 @@ public sealed record PackSyncResult(string Summary, string? Warning);
 /// </summary>
 public sealed class PackSyncService : IDisposable
 {
-    private const string Repository = "Bebbesi/oalgocraft";
     private const string AssetName = "modpack.zip";
     private const string ManifestName = ".oalgocraft-install.json";
 
@@ -38,23 +36,51 @@ public sealed class PackSyncService : IDisposable
 
     private readonly LauncherPaths _paths;
     private readonly HttpClient _http;
+    private readonly GitHubReleaseClient _releaseClient;
+    private readonly bool _ownsReleaseClient;
 
-    public PackSyncService(LauncherPaths paths) : this(paths, new SocketsHttpHandler
+    public PackSyncService(LauncherPaths paths)
+        : this(paths, new GitHubReleaseClient(), ownsReleaseClient: true, CreateDefaultHandler())
+    {
+    }
+
+    /// <summary>Shares an ETag-cached GitHub release client with LauncherUpdater.</summary>
+    public PackSyncService(LauncherPaths paths, GitHubReleaseClient releaseClient)
+        : this(paths, releaseClient, ownsReleaseClient: false, CreateDefaultHandler())
+    {
+    }
+
+    /// <summary>With a given handler, for tests.</summary>
+    public PackSyncService(LauncherPaths paths, HttpMessageHandler handler, string? releaseCachePath = null)
+    {
+        _paths = paths;
+        _http = CreateHttpClient(handler);
+        _releaseClient = new GitHubReleaseClient(_http, ownsHttp: false, cachePath: releaseCachePath);
+        _ownsReleaseClient = true;
+    }
+
+    private PackSyncService(LauncherPaths paths, GitHubReleaseClient releaseClient, bool ownsReleaseClient,
+        HttpMessageHandler handler)
+    {
+        _paths = paths;
+        _http = CreateHttpClient(handler);
+        _releaseClient = releaseClient;
+        _ownsReleaseClient = ownsReleaseClient;
+    }
+
+    private static SocketsHttpHandler CreateDefaultHandler() => new()
     {
         ConnectTimeout = TimeSpan.FromSeconds(10),
         MaxConnectionsPerServer = ParallelModDownloads,
         AllowAutoRedirect = true, // GitHub release downloads redirect to its file host
         AutomaticDecompression = DecompressionMethods.None
-    })
-    {
-    }
+    };
 
-    /// <summary>With a given handler, for tests.</summary>
-    public PackSyncService(LauncherPaths paths, HttpMessageHandler handler)
+    private static HttpClient CreateHttpClient(HttpMessageHandler handler)
     {
-        _paths = paths;
-        _http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(30) };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("OalgoCraftLauncher/1.0"); // GitHub refuses requests without one
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(30) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("OalgoCraftLauncher/1.0"); // GitHub refuses requests without one
+        return client;
     }
 
     private string GameDirectory => _paths.GameDirectory;
@@ -118,46 +144,35 @@ public sealed class PackSyncService : IDisposable
     private async Task<Release?> GetLatestReleaseAsync(InstallManifest manifest, bool reinstall, List<string> warnings,
         CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repository}/releases/latest");
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+        var result = await _releaseClient.GetLatestReleaseAsync(forceRefresh: reinstall, ct);
+        if (result.StatusCode == HttpStatusCode.NotFound)
+        {
+            warnings.Add("No modpack release has been published on GitHub yet.");
+            return null;
+        }
+        if (result.Release is { } release)
+        {
+            foreach (var asset in release.Assets)
+            {
+                if (!string.Equals(asset.Name, AssetName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!Uri.TryCreate(asset.BrowserDownloadUrl, UriKind.Absolute, out var url))
+                    break;
+                if (!GitHubReleaseClient.IsTrustedGitHubDownloadUri(url))
+                    break;
+                return new Release(release.TagName, asset.Id, asset.Size, url);
+            }
+            warnings.Add($"The latest release ({release.TagName}) has no {AssetName}.");
+            return null;
+        }
 
         string problem;
-        try
-        {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(20));
-            using var response = await _http.SendAsync(request, cts.Token);
-            if (response.StatusCode == HttpStatusCode.NotFound)
-            {
-                warnings.Add("No modpack release has been published on GitHub yet.");
-                return null;
-            }
-            if (response.IsSuccessStatusCode)
-            {
-                using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cts.Token));
-                var root = document.RootElement;
-                var tag = root.GetProperty("tag_name").GetString() ?? "";
-                foreach (var asset in root.GetProperty("assets").EnumerateArray())
-                {
-                    if (!string.Equals(asset.GetProperty("name").GetString(), AssetName, StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    var url = new Uri(asset.GetProperty("browser_download_url").GetString()!);
-                    if (url.Scheme != Uri.UriSchemeHttps || !url.Host.EndsWith("github.com", StringComparison.OrdinalIgnoreCase))
-                        break;
-                    return new Release(tag, asset.GetProperty("id").GetInt64(), asset.GetProperty("size").GetInt64(), url);
-                }
-                warnings.Add($"The latest release ({tag}) has no {AssetName}.");
-                return null;
-            }
-            problem = response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests
-                ? "GitHub is limiting requests from this connection for a while"
-                : $"GitHub answered {(int)response.StatusCode}";
-        }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
-        {
+        if (result.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+            problem = "GitHub is limiting requests from this connection for a while";
+        else if (result.StatusCode is { } code)
+            problem = $"GitHub answered {(int)code}";
+        else
             problem = "GitHub could not be reached";
-        }
 
         if (reinstall || manifest.ReleaseTag is null)
             throw new InvalidOperationException($"The pack could not be downloaded: {problem}. Try again in a few minutes.");
@@ -439,5 +454,10 @@ public sealed class PackSyncService : IDisposable
         }
     }
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        if (_ownsReleaseClient)
+            _releaseClient.Dispose();
+        _http.Dispose();
+    }
 }

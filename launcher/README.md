@@ -20,12 +20,13 @@ also its own installer. Rename it `OalgoCraft-Setup.exe` and send it to players.
 Opening a newer setup exe replaces the installed launcher.
 
 **Launcher updates.** Attach `OalgoCraft-Setup.exe` to each GitHub release next to `modpack.zip`. When the installed
-launcher opens, it compares its own SHA-256 with the one GitHub publishes for that file; if they differ it asks
-**Update now?**, downloads the exe, checks it against that hash, closes, and the new exe copies itself into place and
-starts. Only the hash is downloaded until the player says yes; a release without the exe, or GitHub being unreachable,
-just skips the check. A developer build never updates itself. A release whose exe is older than the installed launcher
-still counts as different, so always attach the newest build. The exe is not code-signed, so Windows SmartScreen shows
-"Windows protected your PC" the first time: **More info** → **Run anyway**.
+launcher opens, it checks the latest release (using `ETag` / `If-None-Match` so unchanged checks do not consume GitHub's
+rate limit) and compares the release version and SHA-256 with this exe. When the release is at least as new and the hash
+differs, it asks **Update now?**, downloads the exe, checks its hash, closes, and the helper atomically swaps the new exe
+into place and restarts it. Older releases do not downgrade a newer local build, and a developer build never updates itself.
+Only release metadata is fetched until the player says yes; a release without the exe, or GitHub being unreachable, just
+skips the check. The exe is not code-signed, so Windows SmartScreen shows "Windows protected your PC" the first time:
+**More info** → **Run anyway**.
 
 **Nothing is downloaded when the launcher opens.** The first **Play** (or **Repair files**) downloads into the game
 folder, `%LOCALAPPDATA%\OalgoCraft` unless the player chose another, about 3 GB, each file checked against its
@@ -56,7 +57,7 @@ administrator rights). A developer's copy always uses its `_client`.
 
 Run `Start OalgoCraft Launcher.bat` from the project folder. If a compiled launcher is present, the batch file opens it. Otherwise it builds and runs the WPF app with the .NET 8 SDK. The compiled launcher needs the .NET 8 Desktop Runtime.
 
-The Minecraft, NeoForge and Java versions come from `scripts/platform.json` (now Minecraft 26.4, NeoForge 26.4.0.32-beta, Java 25); `_client` must hold that NeoForge client (`java -jar neoforge-<version>-installer.jar --installClient _client`, then `python scripts/launch_client.py` once for the libraries and assets). An empty `mods` folder is allowed while the mods are being ported. The computer needs Java 25 to run Minecraft 26.4: the launcher takes `JAVA_HOME`, `PATH` or a JDK in Program Files, whichever is the first at least Java 25. The launcher adds `-XX:+UseCompactObjectHeaders`, which keeps about 0.5 GB less in memory; it reads the version from the `release` file of the Java it starts (`JAVA_HOME` first, then `PATH`), or asks that Java when the file is missing. Microsoft login also needs an internet connection. The launcher shows a one-time code; **Open sign-in page** copies it and opens microsoft.com/link, where you enter it and sign in. Passwords are entered only on Microsoft's page. The saved refresh token is protected with Windows DPAPI for the signed-in Windows user.
+The Minecraft, NeoForge and Java versions come from `scripts/platform.json` (now Minecraft 26.4, NeoForge 26.4.0.32-beta, Java 25); `_client` must hold that NeoForge client (`java -jar neoforge-<version>-installer.jar --installClient _client`, then `python scripts/launch_client.py` once for the libraries and assets). An empty `mods` folder is allowed while the mods are being ported. The computer needs Java 25 to run Minecraft 26.4: the launcher takes its private `runtime` first, then `JAVA_HOME`, `PATH` or a JDK in Program Files, whichever is the first at least Java 25 (reading the `release` file or asking that Java when the file is missing; `-XX:+UseCompactObjectHeaders` is intentionally omitted to avoid a JDK 25 G1GC crash). Microsoft login also needs an internet connection. The launcher shows a one-time code; **Open sign-in page** copies it and opens microsoft.com/link, where you enter it and sign in. Passwords are entered only on Microsoft's page. The saved refresh token is protected with Windows DPAPI for the signed-in Windows user.
 
 Sign-in uses the Minecraft Java title client on Microsoft's consumer endpoints (`login.live.com/oauth20_connect.srf`, scope `service::user.auth.xboxlive.com::MBI_SSL`), so the Xbox Live ticket is sent with the `t=` prefix.
 
@@ -91,7 +92,7 @@ The launcher points Minecraft at `_client/game`. **Files** opens that folder.
 
 ## Pack updates
 
-Each time the launcher opens (once access is confirmed) and before **Play**, it brings the pack up to date:
+Before **Play** (once access is confirmed) and on **Repair files**, it brings the pack up to date:
 
 1. **`modpack.zip` from the latest GitHub release** of `Bebbesi/oalgocraft` (Releases → the newest one that is not a
    pre-release). It is unpacked into `_client/game`, so it holds the game folder's contents: `config/`,

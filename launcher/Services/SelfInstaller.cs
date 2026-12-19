@@ -48,10 +48,24 @@ public static class SelfInstaller
         string.Equals(Path.GetDirectoryName(Path.GetFullPath(CurrentExe)), Path.GetFullPath(InstallDirectory),
             StringComparison.OrdinalIgnoreCase);
 
+    public static string CurrentVersionString =>
+        typeof(SelfInstaller).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+
+    public static bool IsUninstallArgs(string[] args) =>
+        args.Contains("--uninstall", StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// True when <paramref name="target"/> is not held by a running launcher process. Checked before atomic rename
+    /// because Windows NTFS allows renaming a running .exe aside to .old, which would leave the old process holding
+    /// the single-instance mutex while the newly launched copy exits.
+    /// </summary>
+    internal static bool CanReplaceInstalledTarget(string target, Func<string, bool>? isRunningAt = null) =>
+        !(isRunningAt ?? LauncherUpdater.HasRunningLauncherAt)(target);
+
     /// <summary>True when the app should close now: it installed and started the installed copy, or uninstalled.</summary>
     public static bool HandleStartup(string[] args)
     {
-        if (args.Contains("--uninstall", StringComparer.OrdinalIgnoreCase))
+        if (IsUninstallArgs(args))
         {
             Uninstall();
             return true;
@@ -69,23 +83,43 @@ public static class SelfInstaller
         if (MessageBox.Show(question, DisplayName, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return true;
 
+        if (!CanReplaceInstalledTarget(target))
+        {
+            LauncherUpdater.Log($"SelfInstaller blocked before swap: launcher already running at '{target}'.");
+            MessageBox.Show("OalgoCraft Launcher is open. Close it, then run this setup again.", DisplayName,
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return true;
+        }
+
         try
         {
             Directory.CreateDirectory(InstallDirectory);
-            File.Copy(CurrentExe, target, overwrite: true);
+            LauncherUpdater.AtomicReplaceFile(CurrentExe, target, expectedSha256: null, maxAttempts: 10, retryDelayMs: 300,
+                log: LauncherUpdater.Log);
             CreateShortcut(Path.Combine(DesktopFolder, "OalgoCraft.lnk"), target);
             CreateShortcut(Path.Combine(StartMenuFolder, "OalgoCraft.lnk"), target);
             if (TestRoot is null)
                 RegisterUninstall(target);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                              && LauncherUpdater.HasRunningLauncherAt(target))
         {
+            LauncherUpdater.Log($"SelfInstaller blocked by running launcher: {exception.Message}");
             MessageBox.Show("OalgoCraft Launcher is open. Close it, then run this setup again.", DisplayName,
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return true;
         }
-        catch (Exception exception) when (exception is UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        catch (IOException exception)
         {
+            LauncherUpdater.Log($"SelfInstaller IO failure: {exception.Message}");
+            MessageBox.Show("OalgoCraft Launcher is open. Close it, then run this setup again.", DisplayName,
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return true;
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or InvalidDataException
+                                              or System.Runtime.InteropServices.COMException)
+        {
+            LauncherUpdater.Log($"SelfInstaller failed: {exception.GetType().Name}: {exception.Message}");
             MessageBox.Show("OalgoCraft Launcher could not be installed:\n\n" + exception.Message, DisplayName,
                 MessageBoxButton.OK, MessageBoxImage.Error);
             return true;
@@ -116,13 +150,30 @@ public static class SelfInstaller
         }
     }
 
+    /// <summary>Updates the installed version shown in Windows Settings → Apps after a self-update.</summary>
+    public static void UpdateInstalledVersion()
+    {
+        if (TestRoot is not null)
+            return;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(UninstallKey, writable: true);
+            key?.SetValue("DisplayVersion", CurrentVersionString);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                              or System.Security.SecurityException)
+        {
+            LauncherUpdater.Log($"UpdateInstalledVersion failed: {exception.Message}");
+        }
+    }
+
     private static void RegisterUninstall(string target)
     {
         using var key = Registry.CurrentUser.CreateSubKey(UninstallKey);
         key.SetValue("DisplayName", DisplayName);
         key.SetValue("DisplayIcon", target + ",0");
         key.SetValue("Publisher", "OalgoCraft");
-        key.SetValue("DisplayVersion", typeof(SelfInstaller).Assembly.GetName().Version?.ToString(3) ?? "1.0.0");
+        key.SetValue("DisplayVersion", CurrentVersionString);
         key.SetValue("InstallLocation", InstallDirectory);
         key.SetValue("UninstallString", $"\"{target}\" --uninstall");
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
@@ -146,8 +197,12 @@ public static class SelfInstaller
             TryDelete(() => Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false));
         // Saved sign-ins (Microsoft account, OalgoCraft login) go with the launcher; tests leave the real ones alone.
         if (TestRoot is null)
+        {
             TryDelete(() => Directory.Delete(Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OalgoCraftLauncher"), true));
+            TryDelete(() => Directory.Delete(LauncherUpdater.UpdaterExtractDirectory, true));
+        }
+        TryDelete(() => Directory.Delete(LauncherUpdater.UpdaterDataDirectory, true));
         if (deleteGame)
             TryDelete(() => Directory.Delete(data, true));
 
