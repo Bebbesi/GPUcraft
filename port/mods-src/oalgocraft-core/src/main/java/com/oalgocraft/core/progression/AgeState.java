@@ -96,6 +96,7 @@ public final class AgeState {
             player.sendSystemMessage(Component.literal("You have entered the " +
                     com.oalgocraft.core.rules.RulesManager.server().rules().ageName(age) + "."));
         }
+        StarterBookGrants.grantUnlockedBooks(player, age);
         return age;
     }
 

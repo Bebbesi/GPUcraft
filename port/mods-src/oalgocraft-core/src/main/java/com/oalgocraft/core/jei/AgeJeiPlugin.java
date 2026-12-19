@@ -2,6 +2,7 @@ package com.oalgocraft.core.jei;
 
 import com.oalgocraft.core.OalgoCraft;
 import com.oalgocraft.core.rules.AgeLock;
+import com.oalgocraft.core.rules.ItemAges;
 import com.oalgocraft.core.sync.ClientState;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
@@ -11,7 +12,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -21,8 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class AgeJeiPlugin implements IModPlugin {
     private static final Identifier UID = Identifier.fromNamespaceAndPath(OalgoCraft.MOD_ID, "age_lock");
     private static final AtomicBoolean LISTENER_REGISTERED = new AtomicBoolean(false);
-    private static final AgeJeiVisibility<Item, ItemStack> VISIBILITY =
-            new AgeJeiVisibility<>(ItemStack::getItem, ItemStack::isEmpty);
+    private static final AgeJeiVisibility<Object, ItemStack> VISIBILITY =
+            new AgeJeiVisibility<>(ItemAges::visibilityKey, ItemStack::isEmpty);
     private static volatile IJeiRuntime runtime;
 
     @Override

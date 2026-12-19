@@ -1,6 +1,8 @@
 package com.oalgocraft.core.rules;
 
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -9,19 +11,40 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 
 /**
  * {@link AgeRules} bound to the item registry, with two caches cleared on tag reload: the full resolution per Item
  * (for commands and tooltips) and a flat byte array indexed by the item's registry id for {@link #age(Item)}, which
  * runs for every inventory slot of every player and must not hash or allocate.
+ * <p>
+ * For component-addressed guide books ({@code modonomicon:modonomicon} carrying {@code modonomicon:book_id}, and
+ * {@code patchouli:guide_book} carrying {@code patchouli:book}), {@link #age(ItemStack)} and {@link #resolve(ItemStack)}
+ * resolve the book's own identifier instead of the container item's namespace.
  */
 public final class ItemAges {
+    static final String MODONOMICON_BOOK_ITEM_ID = "modonomicon:modonomicon";
+    static final String MODONOMICON_BOOK_COMPONENT_ID = "modonomicon:book_id";
+    static final String PATCHOULI_BOOK_ITEM_ID = "patchouli:guide_book";
+    static final String PATCHOULI_BOOK_COMPONENT_ID = "patchouli:book";
+
     private static final AgeRules.Resolution AIR = new AgeRules.Resolution(0, AgeRules.Source.EXEMPT, "minecraft:air");
     private static final byte UNKNOWN = -1;
 
+    private record ComponentBookRefs(
+            Item modonomiconItem,
+            DataComponentType<?> modonomiconBookId,
+            Item patchouliItem,
+            DataComponentType<?> patchouliBook
+    ) {
+    }
+
+    private static volatile ComponentBookRefs componentBookRefs;
+
     private final AgeRules rules;
     private final Map<Item, AgeRules.Resolution> cache = new ConcurrentHashMap<>();
+    private final Map<String, Integer> bookAgeCache = new ConcurrentHashMap<>();
     /** age + 0, or UNKNOWN; byte writes are atomic, so a race only computes the same value twice. */
     private volatile byte[] ageById = new byte[0];
 
@@ -41,6 +64,16 @@ public final class ItemAges {
             cache.put(item, r);
         }
         return r;
+    }
+
+    public AgeRules.Resolution resolve(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return AIR;
+        Item item = stack.getItem();
+        String bookId = extractBookId(stack, item);
+        if (bookId != null) {
+            return rules.resolveBook(bookId);
+        }
+        return resolve(item);
     }
 
     public int age(Item item) {
@@ -67,7 +100,87 @@ public final class ItemAges {
     }
 
     public int age(ItemStack stack) {
-        return stack.isEmpty() ? 0 : age(stack.getItem());
+        if (stack == null || stack.isEmpty()) return 0;
+        Item item = stack.getItem();
+        String bookId = extractBookId(stack, item);
+        if (bookId != null) {
+            return bookAgeCache.computeIfAbsent(bookId, id -> rules.resolveBook(id).age());
+        }
+        return age(item);
+    }
+
+    /**
+     * Visibility key for JEI bucketing: normal items key directly by {@link Item} with zero allocation, while
+     * component-addressed Modonomicon/Patchouli guide books key by {@code "<itemId>|<bookId>"} so each mod's guide
+     * unlocks independently in JEI at its own Age.
+     */
+    public static Object visibilityKey(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return Items.AIR;
+        Item item = stack.getItem();
+        String bookId = extractBookId(stack, item);
+        if (bookId != null) {
+            return BuiltInRegistries.ITEM.getKey(item) + "|" + bookId;
+        }
+        return item;
+    }
+
+    static boolean isComponentBookItem(String itemId) {
+        return MODONOMICON_BOOK_ITEM_ID.equals(itemId) || PATCHOULI_BOOK_ITEM_ID.equals(itemId);
+    }
+
+    static int resolveStackAge(AgeRules rules, String itemId, String bookId, IntSupplier baseItemAge) {
+        if (bookId != null && !bookId.isBlank() && isComponentBookItem(itemId)) {
+            return rules.resolveBook(bookId).age();
+        }
+        return baseItemAge.getAsInt();
+    }
+
+    static Object visibilityKeyFor(Object itemKey, String itemId, String bookId) {
+        if (bookId != null && !bookId.isBlank() && isComponentBookItem(itemId)) {
+            return itemId + "|" + bookId;
+        }
+        return itemKey;
+    }
+
+    private static ComponentBookRefs resolveComponentBookRefs() {
+        ComponentBookRefs refs = componentBookRefs;
+        if (refs != null) return refs;
+        if (BuiltInRegistries.ITEM.size() == 0) return null;
+        Item modonomicon = BuiltInRegistries.ITEM.getOptional(Identifier.parse(MODONOMICON_BOOK_ITEM_ID)).orElse(null);
+        if (modonomicon == Items.AIR) modonomicon = null;
+        DataComponentType<?> modonomiconBookId = modonomicon != null
+                ? BuiltInRegistries.DATA_COMPONENT_TYPE.getOptional(Identifier.parse(MODONOMICON_BOOK_COMPONENT_ID)).orElse(null)
+                : null;
+        Item patchouli = BuiltInRegistries.ITEM.getOptional(Identifier.parse(PATCHOULI_BOOK_ITEM_ID)).orElse(null);
+        if (patchouli == Items.AIR) patchouli = null;
+        DataComponentType<?> patchouliBook = patchouli != null
+                ? BuiltInRegistries.DATA_COMPONENT_TYPE.getOptional(Identifier.parse(PATCHOULI_BOOK_COMPONENT_ID)).orElse(null)
+                : null;
+        refs = new ComponentBookRefs(modonomicon, modonomiconBookId, patchouli, patchouliBook);
+        componentBookRefs = refs;
+        return refs;
+    }
+
+    private static String extractBookId(ItemStack stack, Item item) {
+        ComponentBookRefs refs = resolveComponentBookRefs();
+        if (refs == null) return null;
+        if (item == refs.modonomiconItem() && refs.modonomiconBookId() != null) {
+            Object val = stack.get(refs.modonomiconBookId());
+            if (val != null) {
+                String s = val.toString();
+                if (!s.isBlank()) return s;
+            }
+            return null;
+        }
+        if (item == refs.patchouliItem() && refs.patchouliBook() != null) {
+            Object val = stack.get(refs.patchouliBook());
+            if (val != null) {
+                String s = val.toString();
+                if (!s.isBlank()) return s;
+            }
+            return null;
+        }
+        return null;
     }
 
     private AgeRules.Resolution compute(Item item) {
@@ -82,6 +195,8 @@ public final class ItemAges {
 
     public void clearCache() {
         cache.clear();
+        bookAgeCache.clear();
         ageById = new byte[0];
+        componentBookRefs = null;
     }
 }
