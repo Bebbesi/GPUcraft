@@ -14,6 +14,14 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        try
+        {
+            var logPath = System.IO.Path.Combine(LauncherPaths.FindProjectRoot().GameDirectory, "logs", "oalgocraft-launcher.log");
+            DiskMaintenanceService.RotateLauncherLogSafe(logPath);
+        }
+        catch
+        {
+        }
         new MainWindow().Show();
     }
 }
