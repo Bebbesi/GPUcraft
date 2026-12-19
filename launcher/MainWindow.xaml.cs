@@ -21,9 +21,10 @@ public partial class MainWindow : Window
     private bool _registerMode;
     private bool _gateBusy;
     private readonly MinecraftLaunchService _launchService;
+    private readonly GitHubReleaseClient _releaseClient = new();
     private readonly PackSyncService _packSync;
     private readonly ClientSetupService _setup;
-    private readonly LauncherUpdater _updater = new();
+    private readonly LauncherUpdater _updater;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Storyboard _progressAnimation;
     private LauncherAccount? _account;
@@ -47,8 +48,9 @@ public partial class MainWindow : Window
         _progressAnimation = BuildProgressAnimation();
 
         _launchService = new MinecraftLaunchService();
-        _packSync = new PackSyncService(_launchService.Paths);
+        _packSync = new PackSyncService(_launchService.Paths, _releaseClient);
         _setup = new ClientSetupService(_launchService.Paths);
+        _updater = new LauncherUpdater(_releaseClient);
         try
         {
             var ages = Path.Combine(_launchService.Paths.ProjectRoot, "config", "oalgocraft", "ages.json");
@@ -83,6 +85,7 @@ public partial class MainWindow : Window
         Closed += (_, _) => _packSync.Dispose();
         Closed += (_, _) => _setup.Dispose();
         Closed += (_, _) => _updater.Dispose();
+        Closed += (_, _) => _releaseClient.Dispose();
         Closed += (_, _) => _playRecheck.Stop();
         _playRecheck.Tick += async (_, _) => await RecheckPlayAsync();
         _gameWatch.Tick += GameWatch_Tick;
@@ -583,12 +586,15 @@ public partial class MainWindow : Window
                 "It takes about a minute; the launcher then restarts by itself.",
                 "Launcher update", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes)
             return;
+        if (_busy || _gameProcess is not null)
+            return;
 
         SetBusy(true);
         try
         {
             await _updater.ApplyAsync(update, new Progress<string>(text => SetStatus(text)), CancellationToken.None);
             SetStatus("Restarting the launcher…");
+            App.ReleaseSingleInstance();
             // The helper waits for this process to end before it replaces the exe. Closing the window is not always
             // enough (a dialog or a pending task can keep the app alive), so shut down, and exit for sure soon after.
             _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => Environment.Exit(0), TaskScheduler.Default);
@@ -798,6 +804,7 @@ public partial class MainWindow : Window
             ? null
             : target;
         // Every service was built for the old folder: start the launcher again so all of them use the new one.
+        App.ReleaseSingleInstance();
         if (Environment.ProcessPath is { } exe)
             Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = AppContext.BaseDirectory });
         Application.Current.Shutdown();
