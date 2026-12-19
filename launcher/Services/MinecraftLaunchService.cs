@@ -176,9 +176,7 @@ public sealed class MinecraftLaunchService
         startInfo.ArgumentList.Add($"-Xmx{LauncherSettings.MemoryGb}G"); // chosen in the launcher, 8 GB by default
         foreach (var flag in ClientGcFlags)
             startInfo.ArgumentList.Add(flag);
-        // 8-byte object headers instead of 12: 0.57 GB less live heap in the client (documentation/PERFORMANCE.md,
-        // RAM pass 4). FindJavaExecutable only returns Java 25 or newer, which has the flag.
-        startInfo.ArgumentList.Add("-XX:+UseCompactObjectHeaders");
+        // Intentionally omit -XX:+UseCompactObjectHeaders (JEP 519): triggers a Temurin 25.0.5.1+2-LTS G1GC concurrent-mark nKlass segfault.
         // NeoForge's early loading window reads this before Default Options has copied options.txt, so without it the
         // very first launch shows the red Mojang background instead of the dark one the rest of the pack uses.
         startInfo.Environment["FML_EARLY_WINDOW_DARK"] = "1";
