@@ -5,6 +5,7 @@ import com.oalgocraft.core.network.AgeStatePayload;
 import com.oalgocraft.core.network.RulesSyncPayload;
 import com.oalgocraft.core.progression.AgeState;
 import com.oalgocraft.core.progression.QuestAgeProgression;
+import com.oalgocraft.core.progression.StarterBookGrants;
 import com.oalgocraft.core.rules.AgeLock;
 import com.oalgocraft.core.rules.AgeRules;
 import com.oalgocraft.core.rules.RulesManager;
@@ -118,6 +119,9 @@ public final class CoreEvents {
             AgeState.setAge(player, questAge, true);
         } else {
             AgeState.sync(player);
+            if (savedAge > AgeState.MIN_AGE) {
+                StarterBookGrants.grantUnlockedBooks(player, savedAge);
+            }
         }
     }
 
@@ -127,6 +131,7 @@ public final class CoreEvents {
         if (event.getOriginal().getPersistentData().getBooleanOr("oalgocraft_boss_unlocked", false)) {
             event.getEntity().getPersistentData().putBoolean("oalgocraft_boss_unlocked", true);
         }
+        StarterBookGrants.copyOnClone(event.getOriginal(), event.getEntity());
     }
 
     @SubscribeEvent

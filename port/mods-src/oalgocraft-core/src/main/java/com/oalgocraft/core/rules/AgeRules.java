@@ -377,6 +377,19 @@ public final class AgeRules {
     }
 
     /**
+     * Resolves the Age of a component-addressed guide book (e.g. {@code modonomicon:modonomicon} with
+     * {@code modonomicon:book_id = "nourished:nourished_guide"}, or {@code patchouli:guide_book} with
+     * {@code patchouli:book = "enderio:guide"}). Uses standard item resolution (exempt -> exact -> pattern ->
+     * book's namespace -> fallback_age) so unmapped mod books default to {@code fallback_age}.
+     */
+    public Resolution resolveBook(String bookId) {
+        if (bookId == null || bookId.isBlank()) {
+            return new Resolution(fallbackAge, Source.FALLBACK, null);
+        }
+        return resolve(bookId, List.of());
+    }
+
+    /**
      * Age of a mod by its namespace, as used for natural monster spawns. A namespace with no rule gives 1: mods that add
      * only mobs (no items) are never mapped, and fallback_age (16) would keep their monsters away until the last Age.
      */
