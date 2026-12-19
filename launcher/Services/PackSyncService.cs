@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace OalgoCraft.Launcher.Services;
 
 /// <summary>What one pack update did, in words for the status line.</summary>
-public sealed record PackSyncResult(string Summary, string? Warning);
+public sealed record PackSyncResult(string Summary, string? Warning, IReadOnlyList<RemoteMod>? SyncedMods = null);
 
 /// <summary>
 /// Keeps the game folder in step with two sources:
@@ -90,10 +90,12 @@ public sealed class PackSyncService : IDisposable
 
     /// <summary>
     /// Brings the pack up to date. With <paramref name="reinstall"/> (Repair) both the release and every mod are
-    /// downloaded again and written over what is there. Throws AccessDeniedException when the server says no.
+    /// downloaded again and written over what is there. When <paramref name="syncMods"/> is false (the player chose
+    /// to postpone a mod update), R2 mod downloads/removals are skipped while pack files are still checked.
+    /// Throws AccessDeniedException when the server says no.
     /// </summary>
     public async Task<PackSyncResult> SyncAsync(AccessService access, bool reinstall, IProgress<string> progress,
-        CancellationToken ct)
+        CancellationToken ct, bool syncMods = true)
     {
         Directory.CreateDirectory(GameDirectory);
         var manifest = LoadManifest();
@@ -110,31 +112,36 @@ public sealed class PackSyncService : IDisposable
         }
 
         // 2. mods from Cloudflare R2, through the access server
-        progress.Report("Checking the mod list…");
-        IReadOnlyList<RemoteMod>? mods = null;
-        try
+        IReadOnlyList<RemoteMod>? syncedMods = null;
+        if (syncMods || reinstall)
         {
-            mods = await access.GetModFilesAsync(ct);
-        }
-        catch (AccessUnavailableException exception) when (!reinstall)
-        {
-            warnings.Add("Could not check for new mods: " + exception.Message);
-        }
+            progress.Report("Checking the mod list…");
+            IReadOnlyList<RemoteMod>? mods = null;
+            try
+            {
+                mods = await access.GetModFilesAsync(ct);
+            }
+            catch (AccessUnavailableException exception) when (!reinstall)
+            {
+                warnings.Add("Could not check for new mods: " + exception.Message);
+            }
 
-        if (mods is not null)
-        {
-            var (downloaded, removed) = await SyncModsAsync(mods, manifest, reinstall, progress, ct);
-            if (downloaded > 0)
-                done.Add($"{downloaded} mod{(downloaded == 1 ? "" : "s")} downloaded");
-            if (removed > 0)
-                done.Add($"{removed} old mod{(removed == 1 ? "" : "s")} removed");
+            if (mods is not null)
+            {
+                var (downloaded, removed) = await SyncModsAsync(mods, manifest, reinstall, progress, ct);
+                syncedMods = mods;
+                if (downloaded > 0)
+                    done.Add($"{downloaded} mod{(downloaded == 1 ? "" : "s")} downloaded");
+                if (removed > 0)
+                    done.Add($"{removed} old mod{(removed == 1 ? "" : "s")} removed");
+            }
         }
 
         TryDeleteDirectory(DownloadDirectory);
         var summary = done.Count == 0
             ? (reinstall ? "Pack reinstalled." : "The pack is up to date.")
             : char.ToUpperInvariant(done[0][0]) + string.Join(", ", done)[1..] + ".";
-        return new PackSyncResult(summary, warnings.Count == 0 ? null : string.Join(" ", warnings));
+        return new PackSyncResult(summary, warnings.Count == 0 ? null : string.Join(" ", warnings), syncedMods);
     }
 
     // ------------------------------------------------------------------ GitHub release
@@ -308,7 +315,7 @@ public sealed class PackSyncService : IDisposable
         return (downloaded, removed);
     }
 
-    private static bool IsPlainJarName(string name) =>
+    internal static bool IsPlainJarName(string name) =>
         name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase) && name == Path.GetFileName(name) &&
         !name.Contains("..") && !name.StartsWith('.') && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
 
@@ -374,13 +381,18 @@ public sealed class PackSyncService : IDisposable
         public Dictionary<string, string> Mods { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    private InstallManifest LoadManifest()
+    internal static Dictionary<string, string> LoadInstalledMods(string gameDirectory) =>
+        LoadManifestFrom(Path.Combine(gameDirectory, ManifestName)).Mods;
+
+    private InstallManifest LoadManifest() => LoadManifestFrom(ManifestPath);
+
+    private static InstallManifest LoadManifestFrom(string manifestPath)
     {
         try
         {
-            if (File.Exists(ManifestPath))
+            if (File.Exists(manifestPath))
             {
-                var manifest = JsonSerializer.Deserialize<InstallManifest>(File.ReadAllText(ManifestPath));
+                var manifest = JsonSerializer.Deserialize<InstallManifest>(File.ReadAllText(manifestPath));
                 if (manifest is not null)
                 {
                     manifest.Mods = new Dictionary<string, string>(manifest.Mods ?? [], StringComparer.OrdinalIgnoreCase);

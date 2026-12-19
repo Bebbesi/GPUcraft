@@ -1,0 +1,450 @@
+using System.Globalization;
+using System.IO;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace OalgoCraft.Launcher.Services;
+
+/// <summary>Differences between the remote R2 mod listing and the local mods/ folder.</summary>
+public sealed record ModUpdateDiff(
+    IReadOnlyList<RemoteMod> Added,
+    IReadOnlyList<RemoteMod> Updated,
+    IReadOnlyList<string> Removed,
+    string RemoteFingerprint,
+    IReadOnlyList<RemoteMod> RemoteListing)
+{
+    public bool HasChanges => Added.Count > 0 || Updated.Count > 0 || Removed.Count > 0;
+    public int TotalChanges => Added.Count + Updated.Count + Removed.Count;
+
+    public long DownloadBytes =>
+        Added.Sum(m => Math.Max(0L, m.Size)) + Updated.Sum(m => Math.Max(0L, m.Size));
+
+    public string SummaryText => FormatSummary(Added.Count, Updated.Count, Removed.Count, DownloadBytes);
+
+    public string IndicatorText => HasChanges
+        ? $"Mods: {TotalChanges} update{(TotalChanges == 1 ? "" : "s")} available"
+        : "Mods: up to date";
+
+    public IReadOnlyList<string> ChangeLines
+    {
+        get
+        {
+            var lines = new List<string>(TotalChanges);
+            foreach (var mod in Updated)
+                lines.Add($"~ {mod.Name} ({FormatBytes(mod.Size)})");
+            foreach (var mod in Added)
+                lines.Add($"+ {mod.Name} ({FormatBytes(mod.Size)})");
+            foreach (var name in Removed)
+                lines.Add($"- {name}");
+            return lines;
+        }
+    }
+
+    internal static string FormatSummary(int added, int updated, int removed, long downloadBytes)
+    {
+        var parts = new List<string>(3);
+        if (updated > 0)
+            parts.Add($"{updated} updated");
+        if (added > 0)
+            parts.Add($"{added} added");
+        if (removed > 0)
+            parts.Add($"{removed} removed");
+        if (parts.Count == 0)
+            return "Mods are up to date.";
+        var sizePart = downloadBytes > 0 ? $" ({FormatBytes(downloadBytes)})" : "";
+        return $"Mods changed: {string.Join(", ", parts)}{sizePart}";
+    }
+
+    internal static string FormatBytes(long bytes)
+    {
+        if (bytes < 0)
+            bytes = 0;
+        if (bytes >= 1024L * 1024 * 1024)
+            return string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024.0 * 1024 * 1024):0.00} GB");
+        if (bytes >= 1024L * 1024)
+            return string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024.0 * 1024):0.0} MB");
+        if (bytes >= 1024L)
+            return string.Create(CultureInfo.InvariantCulture, $"{bytes / 1024.0:0.0} KB");
+        return $"{bytes} B";
+    }
+}
+
+/// <summary>
+/// Persists the remote listing fingerprint the player chose to postpone ("Later") so background checks do not nag
+/// again until the remote listing changes or a sync completes.
+/// </summary>
+internal sealed class ModUpdateStateStore
+{
+    private readonly string? _statePath;
+
+    public ModUpdateStateStore(string? statePath = null)
+    {
+        _statePath = statePath;
+    }
+
+    public static string DefaultStatePath =>
+        Path.Combine(LauncherUpdater.UpdaterDataDirectory, "mod-update-state.json");
+
+    private sealed class StateRecord
+    {
+        public string? DismissedFingerprint { get; set; }
+        public DateTimeOffset? DismissedAtUtc { get; set; }
+    }
+
+    public string? LoadDismissedFingerprint()
+    {
+        if (string.IsNullOrWhiteSpace(_statePath) || !File.Exists(_statePath))
+            return null;
+        try
+        {
+            var record = JsonSerializer.Deserialize<StateRecord>(File.ReadAllText(_statePath));
+            return string.IsNullOrWhiteSpace(record?.DismissedFingerprint) ? null : record.DismissedFingerprint;
+        }
+        catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public void SaveDismissedFingerprint(string? fingerprint)
+    {
+        if (string.IsNullOrWhiteSpace(_statePath))
+            return;
+        if (string.IsNullOrWhiteSpace(fingerprint))
+        {
+            LauncherUpdater.TryDeleteFile(_statePath);
+            return;
+        }
+        var temporary = $"{_statePath}.{Environment.ProcessId}.tmp";
+        try
+        {
+            var dir = Path.GetDirectoryName(_statePath);
+            if (!string.IsNullOrWhiteSpace(dir))
+                Directory.CreateDirectory(dir);
+            var payload = JsonSerializer.Serialize(new StateRecord
+            {
+                DismissedFingerprint = fingerprint,
+                DismissedAtUtc = DateTimeOffset.UtcNow
+            });
+            File.WriteAllText(temporary, payload);
+            File.Move(temporary, _statePath, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            LauncherUpdater.TryDeleteFile(temporary);
+        }
+    }
+}
+
+/// <summary>
+/// Pure prompt-gating state machine: tracks dismissed remote fingerprints, defers prompts while Minecraft is running
+/// or the launcher is busy, and ensures Play re-asks once when the user previously chose "Later".
+/// </summary>
+internal sealed class ModUpdatePromptCoordinator
+{
+    private readonly ModUpdateStateStore _store;
+    private string? _dismissedFingerprint;
+    private string? _playDeclinedFingerprint;
+    private ModUpdateDiff? _deferredDiff;
+
+    public ModUpdatePromptCoordinator(ModUpdateStateStore store)
+    {
+        _store = store;
+        _dismissedFingerprint = store.LoadDismissedFingerprint();
+    }
+
+    public string? DismissedFingerprint => _dismissedFingerprint;
+    public bool HasDeferredPrompt => _deferredDiff is not null;
+
+    public bool IsDismissed(string remoteFingerprint) =>
+        !string.IsNullOrWhiteSpace(remoteFingerprint) &&
+        string.Equals(_dismissedFingerprint, remoteFingerprint, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Decides whether a background check result should prompt now, be deferred until idle, or be suppressed because
+    /// the user already chose "Later" for this exact remote listing fingerprint.
+    /// </summary>
+    public bool ShouldPromptNowOrDefer(ModUpdateDiff diff, bool isBusy, bool isGameRunning, bool isDialogOpen)
+    {
+        if (!diff.HasChanges)
+        {
+            _deferredDiff = null;
+            return false;
+        }
+        if (IsDismissed(diff.RemoteFingerprint))
+        {
+            _deferredDiff = null;
+            return false;
+        }
+        if (isBusy || isGameRunning || isDialogOpen)
+        {
+            _deferredDiff = diff;
+            return false;
+        }
+        _deferredDiff = null;
+        return true;
+    }
+
+    /// <summary>Returns a deferred diff once the launcher is idle and no game/dialog is active, or null.</summary>
+    public ModUpdateDiff? TryTakeDeferredPrompt(bool isBusy, bool isGameRunning, bool isDialogOpen)
+    {
+        if (isBusy || isGameRunning || isDialogOpen || _deferredDiff is null)
+            return null;
+        var diff = _deferredDiff;
+        _deferredDiff = null;
+        if (!diff.HasChanges || IsDismissed(diff.RemoteFingerprint))
+            return null;
+        return diff;
+    }
+
+    /// <summary>True when Play should re-ask once because the player previously chose "Later" for this update.</summary>
+    public bool ShouldReaskOnPlay(ModUpdateDiff? latestDiff)
+    {
+        if (latestDiff is null || !latestDiff.HasChanges)
+            return false;
+        if (!IsDismissed(latestDiff.RemoteFingerprint))
+            return false;
+        return !string.Equals(_playDeclinedFingerprint, latestDiff.RemoteFingerprint, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public bool ShouldSkipModSyncOnPlay(ModUpdateDiff? latestDiff) =>
+        latestDiff is { HasChanges: true } &&
+        IsDismissed(latestDiff.RemoteFingerprint) &&
+        string.Equals(_playDeclinedFingerprint, latestDiff.RemoteFingerprint, StringComparison.OrdinalIgnoreCase);
+
+    public void RecordDismissed(string remoteFingerprint)
+    {
+        _dismissedFingerprint = remoteFingerprint;
+        _deferredDiff = null;
+        _store.SaveDismissedFingerprint(remoteFingerprint);
+    }
+
+    public void RecordPlayDeclined(string remoteFingerprint)
+    {
+        _playDeclinedFingerprint = remoteFingerprint;
+        RecordDismissed(remoteFingerprint);
+    }
+
+    public void RecordSynced()
+    {
+        _deferredDiff = null;
+        _playDeclinedFingerprint = null;
+        if (_dismissedFingerprint is not null)
+        {
+            _dismissedFingerprint = null;
+            _store.SaveDismissedFingerprint(null);
+        }
+    }
+}
+
+/// <summary>
+/// Checks the remote R2 mod listing against the local mods/ folder without downloading jars, using conditional
+/// If-None-Match when supported and silencing offline/API errors so startup and Play are never blocked.
+/// </summary>
+public sealed class ModUpdateService : IDisposable
+{
+    public static readonly TimeSpan FocusRecheckInterval = TimeSpan.FromMinutes(10);
+
+    private readonly LauncherPaths _paths;
+    private readonly IModListingClient _listingClient;
+    private readonly Func<DateTimeOffset> _utcNow;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    private DateTimeOffset _lastCheckUtc = DateTimeOffset.MinValue;
+    private string? _lastHttpETag;
+    private IReadOnlyList<RemoteMod>? _lastRemoteListing;
+    private ModUpdateDiff? _latestDiff;
+
+    internal ModUpdatePromptCoordinator Prompts { get; }
+
+    public ModUpdateService(LauncherPaths paths, AccessService access)
+        : this(paths, access, new ModUpdateStateStore(ModUpdateStateStore.DefaultStatePath), () => DateTimeOffset.UtcNow)
+    {
+    }
+
+    internal ModUpdateService(
+        LauncherPaths paths,
+        IModListingClient listingClient,
+        ModUpdateStateStore stateStore,
+        Func<DateTimeOffset>? utcNow = null)
+    {
+        _paths = paths;
+        _listingClient = listingClient;
+        _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+        Prompts = new ModUpdatePromptCoordinator(stateStore);
+    }
+
+    public ModUpdateDiff? LatestDiff => _latestDiff;
+
+    public bool ShouldRecheckOnFocus() =>
+        _lastCheckUtc != DateTimeOffset.MinValue && (_utcNow() - _lastCheckUtc) >= FocusRecheckInterval;
+
+    /// <summary>
+    /// Fetches the remote mod listing (sending If-None-Match when cached) and computes the local diff.
+    /// Returns null silently on offline/timeout/auth/API errors after logging to updater.log.
+    /// </summary>
+    public async Task<ModUpdateDiff?> CheckForUpdatesAsync(bool forceFetch, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var now = _utcNow();
+            if (!forceFetch && _lastRemoteListing is not null && (now - _lastCheckUtc) < FocusRecheckInterval)
+            {
+                _latestDiff = ComputeDiff(_paths.GameDirectory, _lastRemoteListing);
+                return _latestDiff;
+            }
+
+            ModListingFetchResult result;
+            try
+            {
+                result = await _listingClient.GetModListingAsync(_lastHttpETag, ct);
+            }
+            catch (Exception exception) when (exception is AccessUnavailableException or AccessDeniedException
+                                                  or HttpRequestException or TaskCanceledException
+                                                  or IOException or JsonException && !ct.IsCancellationRequested)
+            {
+                LauncherUpdater.Log($"ModUpdateService check skipped ({exception.GetType().Name}): {exception.Message}");
+                return null;
+            }
+
+            IReadOnlyList<RemoteMod> listing;
+            if (result.NotModified && _lastRemoteListing is not null)
+            {
+                listing = _lastRemoteListing;
+            }
+            else if (result.Mods is not null)
+            {
+                listing = result.Mods;
+                _lastRemoteListing = listing;
+                if (!string.IsNullOrWhiteSpace(result.ETag))
+                    _lastHttpETag = result.ETag;
+            }
+            else
+            {
+                return null;
+            }
+
+            _lastCheckUtc = _utcNow();
+            _latestDiff = ComputeDiff(_paths.GameDirectory, listing);
+            LauncherUpdater.Log(
+                $"ModUpdateService check: added={_latestDiff.Added.Count}, updated={_latestDiff.Updated.Count}, " +
+                $"removed={_latestDiff.Removed.Count}, notModified={result.NotModified}, fp={_latestDiff.RemoteFingerprint[..12]}.");
+            return _latestDiff;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Updates cached listing and clears dismissed state after a sync completes.
+    /// Pass <paramref name="syncedRemoteListing"/> from PackSyncService so a newer synced listing never gets diffed
+    /// against an older cached listing.
+    /// </summary>
+    public void MarkSynced(IReadOnlyList<RemoteMod>? syncedRemoteListing = null)
+    {
+        Prompts.RecordSynced();
+        _lastHttpETag = null;
+        if (syncedRemoteListing is not null)
+        {
+            _lastRemoteListing = syncedRemoteListing;
+            _lastCheckUtc = _utcNow();
+            _latestDiff = ComputeDiff(_paths.GameDirectory, syncedRemoteListing);
+        }
+        else
+        {
+            _lastRemoteListing = null;
+            _latestDiff = null;
+        }
+    }
+
+    /// <summary>
+    /// Computes the exact diff matching PackSyncService.SyncModsAsync rules:
+    /// - Only plain .jar names from R2 are tracked (ignoring *.disabled and user-added extra local jars).
+    /// - Missing local jar -> Added; existing jar with changed/untracked ETag or Size -> Updated.
+    /// - Manifest-tracked jar absent from R2 and still present on disk -> Removed.
+    /// </summary>
+    internal static ModUpdateDiff ComputeDiff(string gameDirectory, IReadOnlyList<RemoteMod> remoteMods)
+    {
+        var manifestMods = PackSyncService.LoadInstalledMods(gameDirectory);
+        var modsDir = Path.Combine(gameDirectory, "mods");
+        return ComputeDiff(modsDir, manifestMods, remoteMods);
+    }
+
+    internal static ModUpdateDiff ComputeDiff(
+        string modsDirectory,
+        IReadOnlyDictionary<string, string> manifestMods,
+        IReadOnlyList<RemoteMod> remoteMods)
+    {
+        var wantedByName = new Dictionary<string, RemoteMod>(StringComparer.OrdinalIgnoreCase);
+        foreach (var mod in remoteMods)
+        {
+            if (PackSyncService.IsPlainJarName(mod.Name))
+                wantedByName[mod.Name] = mod;
+        }
+
+        var wanted = wantedByName.Values
+            .OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var added = new List<RemoteMod>();
+        var updated = new List<RemoteMod>();
+
+        foreach (var mod in wanted)
+        {
+            var localPath = Path.Combine(modsDirectory, mod.Name);
+            if (!File.Exists(localPath))
+            {
+                added.Add(mod);
+                continue;
+            }
+
+            long localSize;
+            try
+            {
+                localSize = new FileInfo(localPath).Length;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                localSize = -1;
+            }
+
+            var tracked = manifestMods.TryGetValue(mod.Name, out var localEtag);
+            if (!tracked || !string.Equals(localEtag, mod.ETag, StringComparison.Ordinal) || localSize != mod.Size)
+                updated.Add(mod);
+        }
+
+        var removed = new List<string>();
+        foreach (var trackedName in manifestMods.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!PackSyncService.IsPlainJarName(trackedName) || wantedByName.ContainsKey(trackedName))
+                continue;
+            if (File.Exists(Path.Combine(modsDirectory, trackedName)))
+                removed.Add(trackedName);
+        }
+
+        var fingerprint = ComputeRemoteFingerprint(wanted);
+        return new ModUpdateDiff(added, updated, removed, fingerprint, wanted);
+    }
+
+    internal static string ComputeRemoteFingerprint(IReadOnlyList<RemoteMod> plainSortedRemoteMods)
+    {
+        var sb = new StringBuilder();
+        foreach (var mod in plainSortedRemoteMods.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            sb.Append(mod.Name.ToLowerInvariant())
+              .Append('|')
+              .Append(mod.ETag)
+              .Append('|')
+              .Append(mod.Size)
+              .Append('\n');
+        }
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+    }
+
+    public void Dispose() => _gate.Dispose();
+}

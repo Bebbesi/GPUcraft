@@ -23,8 +23,13 @@ public partial class MainWindow : Window
     private readonly MinecraftLaunchService _launchService;
     private readonly GitHubReleaseClient _releaseClient = new();
     private readonly PackSyncService _packSync;
+    private readonly ModUpdateService _modUpdates;
     private readonly ClientSetupService _setup;
     private readonly LauncherUpdater _updater;
+    private bool _modCheckStarted;
+    private bool _launcherUpdatePromptOpen;
+    private bool _modUpdateDialogOpen;
+    private bool _windowClosed;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Storyboard _progressAnimation;
     private LauncherAccount? _account;
@@ -49,6 +54,7 @@ public partial class MainWindow : Window
 
         _launchService = new MinecraftLaunchService();
         _packSync = new PackSyncService(_launchService.Paths, _releaseClient);
+        _modUpdates = new ModUpdateService(_launchService.Paths, _access);
         _setup = new ClientSetupService(_launchService.Paths);
         _updater = new LauncherUpdater(_releaseClient);
         try
@@ -79,10 +85,13 @@ public partial class MainWindow : Window
         Loaded += (_, _) => SetPanoramaRunning(true);
         Loaded += async (_, _) => await CheckAccessAsync();
         Loaded += async (_, _) => await CheckLauncherUpdateAsync();
+        Activated += async (_, _) => await OnWindowActivatedAsync();
         LauncherUpdater.CleanUp();
+        Closed += (_, _) => _windowClosed = true;
         Closed += (_, _) => SetPanoramaRunning(false);
         Closed += (_, _) => _access.Dispose();
         Closed += (_, _) => _packSync.Dispose();
+        Closed += (_, _) => _modUpdates.Dispose();
         Closed += (_, _) => _setup.Dispose();
         Closed += (_, _) => _updater.Dispose();
         Closed += (_, _) => _releaseClient.Dispose();
@@ -120,6 +129,10 @@ public partial class MainWindow : Window
 
         if (_accessGranted)
             LauncherAccountText.Text = $"OalgoCraft account: {_access.SavedUser}";
+        if (!_accessGranted)
+            ModStatusLine.Visibility = Visibility.Collapsed;
+        else if (_modUpdates.LatestDiff is { } diff && CanCheckModUpdates())
+            UpdateModStatusIndicator(diff);
         ShowPlayNotice();
         if (gate == Gate.SignIn)
             Dispatcher.BeginInvoke(() => (GateUserBox.Text.Length == 0 ? (Control)GateUserBox : GatePassBox).Focus(),
@@ -166,6 +179,11 @@ public partial class MainWindow : Window
         if (state.HasAccess)
         {
             ShowGate(Gate.Open);
+            if (!_modCheckStarted && CanCheckModUpdates())
+            {
+                _modCheckStarted = true;
+                _ = CheckModUpdatesAsync(forceFetch: false, promptIfChanged: true);
+            }
             return;
         }
 
@@ -282,6 +300,7 @@ public partial class MainWindow : Window
         if (_gateBusy || _busy || _gameProcess is not null)
             return;
         await _access.LogoutAsync();
+        _modCheckStarted = false;
         GateUserBox.Clear();
         ShowSignIn(register: false);
     }
@@ -493,9 +512,33 @@ public partial class MainWindow : Window
             return;
         var account = _account!;
 
-        // Everything is downloaded here, after Play, never when the launcher opens.
+        // Everything is downloaded here, after Play, never when the launcher opens (unless the player accepts a mod update prompt).
+        var syncMods = true;
+        if (CanCheckModUpdates() && _modUpdates.Prompts.DismissedFingerprint is not null)
+        {
+            SetBusy(true);
+            SetStatus("Checking for mod updates…");
+            var latestDiff = await _modUpdates.CheckForUpdatesAsync(forceFetch: true, CancellationToken.None);
+            SetBusy(false);
+            if (latestDiff is not null)
+                UpdateModStatusIndicator(latestDiff);
+            if (_modUpdates.Prompts.ShouldReaskOnPlay(latestDiff))
+            {
+                var wantUpdate = await PromptForModUpdateAsync(latestDiff!, isPlayRecheck: true);
+                if (!wantUpdate)
+                {
+                    _modUpdates.Prompts.RecordPlayDeclined(latestDiff!.RemoteFingerprint);
+                    syncMods = false;
+                }
+            }
+            else if (_modUpdates.Prompts.ShouldSkipModSyncOnPlay(latestDiff))
+            {
+                syncMods = false;
+            }
+        }
+
         SetBusy(true);
-        if (!await UpdatePackAsync(reinstall: false))
+        if (!await UpdatePackAsync(reinstall: false, syncMods: syncMods))
         {
             SetBusy(false);
             return;
@@ -569,6 +612,7 @@ public partial class MainWindow : Window
         finally
         {
             SetBusy(false);
+            ShowDeferredModUpdateIfReady();
         }
     }
 
@@ -581,11 +625,24 @@ public partial class MainWindow : Window
         var update = await _updater.CheckAsync(CancellationToken.None);
         if (update is null || _busy || _gameProcess is not null)
             return;
-        if (MessageBox.Show(this,
+        MessageBoxResult answer;
+        _launcherUpdatePromptOpen = true;
+        try
+        {
+            answer = MessageBox.Show(this,
                 "A new version of the OalgoCraft Launcher is available. Update now?\n\n" +
                 "It takes about a minute; the launcher then restarts by itself.",
-                "Launcher update", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes)
+                "Launcher update", MessageBoxButton.YesNo, MessageBoxImage.Information);
+        }
+        finally
+        {
+            _launcherUpdatePromptOpen = false;
+        }
+        if (answer != MessageBoxResult.Yes)
+        {
+            ShowDeferredModUpdateIfReady();
             return;
+        }
         if (_busy || _gameProcess is not null)
             return;
 
@@ -608,19 +665,153 @@ public partial class MainWindow : Window
         }
     }
 
+    // ------------------------------------------------------------------ background mod update check
+
+    private bool CanCheckModUpdates() =>
+        !_launchService.Paths.IsDeveloperCopy
+        && _launchService.Paths.IsGameInstalled
+        && Directory.Exists(Path.Combine(_launchService.Paths.GameDirectory, "mods"));
+
+    private async Task OnWindowActivatedAsync()
+    {
+        if (_windowClosed || !_accessGranted || _busy || _modUpdateDialogOpen || _launcherUpdatePromptOpen || !CanCheckModUpdates())
+            return;
+        if (_modUpdates.Prompts.HasDeferredPrompt)
+        {
+            ShowDeferredModUpdateIfReady();
+            return;
+        }
+        if (_modUpdates.ShouldRecheckOnFocus())
+            await CheckModUpdatesAsync(forceFetch: true, promptIfChanged: true);
+    }
+
+    private async Task CheckModUpdatesAsync(bool forceFetch, bool promptIfChanged)
+    {
+        if (_windowClosed || !_accessGranted || !CanCheckModUpdates())
+            return;
+        var diff = await _modUpdates.CheckForUpdatesAsync(forceFetch, CancellationToken.None);
+        if (_windowClosed || !_accessGranted || diff is null)
+            return;
+
+        UpdateModStatusIndicator(diff);
+        if (promptIfChanged && _modUpdates.Prompts.ShouldPromptNowOrDefer(
+                diff, _busy, _gameProcess is not null, _launcherUpdatePromptOpen || _modUpdateDialogOpen))
+        {
+            await PromptForModUpdateAsync(diff, isPlayRecheck: false);
+        }
+    }
+
+    private void ShowDeferredModUpdateIfReady()
+    {
+        if (_windowClosed || !_accessGranted || !CanCheckModUpdates())
+            return;
+        var deferred = _modUpdates.Prompts.TryTakeDeferredPrompt(
+            _busy, _gameProcess is not null, _launcherUpdatePromptOpen || _modUpdateDialogOpen);
+        if (deferred is not null)
+            _ = PromptForModUpdateAsync(deferred, isPlayRecheck: false);
+    }
+
+    private async Task<bool> PromptForModUpdateAsync(ModUpdateDiff diff, bool isPlayRecheck)
+    {
+        if (_windowClosed || _busy || _gameProcess is not null || _modUpdateDialogOpen || !diff.HasChanges)
+            return false;
+        bool accepted;
+        _modUpdateDialogOpen = true;
+        try
+        {
+            var dialog = new ModUpdateWindow(diff, isPlayRecheck) { Owner = this };
+            accepted = dialog.ShowDialog() == true && dialog.UpdateChosen;
+        }
+        finally
+        {
+            _modUpdateDialogOpen = false;
+        }
+
+        if (isPlayRecheck)
+            return accepted;
+
+        if (accepted)
+        {
+            await RunModUpdateNowAsync();
+        }
+        else
+        {
+            _modUpdates.Prompts.RecordDismissed(diff.RemoteFingerprint);
+            UpdateModStatusIndicator(diff);
+        }
+        return accepted;
+    }
+
+    private async Task RunModUpdateNowAsync()
+    {
+        if (_busy || _gameProcess is not null || !_accessGranted)
+            return;
+        SetBusy(true);
+        try
+        {
+            if (!await ConfirmAccessAsync())
+                return;
+            await UpdatePackAsync(reinstall: false, syncMods: true);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
+    private async void ModUpdateLinkButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _gameProcess is not null || !_accessGranted)
+            return;
+        if (_modUpdates.LatestDiff is { HasChanges: true } diff)
+            await PromptForModUpdateAsync(diff, isPlayRecheck: false);
+    }
+
+    private void UpdateModStatusIndicator(ModUpdateDiff diff)
+    {
+        if (!_accessGranted || !CanCheckModUpdates())
+        {
+            ModStatusLine.Visibility = Visibility.Collapsed;
+            return;
+        }
+        ModStatusLine.Visibility = Visibility.Visible;
+        ModStatusText.Text = diff.IndicatorText;
+        ModStatusText.Foreground = (Brush)FindResource(diff.HasChanges ? "Tag" : "Good");
+        ModStatusText.ToolTip = diff.HasChanges ? diff.SummaryText : "All pack mods match the server.";
+        ModUpdateLinkButton.Visibility = diff.HasChanges ? Visibility.Visible : Visibility.Collapsed;
+        UpdateButtons();
+    }
+
     // ------------------------------------------------------------------ downloads
-    // Only after Play or Repair files: on a new PC, Java, Minecraft, NeoForge and the game assets first; then
-    // modpack.zip from the latest GitHub release and the mod jars from R2 (links signed by the access server).
+    // Only after Play or Repair files (or when the player accepts a mod update prompt): on a new PC, Java,
+    // Minecraft, NeoForge and the game assets first; then modpack.zip from the latest GitHub release and the
+    // mod jars from R2 (links signed by the access server).
 
     /// <summary>Updates (or, for Repair, reinstalls) the game and the pack. False when it failed or access was taken away.</summary>
-    private async Task<bool> UpdatePackAsync(bool reinstall)
+    private async Task<bool> UpdatePackAsync(bool reinstall, bool syncMods = true)
     {
         var progress = new Progress<string>(text => SetStatus(text));
         try
         {
             await _setup.EnsureAsync(verify: reinstall, progress, CancellationToken.None);
-            var result = await _packSync.SyncAsync(_access, reinstall, progress, CancellationToken.None);
+            var result = await _packSync.SyncAsync(_access, reinstall, progress, CancellationToken.None, syncMods: syncMods);
             CheckPack();
+            if ((syncMods || reinstall) && result.SyncedMods is not null)
+            {
+                _modUpdates.MarkSynced(result.SyncedMods);
+                if (_modUpdates.LatestDiff is { } refreshed)
+                {
+                    UpdateModStatusIndicator(refreshed);
+                }
+                else if (CanCheckModUpdates())
+                {
+                    ModStatusLine.Visibility = Visibility.Visible;
+                    ModStatusText.Text = "Mods: up to date";
+                    ModStatusText.Foreground = (Brush)FindResource("Good");
+                    ModStatusText.ToolTip = "All pack mods match the server.";
+                    ModUpdateLinkButton.Visibility = Visibility.Collapsed;
+                }
+            }
             if (result.Warning is null)
             {
                 SetStatus(result.Summary);
@@ -717,6 +908,7 @@ public partial class MainWindow : Window
             SetStatus("Game closed. Ready when you are.");
         else
             SetStatus($"The game closed with error {exitCode}. Its log is in the game folder, under logs.", error: true);
+        ShowDeferredModUpdateIfReady();
     }
 
     // ------------------------------------------------------------------ memory
@@ -861,6 +1053,7 @@ public partial class MainWindow : Window
         PlayButton.IsEnabled = open && _playClosed is null;
         PlayButton.Content = _gameProcess is null ? "Play" : "Running…";
         RepairButton.IsEnabled = open;   // the running game holds the files open
+        ModUpdateLinkButton.IsEnabled = open;
         FilesButton.IsEnabled = _accessGranted;
         MemorySlider.IsEnabled = usable;
         ChangeFolderButton.IsEnabled = open;

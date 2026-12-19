@@ -92,7 +92,9 @@ The launcher points Minecraft at `_client/game`. **Files** opens that folder.
 
 ## Pack updates
 
-Before **Play** (once access is confirmed) and on **Repair files**, it brings the pack up to date:
+Once the game is installed and access is confirmed, the launcher checks the R2 mod listing in the background on startup
+(and when regaining focus after 10 minutes) and asks before downloading changed mods. Before **Play** and on **Repair files**,
+it brings the pack up to date:
 
 1. **`modpack.zip` from the latest GitHub release** of `Bebbesi/oalgocraft` (Releases → the newest one that is not a
    pre-release). It is unpacked into `_client/game`, so it holds the game folder's contents: `config/`,

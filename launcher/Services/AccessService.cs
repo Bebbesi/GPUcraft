@@ -19,6 +19,14 @@ public sealed record AccessState(string User, bool HasAccess, bool PlayEnabled =
 /// <summary>One mod jar in the pack's R2 bucket, with a download link the server signed for a few minutes.</summary>
 public sealed record RemoteMod(string Name, long Size, string ETag, Uri Url);
 
+/// <summary>Result of fetching the remote mod listing, supporting conditional If-None-Match (304 Not Modified).</summary>
+public sealed record ModListingFetchResult(IReadOnlyList<RemoteMod>? Mods, string? ETag, bool NotModified);
+
+internal interface IModListingClient
+{
+    Task<ModListingFetchResult> GetModListingAsync(string? ifNoneMatch = null, CancellationToken ct = default);
+}
+
 /// <summary>The access server refused the request: wrong password, name taken, login expired…</summary>
 public sealed class AccessDeniedException(string message, bool loginExpired = false) : Exception(message)
 {
@@ -33,7 +41,7 @@ public sealed class AccessUnavailableException(string message, Exception? inner 
 /// the whitelist. The server must show a certificate Windows trusts for its name (Let's Encrypt for
 /// access.setupr.xyz), or, for a self-signed certificate, the exact one whose SHA-256 is pinned below.
 /// </summary>
-public sealed class AccessService : IDisposable
+public sealed class AccessService : IModListingClient, IDisposable
 {
     // A DNS-only record (not proxied by Cloudflare: the proxy does not forward port 6767) pointing at 16.192.193.242.
     private const string DefaultServer = "https://access.setupr.xyz:6767";
@@ -114,18 +122,89 @@ public sealed class AccessService : IDisposable
     /// </summary>
     public async Task<IReadOnlyList<RemoteMod>> GetModFilesAsync(CancellationToken ct = default)
     {
+        var result = await GetModListingAsync(ifNoneMatch: null, ct);
+        return result.Mods ?? [];
+    }
+
+    /// <summary>
+    /// Fetches the remote mod listing, optionally sending If-None-Match so a server supporting ETag can answer
+    /// 304 Not Modified without resending the full listing.
+    /// </summary>
+    public async Task<ModListingFetchResult> GetModListingAsync(string? ifNoneMatch = null, CancellationToken ct = default)
+    {
         var login = LoadLogin() ?? throw new AccessDeniedException("Log in to continue.", loginExpired: true);
         using var request = new HttpRequestMessage(HttpMethod.Get, "api/mods");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
-        using var document = await SendAsync(request, ct, nullOnUnauthorized: true);
-        if (document is null)
+        if (!string.IsNullOrWhiteSpace(ifNoneMatch))
+            request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
+
+        HttpResponseMessage response;
+        try
         {
-            ForgetLogin();
-            throw new AccessDeniedException("Your login has expired. Log in again.", loginExpired: true);
+            response = await _http.SendAsync(request, ct);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            if (_certificateRejected)
+                throw new AccessUnavailableException(
+                    "The OalgoCraft server did not prove it is the real one: its security certificate is not valid. " +
+                    "Nothing was sent. Tell the server owner; it usually means the certificate expired or the " +
+                    "connection is being intercepted.", exception);
+            throw new AccessUnavailableException(
+                "The launcher could not reach the OalgoCraft server. Check your internet connection and try again.",
+                exception);
         }
 
+        using (response)
+        {
+            var etag = response.Headers.ETag?.ToString();
+            if (string.IsNullOrWhiteSpace(etag) && response.Headers.TryGetValues("ETag", out var etagValues))
+                etag = etagValues.FirstOrDefault();
+
+            if (response.StatusCode == HttpStatusCode.NotModified)
+                return new ModListingFetchResult(null, string.IsNullOrWhiteSpace(etag) ? ifNoneMatch : etag, NotModified: true);
+
+            var text = await response.Content.ReadAsStringAsync(ct);
+            JsonDocument? document = null;
+            try
+            {
+                document = JsonDocument.Parse(text);
+            }
+            catch (JsonException)
+            {
+            }
+
+            if (response.IsSuccessStatusCode && document is not null)
+            {
+                using (document)
+                {
+                    return new ModListingFetchResult(ParseModFiles(document.RootElement),
+                        string.IsNullOrWhiteSpace(etag) ? null : etag, NotModified: false);
+                }
+            }
+
+            var message = document is not null && document.RootElement.ValueKind == JsonValueKind.Object &&
+                          document.RootElement.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String
+                ? e.GetString()!
+                : null;
+            document?.Dispose();
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                ForgetLogin();
+                throw new AccessDeniedException("Your login has expired. Log in again.", loginExpired: true);
+            }
+            if ((int)response.StatusCode >= 500 || message is null)
+                throw new AccessUnavailableException(message ??
+                    $"The OalgoCraft server had a problem ({(int)response.StatusCode}). Try again in a minute.");
+            throw new AccessDeniedException(message);
+        }
+    }
+
+    internal static IReadOnlyList<RemoteMod> ParseModFiles(JsonElement root)
+    {
         var mods = new List<RemoteMod>();
-        if (!document.RootElement.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array)
+        if (!root.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array)
             throw new AccessUnavailableException("The OalgoCraft server sent an answer the launcher does not understand.");
         foreach (var file in files.EnumerateArray())
         {
