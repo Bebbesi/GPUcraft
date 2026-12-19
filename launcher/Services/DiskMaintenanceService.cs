@@ -1,0 +1,485 @@
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Win32.SafeHandles;
+
+namespace OalgoCraft.Launcher.Services;
+
+/// <summary>
+/// Best-effort disk-space maintenance for the client instance: log rotation, hardlinking the
+/// NeoForge profile copy of the vanilla client jar, and pruning stale caches/temp files before
+/// launch. Every cleanup step catches I/O and permission errors so a locked file never blocks play.
+/// </summary>
+internal static class DiskMaintenanceService
+{
+    internal const long MaxLogBytes = 5L * 1024 * 1024; // 5 MiB
+    internal const int MaxRotatedLogFiles = 2;
+    private const int MaxJijScanDepth = 2;
+    private const int KeepModlistHistory = 5;
+    private const int KeepCrashReports = 10;
+    private static readonly TimeSpan JijMinAge = TimeSpan.FromMinutes(1);
+
+    private static readonly Regex CrashAssistantJarRegex = new(
+        @"^(\d+)_.*_(?:mod|app)\.jar$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex NumberedBackupRegex = new(
+        @"-\d+(\.[^.]+)$",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    internal static string RotatedLogPath(string logPath, int index)
+    {
+        var ext = Path.GetExtension(logPath);
+        if (string.IsNullOrEmpty(ext))
+            return $"{logPath}.{index}";
+        var stem = logPath[..^ext.Length];
+        return $"{stem}.{index}{ext}";
+    }
+
+    internal static void RotateLauncherLog(string logPath, bool force = false)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(logPath) || !File.Exists(logPath))
+                return;
+            if (!force && new FileInfo(logPath).Length <= MaxLogBytes)
+                return;
+
+            var oldest = RotatedLogPath(logPath, MaxRotatedLogFiles);
+            if (File.Exists(oldest))
+                File.Delete(oldest);
+
+            for (var i = MaxRotatedLogFiles - 1; i >= 1; i--)
+            {
+                var src = RotatedLogPath(logPath, i);
+                if (File.Exists(src))
+                    File.Move(src, RotatedLogPath(logPath, i + 1), overwrite: true);
+            }
+
+            File.Move(logPath, RotatedLogPath(logPath, 1), overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+        }
+    }
+
+    internal static void RotateLauncherLogSafe(string logPath)
+    {
+        try { RotateLauncherLog(logPath, force: false); }
+        catch { }
+    }
+
+    /// <summary>
+    /// Ensures <paramref name="clientJar"/> points to <paramref name="vanillaJar"/> via an NTFS
+    /// hardlink when possible (saving ~40 MiB), falling back to a regular file copy on
+    /// cross-volume/non-NTFS filesystems or non-Windows platforms. Existing independent copies
+    /// with matching length are upgraded in place only after the temporary hardlink succeeds.
+    /// </summary>
+    internal static void EnsureClientJarLinkedOrCopied(string vanillaJar, string clientJar)
+    {
+        if (File.Exists(clientJar) && File.Exists(vanillaJar) &&
+            new FileInfo(clientJar).Length == new FileInfo(vanillaJar).Length)
+        {
+            if (OperatingSystem.IsWindows() && !AreSameFile(vanillaJar, clientJar))
+                TryReplaceWithHardLink(vanillaJar, clientJar);
+            return;
+        }
+
+        if (!File.Exists(vanillaJar))
+            throw new FileNotFoundException("The Minecraft client jar is missing from this project.", vanillaJar);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(clientJar)!);
+        if (OperatingSystem.IsWindows() && TryReplaceWithHardLink(vanillaJar, clientJar))
+            return;
+
+        File.Copy(vanillaJar, clientJar, overwrite: true);
+    }
+
+    internal static bool AreSameFile(string pathA, string pathB)
+    {
+        if (!OperatingSystem.IsWindows())
+            return false;
+        try
+        {
+            using var handleA = File.OpenHandle(pathA, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var handleB = File.OpenHandle(pathB, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            return GetFileInformationByHandle(handleA, out var infoA) &&
+                   GetFileInformationByHandle(handleB, out var infoB) &&
+                   infoA.VolumeSerialNumber == infoB.VolumeSerialNumber &&
+                   infoA.FileIndexHigh == infoB.FileIndexHigh &&
+                   infoA.FileIndexLow == infoB.FileIndexLow;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryReplaceWithHardLink(string target, string linkPath)
+    {
+        var tmp = $"{linkPath}.link.{Environment.ProcessId}.tmp";
+        try
+        {
+            if (File.Exists(tmp))
+                File.Delete(tmp);
+            if (!CreateHardLinkW(tmp, target, IntPtr.Zero))
+                return false;
+            File.Move(tmp, linkPath, overwrite: true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tmp))
+                    File.Delete(tmp);
+            }
+            catch { }
+        }
+    }
+
+    internal static void CleanPreLaunch(string clientRoot, string gameDirectory, string neoForgeVersion)
+    {
+        RunBestEffort(() => PruneJijCache(clientRoot, gameDirectory, neoForgeVersion));
+        RunBestEffort(() => CleanOrphanedJnaNatives(Path.Combine(clientRoot, "natives", "jna")));
+        RunBestEffort(() => CleanCrashAssistant(Path.Combine(gameDirectory, "local", "crash_assistant")));
+        RunBestEffort(() => PruneNewestFiles(Path.Combine(gameDirectory, "crash-reports"), "*.txt", KeepCrashReports));
+        RunBestEffort(() => CleanConfigBackups(Path.Combine(gameDirectory, "config")));
+    }
+
+    internal static void PruneJijCache(string clientRoot, string gameDirectory, string neoForgeVersion)
+    {
+        var jijRoot = Path.Combine(gameDirectory, ".cache", "jij");
+        if (!Directory.Exists(jijRoot))
+            return;
+
+        var modsDir = Path.Combine(gameDirectory, "mods");
+        if (!Directory.Exists(modsDir))
+            return;
+
+        var active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var readErrors = 0;
+
+        foreach (var modJar in Directory.EnumerateFiles(modsDir, "*.jar"))
+        {
+            if (!CollectNestedJarHashesFromFile(modJar, active))
+                readErrors++;
+        }
+
+        if (!string.IsNullOrWhiteSpace(neoForgeVersion))
+        {
+            var nfUniversal = Path.Combine(clientRoot, "libraries", "net", "neoforged", "neoforge",
+                neoForgeVersion, $"neoforge-{neoForgeVersion}-universal.jar");
+            if (File.Exists(nfUniversal) && !CollectNestedJarHashesFromFile(nfUniversal, active))
+                readErrors++;
+        }
+
+        // Only prune when every inspected outer jar opened cleanly and at least one JiJ hash was found.
+        if (readErrors > 0 || active.Count == 0)
+            return;
+
+        var cutoff = DateTime.UtcNow - JijMinAge;
+        foreach (var dir in Directory.EnumerateDirectories(jijRoot))
+        {
+            var name = Path.GetFileName(dir);
+            if (!IsSha256Hex(name) || active.Contains(name))
+                continue;
+            try
+            {
+                if (Directory.GetLastWriteTimeUtc(dir) >= cutoff)
+                    continue;
+                var recentlyTouched = false;
+                foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    if (File.GetLastWriteTimeUtc(file) >= cutoff)
+                    {
+                        recentlyTouched = true;
+                        break;
+                    }
+                }
+                if (recentlyTouched)
+                    continue;
+                Directory.Delete(dir, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    private static bool CollectNestedJarHashesFromFile(string jarPath, HashSet<string> active)
+    {
+        try
+        {
+            using var stream = new FileStream(jarPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+            CollectNestedJarHashes(archive, active, depth: 1);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    private static void CollectNestedJarHashes(ZipArchive archive, HashSet<string> active, int depth)
+    {
+        foreach (var entry in archive.Entries)
+        {
+            var name = entry.FullName;
+            if (!name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (!name.StartsWith("META-INF/jarjar/", StringComparison.OrdinalIgnoreCase) &&
+                !name.StartsWith("META-INF/jars/", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            using var entryStream = entry.Open();
+            using var ms = entry.Length is > 0 and <= int.MaxValue
+                ? new MemoryStream((int)entry.Length)
+                : new MemoryStream();
+            entryStream.CopyTo(ms);
+            var digest = ms.TryGetBuffer(out var seg)
+                ? SHA256.HashData(seg.AsSpan())
+                : SHA256.HashData(ms.ToArray());
+            active.Add(Convert.ToHexString(digest).ToLowerInvariant());
+
+            if (depth < MaxJijScanDepth)
+            {
+                try
+                {
+                    ms.Position = 0;
+                    using var nested = new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: true);
+                    CollectNestedJarHashes(nested, active, depth + 1);
+                }
+                catch (InvalidDataException)
+                {
+                }
+            }
+        }
+    }
+
+    private static bool IsSha256Hex(string value)
+    {
+        if (value.Length != 64)
+            return false;
+        foreach (var c in value)
+        {
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))
+                return false;
+        }
+        return true;
+    }
+
+    internal static void CleanOrphanedJnaNatives(string jnaDir)
+    {
+        if (!Directory.Exists(jnaDir))
+            return;
+        foreach (var marker in Directory.EnumerateFiles(jnaDir, "jna*.dll.x"))
+        {
+            var dllPath = marker[..^2];
+            if (File.Exists(dllPath))
+                TryDeleteFile(dllPath);
+            if (!File.Exists(dllPath))
+                TryDeleteFile(marker);
+        }
+    }
+
+    internal static void CleanCrashAssistant(string crashAssistantDir)
+    {
+        if (!Directory.Exists(crashAssistantDir))
+            return;
+
+        PruneNewestFiles(Path.Combine(crashAssistantDir, "modlist_history"), "*.json", KeepModlistHistory);
+
+        foreach (var file in Directory.EnumerateFiles(crashAssistantDir, "*.jar"))
+        {
+            var match = CrashAssistantJarRegex.Match(Path.GetFileName(file));
+            if (match.Success && int.TryParse(match.Groups[1].Value, out var pid) && IsDeadJavaPid(pid))
+                TryDeleteFile(file);
+        }
+    }
+
+    private static bool IsDeadJavaPid(int pid)
+    {
+        if (pid <= 0)
+            return true;
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            if (process.HasExited)
+                return true;
+            var name = process.ProcessName;
+            return !name.Equals("java", StringComparison.OrdinalIgnoreCase) &&
+                   !name.Equals("javaw", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    internal static void PruneNewestFiles(string directory, string searchPattern, int keepCount)
+    {
+        if (!Directory.Exists(directory))
+            return;
+        var files = new DirectoryInfo(directory)
+            .GetFiles(searchPattern)
+            .OrderByDescending(f => f.LastWriteTimeUtc)
+            .Skip(keepCount);
+        foreach (var file in files)
+            TryDeleteFile(file.FullName);
+    }
+
+    internal static void CleanConfigBackups(string configDir)
+    {
+        if (!Directory.Exists(configDir))
+            return;
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint
+        };
+        foreach (var bakPath in Directory.EnumerateFiles(configDir, "*.bak", options))
+        {
+            var dir = Path.GetDirectoryName(bakPath);
+            var name = Path.GetFileName(bakPath);
+            if (dir is null || name.Length <= 4)
+                continue;
+            var withoutBak = name[..^4];
+            var numberedBase = NumberedBackupRegex.Replace(withoutBak, "$1");
+            if (File.Exists(Path.Combine(dir, withoutBak)) ||
+                (!string.Equals(numberedBase, withoutBak, StringComparison.Ordinal) &&
+                 File.Exists(Path.Combine(dir, numberedBase))))
+            {
+                TryDeleteFile(bakPath);
+            }
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+    }
+
+    private static void RunBestEffort(Action action)
+    {
+        try { action(); }
+        catch { }
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateHardLinkW(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandle(SafeFileHandle hFile, out ByHandleFileInformation lpFileInformation);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ByHandleFileInformation
+    {
+        public uint FileAttributes;
+        public long CreationTime;
+        public long LastAccessTime;
+        public long LastWriteTime;
+        public uint VolumeSerialNumber;
+        public uint FileSizeHigh;
+        public uint FileSizeLow;
+        public uint NumberOfLinks;
+        public uint FileIndexHigh;
+        public uint FileIndexLow;
+    }
+}
+
+/// <summary>
+/// Thread-safe UTF-8 (no BOM) log writer that rotates the active log file once it reaches
+/// <see cref="DiskMaintenanceService.MaxLogBytes"/> so a single verbose run stays bounded.
+/// </summary>
+internal sealed class RotatingLogWriter : IDisposable
+{
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    private static readonly int NewLineBytes = Utf8NoBom.GetByteCount(Environment.NewLine);
+
+    private readonly string _logPath;
+    private readonly long _maxBytes;
+    private readonly object _lock = new();
+    private StreamWriter? _writer;
+    private long _bytesWritten;
+    private bool _disposed;
+
+    public RotatingLogWriter(string logPath, long maxBytes = DiskMaintenanceService.MaxLogBytes)
+    {
+        _logPath = logPath;
+        _maxBytes = maxBytes;
+        DiskMaintenanceService.RotateLauncherLogSafe(logPath);
+        _writer = OpenWriter(logPath);
+    }
+
+    public void WriteLine(string? line)
+    {
+        if (line is null)
+            return;
+        lock (_lock)
+        {
+            if (_disposed || _writer is null)
+                return;
+            try
+            {
+                var lineBytes = Utf8NoBom.GetByteCount(line) + NewLineBytes;
+                if (_bytesWritten > 0 && _bytesWritten + lineBytes > _maxBytes)
+                {
+                    _writer.Dispose();
+                    _writer = null;
+                    DiskMaintenanceService.RotateLauncherLog(_logPath, force: true);
+                    _writer = TryOpenWriter(_logPath);
+                    _bytesWritten = 0;
+                    if (_writer is null)
+                        return;
+                }
+                _writer.WriteLine(line);
+                _bytesWritten += lineBytes;
+            }
+            catch (Exception e) when (e is ObjectDisposedException or IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            try { _writer?.Dispose(); }
+            catch { }
+            _writer = null;
+        }
+    }
+
+    private static StreamWriter OpenWriter(string path) =>
+        new(new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite), Utf8NoBom) { AutoFlush = true };
+
+    private static StreamWriter? TryOpenWriter(string path)
+    {
+        try { return OpenWriter(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+}

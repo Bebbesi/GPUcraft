@@ -28,6 +28,9 @@ public sealed class MinecraftLaunchService
         "-XX:SoftRefLRUPolicyMSPerMB=10"
     };
 
+    private readonly object _activeProcessLock = new();
+    private Process? _activeProcess;
+
     public LauncherPaths Paths { get; }
 
     public MinecraftLaunchService()
@@ -52,32 +55,59 @@ public sealed class MinecraftLaunchService
 
     public Process StartGame(GameSession session)
     {
+        if (!IsTrackedGameRunning())
+            DiskMaintenanceService.CleanPreLaunch(Paths.ClientRoot, Paths.GameDirectory, Paths.Platform.NeoForge);
+
         var startInfo = CreateStartInfo(session);
         var logDirectory = Path.Combine(Paths.GameDirectory, "logs");
         Directory.CreateDirectory(logDirectory);
         var logPath = Path.Combine(logDirectory, "oalgocraft-launcher.log");
-        var writerLock = new object();
-        var writer = new StreamWriter(new FileStream(logPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite),
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)) { AutoFlush = true };
+        var logWriter = new RotatingLogWriter(logPath);
 
         var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-        process.OutputDataReceived += (_, eventArgs) => WriteLogLine(writer, writerLock, eventArgs.Data);
-        process.ErrorDataReceived += (_, eventArgs) => WriteLogLine(writer, writerLock, eventArgs.Data);
+        process.OutputDataReceived += (_, eventArgs) => logWriter.WriteLine(eventArgs.Data);
+        process.ErrorDataReceived += (_, eventArgs) => logWriter.WriteLine(eventArgs.Data);
         process.Exited += (_, _) =>
         {
-            lock (writerLock)
-                writer.Dispose();
+            lock (_activeProcessLock)
+            {
+                if (ReferenceEquals(_activeProcess, process))
+                    _activeProcess = null;
+            }
+            logWriter.Dispose();
         };
 
         if (!process.Start())
         {
-            writer.Dispose();
+            logWriter.Dispose();
             throw new InvalidOperationException("Java could not start the Minecraft process.");
         }
+
+        lock (_activeProcessLock)
+            _activeProcess = process;
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         return process;
+    }
+
+    private bool IsTrackedGameRunning()
+    {
+        lock (_activeProcessLock)
+        {
+            if (_activeProcess is null)
+                return false;
+            try
+            {
+                if (!_activeProcess.HasExited)
+                    return true;
+            }
+            catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException)
+            {
+            }
+            _activeProcess = null;
+            return false;
+        }
     }
 
     private ProcessStartInfo CreateStartInfo(GameSession session)
@@ -126,13 +156,7 @@ public sealed class MinecraftLaunchService
         // "Error while resolving modules" before the loading screen finishes.
         var vanillaJar = Path.Combine(Paths.ClientRoot, "versions", Paths.MinecraftVersion, $"{Paths.MinecraftVersion}.jar");
         var clientJar = Path.Combine(Paths.ClientRoot, "versions", versionName, $"{versionName}.jar");
-        if (!File.Exists(clientJar) ||
-            (File.Exists(vanillaJar) && new FileInfo(clientJar).Length != new FileInfo(vanillaJar).Length))
-        {
-            RequireFile(vanillaJar, "Minecraft client jar");
-            Directory.CreateDirectory(Path.GetDirectoryName(clientJar)!);
-            File.Copy(vanillaJar, clientJar, overwrite: true);
-        }
+        DiskMaintenanceService.EnsureClientJarLinkedOrCopied(vanillaJar, clientJar);
         classpathEntries.Add(clientJar);
         placeholders["${classpath}"] = string.Join(Path.PathSeparator, classpathEntries.Distinct(StringComparer.OrdinalIgnoreCase));
 
@@ -443,17 +467,6 @@ public sealed class MinecraftLaunchService
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
             return 0;
-        }
-    }
-
-    private static void WriteLogLine(StreamWriter writer, object writerLock, string? line)
-    {
-        if (line is null)
-            return;
-        lock (writerLock)
-        {
-            try { writer.WriteLine(line); }
-            catch (ObjectDisposedException) { }
         }
     }
 
