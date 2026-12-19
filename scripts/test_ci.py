@@ -27,6 +27,10 @@ class Files(unittest.TestCase):
         with self.assertRaises((cov.Bad, ValueError, SyntaxError, zlib.error, struct.error)):
             check(self.file(name, data))
 
+    def test_json_with_line_comments(self):
+        self.ok(cov.check_json, "journeymap.core.config", "// header\n{\"enabled\": \"false\"}\n")
+        self.bad(cov.check_json, "broken.config", "// header\n{\"enabled\": }\n")
+
     def test_json5(self):
         self.ok(cov.check_json5, "a.json5", "// c\n{a: 1, 'b': [0x1F, Infinity,], /* x */ \"c\": {d: null},}")
         self.bad(cov.check_json5, "b.json5", "{a: 1 b: 2}")
@@ -93,6 +97,8 @@ class Files(unittest.TestCase):
     def test_every_rule_applies_and_unknown_files_fail(self):
         self.assertIsNone(cov.rule_for("some/file.unknownext")[1])
         self.assertIs(cov.rule_for("kubejs/data/a.json")[1], cov.check_json)
+        self.assertIs(cov.rule_for("config/defaultoptions/extra/journeymap/config/6.0/journeymap.core.config")[1], cov.check_json)
+        self.assertIsNone(cov.rule_for("config/other/unrelated.config")[1])
         self.assertIs(cov.rule_for("config/voicespells/models/x/final.mdl")[1], cov.check_pinned)
         self.assertIs(cov.rule_for("shaders/dimensions/final.fsh")[1], cov.check_glsl)
         self.assertIs(cov.rule_for("shaders/lang/en_us.lang")[1], cov.check_lang)
