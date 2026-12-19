@@ -457,6 +457,7 @@ RULES = [
     ("*.cmd", check_batch),
     ("*.json", check_json),
     ("*.mcmeta", check_json),
+    ("config/defaultoptions/extra/journeymap/config/6.0/*.config", check_json),  # JourneyMap JSON with // comments
     ("*.json5", check_json5),
     ("*.jsonc", check_json5),
     ("*.snbt", check_snbt),
