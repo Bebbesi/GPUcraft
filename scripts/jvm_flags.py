@@ -10,9 +10,9 @@ Profiles (pick with --profile or OALGO_JVM_PROFILE):
 Every profile adds -Dneoforge.readTimeout=300 (slow first chunk on a 400-mod server) and string deduplication
 off/on is left to the GC defaults except where noted. Measured results are in documentation/PERFORMANCE.md.
 
-Java 25 or newer also gets -XX:+UseCompactObjectHeaders (8-byte object headers instead of 12): live heap 8% lower
-on the server and 0.57 GB lower in the client (documentation/PERFORMANCE.md, RAM pass 4). Java 21 refuses the flag
-and does not start, so every caller passes the major version of the Java that will run the game.
+Java 25+ -XX:+UseCompactObjectHeaders (JEP 519) is intentionally disabled (version_args returns []) to avoid a
+Temurin 25.0.5.1+2-LTS G1GC concurrent-mark nKlass segfault under modded heap load. Callers still pass the Java
+major version for forward compatibility.
 """
 import argparse
 import os
@@ -55,7 +55,10 @@ def java_major(java="java"):
 
 def version_args(major):
     """Flags that only some Java versions accept."""
-    return [COMPACT_HEADERS] if major >= 25 else []
+    # Intentionally omit COMPACT_HEADERS (-XX:+UseCompactObjectHeaders, JEP 519): triggers a
+    # Temurin 25.0.5.1+2-LTS G1GC concurrent-mark nKlass segfault under modded heap load.
+    _ = major
+    return []
 
 
 def server_args(profile="g1", xms_gb=4, xmx_gb=8, major=21):
