@@ -1,50 +1,26 @@
 # GPUCraft (Minecraft 26.4 / NeoForge)
 
-GPUCraft is a server-side, multi-dimension chunk pre-generation mod. Its first milestone is conservative: it schedules
-asynchronous requests through Minecraft's own ServerChunkCache pipeline and never writes chunk data directly. That
-keeps modded generators, structures, features, lighting, and region-file persistence authoritative.
+GPUCraft is a server-side multi-dimension chunk pre-generation mod. Minecraft/NeoForge's native chunk pipeline remains
+authoritative for chunk creation, structures, features, lighting and region-file persistence.
 
-## Commands
+## Language boundary
 
-All commands require permission level 2.
+The GPU compute engine is implemented in CUDA C++ in native/cuda/*.cu. The JNI bridge is native C++.
+Java is limited to NeoForge integration, scheduling, commands and lifecycle management. CUDA is the required first
+backend; no OpenCL backend is planned for this implementation.
 
-- /gpucraft pregen start-all <radiusBlocks> starts one job for every loaded server dimension.
-- /gpucraft pregen start <namespace:dimension> <radiusBlocks> starts one dimension.
-- /gpucraft pregen stop <namespace:dimension> stops scheduling new requests for one dimension.
-- /gpucraft pregen stop-all stops all jobs.
-- /gpucraft status reports completed, failed, and in-flight requests.
-- /gpucraft gpu probes the optional NVIDIA driver bridge.
+## CUDA C++ build
 
-The radius is a square half-width in blocks, from 16 to 32768. The scheduler uses an outward spiral and allocates no
-large coordinate queue.
+The native target is compiled as CUDA C++ with CMake, Visual Studio 2022 C++ tools, JDK 25 and CUDA Toolkit 12.x.
+For the GTX 1080 Ti (Pascal, compute capability 6.1), the build explicitly targets sm_61. Do not use CUDA 13 for this
+target; use a CUDA 12.x toolkit that still supports Pascal compilation.
 
-## Safety governor
+Run native/cuda/build-windows.ps1 from PowerShell. The resulting DLL is packaged into mod resources. The current .cu
+kernel is an execution and result-validation smoke test only; it proves CUDA C++ kernel launch and result copy.
+It does not generate terrain.
 
-- One in-flight request per dimension.
-- Four requests globally under normal tick load.
-- At most two new requests per server tick.
-- At average tick time >= 30 ms, reduce to one in-flight request and one dispatch per tick.
-- At average tick time >= 40 ms, pause new requests.
-- Also pause dispatch when NeoForge reports that the server tick has no spare time.
+Future density/noise kernels must pass deterministic CPU/GPU equivalence tests before they can influence a chunk.
+Unsupported modded density nodes always fall back to Minecraft's CPU generator. No approximate FP32 output may write
+terrain. GPU acceleration must also beat the CPU baseline on the target GPU before it is enabled.
 
-These are initial conservative constants, not claimed optimal settings. They will be tuned using real 26.4 server
-benchmarks.
-
-## CUDA status
-
-native/cuda contains a Windows x64 CUDA Driver API probe. Build it with CUDA Toolkit 12.x, CMake, Visual Studio
-2022 C++ tools, and JDK 25 by running native/cuda/build-windows.ps1.
-
-The script places the DLL in the mod resources so CudaNative can extract and load it. The bridge currently detects
-the device only. It does not claim to accelerate chunk generation yet.
-
-The GTX 1080 Ti is Pascal (compute capability 6.1). Do not use CUDA 13 for this target; build with a CUDA 12.x
-toolkit that still supports Pascal. A future kernel is enabled for world generation only after it is both bit-exact
-against the CPU generator and faster on the target machine. No FP32 approximation may write terrain.
-
-## Build and tests
-
-Use JDK 25 and Gradle with NeoForge 26.4.0.32-beta. Run gradle test and gradle build from this module folder.
-
-The pure-Java cursor tests cover uniqueness, bounds, and the number of coordinates. The full mod build and a live
-server test are still required before installation in the production world.
+Use JDK 25 and Gradle with NeoForge 26.4.0.32-beta. Full Gradle, native CUDA and live server tests remain pending.
