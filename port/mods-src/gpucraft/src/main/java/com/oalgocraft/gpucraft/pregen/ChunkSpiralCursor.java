@@ -4,6 +4,8 @@ package com.oalgocraft.gpucraft.pregen;
 public final class ChunkSpiralCursor {
     public record Coordinate(int x, int z) {}
 
+    public record Snapshot(int radius, long emitted, int x, int z, int dx, int dz) {}
+
     private final int radius;
     private final long total;
     private long emitted;
@@ -21,7 +23,38 @@ public final class ChunkSpiralCursor {
         this.total = Math.multiplyExact(diameter, diameter);
     }
 
-    public boolean hasNext() {
+    private ChunkSpiralCursor(int radius, long emitted, int x, int z, int dx, int dz) {
+        this(radius);
+        if (emitted < 0 || emitted > this.total) {
+            throw new IllegalArgumentException("invalid emitted count: " + emitted);
+        }
+        this.emitted = emitted;
+        this.x = x;
+        this.z = z;
+        this.dx = dx;
+        this.dz = dz;
+    }
+
+    public static ChunkSpiralCursor restore(Snapshot snapshot) {
+        return new ChunkSpiralCursor(
+                snapshot.radius(),
+                snapshot.emitted(),
+                snapshot.x(),
+                snapshot.z(),
+                snapshot.dx(),
+                snapshot.dz()
+        );
+    }
+
+    public synchronized Snapshot snapshot() {
+        return new Snapshot(radius, emitted, x, z, dx, dz);
+    }
+
+    public int radius() {
+        return radius;
+    }
+
+    public synchronized boolean hasNext() {
         return emitted < total;
     }
 
@@ -29,11 +62,11 @@ public final class ChunkSpiralCursor {
         return total;
     }
 
-    public long emitted() {
+    public synchronized long emitted() {
         return emitted;
     }
 
-    public Coordinate next() {
+    public synchronized Coordinate next() {
         if (!hasNext()) {
             throw new IllegalStateException("cursor exhausted");
         }

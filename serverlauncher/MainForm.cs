@@ -631,6 +631,10 @@ public sealed class MainForm : Form
                     _cudaServerStatus.Text = integration.Summary;
                     _cudaServerStatus.ForeColor = integration.NativeDllBundled && integration.ParityPassed ? Good : integration.ModInstalled ? Warning : MutedText;
                 }
+                if (_dashTps is not null)
+                    _dashTps.Text = IsSelectedServerBusy ? (integration.ObservedTps ?? "Running") : "—";
+                if (_dashMspt is not null)
+                    _dashMspt.Text = IsSelectedServerBusy ? (integration.ObservedMspt ?? "Running") : "—";
             }
             if (_cudaToolkitStatus is not null)
             {

@@ -1,0 +1,212 @@
+package com.oalgocraft.gpucraft.passive;
+
+import net.minecraft.server.level.ChunkResult;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class PassivePregenCoordinatorTest {
+    private static void writeMcaChunks(Path regionDir, int rx, int rz, int[][] localCoords) throws IOException {
+        Files.createDirectories(regionDir);
+        ByteBuffer buf = ByteBuffer.allocate(8192).order(ByteOrder.BIG_ENDIAN);
+        for (int[] c : localCoords) {
+            int idx = (c[0] & 31) + ((c[1] & 31) << 5);
+            buf.putInt(idx * 4, (2 << 8) | 1);
+        }
+        Files.write(regionDir.resolve("r." + rx + "." + rz + ".mca"), buf.array());
+    }
+
+    @Test
+    void prioritizesUnexploredDimsSkipsExistingAndYieldsOnActivity(@TempDir Path tempDir) throws IOException {
+        Path owRegion = tempDir.resolve("ow").resolve("region");
+        Path aetherRegion = tempDir.resolve("aether").resolve("region");
+        Files.createDirectories(aetherRegion); // 0 .mca files -> UNEXPLORED!
+
+        // Populate Overworld with 80 existing chunks (> threshold 64 -> PARTIAL) including (0,0), (1,0), (0,1)
+        int[][] owExisting = new int[80][2];
+        int k = 0;
+        for (int x = 0; x < 10 && k < 80; x++) {
+            for (int z = 0; z < 8 && k < 80; z++) {
+                owExisting[k++] = new int[]{x, z};
+            }
+        }
+        writeMcaChunks(owRegion, 0, 0, owExisting);
+
+        RegionBitmapIndex regionIndex = new RegionBitmapIndex();
+        ChunkCoordLockTable lockTable = new ChunkCoordLockTable();
+        PassiveYieldController yieldController = new PassiveYieldController();
+        yieldController.setYieldCooldownSeconds(10);
+        yieldController.setActiveBurstThresholdPerSec(4);
+        PregenCheckpointStore cpStore = new PregenCheckpointStore();
+
+        List<String> dispatchedDims = new ArrayList<>();
+        Set<Long> dispatchedOwCoords = new HashSet<>();
+        List<CompletableFuture<ChunkResult<ChunkAccess>>> pending = new ArrayList<>();
+
+        PassivePregenCoordinator.LevelBridge mockBridge = new PassivePregenCoordinator.LevelBridge() {
+            @Override
+            public boolean isChunkAlreadyLoaded(String dimId, ServerLevel level, int cx, int cz) {
+                return false;
+            }
+
+            @Override
+            public int loadedChunkCount(String dimId, ServerLevel level) {
+                return 0;
+            }
+
+            @Override
+            public CompletableFuture<ChunkResult<ChunkAccess>> requestFullChunk(String dimId, ServerLevel level, int cx, int cz) {
+                dispatchedDims.add(dimId);
+                if ("minecraft:overworld".equals(dimId)) {
+                    dispatchedOwCoords.add(ChunkPos.pack(cx, cz));
+                }
+                CompletableFuture<ChunkResult<ChunkAccess>> f = new CompletableFuture<>();
+                pending.add(f);
+                return f;
+            }
+        };
+
+        PassivePregenCoordinator coord = new PassivePregenCoordinator(
+                regionIndex, lockTable, yieldController, cpStore, mockBridge);
+        coord.configureBounds(4, 2, 2, 64);
+
+        List<DimensionDiscoveryService.DiscoveredDimension> discovered = coord.discoverDimensionsSync(
+                List.of(
+                        new DimensionDiscoveryService.DimensionInput("minecraft:overworld", owRegion, 64),
+                        new DimensionDiscoveryService.DimensionInput("aether:the_aether", aetherRegion, 64)
+                ),
+                null,
+                null
+        );
+        assertEquals(2, discovered.size());
+        assertEquals(DimensionDiscoveryService.Tier.PARTIAL, coord.tasks().get("minecraft:overworld").tier());
+        assertEquals(DimensionDiscoveryService.Tier.UNEXPLORED, coord.tasks().get("aether:the_aether").tier());
+        assertEquals(DimensionDiscoveryService.PRIORITY_UNEXPLORED, coord.tasks().get("aether:the_aether").priority());
+
+        coord.refillCandidatesSync();
+
+        // Overworld existing chunks (0,0)..(9,7) MUST have been skipped!
+        assertTrue(coord.tasks().get("minecraft:overworld").skippedExisting() > 0,
+                "Already-generated Overworld .mca chunks must be skipped");
+
+        long t0 = 1_000_000_000L;
+        // Tick with 0 players, low MSPT -> dispatches UNEXPLORED Aether first!
+        int dispatched = coord.tickWithInputs(t0, 0, 5_000_000L, true, true, false);
+        assertEquals(2, dispatched);
+        assertTrue(dispatchedDims.stream().allMatch("aether:the_aether"::equals),
+                "UNEXPLORED dimensions must be prioritized ahead of PARTIAL dimensions");
+
+        // Verify per-chunk lock + ACTIVE_HANDOFF promotion on live request
+        long firstAetherPos = ChunkPos.pack(0, 0);
+        assertEquals(ChunkCoordLockTable.State.PASSIVE_IN_FLIGHT, lockTable.stateOf("aether:the_aether", firstAetherPos));
+        coord.onLiveChunkRequest("aether:the_aether", 0, 0, t0);
+        assertEquals(ChunkCoordLockTable.State.ACTIVE_HANDOFF, lockTable.stateOf("aether:the_aether", firstAetherPos));
+        assertEquals(1L, lockTable.activeHandoffs());
+
+        // Instant yield during cooldown triggered by live handoff!
+        assertEquals(0, coord.tickWithInputs(t0 + 1_000_000_000L, 0, 5_000_000L, true, true, false));
+        assertEquals(PassiveYieldController.YieldReason.ACTIVE_BURST, yieldController.lastReason());
+
+        // Players online -> yields with PLAYERS_ONLINE
+        assertEquals(0, coord.tickWithInputs(t0 + 30_000_000_000L, 1, 5_000_000L, true, true, false));
+        assertEquals(PassiveYieldController.YieldReason.PLAYERS_ONLINE, yieldController.lastReason());
+
+        // Complete pending futures -> releases locks and marks region bitmap
+        pending.forEach(f -> f.complete(ChunkResult.of(null)));
+        pending.clear();
+        assertEquals(0, lockTable.activeLockCount());
+        assertEquals(0, coord.globalInFlight());
+        assertEquals(2L, coord.tasks().get("aether:the_aether").completed());
+
+        // Verify Overworld never dispatches any of the 80 existing .mca coordinates
+        coord.tasks().remove("aether:the_aether");
+        long tAfterCooldown = t0 + 60_000_000_000L;
+        for (int i = 0; i < 4; i++) {
+            coord.tickWithInputs(tAfterCooldown + i * 50_000_000L, 0, 5_000_000L, true, true, false);
+            pending.forEach(f -> f.complete(ChunkResult.of(null)));
+            pending.clear();
+        }
+        for (int[] c : owExisting) {
+            assertFalse(dispatchedOwCoords.contains(ChunkPos.pack(c[0], c[1])),
+                    "Must NEVER dispatch already-existing .mca chunk (" + c[0] + "," + c[1] + ")");
+        }
+
+        // Checkpoint atomic save & restore
+        Path cpFile = tempDir.resolve("data").resolve(PregenCheckpointStore.CHECKPOINT_FILENAME);
+        PregenCheckpointStore.CheckpointState saved = coord.buildCheckpointState();
+        assertTrue(cpStore.saveAtomic(cpFile, saved));
+        PregenCheckpointStore.CheckpointState loaded = cpStore.load(cpFile);
+        assertTrue(loaded.dimensions.containsKey("minecraft:overworld"));
+        assertTrue(loaded.dimensions.get("minecraft:overworld").completed > 0);
+
+        // Clean shutdown
+        coord.shutdown();
+        assertEquals(0, coord.tasks().size());
+        assertEquals(0, lockTable.activeLockCount());
+    }
+
+    @Test
+    void perDimensionErrorCircuitBreakerIsolatesBrokenDimension(@TempDir Path tempDir) throws IOException {
+        Path brokenReg = tempDir.resolve("tf").resolve("region");
+        Path healthyReg = tempDir.resolve("end").resolve("region");
+        Files.createDirectories(brokenReg);
+        Files.createDirectories(healthyReg);
+
+        RegionBitmapIndex regionIndex = new RegionBitmapIndex();
+        ChunkCoordLockTable lockTable = new ChunkCoordLockTable();
+        PassiveYieldController yieldController = new PassiveYieldController();
+
+        PassivePregenCoordinator.LevelBridge bridge = new PassivePregenCoordinator.LevelBridge() {
+            @Override public boolean isChunkAlreadyLoaded(String d, ServerLevel l, int x, int z) { return false; }
+            @Override public int loadedChunkCount(String d, ServerLevel l) { return 0; }
+            @Override
+            public CompletableFuture<ChunkResult<ChunkAccess>> requestFullChunk(String d, ServerLevel l, int x, int z) {
+                if ("twilightforest:twilight_forest".equals(d)) {
+                    return CompletableFuture.completedFuture(ChunkResult.error("Feature order cycle"));
+                }
+                return CompletableFuture.completedFuture(ChunkResult.of(null));
+            }
+        };
+
+        PassivePregenCoordinator coord = new PassivePregenCoordinator(
+                regionIndex, lockTable, yieldController, new PregenCheckpointStore(), bridge);
+        coord.configureBounds(4, 2, 2, 64);
+
+        coord.discoverDimensionsSync(
+                List.of(
+                        new DimensionDiscoveryService.DimensionInput("twilightforest:twilight_forest", brokenReg, 64),
+                        new DimensionDiscoveryService.DimensionInput("minecraft:the_end", healthyReg, 64)
+                ),
+                null,
+                null
+        );
+        coord.refillCandidatesSync();
+
+        for (int t = 0; t < 20; t++) {
+            coord.tickWithInputs(1_000_000_000L + t * 50_000_000L, 0, 5_000_000L, true, true, false);
+        }
+
+        PassivePregenCoordinator.PassiveDimTask tf = coord.tasks().get("twilightforest:twilight_forest");
+        PassivePregenCoordinator.PassiveDimTask end = coord.tasks().get("minecraft:the_end");
+        assertTrue(tf.pausedByError(), "Broken dimension must auto-pause after consecutive errors");
+        assertEquals(PassivePregenCoordinator.MAX_CONSECUTIVE_ERRORS_PER_DIM, tf.failed());
+        assertTrue(end.completed() > 10, "Healthy dimension must keep progressing uninterrupted");
+
+        coord.shutdown();
+    }
+}

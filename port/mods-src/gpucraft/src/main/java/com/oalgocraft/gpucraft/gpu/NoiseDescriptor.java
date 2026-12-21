@@ -11,13 +11,21 @@ import java.util.Optional;
 
 /**
  * Extracts flat, immutable parameter descriptors from MC 26.4 vanilla {@link Noise}
- * implementations ({@link PerlinNoise}, {@link SmearedPerlinNoise}, and all-Perlin {@link NoiseStack}).
+ * implementations ({@link PerlinNoise}, {@link SmearedPerlinNoise}, all-Perlin {@link NoiseStack},
+ * and all-SmearedPerlin {@link NoiseStack}).
  *
  * <p>Unrecognized or modded {@link Noise} subclasses return {@link Optional#empty()} so the
  * caller preserves native CPU execution.
  */
 public sealed interface NoiseDescriptor {
-    record Perlin(byte[] perms, double offsetX, double offsetY, double offsetZ) implements NoiseDescriptor {}
+    int layerCount();
+
+    record Perlin(byte[] perms, double offsetX, double offsetY, double offsetZ) implements NoiseDescriptor {
+        @Override
+        public int layerCount() {
+            return 1;
+        }
+    }
 
     record SmearedPerlin(
             byte[] perms,
@@ -25,7 +33,12 @@ public sealed interface NoiseDescriptor {
             double offsetY,
             double offsetZ,
             double fudgeYScale
-    ) implements NoiseDescriptor {}
+    ) implements NoiseDescriptor {
+        @Override
+        public int layerCount() {
+            return 1;
+        }
+    }
 
     record PerlinStack(
             int layerCount,
@@ -33,6 +46,17 @@ public sealed interface NoiseDescriptor {
             double[] offsetXs,
             double[] offsetYs,
             double[] offsetZs,
+            double[] frequencies,
+            float[] layerAmplitudes
+    ) implements NoiseDescriptor {}
+
+    record SmearedPerlinStack(
+            int layerCount,
+            byte[] permsFlat,
+            double[] offsetXs,
+            double[] offsetYs,
+            double[] offsetZs,
+            double[] fudgeYScales,
             double[] frequencies,
             float[] layerAmplitudes
     ) implements NoiseDescriptor {}
@@ -93,7 +117,7 @@ public sealed interface NoiseDescriptor {
                     return Optional.of(extractSmearedPerlin((SmearedPerlinNoise) noise));
                 }
                 if (noise instanceof NoiseStack stack) {
-                    return extractPerlinStack(stack);
+                    return extractNoiseStack(stack);
                 }
                 return Optional.empty();
             } catch (IllegalAccessException | RuntimeException ignored) {
@@ -118,25 +142,36 @@ public sealed interface NoiseDescriptor {
             return new SmearedPerlin(perms.clone(), ox, oy, oz, fudgeYScale);
         }
 
-        private static Optional<NoiseDescriptor> extractPerlinStack(NoiseStack stack) throws IllegalAccessException {
+        private static Optional<NoiseDescriptor> extractNoiseStack(NoiseStack stack) throws IllegalAccessException {
             Object[] layers = (Object[]) LAYERS_FIELD.get(stack);
             if (layers == null || layers.length == 0) {
                 return Optional.empty();
             }
             int count = layers.length;
+            boolean allPerlin = true;
+            boolean allSmeared = true;
+            for (Object layer : layers) {
+                Object layerNoise = LAYER_NOISE_FIELD.get(layer);
+                if (layerNoise == null) return Optional.empty();
+                Class<?> lc = layerNoise.getClass();
+                if (lc != PerlinNoise.class) allPerlin = false;
+                if (lc != SmearedPerlinNoise.class) allSmeared = false;
+            }
+            if (!allPerlin && !allSmeared) {
+                return Optional.empty();
+            }
+
             byte[] permsFlat = new byte[count * 256];
             double[] offsetXs = new double[count];
             double[] offsetYs = new double[count];
             double[] offsetZs = new double[count];
             double[] frequencies = new double[count];
             float[] layerAmplitudes = new float[count];
+            double[] fudgeYScales = allSmeared ? new double[count] : null;
 
             for (int i = 0; i < count; i++) {
                 Object layer = layers[i];
                 Object layerNoise = LAYER_NOISE_FIELD.get(layer);
-                if (layerNoise == null || layerNoise.getClass() != PerlinNoise.class) {
-                    return Optional.empty();
-                }
                 byte[] perms = (byte[]) PERMS_FIELD.get(layerNoise);
                 System.arraycopy(perms, 0, permsFlat, i * 256, 256);
                 offsetXs[i] = OFFSET_X_FIELD.getDouble(layerNoise);
@@ -144,6 +179,17 @@ public sealed interface NoiseDescriptor {
                 offsetZs[i] = OFFSET_Z_FIELD.getDouble(layerNoise);
                 frequencies[i] = LAYER_FREQUENCY_FIELD.getDouble(layer);
                 layerAmplitudes[i] = LAYER_AMPLITUDE_FIELD.getFloat(layer);
+                if (allSmeared) {
+                    double fudge = FUDGE_Y_SCALE_FIELD.getDouble(layerNoise);
+                    if (fudge == 0.0) {
+                        return Optional.empty();
+                    }
+                    fudgeYScales[i] = fudge;
+                }
+            }
+            if (allSmeared) {
+                return Optional.of(new SmearedPerlinStack(
+                        count, permsFlat, offsetXs, offsetYs, offsetZs, fudgeYScales, frequencies, layerAmplitudes));
             }
             return Optional.of(new PerlinStack(
                     count, permsFlat, offsetXs, offsetYs, offsetZs, frequencies, layerAmplitudes));

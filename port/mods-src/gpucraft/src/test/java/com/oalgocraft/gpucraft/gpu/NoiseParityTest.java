@@ -291,7 +291,18 @@ class NoiseParityTest {
         }
         assertFalse(engine.isGpuCertified(), "Circuit breaker must disable GPU after consecutive failures");
         assertTrue(engine.lastFailure().contains("simulated cuda error"));
-        assertTrue(engine.statusLine().contains("minBatchThreshold=512"));
+        assertTrue(engine.statusLine().contains("minCells=512"));
+    }
+
+    @Test
+    void liveCudaBiomesRTreeAndSmearedStackParityPass() {
+        assertTrue(CudaNative.isLoaded(), "gpucraft_cuda.dll must load");
+        CudaTerrainEngine engine = new CudaTerrainEngine();
+        CudaTerrainEngine.ParityReport report = engine.verifyParity();
+        assertTrue(report.gpuExact(), "GPU noise parity failed: " + report.summary());
+        assertTrue(report.biomesExact(), "GPU Climate$RTree biome parity failed: " + report.summary());
+        assertEquals(0, report.biomeMismatches());
+        assertTrue(engine.isGpuBiomesCertified());
     }
 
     private static void assertBitExact(float[] expected, float[] actual, int length) {

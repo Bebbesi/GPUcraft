@@ -3,6 +3,7 @@ package com.oalgocraft.gpucraft.command;
 import com.oalgocraft.gpucraft.GpuCraft;
 import com.oalgocraft.gpucraft.gpu.CudaNative;
 import com.oalgocraft.gpucraft.gpu.CudaTerrainEngine;
+import com.oalgocraft.gpucraft.gpu.HybridUnisonDispatcher;
 import com.oalgocraft.gpucraft.pregen.PregenConfig;
 import com.oalgocraft.gpucraft.pregen.PregenJob;
 import net.minecraft.commands.CommandSourceStack;
@@ -17,6 +18,9 @@ import net.minecraft.server.permissions.PermissionProviderCheck;
 import net.minecraft.server.permissions.Permissions;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
+/**
+ * Full GPUCraft v2.0 operator command suite (MC 26.4 {@code SerializableArgument}-compliant).
+ */
 public final class GpuCraftCommands {
     private static final PermissionProviderCheck<CommandSourceStack> GAMEMASTER =
             Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER));
@@ -76,7 +80,7 @@ public final class GpuCraftCommands {
                                 .executes(context -> {
                                     GpuCraft.PREGEN.pause();
                                     context.getSource().sendSuccess(
-                                            () -> Component.literal("GPUCraft pre-generation paused."),
+                                            () -> Component.literal("GPUCraft manual pre-generation paused."),
                                             false);
                                     return 1;
                                 }))
@@ -84,7 +88,7 @@ public final class GpuCraftCommands {
                                 .executes(context -> {
                                     GpuCraft.PREGEN.resume();
                                     context.getSource().sendSuccess(
-                                            () -> Component.literal("GPUCraft pre-generation resumed."),
+                                            () -> Component.literal("GPUCraft manual pre-generation resumed."),
                                             false);
                                     return 1;
                                 }))
@@ -111,9 +115,83 @@ public final class GpuCraftCommands {
                                                                                     false);
                                                                             return 1;
                                                                         }))))))))
+                .then(Commands.literal("passive")
+                        .then(Commands.literal("enable")
+                                .executes(context -> {
+                                    GpuCraft.PASSIVE.enable();
+                                    context.getSource().sendSuccess(() -> Component.literal("GPUCraft Mode 2 passive pre-generation ENABLED."), false);
+                                    return 1;
+                                }))
+                        .then(Commands.literal("disable")
+                                .executes(context -> {
+                                    GpuCraft.PASSIVE.disable();
+                                    context.getSource().sendSuccess(() -> Component.literal("GPUCraft Mode 2 passive pre-generation DISABLED."), false);
+                                    return 1;
+                                }))
+                        .then(Commands.literal("pause")
+                                .executes(context -> {
+                                    GpuCraft.PASSIVE.pause();
+                                    context.getSource().sendSuccess(() -> Component.literal("GPUCraft Mode 2 passive pre-generation PAUSED."), false);
+                                    return 1;
+                                }))
+                        .then(Commands.literal("resume")
+                                .executes(context -> {
+                                    GpuCraft.PASSIVE.resume();
+                                    context.getSource().sendSuccess(() -> Component.literal("GPUCraft Mode 2 passive pre-generation RESUMED."), false);
+                                    return 1;
+                                }))
+                        .then(Commands.literal("status")
+                                .executes(context -> {
+                                    for (String line : GpuCraft.PASSIVE.statusLines()) {
+                                        context.getSource().sendSuccess(() -> Component.literal(line), false);
+                                    }
+                                    return 1;
+                                }))
+                        .then(Commands.literal("scan")
+                                .executes(context -> {
+                                    GpuCraft.PASSIVE.triggerDiscoveryScanAsync();
+                                    context.getSource().sendSuccess(() -> Component.literal("GPUCraft passive dimension & .mca header scan triggered."), false);
+                                    return 1;
+                                }))
+                        .then(Commands.literal("radius")
+                                .then(Commands.argument("blocks", IntegerArgument.integer(PregenJob.MIN_RADIUS_BLOCKS, PregenJob.MAX_RADIUS_BLOCKS))
+                                        .executes(context -> {
+                                            int blocks = IntegerArgument.getInteger(context, "blocks");
+                                            GpuCraft.PASSIVE.setDefaultRadiusBlocks(blocks);
+                                            context.getSource().sendSuccess(
+                                                    () -> Component.literal("GPUCraft passive default radius set to " + blocks + " blocks."),
+                                                    false);
+                                            return 1;
+                                        })
+                                        .then(Commands.argument("dimension", IdentifierArgument.id())
+                                                .executes(context -> {
+                                                    int blocks = IntegerArgument.getInteger(context, "blocks");
+                                                    String dimId = IdentifierArgument.getId(context, "dimension").toString();
+                                                    GpuCraft.PASSIVE.setDimensionRadiusBlocks(dimId, blocks);
+                                                    context.getSource().sendSuccess(
+                                                            () -> Component.literal("GPUCraft passive radius for " + dimId + " set to " + blocks + " blocks."),
+                                                            false);
+                                                    return 1;
+                                                }))))
+                        .then(Commands.literal("yield-players")
+                                .then(Commands.literal("true")
+                                        .executes(context -> {
+                                            GpuCraft.PASSIVE.yieldController().setYieldWhenPlayersOnline(true);
+                                            context.getSource().sendSuccess(() -> Component.literal("GPUCraft passive yieldWhenPlayersOnline=true."), false);
+                                            return 1;
+                                        }))
+                                .then(Commands.literal("false")
+                                        .executes(context -> {
+                                            GpuCraft.PASSIVE.yieldController().setYieldWhenPlayersOnline(false);
+                                            context.getSource().sendSuccess(() -> Component.literal("GPUCraft passive yieldWhenPlayersOnline=false."), false);
+                                            return 1;
+                                        }))))
                 .then(Commands.literal("status")
                         .executes(context -> {
                             for (String line : GpuCraft.PREGEN.statusLines()) {
+                                context.getSource().sendSuccess(() -> Component.literal(line), false);
+                            }
+                            for (String line : GpuCraft.PASSIVE.statusLines()) {
                                 context.getSource().sendSuccess(() -> Component.literal(line), false);
                             }
                             return 1;
@@ -152,21 +230,60 @@ public final class GpuCraftCommands {
                                             context.getSource().sendSuccess(() -> Component.literal("GPUCraft " + summary), false);
                                             return 1;
                                         })))
+                        .then(Commands.literal("vram")
+                                .then(Commands.argument("budgetMb", IntegerArgument.integer(128, 1536))
+                                        .executes(context -> {
+                                            int budget = IntegerArgument.getInteger(context, "budgetMb");
+                                            HybridUnisonDispatcher d = GpuCraft.TERRAIN_ENGINE.dispatcher();
+                                            d.configureNativeVram(d.streamCount(), budget, d.minFreeVramReserveMb(), 128);
+                                            context.getSource().sendSuccess(
+                                                    () -> Component.literal("GPUCraft VRAM cap set to " + budget + " MB (reserve " + d.minFreeVramReserveMb() + " MB)."),
+                                                    false);
+                                            return 1;
+                                        })
+                                        .then(Commands.argument("reserveMb", IntegerArgument.integer(512, 4096))
+                                                .executes(context -> {
+                                                    int budget = IntegerArgument.getInteger(context, "budgetMb");
+                                                    int reserve = IntegerArgument.getInteger(context, "reserveMb");
+                                                    HybridUnisonDispatcher d = GpuCraft.TERRAIN_ENGINE.dispatcher();
+                                                    d.configureNativeVram(d.streamCount(), budget, reserve, 128);
+                                                    context.getSource().sendSuccess(
+                                                            () -> Component.literal("GPUCraft VRAM cap set to " + budget + " MB, host reserve " + reserve + " MB."),
+                                                            false);
+                                                    return 1;
+                                                }))))
                         .then(Commands.literal("threshold")
                                 .then(Commands.argument("minCells", IntegerArgument.integer(1, 1_048_576))
                                         .executes(context -> {
                                             int minCells = IntegerArgument.getInteger(context, "minCells");
                                             GpuCraft.TERRAIN_ENGINE.setMinVolumeCells(minCells);
                                             context.getSource().sendSuccess(
-                                                    () -> Component.literal("GPUCraft min batch threshold set to " + minCells + " cells."),
+                                                    () -> Component.literal("GPUCraft min volume cells set to " + minCells + "."),
                                                     false);
                                             return 1;
-                                        })))
+                                        })
+                                        .then(Commands.argument("minWorkUnits", IntegerArgument.integer(1, 16_777_216))
+                                                .executes(context -> {
+                                                    int minCells = IntegerArgument.getInteger(context, "minCells");
+                                                    int minWork = IntegerArgument.getInteger(context, "minWorkUnits");
+                                                    GpuCraft.TERRAIN_ENGINE.setMinVolumeCells(minCells);
+                                                    GpuCraft.TERRAIN_ENGINE.setMinWorkUnits(minWork);
+                                                    context.getSource().sendSuccess(
+                                                            () -> Component.literal("GPUCraft thresholds set: minCells=" + minCells + ", minWorkUnits=" + minWork + "."),
+                                                            false);
+                                                    return 1;
+                                                }))))
                         .then(Commands.literal("mode")
                                 .then(Commands.literal("auto")
                                         .executes(context -> {
                                             GpuCraft.TERRAIN_ENGINE.setMode(CudaTerrainEngine.Mode.AUTO);
-                                            context.getSource().sendSuccess(() -> Component.literal("GPUCraft terrain mode set to AUTO."), false);
+                                            context.getSource().sendSuccess(() -> Component.literal("GPUCraft terrain mode set to AUTO (Mode 1 Hybrid CPU+GPU Unison)."), false);
+                                            return 1;
+                                        }))
+                                .then(Commands.literal("gpu_preferred")
+                                        .executes(context -> {
+                                            GpuCraft.TERRAIN_ENGINE.setMode(CudaTerrainEngine.Mode.GPU_PREFERRED);
+                                            context.getSource().sendSuccess(() -> Component.literal("GPUCraft terrain mode set to GPU_PREFERRED."), false);
                                             return 1;
                                         }))
                                 .then(Commands.literal("cpu")
