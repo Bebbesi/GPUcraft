@@ -64,6 +64,11 @@ public abstract class DensityBufferMixin implements DensityBufferAccess {
         this.gpucraft$allZero = false;
     }
 
+    @Inject(method = "slice(I)Lnet/minecraft/world/level/levelgen/densityfunction/DensityBuffer;", at = @At("HEAD"))
+    private void gpucraft$onSlice(int size, CallbackInfoReturnable<DensityBuffer> cir) {
+        this.gpucraft$allZero = false;
+    }
+
     @Override
     @Unique
     public boolean gpucraft$isAllZero() {

@@ -303,6 +303,39 @@ class NoiseParityTest {
         assertTrue(report.biomesExact(), "GPU Climate$RTree biome parity failed: " + report.summary());
         assertEquals(0, report.biomeMismatches());
         assertTrue(engine.isGpuBiomesCertified());
+
+        // Regression test for typed Holder<Biome> leaf list (prevents Object[] -> Holder[] ClassCastException)
+        net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> h0 = net.minecraft.core.Holder.direct(null);
+        net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> h1 = net.minecraft.core.Holder.direct(null);
+        var list = new net.minecraft.world.level.biome.Climate.ParameterList<>(java.util.List.of(
+                com.mojang.datafixers.util.Pair.of(
+                        new net.minecraft.world.level.biome.Climate.ParameterPoint(
+                                net.minecraft.world.level.biome.Climate.Parameter.span(-1.0F, 0.0F),
+                                net.minecraft.world.level.biome.Climate.Parameter.span(-1.0F, 1.0F),
+                                net.minecraft.world.level.biome.Climate.Parameter.span(-1.0F, 1.0F),
+                                net.minecraft.world.level.biome.Climate.Parameter.span(-1.0F, 1.0F),
+                                net.minecraft.world.level.biome.Climate.Parameter.span(-1.0F, 1.0F),
+                                net.minecraft.world.level.biome.Climate.Parameter.span(-1.0F, 1.0F), 0L), h0),
+                com.mojang.datafixers.util.Pair.of(
+                        new net.minecraft.world.level.biome.Climate.ParameterPoint(
+                                net.minecraft.world.level.biome.Climate.Parameter.span(0.1F, 1.0F),
+                                net.minecraft.world.level.biome.Climate.Parameter.span(-1.0F, 1.0F),
+                                net.minecraft.world.level.biome.Climate.Parameter.span(-1.0F, 1.0F),
+                                net.minecraft.world.level.biome.Climate.Parameter.span(-1.0F, 1.0F),
+                                net.minecraft.world.level.biome.Climate.Parameter.span(-1.0F, 1.0F),
+                                net.minecraft.world.level.biome.Climate.Parameter.span(-1.0F, 1.0F), 0L), h1)
+        ));
+        int count = 64;
+        float[] temp = new float[count];
+        float[] zeros = new float[count];
+        for (int i = 0; i < count; i++) temp[i] = i < 32 ? -0.5F : 0.5F;
+        HybridUnisonDispatcher.BiomeBatchResult res = engine.dispatcher().tryResolveBiomes(
+                list, temp, zeros, zeros, zeros, zeros, zeros, count);
+        assertNotNull(res, "GPU biome resolver must succeed with typed Holder<Biome> list");
+        for (int i = 0; i < count; i++) {
+            net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> got = res.leaves().get(res.indices()[i]);
+            assertSame(i < 32 ? h0 : h1, got);
+        }
     }
 
     private static void assertBitExact(float[] expected, float[] actual, int length) {

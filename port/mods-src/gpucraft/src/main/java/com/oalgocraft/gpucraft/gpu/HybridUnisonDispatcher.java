@@ -295,7 +295,11 @@ public final class HybridUnisonDispatcher {
 
     public HybridUnisonDispatcher(NativeBackend backend) {
         this.backend = Objects.requireNonNull(backend, "backend");
-        this.passiveBatcher = new PassiveGpuBatcher(this.backend::evalHandleVolumeBatch);
+        this.passiveBatcher = new PassiveGpuBatcher(
+                this.backend::evalHandleVolumeBatch,
+                (h, desc, vol, xz, y, amp, out, acc, w) ->
+                        this.backend.evalHandleVolume(h, desc, vol, xz, y, amp, out, acc, false, w)
+        );
     }
 
     public NativeBackend backend() {
@@ -539,7 +543,7 @@ public final class HybridUnisonDispatcher {
         if (passive && passiveBatchingEnabled && passiveBatchWindowMicros > 0
                 && (desc instanceof NoiseDescriptor.PerlinStack || desc instanceof NoiseDescriptor.SmearedPerlinStack)) {
             rc = passiveBatcher.submit(
-                    handle, volume, xzScale, yScale, amplitude, raw, cells,
+                    handle, desc, volume, xzScale, yScale, amplitude, raw, cells,
                     accumulate, passiveBatchWindowMicros, passiveSlotWaitMs);
         } else {
             boolean nonBlocking = !passive && mode == Mode.AUTO && overflowToCpuImmediately;
@@ -657,7 +661,7 @@ public final class HybridUnisonDispatcher {
         return null;
     }
 
-    public record BiomeBatchResult(Holder<Biome>[] leaves, int[] indices) {}
+    public record BiomeBatchResult(java.util.List<Holder<Biome>> leaves, int[] indices) {}
 
     public void runVanillaBypassingHook(Runnable action) {
         Boolean prev = bypassHook.get();

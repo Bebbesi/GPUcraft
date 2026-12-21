@@ -36,7 +36,23 @@ public final class PassiveGpuBatcher {
         );
     }
 
+    @FunctionalInterface
+    public interface SingleExecutor {
+        int evalSingle(
+                int handle,
+                NoiseDescriptor descriptor,
+                DensityVolume volume,
+                double xzScale,
+                double yScale,
+                float amplitude,
+                float[] outBuffer,
+                boolean accumulate,
+                int waitMs
+        );
+    }
+
     private static final class PendingItem {
+        final NoiseDescriptor descriptor;
         final DensityVolume volume;
         final double xzScale;
         final double yScale;
@@ -46,8 +62,9 @@ public final class PassiveGpuBatcher {
         final boolean accumulate;
         final CompletableFuture<Integer> future = new CompletableFuture<>();
 
-        PendingItem(DensityVolume volume, double xzScale, double yScale, float amplitude,
+        PendingItem(NoiseDescriptor descriptor, DensityVolume volume, double xzScale, double yScale, float amplitude,
                     float[] outBuffer, int cells, boolean accumulate) {
+            this.descriptor = descriptor;
             this.volume = volume;
             this.xzScale = xzScale;
             this.yScale = yScale;
@@ -66,12 +83,14 @@ public final class PassiveGpuBatcher {
     }
 
     private final BatchExecutor executor;
+    private final SingleExecutor singleExecutor;
     private final ConcurrentHashMap<Integer, HandleBucket> buckets = new ConcurrentHashMap<>();
     private final AtomicLong batchesDispatched = new AtomicLong();
     private final AtomicLong itemsCoalesced = new AtomicLong();
 
-    public PassiveGpuBatcher(BatchExecutor executor) {
+    public PassiveGpuBatcher(BatchExecutor executor, SingleExecutor singleExecutor) {
         this.executor = executor;
+        this.singleExecutor = singleExecutor;
     }
 
     public long batchesDispatched() {
@@ -91,6 +110,7 @@ public final class PassiveGpuBatcher {
      */
     public int submit(
             int handle,
+            NoiseDescriptor descriptor,
             DensityVolume volume,
             double xzScale,
             double yScale,
@@ -101,7 +121,7 @@ public final class PassiveGpuBatcher {
             int batchWindowMicros,
             int waitMs
     ) {
-        PendingItem item = new PendingItem(volume, xzScale, yScale, amplitude, outBuffer, cells, accumulate);
+        PendingItem item = new PendingItem(descriptor, volume, xzScale, yScale, amplitude, outBuffer, cells, accumulate);
         HandleBucket bucket = buckets.computeIfAbsent(handle, ignored -> new HandleBucket());
 
         boolean isLeader = false;
@@ -153,6 +173,17 @@ public final class PassiveGpuBatcher {
         int bcount = batch.size();
         if (bcount == 0) {
             return CudaNative.OK;
+        }
+        // Single-item fast path: avoid allocating packed float[] and double-copying when only 1 passive chunk is active
+        if (bcount == 1 && singleExecutor != null) {
+            PendingItem p = batch.get(0);
+            int rc = singleExecutor.evalSingle(
+                    handle, p.descriptor, p.volume, p.xzScale, p.yScale, p.amplitude, p.outBuffer, p.accumulate, waitMs);
+            if (rc == CudaNative.OK) {
+                batchesDispatched.incrementAndGet();
+                itemsCoalesced.incrementAndGet();
+            }
+            return rc;
         }
         // Check if any item requires accumulate; if mixed, we pass accumulate=true and zero-fill non-acc slices
         boolean anyAccumulate = false;

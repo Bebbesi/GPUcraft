@@ -79,11 +79,11 @@ public abstract class MultiNoiseBiomeSourceMixin {
                 this.parameters(), temp, hum, cont, eros, depth, weird, count);
 
         if (res != null) {
-            Holder<Biome>[] leaves = res.leaves();
+            java.util.List<Holder<Biome>> leaves = res.leaves();
             int[] indices = res.indices();
             cir.setReturnValue((qx, qy, qz) -> {
                 int idx = volume.indexUnchecked(qx - minQuartX, qy - minQuartY, qz - minQuartZ);
-                return leaves[indices[idx]];
+                return leaves.get(indices[idx]);
             });
             return;
         }

@@ -20,7 +20,7 @@ public final class BiomeTreeExtractor {
             int[] childCount,
             long[] paramMin7,
             long[] paramMax7,
-            T[] leaves
+            List<T> leaves
     ) {}
 
     private static final Field PARAM_LIST_INDEX_FIELD;
@@ -135,8 +135,7 @@ public final class BiomeTreeExtractor {
                 }
             }
 
-            T[] leafArray = (T[]) leaves.toArray();
-            return Optional.of(new FlatBiomeTree<>(n, fc, cc, pMin, pMax, leafArray));
+            return Optional.of(new FlatBiomeTree<>(n, fc, cc, pMin, pMax, List.copyOf(leaves)));
         } catch (IllegalAccessException | RuntimeException ignored) {
             return Optional.empty();
         }

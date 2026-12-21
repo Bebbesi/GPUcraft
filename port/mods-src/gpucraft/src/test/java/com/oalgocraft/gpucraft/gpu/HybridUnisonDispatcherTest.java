@@ -152,7 +152,7 @@ class HybridUnisonDispatcherTest {
         assertFalse(disp.tryAddToVolume(stack, buf, vol, 0.25, 0.25, 1.0F));
         assertEquals(1L, disp.cpuBelowThreshold());
 
-        // Passive worker thread routes to GPU batcher!
+        // Passive worker thread routes through PassiveGpuBatcher (single-item zero-copy fast path -> evalCalls)
         boolean prev = PassiveChunkContext.enterPassiveWorker(true);
         try {
             assertTrue(disp.tryAddToVolume(stack, buf, vol, 0.25, 0.25, 1.0F));
@@ -160,6 +160,7 @@ class HybridUnisonDispatcherTest {
             PassiveChunkContext.exitPassiveWorker(prev);
         }
         assertEquals(1L, disp.gpuPassiveDispatches());
-        assertEquals(1, backend.batchCalls.get());
+        assertEquals(1L, disp.passiveBatcher().batchesDispatched());
+        assertEquals(1, backend.evalCalls.get());
     }
 }

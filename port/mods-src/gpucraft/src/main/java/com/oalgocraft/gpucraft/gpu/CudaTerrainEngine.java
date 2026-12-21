@@ -412,10 +412,10 @@ public final class CudaTerrainEngine {
                 return -1;
             }
             int mismatches = 0;
-            Object[] leaves = flat.leaves();
+            List<Integer> leaves = flat.leaves();
             for (int i = 0; i < count; i++) {
                 int li = gpuLeafIdx[i];
-                if (li < 0 || li >= leaves.length || !Integer.valueOf(expected[i]).equals(leaves[li])) {
+                if (li < 0 || li >= leaves.size() || !Integer.valueOf(expected[i]).equals(leaves.get(li))) {
                     mismatches++;
                 }
             }
