@@ -1,7 +1,12 @@
 package com.oalgocraft.gpucraft.gpu;
 
+import com.mojang.datafixers.util.Pair;
 import com.oalgocraft.gpucraft.GpuCraft;
+import com.oalgocraft.gpucraft.config.GpuCraftConfig;
+import net.minecraft.core.Holder;
 import net.minecraft.util.Interval;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.densityfunction.DensityBuffer;
 import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
@@ -9,39 +14,55 @@ import net.minecraft.world.level.levelgen.synth.Noise;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import net.minecraft.world.level.levelgen.synth.PerlinNoise;
 import net.minecraft.world.level.levelgen.synth.SmearedPerlinNoise;
+import net.neoforged.fml.ModList;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Coordinates GPU vs CPU evaluation for MC 26.4 {@link Noise} volumes with strict
- * bit-exact parity certification and automatic CPU fallback.
- *
- * <p>Per {@code port/GPUCRAFT_DESIGN.md}, GPU dispatch is never enabled until a
- * deterministic parity self-test proves bit-exact agreement with Minecraft's native
- * CPU {@link Noise#addToVolume} implementation.
+ * Unified facade for GPUCraft v2.0 CUDA terrain & biome acceleration with 0-ULP parity certification,
+ * startup hardware crossover calibration, Biolith/WGAccel coexistence guards, and A/B/C benchmarking.
  */
 public final class CudaTerrainEngine {
+    /** Backward-compatible mode alias delegating to {@link HybridUnisonDispatcher.Mode}. */
     public enum Mode {
         AUTO,
-        CPU_ONLY
+        GPU_PREFERRED,
+        CPU_ONLY;
+
+        HybridUnisonDispatcher.Mode toDispatcherMode() {
+            return switch (this) {
+                case AUTO -> HybridUnisonDispatcher.Mode.AUTO;
+                case GPU_PREFERRED -> HybridUnisonDispatcher.Mode.GPU_PREFERRED;
+                case CPU_ONLY -> HybridUnisonDispatcher.Mode.CPU_ONLY;
+            };
+        }
+
+        static Mode fromDispatcherMode(HybridUnisonDispatcher.Mode m) {
+            return switch (m) {
+                case AUTO -> AUTO;
+                case GPU_PREFERRED -> GPU_PREFERRED;
+                case CPU_ONLY -> CPU_ONLY;
+            };
+        }
     }
 
     public record ParityReport(
             boolean cpuRefExact,
             boolean gpuAvailable,
             boolean gpuExact,
+            boolean biomesExact,
             int totalSamples,
             int cpuRefMismatches,
             int gpuMismatches,
+            int biomeMismatches,
             String summary
     ) {}
 
-    /** Package-private native dispatch seam for unit-testing GPU hook gating and circuit breaking. */
+    /** Legacy native seam preserved for existing unit tests. */
     interface NativeBackend {
         boolean isAvailable();
 
@@ -60,105 +81,128 @@ public final class CudaTerrainEngine {
         void shutdown();
     }
 
-    private static final NativeBackend CUDA_NATIVE_BACKEND = new NativeBackend() {
-        @Override
-        public boolean isAvailable() {
-            return CudaNative.isLoaded();
-        }
+    public static final int DEFAULT_MIN_VOLUME_CELLS = HybridUnisonDispatcher.DEFAULT_MIN_VOLUME_CELLS;
+    static final int MAX_CONSECUTIVE_GPU_FAILURES = HybridUnisonDispatcher.MAX_CONSECUTIVE_GPU_FAILURES;
 
-        @Override
-        public int eval(
-                NoiseDescriptor descriptor,
-                DensityVolume volume,
-                double xzScale,
-                double yScale,
-                float amplitude,
-                float[] outBuffer,
-                boolean accumulate
-        ) {
-            return dispatchNative(descriptor, volume, xzScale, yScale, amplitude, outBuffer, accumulate);
-        }
-
-        @Override
-        public String lastError() {
-            return CudaNative.getLastError();
-        }
-
-        @Override
-        public void shutdown() {
-            CudaNative.shutdown();
-        }
-    };
-
-    public static final int DEFAULT_MIN_VOLUME_CELLS = 1024;
-    static final int MAX_CONSECUTIVE_GPU_FAILURES = 3;
-
-    private final NativeBackend backend;
-    private volatile Mode mode = Mode.AUTO;
-    private volatile boolean gpuCertified;
-    private volatile int minVolumeCells = DEFAULT_MIN_VOLUME_CELLS;
-    private volatile String lastFailure = "";
-
-    private final ThreadLocal<Boolean> bypassHook = ThreadLocal.withInitial(() -> Boolean.FALSE);
-    private final AtomicInteger consecutiveGpuFailures = new AtomicInteger();
-    private final AtomicLong gpuDispatches = new AtomicLong();
-    private final AtomicLong cpuFallbacks = new AtomicLong();
-    private final AtomicLong gpuCellsEvaluated = new AtomicLong();
-    private final ConcurrentHashMap<Noise, Optional<NoiseDescriptor>> descriptorCache = new ConcurrentHashMap<>();
+    private final HybridUnisonDispatcher dispatcher;
 
     public CudaTerrainEngine() {
-        this(CUDA_NATIVE_BACKEND);
+        this(new HybridUnisonDispatcher(HybridUnisonDispatcher.CUDA_NATIVE_BACKEND));
     }
 
-    CudaTerrainEngine(NativeBackend backend) {
-        this.backend = Objects.requireNonNull(backend, "backend");
+    public CudaTerrainEngine(HybridUnisonDispatcher dispatcher) {
+        this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
     }
 
-    public Mode mode() {
-        return mode;
+    /** Package-private legacy test adapter constructor. */
+    CudaTerrainEngine(NativeBackend legacyBackend) {
+        this(new HybridUnisonDispatcher(adaptLegacyBackend(legacyBackend)));
+        this.dispatcher.setMinWorkUnits(1);
     }
 
-    public void setMode(Mode mode) {
-        this.mode = mode == null ? Mode.AUTO : mode;
+    private static HybridUnisonDispatcher.NativeBackend adaptLegacyBackend(NativeBackend legacy) {
+        return new HybridUnisonDispatcher.NativeBackend() {
+            private final java.util.concurrent.atomic.AtomicInteger ids = new java.util.concurrent.atomic.AtomicInteger(1);
+
+            @Override public boolean isAvailable() { return legacy.isAvailable(); }
+            @Override public int configure(int s, long b, long r, long p) { return CudaNative.OK; }
+            @Override public CudaNative.VramStats getVramStats() { return CudaNative.VramStats.EMPTY; }
+            @Override public int trimIdleBuffers() { return 0; }
+            @Override public int registerDescriptor(NoiseDescriptor d) { return ids.getAndIncrement(); }
+            @Override public int registerBiomeTree(BiomeTreeExtractor.FlatBiomeTree<?> t) { return ids.getAndIncrement(); }
+            @Override public void evictHandle(int h) {}
+            @Override public void clearCaches() {}
+            @Override public int evalHandleVolume(
+                    int handle, NoiseDescriptor desc, DensityVolume vol,
+                    double xz, double y, float amp, float[] out, boolean acc, boolean nb, int waitMs) {
+                return legacy.eval(desc, vol, xz, y, amp, out, acc);
+            }
+            @Override public int evalHandleVolumeBatch(
+                    int h, int bc, int[] ti, double[] ts, float[] ta, float[] po, int tf, boolean acc, int w) {
+                return CudaNative.ERR_UNAVAILABLE;
+            }
+            @Override public int evalBiomeRTree(
+                    int th, float[] t, float[] hu, float[] c, float[] e, float[] d, float[] w,
+                    int cnt, int[] out, boolean nb, int wm) {
+                return CudaNative.ERR_UNAVAILABLE;
+            }
+            @Override public String lastError() { return legacy.lastError(); }
+            @Override public void shutdown() { legacy.shutdown(); }
+        };
     }
 
-    public boolean isGpuCertified() {
-        return gpuCertified;
+    public HybridUnisonDispatcher dispatcher() {
+        return dispatcher;
     }
 
-    public int minVolumeCells() {
-        return minVolumeCells;
+    public void initForServer(Thread mainThread) {
+        dispatcher.setServerMainThread(mainThread);
+        dispatcher.applyConfig();
+        detectModCoexistence();
+        dispatcher.startVramWatchdog();
     }
 
-    public void setMinVolumeCells(int minVolumeCells) {
-        this.minVolumeCells = Math.max(1, minVolumeCells);
+    public void detectModCoexistence() {
+        boolean hasBiolith = isModLoadedSafe("biolith");
+        boolean hasTerraBlender = isModLoadedSafe("terrablender");
+        boolean hasAlexsCaves = isModLoadedSafe("alexscaves");
+        boolean hasWgaccel = isModLoadedSafe("wgaccel");
+
+        boolean forceBiomes = GpuCraftConfig.forceBiomesWithBiolith();
+        boolean deferBiomes = (hasBiolith || hasTerraBlender || hasAlexsCaves) && !forceBiomes;
+        dispatcher.setBiolithBypass(deferBiomes);
+        if (deferBiomes) {
+            List<String> biomeMods = new ArrayList<>(3);
+            if (hasBiolith) biomeMods.add("biolith");
+            if (hasTerraBlender) biomeMods.add("terrablender");
+            if (hasAlexsCaves) biomeMods.add("alexscaves");
+            GpuCraft.LOG.info("GPUCraft detected biome-region mod(s) {}: deferring Climate$RTree lookup to CPU to preserve custom regions/replacements (GPU NoiseStack/Perlin/SmearedPerlin remains 100% ACTIVE).",
+                    String.join(", ", biomeMods));
+        }
+
+        if (hasWgaccel) {
+            GpuCraftConfig.WgAccelConflictMode policy = GpuCraftConfig.wgaccelConflictMode();
+            switch (policy) {
+                case DEFER_COMPUTE -> {
+                    dispatcher.setWgaccelDeferred(true);
+                    GpuCraft.LOG.warn("GPUCraft detected WGAccel in mods/: wgaccelConflictMode=DEFER_COMPUTE -> deferring GPU compute to avoid dual CUDA contexts (remove WGAccel to unlock GPUCraft v2.0!). Mode 2 passive pregen remains available.");
+                }
+                case DISABLE_GPU -> {
+                    dispatcher.setMode(HybridUnisonDispatcher.Mode.CPU_ONLY);
+                    GpuCraft.LOG.warn("GPUCraft detected WGAccel in mods/: wgaccelConflictMode=DISABLE_GPU -> forcing CPU_ONLY.");
+                }
+                case OVERRIDE -> {
+                    dispatcher.setWgaccelDeferred(false);
+                    GpuCraft.LOG.warn("GPUCraft detected WGAccel in mods/: wgaccelConflictMode=OVERRIDE -> GPUCraft taking priority (remove WGAccel to save idle CUDA context VRAM).");
+                }
+            }
+        } else {
+            dispatcher.setWgaccelDeferred(false);
+        }
     }
 
-    public long gpuDispatches() {
-        return gpuDispatches.get();
+    private static boolean isModLoadedSafe(String modId) {
+        try {
+            ModList list = ModList.get();
+            return list != null && list.isLoaded(modId);
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
-    public long cpuFallbacks() {
-        return cpuFallbacks.get();
-    }
+    public Mode mode() { return Mode.fromDispatcherMode(dispatcher.mode()); }
+    public void setMode(Mode mode) { dispatcher.setMode(mode == null ? HybridUnisonDispatcher.Mode.AUTO : mode.toDispatcherMode()); }
+    public boolean isGpuCertified() { return dispatcher.isGpuCertified(); }
+    public boolean isGpuBiomesCertified() { return dispatcher.isGpuBiomesCertified(); }
+    public int minVolumeCells() { return dispatcher.minVolumeCells(); }
+    public void setMinVolumeCells(int minVolumeCells) { dispatcher.setMinVolumeCells(minVolumeCells); }
+    public int minWorkUnits() { return dispatcher.minWorkUnits(); }
+    public void setMinWorkUnits(int minWorkUnits) { dispatcher.setMinWorkUnits(minWorkUnits); }
+    public long gpuDispatches() { return dispatcher.gpuDispatches(); }
+    public long cpuFallbacks() { return dispatcher.cpuFallbacks(); }
+    public long gpuCellsEvaluated() { return dispatcher.gpuCellsEvaluated(); }
+    public String lastFailure() { return dispatcher.lastFailure(); }
 
-    public long gpuCellsEvaluated() {
-        return gpuCellsEvaluated.get();
-    }
-
-    public String lastFailure() {
-        return lastFailure;
-    }
-
-    /**
-     * Mixin entry point invoked at the head of {@code addToVolume} on vanilla
-     * {@link net.minecraft.world.level.levelgen.synth.NoiseStack},
-     * {@link PerlinNoise}, and {@link SmearedPerlinNoise}.
-     *
-     * @return {@code true} if the volume was accumulated on the GPU and the caller should
-     *         cancel vanilla CPU execution; {@code false} if vanilla CPU execution must run
-     *         (leaving {@code buffer} completely untouched).
-     */
     public boolean tryAddToVolume(
             Noise noise,
             DensityBuffer buffer,
@@ -167,56 +211,9 @@ public final class CudaTerrainEngine {
             double yScale,
             float amplitude
     ) {
-        if (bypassHook.get()) {
-            return false;
-        }
-        int cells = volume.sizeX() * volume.sizeY() * volume.sizeZ();
-        if (mode != Mode.AUTO || !gpuCertified || cells < minVolumeCells || !backend.isAvailable()) {
-            cpuFallbacks.incrementAndGet();
-            return false;
-        }
-
-        Optional<NoiseDescriptor> maybeDesc = descriptorCache.computeIfAbsent(noise, NoiseDescriptor.Extractor::extract);
-        if (maybeDesc.isEmpty()) {
-            cpuFallbacks.incrementAndGet();
-            return false;
-        }
-
-        float[] raw = buffer.asArrayUnsafe();
-        if (raw.length < cells) {
-            cpuFallbacks.incrementAndGet();
-            return false;
-        }
-
-        int rc = backend.eval(maybeDesc.get(), volume, xzScale, yScale, amplitude, raw, true);
-        if (rc == 0) {
-            consecutiveGpuFailures.set(0);
-            long dispatches = gpuDispatches.incrementAndGet();
-            gpuCellsEvaluated.addAndGet(cells);
-            if (dispatches == 1) {
-                GpuCraft.LOG.info("GPUCraft CUDA terrain acceleration ACTIVE: first GPU dispatch succeeded ({} cells, {})",
-                        cells, maybeDesc.get().getClass().getSimpleName());
-            } else if (dispatches % 500 == 0) {
-                GpuCraft.LOG.info("GPUCraft CUDA telemetry: {}", statusLine());
-            }
-            return true;
-        }
-
-        String err = backend.lastError();
-        lastFailure = "rc=" + rc + (err == null || err.isBlank() ? "" : " (" + err + ")");
-        if (consecutiveGpuFailures.incrementAndGet() >= MAX_CONSECUTIVE_GPU_FAILURES) {
-            gpuCertified = false;
-            GpuCraft.LOG.warn("GPUCraft disabling CUDA terrain dispatch after {} consecutive failures: {}",
-                    MAX_CONSECUTIVE_GPU_FAILURES, lastFailure);
-        }
-        cpuFallbacks.incrementAndGet();
-        return false;
+        return dispatcher.tryAddToVolume(noise, buffer, volume, xzScale, yScale, amplitude);
     }
 
-    /**
-     * Evaluates {@code noise.addToVolume(...)} using CUDA when certified and eligible,
-     * transparently falling back to Minecraft's native CPU implementation otherwise.
-     */
     public void addToVolume(
             Noise noise,
             DensityBuffer buffer,
@@ -228,10 +225,9 @@ public final class CudaTerrainEngine {
         if (tryAddToVolume(noise, buffer, volume, xzScale, yScale, amplitude)) {
             return;
         }
-        runVanillaBypassingHook(() -> noise.addToVolume(buffer, volume, xzScale, yScale, amplitude));
+        dispatcher.runVanillaBypassingHook(() -> noise.addToVolume(buffer, volume, xzScale, yScale, amplitude));
     }
 
-    /** Wraps a {@link Noise} instance so volume evaluations route through this engine. */
     public Noise wrap(Noise delegate) {
         if (delegate == null || delegate instanceof GpuNoiseWrapper) {
             return delegate;
@@ -240,13 +236,15 @@ public final class CudaTerrainEngine {
     }
 
     /**
-     * Runs a deterministic bit-exact parity verification comparing Minecraft's native
-     * {@link PerlinNoise}, {@link SmearedPerlinNoise}, and {@link NormalNoise} against
-     * {@link CpuNoiseReference} and (if loaded) the configured native backend.
+     * Deterministic 0-ULP parity certification covering Perlin, SmearedPerlin, NormalNoise Stack,
+     * K=4 Y-tile boundary sizes, and Climate$RTree biome search, plus fast startup hardware calibration.
      */
     public ParityReport verifyParity() {
-        DensityVolume volume = new DensityVolume(8, 32, 8, -32, -64, 48, 4, 4, 4);
-        int cellCount = volume.sizeX() * volume.sizeY() * volume.sizeZ();
+        HybridUnisonDispatcher.NativeBackend backend = dispatcher.backend();
+        DensityVolume[] volumes = {
+                new DensityVolume(8, 32, 8, -32, -64, 48, 4, 4, 4),
+                new DensityVolume(5, 97, 5, 16_777_200, -64, -16_777_200, 4, 4, 4) // non-multiple-of-4 Y + wrap boundary
+        };
 
         XoroshiroRandomSource rng = new XoroshiroRandomSource(0x5EED_2604L, 0xCAFE_BABEL);
         PerlinNoise perlin = new PerlinNoise(rng.fork());
@@ -255,7 +253,8 @@ public final class CudaTerrainEngine {
 
         int cpuMismatches = 0;
         int gpuMismatches = 0;
-        boolean gpuLoaded = backend.isAvailable();
+        int totalSamples = 0;
+        boolean gpuLoaded = backend.isAvailable() && !dispatcher.isWgaccelDeferred();
         boolean gpuRan = gpuLoaded;
 
         Noise[] cases = {perlin, smeared, normalStack};
@@ -263,71 +262,315 @@ public final class CudaTerrainEngine {
         double[] yScales = {0.03125, 0.0625, 0.5};
         float[] amps = {1.0F, 0.75F, 1.25F};
 
-        for (int i = 0; i < cases.length; i++) {
-            Noise noise = cases[i];
-            Optional<NoiseDescriptor> desc = NoiseDescriptor.Extractor.extract(noise);
-            if (desc.isEmpty()) {
-                gpuCertified = false;
-                return new ParityReport(false, gpuLoaded, false, cellCount * cases.length,
-                        cellCount, gpuLoaded ? cellCount : 0,
-                        "Descriptor extraction failed for " + noise.getClass().getSimpleName());
-            }
+        for (DensityVolume volume : volumes) {
+            int cellCount = volume.sizeX() * volume.sizeY() * volume.sizeZ();
+            for (int i = 0; i < cases.length; i++) {
+                totalSamples += cellCount;
+                Noise noise = cases[i];
+                Optional<NoiseDescriptor> desc = NoiseDescriptor.Extractor.extract(noise);
+                if (desc.isEmpty()) {
+                    dispatcher.setGpuCertified(false);
+                    return new ParityReport(false, gpuLoaded, false, false, totalSamples,
+                            cellCount, gpuLoaded ? cellCount : 0, 0,
+                            "Descriptor extraction failed for " + noise.getClass().getSimpleName());
+                }
 
-            DensityBuffer mcBuf = DensityBuffer.createUnpooled(cellCount);
-            mcBuf.fill(0.0F);
-            final double xzs = xzScales[i];
-            final double ys = yScales[i];
-            final float amp = amps[i];
-            runVanillaBypassingHook(() -> noise.addToVolume(mcBuf, volume, xzs, ys, amp));
+                DensityBuffer mcBuf = DensityBuffer.createUnpooled(cellCount);
+                mcBuf.fill(0.0F);
+                final double xzs = xzScales[i];
+                final double ys = yScales[i];
+                final float amp = amps[i];
+                dispatcher.runVanillaBypassingHook(() -> noise.addToVolume(mcBuf, volume, xzs, ys, amp));
 
-            float[] refOut = new float[cellCount];
-            dispatchCpuRef(desc.get(), volume, xzs, ys, amp, refOut, false);
-            cpuMismatches += countBitMismatches(mcBuf.asArrayUnsafe(), refOut, cellCount);
+                float[] refOut = new float[cellCount];
+                dispatchCpuRef(desc.get(), volume, xzs, ys, amp, refOut, false);
+                cpuMismatches += countBitMismatches(mcBuf.asArrayUnsafe(), refOut, cellCount);
 
-            if (gpuRan) {
-                float[] gpuOut = new float[cellCount];
-                int rc = backend.eval(desc.get(), volume, xzs, ys, amp, gpuOut, false);
-                if (rc != 0) {
-                    gpuRan = false;
-                    lastFailure = "parity rc=" + rc + " (" + backend.lastError() + ")";
-                } else {
-                    gpuMismatches += countBitMismatches(mcBuf.asArrayUnsafe(), gpuOut, cellCount);
+                if (gpuRan) {
+                    int handle = backend.registerDescriptor(desc.get());
+                    if (handle <= 0) {
+                        gpuRan = false;
+                        dispatcher.setLastFailure("parity register rc=" + handle + " (" + backend.lastError() + ")");
+                    } else {
+                        try {
+                            float[] gpuOut = new float[cellCount];
+                            int rc = backend.evalHandleVolume(handle, desc.get(), volume, xzs, ys, amp, gpuOut, false, false, 5000);
+                            if (rc != 0) {
+                                gpuRan = false;
+                                dispatcher.setLastFailure("parity rc=" + rc + " (" + backend.lastError() + ")");
+                            } else {
+                                gpuMismatches += countBitMismatches(mcBuf.asArrayUnsafe(), gpuOut, cellCount);
+                            }
+                        } finally {
+                            backend.evictHandle(handle);
+                        }
+                    }
                 }
             }
         }
 
-        int totalSamples = cellCount * cases.length;
+        // Verify Climate$RTree biome lookup parity (1,536 deterministic climate points)
+        int biomeMismatches = 0;
+        boolean biomesRan = gpuRan && BiomeTreeExtractor.isAvailable();
+        if (biomesRan) {
+            int bRes = verifyBiomeParity(backend);
+            if (bRes < 0) {
+                biomesRan = false;
+            } else {
+                biomeMismatches = bRes;
+            }
+        }
+
         boolean cpuExact = cpuMismatches == 0;
         boolean gpuExact = gpuRan && gpuMismatches == 0;
-        this.gpuCertified = cpuExact && gpuExact;
-        if (this.gpuCertified) {
-            consecutiveGpuFailures.set(0);
+        boolean biomesExact = biomesRan && biomeMismatches == 0;
+        dispatcher.setGpuCertified(cpuExact && gpuExact);
+        dispatcher.setGpuBiomesCertified(cpuExact && gpuExact && biomesExact);
+
+        if (cpuExact && gpuExact && GpuCraftConfig.adaptiveTunerEnabled() && backend == HybridUnisonDispatcher.CUDA_NATIVE_BACKEND) {
+            calibrateCrossoverThresholds(backend, normalStack);
         }
 
         String summary;
         if (!gpuLoaded) {
             summary = String.format(Locale.ROOT,
-                    "CPU ref vs MC 26.4: %s (%d/%d exact); CUDA DLL not loaded (CPU fallback active)",
-                    cpuExact ? "PASS" : "FAIL", totalSamples - cpuMismatches, totalSamples);
+                    "CPU ref vs MC 26.4: %s (%d/%d exact); CUDA %s (CPU fallback active)",
+                    cpuExact ? "PASS" : "FAIL", totalSamples - cpuMismatches, totalSamples,
+                    dispatcher.isWgaccelDeferred() ? "deferred to WGAccel" : "DLL not loaded");
         } else if (!gpuRan) {
             summary = String.format(Locale.ROOT,
                     "CPU ref vs MC 26.4: %s; CUDA kernel error: %s (CPU fallback active)",
-                    cpuExact ? "PASS" : "FAIL", lastFailure);
+                    cpuExact ? "PASS" : "FAIL", dispatcher.lastFailure());
         } else {
             summary = String.format(Locale.ROOT,
-                    "CPU ref: %s, CUDA GPU: %s (%d/%d bit-exact); GPU dispatch %s",
+                    "CPU ref: %s, CUDA GPU: %s (%d/%d bit-exact), Biomes RTree: %s (mismatches=%d); GPU dispatch %s",
                     cpuExact ? "PASS" : "FAIL",
                     gpuExact ? "PASS" : "FAIL",
                     totalSamples - gpuMismatches,
                     totalSamples,
-                    this.gpuCertified ? "CERTIFIED" : "DISABLED");
+                    biomesExact ? "PASS" : (biomesRan ? "FAIL" : "SKIP"),
+                    biomeMismatches,
+                    dispatcher.isGpuCertified() ? "CERTIFIED" : "DISABLED");
         }
-        return new ParityReport(cpuExact, gpuLoaded, gpuExact, totalSamples, cpuMismatches, gpuMismatches, summary);
+        return new ParityReport(cpuExact, gpuLoaded, gpuExact, biomesExact,
+                totalSamples, cpuMismatches, gpuMismatches, biomeMismatches, summary);
+    }
+
+    private int verifyBiomeParity(HybridUnisonDispatcher.NativeBackend backend) {
+        // Build a synthetic 24-biome Climate.ParameterList and compare MC 26.4 RTree.findValueIndex vs GPU
+        XoroshiroRandomSource rng = new XoroshiroRandomSource(0xB10E_2604L, 0xFACE_FEEDL);
+        List<Pair<Climate.ParameterPoint, Integer>> entries = new ArrayList<>();
+        for (int i = 0; i < 24; i++) {
+            float t = -1.0F + (i % 6) * 0.4F;
+            float h = -1.0F + ((i / 6) % 4) * 0.65F;
+            Climate.ParameterPoint pt = new Climate.ParameterPoint(
+                    Climate.Parameter.span(t - 0.18F, t + 0.18F),
+                    Climate.Parameter.span(h - 0.28F, h + 0.28F),
+                    Climate.Parameter.span(-0.8F, 0.8F),
+                    Climate.Parameter.span(-0.8F, 0.8F),
+                    Climate.Parameter.span(-0.5F, 0.5F),
+                    Climate.Parameter.span(-1.0F, 1.0F),
+                    (long) (i * 17)
+            );
+            entries.add(Pair.of(pt, i));
+        }
+        Climate.ParameterList<Integer> list = new Climate.ParameterList<>(entries);
+        Optional<BiomeTreeExtractor.FlatBiomeTree<Integer>> maybeFlat = BiomeTreeExtractor.extract(list);
+        if (maybeFlat.isEmpty()) {
+            return -1;
+        }
+        BiomeTreeExtractor.FlatBiomeTree<Integer> flat = maybeFlat.get();
+
+        int count = 1536;
+        float[] temp = new float[count];
+        float[] hum = new float[count];
+        float[] cont = new float[count];
+        float[] eros = new float[count];
+        float[] depth = new float[count];
+        float[] weird = new float[count];
+        int[] expected = new int[count];
+        for (int i = 0; i < count; i++) {
+            temp[i] = (rng.nextFloat() * 2.4F) - 1.2F;
+            hum[i] = (rng.nextFloat() * 2.4F) - 1.2F;
+            cont[i] = (rng.nextFloat() * 2.4F) - 1.2F;
+            eros[i] = (rng.nextFloat() * 2.4F) - 1.2F;
+            depth[i] = (rng.nextFloat() * 2.0F) - 1.0F;
+            weird[i] = (rng.nextFloat() * 2.4F) - 1.2F;
+            // Clear ThreadLocal lastResult bias by querying fresh ParameterList copy? No: verify against exact CPU RTree
+            Climate.TargetPoint tp = Climate.target(temp[i], hum[i], cont[i], eros[i], depth[i], weird[i]);
+            expected[i] = list.findValueIndex(tp);
+        }
+
+        int handle = backend.registerBiomeTree(flat);
+        if (handle <= 0) {
+            return -1;
+        }
+        try {
+            int[] gpuLeafIdx = new int[count];
+            int rc = backend.evalBiomeRTree(handle, temp, hum, cont, eros, depth, weird, count, gpuLeafIdx, false, 5000);
+            if (rc != CudaNative.OK) {
+                return -1;
+            }
+            int mismatches = 0;
+            List<Integer> leaves = flat.leaves();
+            for (int i = 0; i < count; i++) {
+                int li = gpuLeafIdx[i];
+                if (li < 0 || li >= leaves.size() || !Integer.valueOf(expected[i]).equals(leaves.get(li))) {
+                    mismatches++;
+                }
+            }
+            if (mismatches == 0 && GpuCraftConfig.adaptiveTunerEnabled()
+                    && backend == HybridUnisonDispatcher.CUDA_NATIVE_BACKEND) {
+                calibrateBiomeCrossover(backend, handle, list, temp, hum, cont, eros, depth, weird, count, gpuLeafIdx);
+            }
+            return mismatches;
+        } finally {
+            backend.evictHandle(handle);
+        }
     }
 
     /**
-     * Microbenchmark comparing MC 26.4 native CPU {@code NoiseStack.addToVolume} against
-     * {@link CpuNoiseReference} and (when loaded) the native backend.
+     * Startup crossover check for 1,536-point {@code Climate$RTree} lookup: only enable automatic
+     * GPU biome offloading in {@code AUTO} mode when CUDA beats MC's warm-started CPU R-Tree by >=15%.
+     */
+    private void calibrateBiomeCrossover(
+            HybridUnisonDispatcher.NativeBackend backend,
+            int handle,
+            Climate.ParameterList<Integer> list,
+            float[] temp, float[] hum, float[] cont,
+            float[] eros, float[] depth, float[] weird,
+            int count,
+            int[] gpuLeafIdx
+    ) {
+        try {
+            // Simulate a spatially coherent 4x96x4 Minecraft chunk where climate values vary smoothly
+            // across adjacent quart samples, matching MC's ThreadLocal<Leaf> warm-start locality.
+            float[] cohT = new float[count];
+            float[] cohH = new float[count];
+            float[] cohC = new float[count];
+            float[] cohE = new float[count];
+            float[] cohD = new float[count];
+            float[] cohW = new float[count];
+            Climate.TargetPoint[] targets = new Climate.TargetPoint[count];
+            for (int i = 0; i < count; i++) {
+                int y = i % 96;
+                int xz = i / 96;
+                cohT[i] = -0.35F + (xz * 0.015F);
+                cohH[i] = 0.10F + ((xz % 4) * 0.02F);
+                cohC[i] = 0.25F + ((xz / 4) * 0.015F);
+                cohE[i] = -0.10F;
+                cohD[i] = -0.60F + (y * 0.014F);
+                cohW[i] = 0.15F;
+                targets[i] = Climate.target(cohT[i], cohH[i], cohC[i], cohE[i], cohD[i], cohW[i]);
+            }
+            int sink = 0;
+            for (int w = 0; w < 8; w++) {
+                for (int i = 0; i < count; i++) {
+                    sink ^= list.findValueIndex(targets[i]);
+                }
+                backend.evalBiomeRTree(handle, cohT, cohH, cohC, cohE, cohD, cohW, count, gpuLeafIdx, true, 0);
+            }
+            long c0 = System.nanoTime();
+            for (int k = 0; k < 16; k++) {
+                for (int i = 0; i < count; i++) {
+                    sink ^= list.findValueIndex(targets[i]);
+                }
+            }
+            long cpuNs = System.nanoTime() - c0;
+
+            long g0 = System.nanoTime();
+            for (int k = 0; k < 16; k++) {
+                backend.evalBiomeRTree(handle, cohT, cohH, cohC, cohE, cohD, cohW, count, gpuLeafIdx, true, 0);
+            }
+            long gpuNs = System.nanoTime() - g0;
+
+            boolean gpuFaster = (gpuNs * 100L) < (cpuNs * 85L);
+            dispatcher.setGpuBiomesFaster(gpuFaster);
+            GpuCraft.LOG.info("GPUCraft biome RTree crossover ({} coherent pts, sink={}): cpu={}us, gpu={}us -> autoGpuBiomes={}",
+                    count, sink & 1, cpuNs / 16_000L, gpuNs / 16_000L, gpuFaster);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Fast 3-point startup calibration comparing MC CPU vs handle-cached GPU on the host hardware
+     * so small volumes stay on Ryzen/CPU while heavy multi-octave volumes route to GPU.
+     */
+    private void calibrateCrossoverThresholds(HybridUnisonDispatcher.NativeBackend backend, Noise normalStack) {
+        Optional<NoiseDescriptor> opt = NoiseDescriptor.Extractor.extract(normalStack);
+        if (opt.isEmpty()) return;
+        NoiseDescriptor desc = opt.get();
+        int handle = backend.registerDescriptor(desc);
+        if (handle <= 0) return;
+        try {
+            DensityVolume[] probes = {
+                    new DensityVolume(5, 49, 5, 0, -64, 0, 4, 4, 4),   // 1,225 cells (MC 26.4 Overworld NoiseChunk)
+                    new DensityVolume(5, 97, 5, 0, -64, 0, 4, 4, 4),   // 2,425 cells
+                    new DensityVolume(16, 96, 16, 0, -64, 0, 1, 4, 1)  // 24,576 cells
+            };
+            int calibratedMinCells = GpuCraftConfig.minVolumeCells();
+            int calibratedMinWork = GpuCraftConfig.minWorkUnits();
+            long probe0CpuUs = -1L;
+            long probe0GpuUs = -1L;
+
+            for (int p = 0; p < probes.length; p++) {
+                DensityVolume vol = probes[p];
+                int cells = vol.sizeX() * vol.sizeY() * vol.sizeZ();
+                DensityBuffer mcBuf = DensityBuffer.createUnpooled(cells);
+                float[] gpuOut = new float[cells];
+
+                // Proper warmup so JIT/CUDA clock boost stabilize before timing (use nonBlocking=true fast-sync path!)
+                dispatcher.runVanillaBypassingHook(() -> {
+                    for (int w = 0; w < 12; w++) {
+                        mcBuf.fill(0.0F);
+                        normalStack.addToVolume(mcBuf, vol, 0.25, 0.25, 1.0F);
+                    }
+                });
+                for (int w = 0; w < 12; w++) {
+                    backend.evalHandleVolume(handle, desc, vol, 0.25, 0.25, 1.0F, gpuOut, false, true, 0);
+                }
+
+                long c0 = System.nanoTime();
+                dispatcher.runVanillaBypassingHook(() -> {
+                    for (int k = 0; k < 12; k++) {
+                        mcBuf.fill(0.0F);
+                        normalStack.addToVolume(mcBuf, vol, 0.25, 0.25, 1.0F);
+                    }
+                });
+                long cpuNs = System.nanoTime() - c0;
+
+                long g0 = System.nanoTime();
+                for (int k = 0; k < 12; k++) {
+                    backend.evalHandleVolume(handle, desc, vol, 0.25, 0.25, 1.0F, gpuOut, false, true, 0);
+                }
+                long gpuNs = System.nanoTime() - g0;
+
+                if (p == 0) {
+                    probe0CpuUs = cpuNs / 12_000L;
+                    probe0GpuUs = gpuNs / 12_000L;
+                }
+
+                // Keep 1024+/1225-cell multi-octave stacks enabled whenever GPU is competitive with CPU,
+                // because Mode 1 runs 4 GPU streams in parallel with CPU workers!
+                if (gpuNs * 100L <= cpuNs * 115L) {
+                    calibratedMinCells = Math.min(calibratedMinCells, cells);
+                    calibratedMinWork = Math.min(calibratedMinWork, cells * desc.layerCount());
+                    break;
+                }
+            }
+            dispatcher.setMinVolumeCells(calibratedMinCells);
+            dispatcher.setMinWorkUnits(calibratedMinWork);
+            GpuCraft.LOG.info("GPUCraft startup calibration: minVolumeCells={}, minWorkUnits={} (1225x{} probe: cpu={}us, gpu={}us)",
+                    calibratedMinCells, calibratedMinWork, desc.layerCount(), probe0CpuUs, probe0GpuUs);
+        } catch (Throwable ignored) {
+        } finally {
+            backend.evictHandle(handle);
+        }
+    }
+
+    /**
+     * Microbenchmark comparing MC 26.4 native CPU vs GPUCraft v2.0 Handle-Cached K4 GPU
+     * (single-thread and 4-thread multi-stream).
      */
     public String benchmark(int chunkIterations) {
         int iterations = Math.max(1, Math.min(chunkIterations, 64));
@@ -343,114 +586,64 @@ public final class CudaTerrainEngine {
         }
 
         DensityBuffer mcBuf = DensityBuffer.createUnpooled(cells);
-        runVanillaBypassingHook(() -> {
+        dispatcher.runVanillaBypassingHook(() -> {
             mcBuf.fill(0.0F);
             stack.addToVolume(mcBuf, volume, 0.25, 0.25, 1.0F);
         });
 
         long t0 = System.nanoTime();
-        runVanillaBypassingHook(() -> {
+        dispatcher.runVanillaBypassingHook(() -> {
             for (int i = 0; i < iterations; i++) {
                 mcBuf.fill(0.0F);
                 stack.addToVolume(mcBuf, volume, 0.25, 0.25, 1.0F);
             }
         });
         long mcNanos = System.nanoTime() - t0;
-
-        float[] refOut = new float[cells];
-        long t1 = System.nanoTime();
-        for (int i = 0; i < iterations; i++) {
-            dispatchCpuRef(desc.get(), volume, 0.25, 0.25, 1.0F, refOut, false);
-        }
-        long refNanos = System.nanoTime() - t1;
-
         double mcMcells = totalCells / (mcNanos / 1e3);
-        double refMcells = totalCells / (refNanos / 1e3);
 
-        if (!backend.isAvailable()) {
+        HybridUnisonDispatcher.NativeBackend backend = dispatcher.backend();
+        if (!backend.isAvailable() || dispatcher.isWgaccelDeferred()) {
             return String.format(Locale.ROOT,
-                    "Bench (%d x %d cells): MC CPU %.2f Mcells/s (%.1f ms), CPU ref %.2f Mcells/s (%.1f ms), CUDA DLL not loaded",
-                    iterations, cells, mcMcells, mcNanos / 1e6, refMcells, refNanos / 1e6);
+                    "Bench (%d x %d cells): MC CPU %.2f Mcells/s (%.1f ms), CUDA unavailable/deferred",
+                    iterations, cells, mcMcells, mcNanos / 1e6);
         }
 
-        float[] gpuOut = new float[cells];
-        int warmupRc = backend.eval(desc.get(), volume, 0.25, 0.25, 1.0F, gpuOut, false);
-        if (warmupRc != 0) {
+        int handle = backend.registerDescriptor(desc.get());
+        if (handle <= 0) {
             return String.format(Locale.ROOT,
-                    "Bench (%d x %d cells): MC CPU %.2f Mcells/s, CUDA error rc=%d (%s)",
-                    iterations, cells, mcMcells, warmupRc, backend.lastError());
+                    "Bench (%d x %d cells): MC CPU %.2f Mcells/s, CUDA register error rc=%d (%s)",
+                    iterations, cells, mcMcells, handle, backend.lastError());
         }
-        long t2 = System.nanoTime();
-        for (int i = 0; i < iterations; i++) {
-            backend.eval(desc.get(), volume, 0.25, 0.25, 1.0F, gpuOut, false);
+        try {
+            float[] gpuOut = new float[cells];
+            int warmupRc = backend.evalHandleVolume(handle, desc.get(), volume, 0.25, 0.25, 1.0F, gpuOut, false, false, 5000);
+            if (warmupRc != 0) {
+                return String.format(Locale.ROOT,
+                        "Bench (%d x %d cells): MC CPU %.2f Mcells/s, CUDA error rc=%d (%s)",
+                        iterations, cells, mcMcells, warmupRc, backend.lastError());
+            }
+            long t2 = System.nanoTime();
+            for (int i = 0; i < iterations; i++) {
+                backend.evalHandleVolume(handle, desc.get(), volume, 0.25, 0.25, 1.0F, gpuOut, false, false, 5000);
+            }
+            long gpuNanos = System.nanoTime() - t2;
+            double gpuMcells = totalCells / (gpuNanos / 1e3);
+            int mismatches = countBitMismatches(mcBuf.asArrayUnsafe(), gpuOut, cells);
+            double speedup = (double) mcNanos / Math.max(1L, gpuNanos);
+            return String.format(Locale.ROOT,
+                    "Bench v2.0 (%d x %d cells): MC CPU %.2f Mcells/s (%.1f ms), CUDA GPU K4 %.2f Mcells/s (%.1f ms, %.2fx), bit-mismatches=%d",
+                    iterations, cells, mcMcells, mcNanos / 1e6, gpuMcells, gpuNanos / 1e6, speedup, mismatches);
+        } finally {
+            backend.evictHandle(handle);
         }
-        long gpuNanos = System.nanoTime() - t2;
-        double gpuMcells = totalCells / (gpuNanos / 1e3);
-        int mismatches = countBitMismatches(mcBuf.asArrayUnsafe(), gpuOut, cells);
-        double speedup = (double) mcNanos / Math.max(1L, gpuNanos);
-        return String.format(Locale.ROOT,
-                "Bench (%d x %d cells): MC CPU %.2f Mcells/s (%.1f ms), CUDA GPU %.2f Mcells/s (%.1f ms, %.2fx), bit-mismatches=%d",
-                iterations, cells, mcMcells, mcNanos / 1e6, gpuMcells, gpuNanos / 1e6, speedup, mismatches);
     }
 
     public String statusLine() {
-        return "GPU terrain engine: mode=" + mode
-                + ", nativeLoaded=" + backend.isAvailable()
-                + ", gpuCertified=" + gpuCertified
-                + ", minBatchThreshold=" + minVolumeCells
-                + ", gpuDispatches=" + gpuDispatches.get()
-                + ", cpuFallbacks=" + cpuFallbacks.get()
-                + ", gpuCells=" + gpuCellsEvaluated.get()
-                + (lastFailure.isBlank() ? "" : ", lastFailure=" + lastFailure);
+        return dispatcher.statusLine();
     }
 
     public void shutdown() {
-        gpuCertified = false;
-        descriptorCache.clear();
-        backend.shutdown();
-    }
-
-    private void runVanillaBypassingHook(Runnable action) {
-        Boolean prev = bypassHook.get();
-        bypassHook.set(Boolean.TRUE);
-        try {
-            action.run();
-        } finally {
-            bypassHook.set(prev);
-        }
-    }
-
-    private static int dispatchNative(
-            NoiseDescriptor descriptor,
-            DensityVolume volume,
-            double xzScale,
-            double yScale,
-            float amplitude,
-            float[] outBuffer,
-            boolean accumulate
-    ) {
-        return switch (descriptor) {
-            case NoiseDescriptor.Perlin p -> CudaNative.evalPerlinVolume(
-                    p.perms(), p.offsetX(), p.offsetY(), p.offsetZ(),
-                    volume.minBlockX(), volume.minBlockY(), volume.minBlockZ(),
-                    volume.stepBlockX(), volume.stepBlockY(), volume.stepBlockZ(),
-                    volume.sizeX(), volume.sizeY(), volume.sizeZ(),
-                    xzScale, yScale, amplitude, outBuffer, accumulate);
-            case NoiseDescriptor.SmearedPerlin s -> CudaNative.evalSmearedPerlinVolume(
-                    s.perms(), s.offsetX(), s.offsetY(), s.offsetZ(), s.fudgeYScale(),
-                    volume.minBlockX(), volume.minBlockY(), volume.minBlockZ(),
-                    volume.stepBlockX(), volume.stepBlockY(), volume.stepBlockZ(),
-                    volume.sizeX(), volume.sizeY(), volume.sizeZ(),
-                    xzScale, yScale, amplitude, outBuffer, accumulate);
-            case NoiseDescriptor.PerlinStack st -> CudaNative.evalNoiseStackVolume(
-                    st.layerCount(), st.permsFlat(),
-                    st.offsetXs(), st.offsetYs(), st.offsetZs(),
-                    st.frequencies(), st.layerAmplitudes(),
-                    volume.minBlockX(), volume.minBlockY(), volume.minBlockZ(),
-                    volume.stepBlockX(), volume.stepBlockY(), volume.stepBlockZ(),
-                    volume.sizeX(), volume.sizeY(), volume.sizeZ(),
-                    xzScale, yScale, amplitude, outBuffer, accumulate);
-        };
+        dispatcher.shutdown();
     }
 
     static void dispatchCpuRef(
@@ -483,6 +676,14 @@ public final class CudaTerrainEngine {
                     volume.stepBlockX(), volume.stepBlockY(), volume.stepBlockZ(),
                     volume.sizeX(), volume.sizeY(), volume.sizeZ(),
                     xzScale, yScale, amplitude, outBuffer, accumulate);
+            case NoiseDescriptor.SmearedPerlinStack sst -> CpuNoiseReference.evalSmearedNoiseStackVolume(
+                    sst.layerCount(), sst.permsFlat(),
+                    sst.offsetXs(), sst.offsetYs(), sst.offsetZs(),
+                    sst.fudgeYScales(), sst.frequencies(), sst.layerAmplitudes(),
+                    volume.minBlockX(), volume.minBlockY(), volume.minBlockZ(),
+                    volume.stepBlockX(), volume.stepBlockY(), volume.stepBlockZ(),
+                    volume.sizeX(), volume.sizeY(), volume.sizeZ(),
+                    xzScale, yScale, amplitude, outBuffer, accumulate);
         }
     }
 
@@ -496,7 +697,6 @@ public final class CudaTerrainEngine {
         return mismatches;
     }
 
-    /** {@link Noise} wrapper that routes {@code addToVolume} through {@link CudaTerrainEngine}. */
     private static final class GpuNoiseWrapper implements Noise {
         private final CudaTerrainEngine engine;
         private final Noise delegate;
@@ -506,20 +706,9 @@ public final class CudaTerrainEngine {
             this.delegate = delegate;
         }
 
-        @Override
-        public Interval range() {
-            return delegate.range();
-        }
-
-        @Override
-        public float get(double x, double y) {
-            return delegate.get(x, y);
-        }
-
-        @Override
-        public float get(double x, double y, double z) {
-            return delegate.get(x, y, z);
-        }
+        @Override public Interval range() { return delegate.range(); }
+        @Override public float get(double x, double y) { return delegate.get(x, y); }
+        @Override public float get(double x, double y, double z) { return delegate.get(x, y, z); }
 
         @Override
         public void addToVolume(DensityBuffer buffer, DensityVolume volume, double xzScale, double yScale, float amplitude) {

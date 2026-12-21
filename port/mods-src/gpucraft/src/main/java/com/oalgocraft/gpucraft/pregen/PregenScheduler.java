@@ -1,9 +1,13 @@
 package com.oalgocraft.gpucraft.pregen;
 
 import com.oalgocraft.gpucraft.GpuCraft;
+import com.oalgocraft.gpucraft.passive.ChunkCoordLockTable;
+import com.oalgocraft.gpucraft.passive.PassiveChunkContext;
+import com.oalgocraft.gpucraft.passive.RegionBitmapIndex;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkResult;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 
@@ -17,11 +21,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Bounded multi-dimension dispatcher into Minecraft's native asynchronous chunk pipeline.
+ * Bounded multi-dimension manual pre-generation dispatcher into Minecraft's native asynchronous chunk pipeline.
  *
- * <p>World access and chunk requests happen on the server thread; completion callbacks
- * only update lock-free counters. Supports weighted priority round-robin, MSPT-adaptive
- * throttling, pause/resume, error circuit-breaking, and clean shutdown.
+ * <p>Upgraded in v2.0 to share {@link ChunkCoordLockTable} and {@link RegionBitmapIndex} with Mode 2,
+ * preventing duplicate chunk dispatches and cleanly marking newly completed chunks.
  */
 public final class PregenScheduler {
     @FunctionalInterface
@@ -29,10 +32,18 @@ public final class PregenScheduler {
         CompletableFuture<ChunkResult<ChunkAccess>> requestChunk(PregenJob job, int chunkX, int chunkZ);
     }
 
-    private static final ChunkDispatcher NATIVE_DISPATCHER = (job, chunkX, chunkZ) ->
-            job.level().getChunkSource().getChunkFuture(chunkX, chunkZ, ChunkStatus.FULL, true);
+    private static final ChunkDispatcher NATIVE_DISPATCHER = (job, chunkX, chunkZ) -> {
+        boolean prev = PassiveChunkContext.enterInternalDispatch();
+        try {
+            return job.level().getChunkSource().getChunkFuture(chunkX, chunkZ, ChunkStatus.FULL, true);
+        } finally {
+            PassiveChunkContext.exitInternalDispatch(prev);
+        }
+    };
 
     private final ChunkDispatcher dispatcher;
+    private final ChunkCoordLockTable lockTable;
+    private final RegionBitmapIndex regionIndex;
     private final Map<String, PregenJob> jobs = new LinkedHashMap<>();
     private final AtomicInteger globalInFlight = new AtomicInteger();
     private volatile PregenConfig config = PregenConfig.DEFAULT;
@@ -40,12 +51,22 @@ public final class PregenScheduler {
     private int weightedSlotIndex;
 
     public PregenScheduler() {
-        this(NATIVE_DISPATCHER);
+        this(NATIVE_DISPATCHER, null, null);
+    }
+
+    public PregenScheduler(ChunkCoordLockTable lockTable, RegionBitmapIndex regionIndex) {
+        this(NATIVE_DISPATCHER, lockTable, regionIndex);
     }
 
     /** Package-private constructor for unit tests with a mock {@link ChunkDispatcher}. */
     PregenScheduler(ChunkDispatcher dispatcher) {
+        this(dispatcher, null, null);
+    }
+
+    PregenScheduler(ChunkDispatcher dispatcher, ChunkCoordLockTable lockTable, RegionBitmapIndex regionIndex) {
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
+        this.lockTable = lockTable;
+        this.regionIndex = regionIndex;
     }
 
     public PregenConfig config() {
@@ -192,6 +213,9 @@ public final class PregenScheduler {
     }
 
     private void dispatch(PregenJob job, ChunkSpiralCursor.Coordinate coordinate, PregenConfig cfg) {
+        long packed = ChunkPos.pack(coordinate.x(), coordinate.z());
+        boolean acquiredLock = lockTable != null && lockTable.tryAcquirePassive(job.dimensionId(), packed);
+
         job.inFlightCounter().incrementAndGet();
         job.submitted();
         globalInFlight.incrementAndGet();
@@ -209,14 +233,23 @@ public final class PregenScheduler {
                                 cfg.maxConsecutiveErrorsPerJob());
                     } else {
                         job.completed();
+                        if (regionIndex != null) {
+                            regionIndex.markGenerated(job.dimensionId(), coordinate.x(), coordinate.z());
+                        }
                     }
                 } finally {
+                    if (acquiredLock) {
+                        lockTable.release(job.dimensionId(), packed);
+                    }
                     job.inFlightCounter().decrementAndGet();
                     globalInFlight.decrementAndGet();
                 }
             });
         } catch (RuntimeException exception) {
             job.failed(exception.toString(), cfg.maxConsecutiveErrorsPerJob());
+            if (acquiredLock) {
+                lockTable.release(job.dimensionId(), packed);
+            }
             job.inFlightCounter().decrementAndGet();
             globalInFlight.decrementAndGet();
             GpuCraft.LOG.error("Could not request chunk in {}", job.dimensionId(), exception);
@@ -227,7 +260,7 @@ public final class PregenScheduler {
         PregenConfig cfg = this.config;
         List<String> lines = new ArrayList<>();
         lines.add(String.format(Locale.ROOT,
-                "GPUCraft pre-generation (%s): %d dimension job(s), %d/%d in flight, %d/dim, %d/tick, throttle=%.1fms, pause=%.1fms",
+                "GPUCraft manual pre-generation (%s): %d dimension job(s), %d/%d in flight, %d/dim, %d/tick, throttle=%.1fms, pause=%.1fms",
                 paused ? "PAUSED" : "ACTIVE",
                 jobs.size(),
                 globalInFlight.get(),

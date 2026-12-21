@@ -137,6 +137,106 @@ GPUCRAFT_HD float perlin_sample_and_lerp(
     return mth_lerp3_f(alpha_x, alpha_y, alpha_z, d000, d100, d010, d110, d001, d101, d011, d111);
 }
 
+// Precomputed X/Z state shared across K consecutive Y voxels along a column (0-ULP identical to perlin_sample_3d)
+struct PerlinXZSetup {
+    int32_t x0;
+    int32_t x1;
+    int32_t floor_z;
+    float rel_x;
+    float rx1;
+    float rel_z;
+    float rz1;
+    float alpha_x;
+    float alpha_z;
+};
+
+GPUCRAFT_HD PerlinXZSetup perlin_prepare_xz(
+    const uint8_t* perm,
+    double offset_x, double offset_z,
+    double scaled_x, double scaled_z
+) {
+    const double x = gradient_wrap(scaled_x) + offset_x;
+    const double z = gradient_wrap(scaled_z) + offset_z;
+
+    const int32_t floor_x = mth_floor(x);
+    const int32_t floor_z = mth_floor(z);
+
+    const float rel_x = static_cast<float>(x - static_cast<double>(floor_x));
+    const float rel_z = static_cast<float>(z - static_cast<double>(floor_z));
+
+    PerlinXZSetup st;
+    st.x0 = permute_u8(perm, floor_x);
+    st.x1 = permute_u8(perm, floor_x + 1);
+    st.floor_z = floor_z;
+    st.rel_x = rel_x;
+    st.rx1 = rel_x - 1.0f;
+    st.rel_z = rel_z;
+    st.rz1 = rel_z - 1.0f;
+    st.alpha_x = mth_smoothstep_f(rel_x);
+    st.alpha_z = mth_smoothstep_f(rel_z);
+    return st;
+}
+
+GPUCRAFT_HD float perlin_sample_y_core(
+    const uint8_t* perm,
+    const PerlinXZSetup& xz,
+    int32_t floor_y,
+    float rel_y,
+    float orig_rel_y
+) {
+    const int32_t xy00 = permute_u8(perm, xz.x0 + floor_y);
+    const int32_t xy01 = permute_u8(perm, xz.x0 + floor_y + 1);
+    const int32_t xy10 = permute_u8(perm, xz.x1 + floor_y);
+    const int32_t xy11 = permute_u8(perm, xz.x1 + floor_y + 1);
+
+    const float ry1 = rel_y - 1.0f;
+    const int32_t fz = xz.floor_z;
+    const int32_t fz1 = fz + 1;
+
+    const float d000 = grad_dot_volume_order(permute_u8(perm, xy00 + fz),  xz.rel_x, rel_y, xz.rel_z);
+    const float d100 = grad_dot_volume_order(permute_u8(perm, xy10 + fz),  xz.rx1,   rel_y, xz.rel_z);
+    const float d010 = grad_dot_volume_order(permute_u8(perm, xy01 + fz),  xz.rel_x, ry1,   xz.rel_z);
+    const float d110 = grad_dot_volume_order(permute_u8(perm, xy11 + fz),  xz.rx1,   ry1,   xz.rel_z);
+    const float d001 = grad_dot_volume_order(permute_u8(perm, xy00 + fz1), xz.rel_x, rel_y, xz.rz1);
+    const float d101 = grad_dot_volume_order(permute_u8(perm, xy10 + fz1), xz.rx1,   rel_y, xz.rz1);
+    const float d011 = grad_dot_volume_order(permute_u8(perm, xy01 + fz1), xz.rel_x, ry1,   xz.rz1);
+    const float d111 = grad_dot_volume_order(permute_u8(perm, xy11 + fz1), xz.rx1,   ry1,   xz.rz1);
+
+    const float alpha_y = mth_smoothstep_f(orig_rel_y);
+    return mth_lerp3_f(xz.alpha_x, alpha_y, xz.alpha_z, d000, d100, d010, d110, d001, d101, d011, d111);
+}
+
+GPUCRAFT_HD float perlin_sample_y_with_xz(
+    const uint8_t* perm,
+    const PerlinXZSetup& xz,
+    double offset_y,
+    double scaled_y
+) {
+    const double y = gradient_wrap(scaled_y) + offset_y;
+    const int32_t floor_y = mth_floor(y);
+    const float rel_y = static_cast<float>(y - static_cast<double>(floor_y));
+    return perlin_sample_y_core(perm, xz, floor_y, rel_y, rel_y);
+}
+
+GPUCRAFT_HD float smeared_perlin_sample_y_with_xz(
+    const uint8_t* perm,
+    const PerlinXZSetup& xz,
+    double offset_y,
+    double fudge_y_scale,
+    double original_y
+) {
+    const double y = gradient_wrap(original_y) + offset_y;
+    const int32_t floor_y = mth_floor(y);
+    const double rel_y_d = y - static_cast<double>(floor_y);
+
+    const double fudge_limit = (original_y >= 0.0 && original_y < rel_y_d) ? original_y : rel_y_d;
+    constexpr double kShiftUpEpsilon = static_cast<double>(1.0e-7f);
+    const double fudge_y = static_cast<double>(mth_floor(fudge_limit / fudge_y_scale + kShiftUpEpsilon)) * fudge_y_scale;
+    const float fudged_rel_y = static_cast<float>(rel_y_d - fudge_y);
+
+    return perlin_sample_y_core(perm, xz, floor_y, fudged_rel_y, static_cast<float>(rel_y_d));
+}
+
 // Matches PerlinNoise.get(double, double, double) and addToVolume per-voxel sample
 GPUCRAFT_HD float perlin_sample_3d(
     const uint8_t* perm,
@@ -187,6 +287,105 @@ GPUCRAFT_HD float smeared_perlin_sample_3d(
         perm, floor_x, floor_y, floor_z,
         rel_x, fudged_rel_y, rel_z, static_cast<float>(rel_y_d)
     );
+}
+
+// ---------------------------------------------------------------------------
+// Exact MC 26.4 Climate$Parameter & Climate$RTree Search
+// ---------------------------------------------------------------------------
+
+// Matches Climate.quantizeCoord(float): (long)(coord * 10000.0F)
+// Note: Java f2l saturates NaN->0 and out-of-range floats, while finite climate floats are in ~[-2, 2].
+GPUCRAFT_HD int64_t climate_quantize_coord(float coord) {
+    const float scaled = coord * 10000.0f;
+    if (scaled != scaled) { // NaN -> 0 matching Java f2l
+        return 0LL;
+    }
+    return static_cast<int64_t>(scaled);
+}
+
+// Matches MC 26.4 Climate$Parameter.distance(long):
+//   long above = val - max + 1L;
+//   long below = min - val;
+//   return above > 0L ? above : Math.max(below, 0L);
+GPUCRAFT_HD int64_t climate_param_distance(int64_t val, int64_t pmin, int64_t pmax) {
+    const int64_t above = val - pmax + 1LL;
+    if (above > 0LL) {
+        return above;
+    }
+    const int64_t below = pmin - val;
+    return below > 0LL ? below : 0LL;
+}
+
+GPUCRAFT_HD int64_t climate_node_distance(
+    int32_t node_idx,
+    const int64_t* target7,
+    const int64_t* param_min_7,
+    const int64_t* param_max_7
+) {
+    const std::size_t base = static_cast<std::size_t>(node_idx) * 7;
+    int64_t sum = 0LL;
+#ifdef __CUDACC__
+    #pragma unroll
+#endif
+    for (int a = 0; a < 7; ++a) {
+        const int64_t d = climate_param_distance(target7[a], param_min_7[base + a], param_max_7[base + a]);
+        sum += d * d;
+    }
+    return sum;
+}
+
+// Iterative stack DFS matching Climate$RTree$SubTree.search left-to-right order & pruning.
+// Returns leaf index (>= 0) corresponding to -(first_child[node] + 1).
+GPUCRAFT_HD int32_t climate_rtree_search(
+    int32_t node_count,
+    const int32_t* first_child,
+    const int32_t* child_count,
+    const int64_t* param_min_7,
+    const int64_t* param_max_7,
+    const int64_t* target7
+) {
+    if (node_count <= 0) {
+        return 0;
+    }
+    int64_t best_dist = INT64_MAX;
+    int32_t best_leaf = 0;
+
+    // Root node is index 0
+    if (first_child[0] < 0) {
+        return -(first_child[0] + 1);
+    }
+
+    int32_t stack[128];
+    int32_t sp = 0;
+
+    // Push root's children in reverse order so child 0 is popped first
+    const int32_t root_fc = first_child[0];
+    const int32_t root_cc = child_count[0];
+    for (int32_t i = root_cc - 1; i >= 0; --i) {
+        if (sp < 128) {
+            stack[sp++] = root_fc + i;
+        }
+    }
+
+    while (sp > 0) {
+        const int32_t node = stack[--sp];
+        const int64_t dist = climate_node_distance(node, target7, param_min_7, param_max_7);
+        if (best_dist > dist) {
+            const int32_t fc = first_child[node];
+            if (fc < 0) {
+                best_dist = dist;
+                best_leaf = -(fc + 1);
+            } else {
+                const int32_t cc = child_count[node];
+                for (int32_t i = cc - 1; i >= 0; --i) {
+                    if (sp < 128) {
+                        stack[sp++] = fc + i;
+                    }
+                }
+            }
+        }
+    }
+    return best_leaf;
 }
 
 } // namespace gpucraft

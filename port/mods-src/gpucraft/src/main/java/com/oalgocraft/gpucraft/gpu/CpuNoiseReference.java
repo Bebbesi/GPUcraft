@@ -417,4 +417,128 @@ public final class CpuNoiseReference {
             out[i] = sum;
         }
     }
+
+    public static void evalSmearedNoiseStackVolume(
+            int layerCount,
+            byte[] permsFlat,
+            double[] offsetXs,
+            double[] offsetYs,
+            double[] offsetZs,
+            double[] fudgeYScales,
+            double[] frequencies,
+            float[] layerAmplitudes,
+            int minBlockX,
+            int minBlockY,
+            int minBlockZ,
+            int stepBlockX,
+            int stepBlockY,
+            int stepBlockZ,
+            int sizeX,
+            int sizeY,
+            int sizeZ,
+            double xzScale,
+            double yScale,
+            float amplitude,
+            float[] outBuffer,
+            boolean accumulate
+    ) {
+        int total = sizeX * sizeY * sizeZ;
+        if (!accumulate) {
+            Arrays.fill(outBuffer, 0, total, 0.0F);
+        }
+        byte[] permTmp = new byte[256];
+        for (int layer = 0; layer < layerCount; layer++) {
+            System.arraycopy(permsFlat, layer * 256, permTmp, 0, 256);
+            double freq = frequencies[layer];
+            evalSmearedPerlinVolume(
+                    permTmp,
+                    offsetXs[layer], offsetYs[layer], offsetZs[layer],
+                    fudgeYScales[layer],
+                    minBlockX, minBlockY, minBlockZ,
+                    stepBlockX, stepBlockY, stepBlockZ,
+                    sizeX, sizeY, sizeZ,
+                    xzScale * freq, yScale * freq,
+                    amplitude * layerAmplitudes[layer],
+                    outBuffer, true);
+        }
+    }
+
+    public static void evalBiomeRTree(
+            int nodeCount,
+            int[] firstChild,
+            int[] childCount,
+            long[] paramMin7,
+            long[] paramMax7,
+            float[] temp,
+            float[] hum,
+            float[] cont,
+            float[] eros,
+            float[] depth,
+            float[] weird,
+            int count,
+            int[] outLeafIdx
+    ) {
+        int[] stack = new int[128];
+        long[] target = new long[7];
+        for (int idx = 0; idx < count; idx++) {
+            target[0] = (long) (temp[idx] * 10000.0F);
+            target[1] = (long) (hum[idx] * 10000.0F);
+            target[2] = (long) (cont[idx] * 10000.0F);
+            target[3] = (long) (eros[idx] * 10000.0F);
+            target[4] = (long) (depth[idx] * 10000.0F);
+            target[5] = (long) (weird[idx] * 10000.0F);
+            target[6] = 0L;
+
+            if (nodeCount <= 0) {
+                outLeafIdx[idx] = 0;
+                continue;
+            }
+            if (firstChild[0] < 0) {
+                outLeafIdx[idx] = -(firstChild[0] + 1);
+                continue;
+            }
+
+            long bestDist = Long.MAX_VALUE;
+            int bestLeaf = 0;
+            int sp = 0;
+            int rfc = firstChild[0];
+            int rcc = childCount[0];
+            for (int i = rcc - 1; i >= 0; i--) {
+                if (sp < stack.length) {
+                    stack[sp++] = rfc + i;
+                }
+            }
+            while (sp > 0) {
+                int node = stack[--sp];
+                long dist = biomeNodeDistance(node, target, paramMin7, paramMax7);
+                if (bestDist > dist) {
+                    int fc = firstChild[node];
+                    if (fc < 0) {
+                        bestDist = dist;
+                        bestLeaf = -(fc + 1);
+                    } else {
+                        int cc = childCount[node];
+                        for (int i = cc - 1; i >= 0; i--) {
+                            if (sp < stack.length) {
+                                stack[sp++] = fc + i;
+                            }
+                        }
+                    }
+                }
+            }
+            outLeafIdx[idx] = bestLeaf;
+        }
+    }
+
+    private static long biomeNodeDistance(int node, long[] target, long[] paramMin7, long[] paramMax7) {
+        int base = node * 7;
+        long sum = 0L;
+        for (int a = 0; a < 7; a++) {
+            long val = target[a];
+            long above = val - paramMax7[base + a] + 1L;
+            long d = above > 0L ? above : Math.max(paramMin7[base + a] - val, 0L);
+            sum += d * d;
+        }
+        return sum;
+    }
 }

@@ -9,7 +9,9 @@ public sealed record WorldgenIntegrationStatus(
     bool NativeDllBundled,
     bool ParityPassed,
     bool WorkloadObserved,
-    string Summary);
+    string Summary,
+    string? ObservedTps = null,
+    string? ObservedMspt = null);
 
 /// <summary>Inspects and installs the custom GPUCraft NeoForge mod and its bundled CUDA C++ native DLL.</summary>
 public static class WorldgenIntegrationMonitor
@@ -23,51 +25,108 @@ public static class WorldgenIntegrationMonitor
         {
             var modsDirectory = Path.Combine(serverDirectory, "mods");
             var modJar = FindInstalledModJar(modsDirectory);
+            var text = ReadTail(Path.Combine(serverDirectory, "logs", "latest.log"));
+            var (tps, mspt) = ParseTickTelemetry(text);
+
             if (modJar is null)
             {
                 var built = TryFindBuiltGpuCraftJar();
                 var hint = built is not null
                     ? "Built gpucraft mod jar is ready — click 'Install / update GPUCraft mod' to deploy it."
                     : "Build port/mods-src/gpucraft first, then install it into the server's mods folder.";
-                return new(false, false, false, false, $"Custom GPUCraft mod not installed in mods\\. {hint}");
+                return new(false, false, false, false, $"Custom GPUCraft mod not installed in mods\\. {hint}", tps, mspt);
             }
 
             var dllBundled = JarContainsEntry(modJar, NativeDllEntryPath);
-            var text = ReadTail(Path.Combine(serverDirectory, "logs", "latest.log"));
             var parityPassed = text.Contains("GPUCraft", StringComparison.OrdinalIgnoreCase) &&
                                (text.Contains("GPU dispatch CERTIFIED", StringComparison.OrdinalIgnoreCase) ||
                                 text.Contains("CUDA GPU: PASS", StringComparison.OrdinalIgnoreCase) ||
                                 ((text.Contains("parity", StringComparison.OrdinalIgnoreCase) || text.Contains("certified", StringComparison.OrdinalIgnoreCase)) &&
                                  (text.Contains("PASSED", StringComparison.OrdinalIgnoreCase) || text.Contains("verified", StringComparison.OrdinalIgnoreCase))));
-            var workObserved = text.Contains("GPUCraft CUDA terrain acceleration ACTIVE", StringComparison.OrdinalIgnoreCase) ||
+            var workObserved = text.Contains("terrain acceleration ACTIVE", StringComparison.OrdinalIgnoreCase) ||
+                               text.Contains("gpuActive=", StringComparison.OrdinalIgnoreCase) ||
                                text.Contains("gpuDispatches=", StringComparison.OrdinalIgnoreCase);
 
-            var dispatchStats = "";
-            var matches = Regex.Matches(text, @"gpuDispatches=(\d+).*?gpuCells=(\d+)");
-            if (matches.Count > 0)
-            {
-                var last = matches[^1];
-                if (long.TryParse(last.Groups[1].Value, out var dispatches) && long.TryParse(last.Groups[2].Value, out var cells))
-                {
-                    dispatchStats = $" ({dispatches:N0} GPU dispatches / {cells:N0} cells)";
-                }
-            }
+            var dispatchStats = ParseDispatchStats(text);
 
             if (!dllBundled)
                 return new(true, false, parityPassed, workObserved,
-                    $"{Path.GetFileName(modJar)} installed (CPU fallback mode — native gpucraft_cuda.dll not bundled yet; build native/cuda/build-windows.ps1 with CUDA 12.x).");
+                    $"{Path.GetFileName(modJar)} installed (CPU fallback mode — native gpucraft_cuda.dll not bundled yet; build native/cuda/build-windows.ps1 with CUDA 12.x).",
+                    tps, mspt);
 
             if (parityPassed)
                 return new(true, true, true, workObserved,
-                    $"{Path.GetFileName(modJar)} + gpucraft_cuda.dll active; CUDA parity CERTIFIED{dispatchStats}.");
+                    $"{Path.GetFileName(modJar)} + gpucraft_cuda.dll active; CUDA parity CERTIFIED{dispatchStats}.",
+                    tps, mspt);
 
             return new(true, true, false, workObserved,
-                $"{Path.GetFileName(modJar)} + gpucraft_cuda.dll bundled and ready for server launch.");
+                $"{Path.GetFileName(modJar)} + gpucraft_cuda.dll bundled and ready for server launch.",
+                tps, mspt);
         }
         catch (Exception ex)
         {
             return new(false, false, false, false, $"Could not inspect GPUCraft integration: {ex.Message}");
         }
+    }
+
+    private static string ParseDispatchStats(string text)
+    {
+        var v2Matches = Regex.Matches(text,
+            @"vram=([0-9.]+/\d+MB).*?gpuActive=(\d+),\s*gpuPassive=(\d+).*?cpuUnisonOverflow=(\d+).*?gpuCells=(\d+)");
+        if (v2Matches.Count > 0)
+        {
+            var last = v2Matches[^1];
+            var vram = last.Groups[1].Value;
+            if (long.TryParse(last.Groups[2].Value, out var active) &&
+                long.TryParse(last.Groups[3].Value, out var passive) &&
+                long.TryParse(last.Groups[4].Value, out var overflow) &&
+                long.TryParse(last.Groups[5].Value, out var cells))
+            {
+                return $" ({active:N0} active + {passive:N0} passive GPU / {overflow:N0} CPU unison / {cells:N0} cells / VRAM {vram})";
+            }
+        }
+
+        var v1Matches = Regex.Matches(text, @"gpuDispatches=(\d+).*?gpuCells=(\d+)");
+        if (v1Matches.Count > 0)
+        {
+            var last = v1Matches[^1];
+            if (long.TryParse(last.Groups[1].Value, out var dispatches) && long.TryParse(last.Groups[2].Value, out var cells))
+            {
+                return $" ({dispatches:N0} GPU dispatches / {cells:N0} cells)";
+            }
+        }
+
+        var passiveDisc = Regex.Matches(text, @"GPUCraft passive discovery: (\d+) dimension\(s\) scanned \((\d+) UNEXPLORED, (\d+) PARTIAL");
+        if (passiveDisc.Count > 0)
+        {
+            var last = passiveDisc[^1];
+            return $" (Mode 2 passive: {last.Groups[2].Value} unexplored, {last.Groups[3].Value} partial dims)";
+        }
+        return "";
+    }
+
+    private static (string? Tps, string? Mspt) ParseTickTelemetry(string text)
+    {
+        string? tps = null;
+        string? mspt = null;
+
+        var tpsMatches = Regex.Matches(text, @"Overall:\s*Mean tick time:\s*([0-9.]+)\s*ms\.\s*Mean TPS:\s*([0-9.]+)");
+        if (tpsMatches.Count > 0)
+        {
+            var last = tpsMatches[^1];
+            mspt = $"{last.Groups[1].Value} ms";
+            tps = last.Groups[2].Value;
+            return (tps, mspt);
+        }
+
+        var lastTickMatches = Regex.Matches(text, @"lastTick=([0-9.]+)ms");
+        if (lastTickMatches.Count > 0 && double.TryParse(lastTickMatches[^1].Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var ms))
+        {
+            mspt = $"{ms:F1} ms";
+            var estTps = ms <= 50.0 ? 20.0 : Math.Max(0.1, 1000.0 / ms);
+            tps = $"{estTps:F1}";
+        }
+        return (tps, mspt);
     }
 
     public static string? TryFindBuiltGpuCraftJar()
