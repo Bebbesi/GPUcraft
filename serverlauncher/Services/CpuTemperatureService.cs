@@ -158,10 +158,14 @@ public sealed class CpuTemperatureService : IDisposable
             using var accessor = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
             var sig = accessor.ReadUInt32(0);
             if (sig != 0x53695748) return null; // "HWiS"
-            var offsetReading = accessor.ReadUInt32(28);
-            var sizeReading = accessor.ReadUInt32(32);
-            var numReading = accessor.ReadUInt32(36);
-            if (sizeReading < 280 || numReading == 0 || numReading > 4096) return null;
+            // HWiNFO_SENSORS_SHARED_MEM2 (#pragma pack(1)):
+            // 0:dwSignature(4) 4:dwVersion(4) 8:dwRevision(4) 12:poll_time(8)
+            // 20:dwOffsetOfSensorSection(4) 24:dwSizeOfSensorElement(4) 28:dwNumSensorElements(4)
+            // 32:dwOffsetOfReadingSection(4) 36:dwSizeOfReadingElement(4) 40:dwNumReadingElements(4)
+            var offsetReading = accessor.ReadUInt32(32);
+            var sizeReading = accessor.ReadUInt32(36);
+            var numReading = accessor.ReadUInt32(40);
+            if (sizeReading < 292 || numReading == 0 || numReading > 4096) return null;
 
             double? best = null;
             int bestRank = int.MaxValue;

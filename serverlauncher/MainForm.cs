@@ -106,6 +106,7 @@ public sealed class MainForm : Form
     private string _lastCpuTempTooltip = "";
     private bool _pollInProgress;
     private bool _restartAfterExit;
+    private bool _watchdogAutoRestart;
     private bool _closeAfterStop;
     private bool _userRequestedStop;
     private DateTime _serverStartedAt;
@@ -385,7 +386,7 @@ public sealed class MainForm : Form
         var stack = BeginPage("Overview", "Server activity, Watchdog health, system resources, and NVIDIA GPU readiness at a glance.");
         var (controlsCard, controls) = AddCard(stack, "Server controls", "Start, gracefully stop, restart, or terminate the selected server.", 126);
         controlsCard.AccentBarColor = Accent;
-        _dashStartButton = MakeActionButton("▶  Start server", Good, StartServerAsync);
+        _dashStartButton = MakeActionButton("▶  Start server", Good, () => StartServerAsync());
         _dashStopButton = MakeActionButton("■  Graceful stop", SurfaceRaised, StopServer);
         _toolTip.SetToolTip(_dashStopButton, "Graceful stop: sends /stop to save all chunks, players, and commit the Leyden AOT cache cleanly before exiting.");
         _dashRestartButton = MakeActionButton("↻  Restart", SurfaceRaised, RestartServer);
@@ -571,7 +572,7 @@ public sealed class MainForm : Form
         eula.Controls.Add(_eulaStatus);
 
         var (_, processCard) = AddCard(stack, "Process controls", "Use Graceful stop first to save chunks and the Leyden AOT cache cleanly, or Kill server to terminate immediately.", 132);
-        _startButton = MakeActionButton("Start server", Good, StartServerAsync);
+        _startButton = MakeActionButton("Start server", Good, () => StartServerAsync());
         _stopButton = MakeActionButton("Graceful stop", SurfaceRaised, StopServer);
         _toolTip.SetToolTip(_stopButton, "Graceful stop: sends /stop to the server so it saves all chunks, player inventories, and commits the Project Leyden AOT cache cleanly before exiting.");
         _restartButton = MakeActionButton("Restart", SurfaceRaised, RestartServer);
@@ -1050,12 +1051,18 @@ public sealed class MainForm : Form
                 {
                     _userRequestedStop = true;
                     _restartAfterExit = true;
+                    _watchdogAutoRestart = false;
                     StopServer();
                 },
                 () =>
                 {
-                    _userRequestedStop = true;
-                    _restartAfterExit = true;
+                    var shouldRestart = _watchdog.ShouldAutoRestartAfterUnexpectedExit(_settings);
+                    _userRequestedStop = true; // already counted above; prevent double-counting in OnRunningChanged
+                    _restartAfterExit = shouldRestart;
+                    _watchdogAutoRestart = shouldRestart;
+                    AppendLog(shouldRestart
+                        ? "[Watchdog] Freeze timeout exceeded — force-stopping and auto-restarting server…"
+                        : "[Watchdog] Freeze timeout exceeded — force-stopping server (auto-restart disabled or crash-loop limit reached).");
                     try { _server.ForceStop(); } catch { }
                 });
             UpdateWatchdogUi(wdStatus);
@@ -1324,7 +1331,7 @@ public sealed class MainForm : Form
         catch (Exception ex) { ShowError(ex.Message); }
     }
 
-    private async Task StartServerAsync()
+    private async Task StartServerAsync(bool resetCrashLoop = true)
     {
         try
         {
@@ -1350,7 +1357,7 @@ public sealed class MainForm : Form
             _serverStartedAt = DateTime.Now;
             _stopRequestedAt = null;
             _userRequestedStop = false;
-            _watchdog.ResetCrashLoop();
+            if (resetCrashLoop) _watchdog.ResetCrashLoop();
             _watchdog.OnServerStarted(_settings.WatchdogScheduledRestartMinutes);
             _server.Start(directory, _settings.JavaPath, cudaBin);
             UpdateServerState();
@@ -1390,21 +1397,25 @@ public sealed class MainForm : Form
 
     private async Task<string> SendServerCommandWithReplyAsync(string command)
     {
+        var sanitized = (command ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (string.IsNullOrEmpty(sanitized))
+            throw new InvalidOperationException("Command cannot be empty.");
+
         if (_server.IsRunning)
         {
-            _server.SendCommand(command);
-            AppendLog($"> {command}");
-            return $"Sent to console: /{command}";
+            _server.SendCommand(sanitized);
+            AppendLog($"> {sanitized}");
+            return $"Sent to console: /{sanitized}";
         }
         var dir = GetCurrentServerDirectory();
         if (ServerFilesService.IsServerSessionActive(dir))
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            var reply = await RconClient.ExecuteAsync(dir, command, cts.Token);
+            var reply = await RconClient.ExecuteAsync(dir, sanitized, cts.Token);
             if (reply is null)
                 throw new InvalidOperationException("Server runs outside this manager and RCON is disabled in server.properties.");
-            AppendLog($"> [RCON] {command}");
-            return string.IsNullOrWhiteSpace(reply) ? $"Executed via RCON: /{command}" : reply.Trim();
+            AppendLog($"> [RCON] {sanitized}");
+            return string.IsNullOrWhiteSpace(reply) ? $"Executed via RCON: /{sanitized}" : reply.Trim();
         }
         throw new InvalidOperationException("The server is not running.");
     }
@@ -1441,14 +1452,17 @@ public sealed class MainForm : Form
                 {
                     AppendLog("[Watchdog] Unexpected server exit detected — auto-restarting in 2 seconds…");
                     _restartAfterExit = true;
+                    _watchdogAutoRestart = true;
                 }
                 _userRequestedStop = false;
             }
             if (!running && _restartAfterExit)
             {
+                var keepCrashHistory = _watchdogAutoRestart;
                 _restartAfterExit = false;
+                _watchdogAutoRestart = false;
                 await Task.Delay(1800);
-                await StartServerAsync();
+                await StartServerAsync(resetCrashLoop: !keepCrashHistory);
             }
             if (!running && _closeAfterStop) Close();
         }));
@@ -1706,7 +1720,11 @@ public sealed class MainForm : Form
         if (_javaPathBox is not null && !string.IsNullOrWhiteSpace(_javaPathBox.Text)) _settings.JavaPath = _javaPathBox.Text.Trim();
         if (_heapBox is not null) _settings.HeapGigabytes = (int)_heapBox.Value;
         if (_wdAutoRestartCheck is not null) _settings.WatchdogAutoRestartOnCrash = _wdAutoRestartCheck.Checked;
-        if (_wdRestartMinutesBox is not null) _settings.WatchdogScheduledRestartMinutes = (int)_wdRestartMinutesBox.Value;
+        if (_wdRestartMinutesBox is not null)
+        {
+            _settings.WatchdogScheduledRestartMinutes = (int)_wdRestartMinutesBox.Value;
+            _watchdog.UpdateScheduledRestartMinutes(_settings.WatchdogScheduledRestartMinutes, _server.IsRunning);
+        }
         SettingsStore.Save(_settings);
     }
 

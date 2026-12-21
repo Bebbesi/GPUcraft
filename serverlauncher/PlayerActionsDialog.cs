@@ -70,10 +70,11 @@ internal sealed class PlayerActionsDialog : Form
         header.Paint += (_, e) =>
         {
             PingSignalRenderer.Draw(e.Graphics, header.ClientSize.Width - 118, 22, 26, 20, player.PingMs);
+            using var pingFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
             TextRenderer.DrawText(
                 e.Graphics,
                 pingText,
-                new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                pingFont,
                 new Rectangle(header.ClientSize.Width - 88, 18, 76, 28),
                 pingColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
