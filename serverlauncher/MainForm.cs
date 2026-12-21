@@ -8,21 +8,20 @@ namespace NeoForgeServerManager;
 
 public sealed class MainForm : Form
 {
-    private static readonly Color Canvas = Color.FromArgb(10, 15, 25);
-    private static readonly Color Sidebar = Color.FromArgb(13, 20, 33);
-    private static readonly Color Surface = Color.FromArgb(19, 28, 44);
-    private static readonly Color SurfaceRaised = Color.FromArgb(25, 36, 55);
-    private static readonly Color Border = Color.FromArgb(39, 53, 75);
-    private static readonly Color PrimaryText = Color.FromArgb(235, 241, 250);
-    private static readonly Color MutedText = Color.FromArgb(145, 161, 185);
-    private static readonly Color Accent = Color.FromArgb(91, 166, 255);
-    private static readonly Color Good = Color.FromArgb(58, 211, 158);
-    private static readonly Color Warning = Color.FromArgb(246, 184, 75);
-    private static readonly Color Danger = Color.FromArgb(240, 104, 119);
+    private static readonly Color Canvas = OalgoTheme.Bg;
+    private static readonly Color Sidebar = OalgoTheme.Sidebar;
+    private static readonly Color Surface = OalgoTheme.Panel;
+    private static readonly Color SurfaceRaised = OalgoTheme.Face;
+    private static readonly Color Border = OalgoTheme.EdgeSubtle;
+    private static readonly Color PrimaryText = OalgoTheme.Ink;
+    private static readonly Color MutedText = OalgoTheme.Muted;
+    private static readonly Color Accent = OalgoTheme.Edge;
+    private static readonly Color Good = OalgoTheme.Good;
+    private static readonly Color Warning = OalgoTheme.Warning;
+    private static readonly Color Danger = OalgoTheme.Danger;
 
     private readonly AppSettings _settings = SettingsStore.Load();
     private readonly NeoForgeService _neoForge = new();
-    private readonly WgAccelInstaller _wgAccelInstaller = new();
     private readonly ServerProcessService _server = new();
     private readonly HostMonitorService _hostMonitor = new();
     private readonly ServerResourceSampler _serverSampler = new();
@@ -34,9 +33,9 @@ public sealed class MainForm : Form
     private readonly ConcurrentQueue<string> _pendingLog = new();
     private readonly System.Windows.Forms.Timer _logTimer = new() { Interval = 250 };
     private const int ConsoleLines = 700;
-    private readonly Button[] _navigationButtons = new Button[4];
+    private readonly NavButton[] _navigationButtons = new NavButton[4];
     private Panel _pageHost = null!;
-    private Label _headerState = null!;
+    private StatusPill _headerState = null!;
     private Label _sidebarGpu = null!;
     private Label _installStatus = null!;
     private Label _eulaStatus = null!;
@@ -55,6 +54,7 @@ public sealed class MainForm : Form
     private Button? _dashStartButton;
     private Button? _dashStopButton;
     private Button? _dashRestartButton;
+    private Button? _dashKillButton;
     private TextBox _javaPathBox = null!;
     private NumericUpDown _heapBox = null!;
     private ListBox _modsList = null!;
@@ -62,6 +62,10 @@ public sealed class MainForm : Form
     private TextBox _worldNameBox = null!;
     private RichTextBox? _consoleBox;
     private TextBox? _commandBox;
+    private MetricTile? _dashCpuTile;
+    private MetricTile? _dashRamTile;
+    private MetricTile? _dashServerCpuTile;
+    private MetricTile? _dashGpuTile;
     private Label? _dashState;
     private Label? _dashPlayers;
     private Label? _dashTps;
@@ -81,12 +85,9 @@ public sealed class MainForm : Form
     private Label? _cudaStatus;
     private Label? _cudaServerStatus;
     private Label? _cudaToolkitStatus;
-    private Button? _installWgaButton;
-    private Button? _applyAccelerationModeButton;
-    private ComboBox? _accelerationModeBox;
+    private Button? _installGpuCraftButton;
     private Label? _cudaTestResult;
     private bool _pollInProgress;
-    private bool _worldgenOperationInProgress;
     private bool _restartAfterExit;
     private bool _closeAfterStop;
     private DateTime _serverStartedAt;
@@ -96,13 +97,15 @@ public sealed class MainForm : Form
     public MainForm()
     {
         Text = "OalgoCraft Server";
-        MinimumSize = new Size(1080, 720);
-        Size = new Size(1420, 920);
+        MinimumSize = new Size(1120, 740);
+        Size = new Size(1440, 920);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Canvas;
         ForeColor = PrimaryText;
         Font = new Font("Segoe UI", 10f, FontStyle.Regular, GraphicsUnit.Point);
         FormBorderStyle = FormBorderStyle.Sizable;
+        DoubleBuffered = true;
+        if (OalgoBackdrop.GetIcon() is { } icon) Icon = icon;
         _server.OutputReceived += AppendLog;
         _server.RunningChanged += OnRunningChanged;
         BuildShell();
@@ -115,72 +118,110 @@ public sealed class MainForm : Form
         FormClosing += MainForm_FormClosing;
     }
 
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        DarkModeHelper.EnableDarkTitleBar(Handle);
+    }
+
     private void BuildShell()
     {
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Canvas, Margin = Padding.Empty };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 238));
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 248));
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         Controls.Add(root);
 
-        var side = new Panel { Dock = DockStyle.Fill, BackColor = Sidebar, Padding = new Padding(18, 22, 16, 16) };
+        var side = new BufferedPanel { Dock = DockStyle.Fill, BackColor = Sidebar, Padding = new Padding(16, 20, 16, 16) };
+        side.Paint += (_, e) => { using var pen = new Pen(OalgoTheme.Rule, 2f); e.Graphics.DrawLine(pen, side.Width - 1, 0, side.Width - 1, side.Height); };
         root.Controls.Add(side, 0, 0);
-        var brand = MakeLabel("OALGOCRAFT", 18, FontStyle.Bold, PrimaryText);
+        var brand = MakeLabel("OALGOCRAFT", 18, FontStyle.Bold, OalgoTheme.Ink);
         brand.Location = new Point(14, 14);
         side.Controls.Add(brand);
-        var subBrand = MakeLabel("SERVER  ·  BASED ON GPUCRAFT", 8.5f, FontStyle.Bold, MutedText);
-        subBrand.Location = new Point(16, 45);
+        var subBrand = MakeLabel("SERVER  ·  SIXTEEN AGES", 8f, FontStyle.Bold, OalgoTheme.Tag);
+        subBrand.Location = new Point(16, 46);
         side.Controls.Add(subBrand);
-        var line = new Panel { BackColor = Border, Location = new Point(14, 78), Size = new Size(185, 1) };
+        var line = new Panel { BackColor = OalgoTheme.Rule, Location = new Point(14, 76), Size = new Size(202, 2) };
         side.Controls.Add(line);
 
-        var navNames = new[] { "Overview", "Server", "Mods & worlds", "Settings" };
-        var navY = 103;
-        for (var i = 0; i < navNames.Length; i++)
+        var navItems = new (string Label, string Glyph)[]
+        {
+            ("Overview", "◉"),
+            ("Server", "▶"),
+            ("Mods & Worlds", "◈"),
+            ("Settings", "⚙")
+        };
+        var navY = 98;
+        for (var i = 0; i < navItems.Length; i++)
         {
             var index = i;
-            var button = MakeNavButton(navNames[i]);
-            button.Location = new Point(4, navY + i * 50);
+            var button = MakeNavButton(navItems[i].Label, navItems[i].Glyph);
+            button.Location = new Point(10, navY + i * 48);
             button.Click += (_, _) => SelectPage(index);
             _navigationButtons[i] = button;
             side.Controls.Add(button);
         }
 
-        var gpuCard = new Panel { BackColor = Surface, Size = new Size(194, 118), Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom };
-        gpuCard.Location = new Point(5, Math.Max(420, ClientSize.Height - 163));
-        gpuCard.Paint += DrawCardBorder;
+        var gpuCard = new OalgoCard
+        {
+            FillColor = Surface,
+            BorderColor = OalgoTheme.EdgeSubtle,
+            TopHighlightColor = OalgoTheme.InsetLine,
+            AccentBarColor = Good,
+            Size = new Size(216, 114),
+            Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom
+        };
+        gpuCard.Location = new Point(14, Math.Max(420, ClientSize.Height - 156));
         side.Controls.Add(gpuCard);
-        var gpuTitle = MakeLabel("NVIDIA STATUS", 8.5f, FontStyle.Bold, MutedText);
-        gpuTitle.Location = new Point(14, 12);
+        var gpuTitle = MakeLabel("NVIDIA GPU", 8f, FontStyle.Bold, OalgoTheme.Tag);
+        gpuTitle.Location = new Point(16, 14);
         gpuCard.Controls.Add(gpuTitle);
-        _sidebarGpu = MakeLabel("Checking driver…", 9.5f, FontStyle.Regular, PrimaryText);
-        _sidebarGpu.Location = new Point(14, 38);
-        _sidebarGpu.Size = new Size(166, 56);
+        _sidebarGpu = MakeLabel("Checking driver…", 9f, FontStyle.Regular, PrimaryText);
+        _sidebarGpu.AutoSize = false;
+        _sidebarGpu.Location = new Point(16, 36);
+        _sidebarGpu.Size = new Size(186, 66);
         _sidebarGpu.AutoEllipsis = true;
         gpuCard.Controls.Add(_sidebarGpu);
-        side.Resize += (_, _) => gpuCard.Top = side.ClientSize.Height - gpuCard.Height - 12;
+        side.Resize += (_, _) => gpuCard.Top = side.ClientSize.Height - gpuCard.Height - 14;
 
         var main = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Canvas, Margin = Padding.Empty };
-        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));
+        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
         main.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.Controls.Add(main, 1, 0);
 
-        var header = new Panel { Dock = DockStyle.Fill, BackColor = Canvas, Padding = new Padding(28, 14, 28, 12) };
-        header.Paint += (_, e) => { using var pen = new Pen(Border); e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1); };
+        var header = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = Canvas,
+            Padding = new Padding(26, 10, 24, 8),
+            Margin = Padding.Empty
+        };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        header.Paint += (_, e) =>
+        {
+            OalgoBackdrop.PaintBackdrop(e.Graphics, header.ClientSize, 130);
+            using var pen = new Pen(OalgoTheme.EdgeSubtle, 2f);
+            e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
+        };
         main.Controls.Add(header, 0, 0);
-        var headline = MakeLabel("Your OalgoCraft server", 15, FontStyle.Bold, PrimaryText);
-        headline.Location = new Point(28, 17);
-        header.Controls.Add(headline);
-        var serverFolder = MakeLabel($"Minecraft {PackPlatform.Minecraft}  ·  NeoForge {PackPlatform.NeoForge}  ·  OalgoCraft pack", 9.5f, FontStyle.Regular, MutedText);
-        serverFolder.Location = new Point(30, 45);
-        header.Controls.Add(serverFolder);
-        _headerState = MakeLabel("●  SERVER OFFLINE", 9, FontStyle.Bold, MutedText);
-        _headerState.AutoSize = true;
-        _headerState.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _headerState.Location = new Point(Math.Max(300, header.ClientSize.Width - 250), 29);
-        header.Controls.Add(_headerState);
-        header.Resize += (_, _) => _headerState.Left = Math.Max(300, header.ClientSize.Width - _headerState.Width - 30);
 
-        _pageHost = new Panel { Dock = DockStyle.Fill, BackColor = Canvas, Padding = new Padding(0) };
+        var headerTitles = new BufferedPanel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Margin = Padding.Empty };
+        var headline = MakeLabel("OalgoCraft Dedicated Server", 14.5f, FontStyle.Bold, OalgoTheme.Ink);
+        headline.Location = new Point(2, 4);
+        headerTitles.Controls.Add(headline);
+        var serverFolder = MakeLabel($"Minecraft {PackPlatform.Minecraft}  ·  NeoForge {PackPlatform.NeoForge}  ·  OalgoCraft Pack", 9f, FontStyle.Regular, OalgoTheme.Ink2);
+        serverFolder.Location = new Point(3, 30);
+        headerTitles.Controls.Add(serverFolder);
+        header.Controls.Add(headerTitles, 0, 0);
+
+        _headerState = new StatusPill { Margin = new Padding(12, 13, 0, 0) };
+        _headerState.SetStatus("SERVER OFFLINE", MutedText);
+        header.Controls.Add(_headerState, 1, 0);
+
+        _pageHost = new BufferedPanel { Dock = DockStyle.Fill, BackColor = Canvas, Padding = Padding.Empty };
         main.Controls.Add(_pageHost, 0, 1);
     }
 
@@ -191,8 +232,7 @@ public sealed class MainForm : Form
         {
             if (_navigationButtons[i] is { } button)
             {
-                button.BackColor = i == index ? SurfaceRaised : Sidebar;
-                button.ForeColor = i == index ? PrimaryText : MutedText;
+                button.IsActive = i == index;
             }
         }
         switch (index)
@@ -213,68 +253,91 @@ public sealed class MainForm : Form
         _javaPathBox = null!; _heapBox = null!; _modsList = null!; _worldList = null!; _worldNameBox = null!;
         _dashState = null; _dashPlayers = null; _dashTps = null; _dashMspt = null;
         _dashCpu = null; _dashRam = null; _dashServerCpu = null; _dashServerRam = null;
+        _dashCpuTile = null; _dashRamTile = null; _dashServerCpuTile = null; _dashGpuTile = null;
         _dashGpu = null; _dashGpuTemp = null; _dashGpuClock = null; _dashGpuMemory = null;
         _dashGpuPower = null; _dashGpuDriver = null; _dashComputeCapability = null;
         _hardwareSummary = null;
-        _dashStartButton = null; _dashStopButton = null; _dashRestartButton = null;
+        _dashStartButton = null; _dashStopButton = null; _dashRestartButton = null; _dashKillButton = null;
         _cudaStatus = null; _cudaTestResult = null;
         _cudaServerStatus = null;
-        _cudaToolkitStatus = null; _installWgaButton = null; _applyAccelerationModeButton = null; _accelerationModeBox = null;
+        _cudaToolkitStatus = null; _installGpuCraftButton = null;
         _consoleBox = null;
         _commandBox = null;
-        var page = new Panel { Dock = DockStyle.Fill, BackColor = Canvas };
+        var page = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            BackColor = Canvas,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        page.RowStyles.Add(new RowStyle(SizeType.Absolute, 78));
+        page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _pageHost.Controls.Add(page);
-        var header = new Panel { Dock = DockStyle.Top, Height = 88, BackColor = Canvas, Padding = new Padding(28, 17, 28, 8) };
-        page.Controls.Add(header);
-        var heading = MakeLabel(title, 22, FontStyle.Bold, PrimaryText);
-        heading.Location = new Point(28, 9);
+
+        var header = new BufferedPanel { Dock = DockStyle.Fill, BackColor = Canvas, Padding = new Padding(26, 12, 26, 6), Margin = Padding.Empty };
+        header.Paint += (_, e) => OalgoBackdrop.PaintBackdrop(e.Graphics, new Size(header.Width, Math.Max(header.Height, 620)), 162);
+        page.Controls.Add(header, 0, 0);
+        var heading = MakeLabel(title, 20, FontStyle.Bold, OalgoTheme.Ink);
+        heading.Location = new Point(26, 10);
         header.Controls.Add(heading);
-        var hint = MakeLabel(subtitle, 9.5f, FontStyle.Regular, MutedText);
-        hint.Location = new Point(30, 45);
+        var hint = MakeLabel(subtitle, 9.5f, FontStyle.Regular, OalgoTheme.Ink2);
+        hint.Location = new Point(28, 44);
         header.Controls.Add(hint);
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Canvas, Padding = new Padding(28, 4, 28, 24) };
-        page.Controls.Add(scroll);
-        scroll.BringToFront();
-        header.BringToFront();
-        var flow = new FlowLayoutPanel
+
+        var scroll = new BufferedPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Canvas, Padding = new Padding(26, 6, 26, 26), Margin = Padding.Empty };
+        scroll.Paint += (_, e) => OalgoBackdrop.PaintBackdrop(e.Graphics, scroll.ClientSize, 155);
+        page.Controls.Add(scroll, 0, 1);
+
+        var flow = new BufferedFlowLayoutPanel
         {
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            BackColor = Canvas,
+            BackColor = Color.Transparent,
             Margin = Padding.Empty,
-            Padding = Padding.Empty,
-            Location = new Point(0, 0),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            Padding = new Padding(0, 0, 0, 16),
+            Location = new Point(26, 6)
         };
         scroll.Controls.Add(flow);
         void SetFlowWidth()
         {
-            flow.Width = Math.Max(500, scroll.ClientSize.Width - 4);
-            foreach (Control control in flow.Controls) control.Width = flow.ClientSize.Width - 22;
+            var availableWidth = Math.Max(520, scroll.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 44);
+            flow.Width = availableWidth;
+            foreach (Control control in flow.Controls) control.Width = availableWidth - 4;
         }
         scroll.Resize += (_, _) => SetFlowWidth();
+        scroll.Layout += (_, _) => SetFlowWidth();
         flow.SizeChanged += (_, _) => SetFlowWidth();
         SetFlowWidth();
         return flow;
     }
 
-    private (Panel Card, FlowLayoutPanel Body) AddCard(FlowLayoutPanel stack, string title, string description, int height)
+    private (OalgoCard Card, FlowLayoutPanel Body) AddCard(FlowLayoutPanel stack, string title, string description, int height)
     {
-        var card = new Panel { BackColor = Surface, Height = height, Width = Math.Max(560, stack.ClientSize.Width - 22), Margin = new Padding(0, 0, 0, 14), Padding = Padding.Empty };
-        card.Paint += DrawCardBorder;
-        var titleLabel = MakeLabel(title, 11, FontStyle.Bold, PrimaryText);
-        titleLabel.Location = new Point(18, 13);
-        card.Controls.Add(titleLabel);
-        var descriptionLabel = MakeLabel(description, 8.5f, FontStyle.Regular, MutedText);
-        descriptionLabel.Location = new Point(19, 34);
-        card.Controls.Add(descriptionLabel);
-        var body = new FlowLayoutPanel
+        var card = new OalgoCard
         {
-            Location = new Point(18, 57),
-            Width = card.ClientSize.Width - 36,
-            Height = height - 68,
+            FillColor = Color.FromArgb(238, 33, 25, 19),
+            BorderColor = OalgoTheme.EdgeSubtle,
+            TopHighlightColor = OalgoTheme.InsetLine,
+            Height = height,
+            Width = Math.Max(520, stack.ClientSize.Width - 4),
+            Margin = new Padding(0, 0, 0, 14),
+            Padding = Padding.Empty
+        };
+        var titleLabel = MakeLabel(title, 11, FontStyle.Bold, OalgoTheme.Ink);
+        titleLabel.Location = new Point(20, 14);
+        card.Controls.Add(titleLabel);
+        var descriptionLabel = MakeLabel(description, 8.5f, FontStyle.Regular, OalgoTheme.Ink2);
+        descriptionLabel.Location = new Point(21, 36);
+        card.Controls.Add(descriptionLabel);
+        var body = new BufferedFlowLayoutPanel
+        {
+            Location = new Point(20, 60),
+            Width = card.ClientSize.Width - 40,
+            Height = height - 74,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
@@ -286,7 +349,7 @@ public sealed class MainForm : Form
         card.Controls.Add(body);
         card.SizeChanged += (_, _) =>
         {
-            body.Width = card.ClientSize.Width - 36;
+            body.Width = card.ClientSize.Width - 40;
             foreach (Control child in body.Controls) child.Width = body.ClientSize.Width;
         };
         stack.Controls.Add(card);
@@ -296,61 +359,73 @@ public sealed class MainForm : Form
     private void BuildDashboardPage()
     {
         var stack = BeginPage("Overview", "Server activity, system resources, and NVIDIA GPU readiness at a glance.");
-        var (_, controls) = AddCard(stack, "Server controls", "Start, stop, or restart the selected server.", 112);
-        _dashStartButton = MakeActionButton("Start server", Good, StartServerAsync);
-        _dashStopButton = MakeActionButton("Stop", SurfaceRaised, StopServer);
-        _dashRestartButton = MakeActionButton("Restart", SurfaceRaised, RestartServer);
-        AddActionButtons(controls, _dashStartButton, _dashStopButton, _dashRestartButton);
-        var (_, serverMetrics) = AddCard(stack, "Server metrics", "Player count comes from the Minecraft status protocol. TPS, MSPT, loaded chunks, and entity counts need a server-side metrics integration.", 164);
-        var metricRow = new FlowLayoutPanel { Width = 900, Height = 75, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, BackColor = Surface, Margin = Padding.Empty };
-        _dashState = AddMetric(metricRow, "SERVER", "Offline");
-        _dashPlayers = AddMetric(metricRow, "PLAYERS", "—");
-        _dashTps = AddMetric(metricRow, "TPS", "Not reported");
-        _dashMspt = AddMetric(metricRow, "MSPT", "Not reported");
+        var (controlsCard, controls) = AddCard(stack, "Server controls", "Start, stop, or restart the selected server.", 116);
+        controlsCard.AccentBarColor = Accent;
+        _dashStartButton = MakeActionButton("▶  Start server", Good, StartServerAsync);
+        _dashStopButton = MakeActionButton("■  Stop", SurfaceRaised, StopServer);
+        _dashRestartButton = MakeActionButton("↻  Restart", SurfaceRaised, RestartServer);
+        _dashKillButton = MakeActionButton("✕  Kill server", Danger, ForceStopServer);
+        var openConsoleBtn = MakeActionButton("Console →", SurfaceRaised, () => SelectPage(1));
+        AddActionButtons(controls, _dashStartButton, _dashStopButton, _dashRestartButton, _dashKillButton, openConsoleBtn);
+
+        var (_, serverMetrics) = AddCard(stack, "Server metrics", "Player count comes from the Minecraft status protocol. TPS, MSPT, loaded chunks, and entity counts need a server-side metrics integration.", 152);
+        var metricRow = new TableLayoutPanel { Width = 930, Height = 72, ColumnCount = 4, RowCount = 1, BackColor = Surface, Margin = Padding.Empty };
+        for (var i = 0; i < 4; i++) metricRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+        metricRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _dashState = AddMetricTile(metricRow, 0, 0, "SERVER", "Offline").ValueLabel;
+        _dashPlayers = AddMetricTile(metricRow, 1, 0, "PLAYERS", "—").ValueLabel;
+        _dashTps = AddMetricTile(metricRow, 2, 0, "TPS", "Not reported").ValueLabel;
+        _dashMspt = AddMetricTile(metricRow, 3, 0, "MSPT", "Not reported").ValueLabel;
         serverMetrics.Controls.Add(metricRow);
 
-        var (_, resources) = AddCard(stack, "Hardware", "GPU values are host-wide, not attributed to Minecraft. CPU temperature and network rates are unavailable in this build.", 312);
+        var (_, resources) = AddCard(stack, "Hardware", "GPU values are host-wide, not attributed to Minecraft. CPU temperature and network rates are unavailable in this build.", 318);
         _hardwareSummary = MakeLabel("Detecting CPU and GPU…", 8.5f, FontStyle.Regular, MutedText);
         _hardwareSummary.AutoSize = true;
+        _hardwareSummary.Margin = new Padding(0, 0, 0, 6);
         resources.Controls.Add(_hardwareSummary);
-        var hardwareGrid = new TableLayoutPanel { Width = 930, Height = 220, ColumnCount = 4, RowCount = 3, BackColor = Surface, Margin = Padding.Empty };
+        var hardwareGrid = new TableLayoutPanel { Width = 930, Height = 222, ColumnCount = 4, RowCount = 3, BackColor = Surface, Margin = Padding.Empty };
         for (var i = 0; i < 4; i++) hardwareGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
         for (var i = 0; i < 3; i++) hardwareGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 33.333f));
-        _dashCpu = AddMetricTile(hardwareGrid, 0, 0, "HOST CPU", "—");
-        _dashRam = AddMetricTile(hardwareGrid, 1, 0, "HOST RAM", "—");
-        _dashServerCpu = AddMetricTile(hardwareGrid, 2, 0, "SERVER CPU · HOST %", "—");
-        _dashServerRam = AddMetricTile(hardwareGrid, 3, 0, "SERVER RAM", "—");
-        _dashGpu = AddMetricTile(hardwareGrid, 0, 1, "GPU UTILIZATION", "—");
-        _dashGpuTemp = AddMetricTile(hardwareGrid, 1, 1, "GPU TEMPERATURE", "—");
-        _dashGpuClock = AddMetricTile(hardwareGrid, 2, 1, "GPU CLOCK", "—");
-        _dashGpuMemory = AddMetricTile(hardwareGrid, 3, 1, "GPU MEMORY", "—");
-        _dashGpuPower = AddMetricTile(hardwareGrid, 0, 2, "GPU POWER", "—");
-        _dashGpuDriver = AddMetricTile(hardwareGrid, 1, 2, "NVIDIA DRIVER", "—");
-        _dashComputeCapability = AddMetricTile(hardwareGrid, 2, 2, "COMPUTE CAPABILITY", "—");
+        _dashCpuTile = AddMetricTile(hardwareGrid, 0, 0, "HOST CPU", "—");
+        _dashCpu = _dashCpuTile.ValueLabel;
+        _dashRamTile = AddMetricTile(hardwareGrid, 1, 0, "HOST RAM", "—");
+        _dashRam = _dashRamTile.ValueLabel;
+        _dashServerCpuTile = AddMetricTile(hardwareGrid, 2, 0, "SERVER CPU · HOST %", "—");
+        _dashServerCpu = _dashServerCpuTile.ValueLabel;
+        _dashServerRam = AddMetricTile(hardwareGrid, 3, 0, "SERVER RAM", "—").ValueLabel;
+        _dashGpuTile = AddMetricTile(hardwareGrid, 0, 1, "GPU UTILIZATION", "—");
+        _dashGpu = _dashGpuTile.ValueLabel;
+        _dashGpuTemp = AddMetricTile(hardwareGrid, 1, 1, "GPU TEMPERATURE", "—").ValueLabel;
+        _dashGpuClock = AddMetricTile(hardwareGrid, 2, 1, "GPU CLOCK", "—").ValueLabel;
+        _dashGpuMemory = AddMetricTile(hardwareGrid, 3, 1, "GPU MEMORY", "—").ValueLabel;
+        _dashGpuPower = AddMetricTile(hardwareGrid, 0, 2, "GPU POWER", "—").ValueLabel;
+        _dashGpuDriver = AddMetricTile(hardwareGrid, 1, 2, "NVIDIA DRIVER", "—").ValueLabel;
+        _dashComputeCapability = AddMetricTile(hardwareGrid, 2, 2, "COMPUTE CAPABILITY", "—").ValueLabel;
         AddMetricTile(hardwareGrid, 3, 2, "CPU TEMPERATURE", "Unavailable");
         resources.Controls.Add(hardwareGrid);
 
-        var (_, cuda) = AddCard(stack, "NVIDIA GPU", "The diagnostic kernel is separate from Minecraft. CUDA is preferred when its compiler runtime is installed; NVIDIA OpenCL can run through the graphics driver. GPU use by Minecraft is confirmed from WGAccel logs.", 184);
-        _cudaStatus = MakeLabel("Checking NVIDIA GPU backends…", 9.5f, FontStyle.Regular, PrimaryText);
+        var (cudaCard, cuda) = AddCard(stack, "GPUCraft CUDA Engine", "Custom CUDA C++ terrain & noise acceleration (sm_61) for Minecraft 26.4. Unsupported modded nodes safely fall back to CPU.", 196);
+        cudaCard.AccentBarColor = Good;
+        _cudaStatus = MakeLabel("Checking NVIDIA CUDA driver…", 9.5f, FontStyle.Regular, PrimaryText);
         _cudaStatus.AutoSize = true;
         _cudaStatus.MaximumSize = new Size(850, 0);
         cuda.Controls.Add(_cudaStatus);
-        _cudaServerStatus = MakeLabel("Checking the latest server-side world-generation log…", 9, FontStyle.Regular, MutedText);
+        _cudaServerStatus = MakeLabel("Checking custom GPUCraft mod & native CUDA DLL status…", 9, FontStyle.Regular, MutedText);
         _cudaServerStatus.AutoSize = true;
         _cudaServerStatus.MaximumSize = new Size(850, 0);
         cuda.Controls.Add(_cudaServerStatus);
-        var cudaActions = new FlowLayoutPanel { Width = 900, Height = 42, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = new Padding(0, 8, 0, 0), BackColor = Surface };
-        var smoke = MakeButton("Run GPU backend smoke test", Accent);
+        var cudaActions = new BufferedFlowLayoutPanel { Width = 900, Height = 44, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = new Padding(0, 8, 0, 0), BackColor = Surface };
+        var smoke = MakeButton("Run CUDA kernel smoke test", Accent);
         smoke.Click += async (_, _) => await RunGpuBackendSmokeTestAsync();
         _cudaTestResult = MakeLabel("No test run yet.", 9, FontStyle.Regular, MutedText);
         _cudaTestResult.AutoSize = true;
-        _cudaTestResult.Padding = new Padding(8, 11, 0, 0);
+        _cudaTestResult.Padding = new Padding(10, 10, 0, 0);
         cudaActions.Controls.Add(smoke);
         cudaActions.Controls.Add(_cudaTestResult);
         cuda.Controls.Add(cudaActions);
 
-        var (_, activity) = AddCard(stack, "Recent server output", "The last server console messages are kept here while the manager is open.", 190);
-        var log = MakeLogBox(108);
+        var (_, activity) = AddCard(stack, "Recent server output", "The last server console messages are kept here while the manager is open.", 206);
+        var log = MakeLogBox(122);
         activity.Controls.Add(log);
         _consoleBox = log;
         RenderLog();
@@ -394,27 +469,39 @@ public sealed class MainForm : Form
         _eulaStatus.AutoSize = true;
         eula.Controls.Add(_eulaStatus);
 
-        var (_, processCard) = AddCard(stack, "Process controls", "The manager sends a normal stop command first. Force stop is available only after the graceful stop period.", 125);
+        var (_, processCard) = AddCard(stack, "Process controls", "Use Graceful stop first to save chunks cleanly, or Kill server to terminate the process immediately.", 125);
         _startButton = MakeActionButton("Start server", Good, StartServerAsync);
         _stopButton = MakeActionButton("Graceful stop", SurfaceRaised, StopServer);
         _restartButton = MakeActionButton("Restart", SurfaceRaised, RestartServer);
-        _forceStopButton = MakeButton("Force stop…", Danger);
-        _forceStopButton.Visible = false;
+        _forceStopButton = MakeButton("✕  Kill server", Danger);
         _forceStopButton.Click += (_, _) => ForceStopServer();
         AddActionButtons(processCard, _startButton, _stopButton, _restartButton, _forceStopButton);
 
-        var (_, consoleCard) = AddCard(stack, "Server console", "Commands are sent to the running server process. Output is local to this manager.", 365);
-        _consoleBox = MakeLogBox(240);
+        var (_, consoleCard) = AddCard(stack, "Server console", "Commands are sent to the running server process. Output is local to this manager.", 382);
+        _consoleBox = MakeLogBox(250);
         consoleCard.Controls.Add(_consoleBox);
-        var commandRow = new FlowLayoutPanel { Width = 900, Height = 38, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = new Padding(0, 7, 0, 0), BackColor = Surface };
+        var commandRow = new BufferedPanel { Width = 900, Height = 38, Margin = new Padding(0, 8, 0, 0), BackColor = Surface };
         _commandBox = MakeTextBox("");
-        _commandBox.Width = 680;
-        _commandBox.PlaceholderText = "Enter a server command";
+        _commandBox.Location = new Point(0, 3);
+        _commandBox.Width = 660;
+        _commandBox.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+        _commandBox.PlaceholderText = "Enter a server command (e.g. say Hello, stop, gpucraft status)…";
         _commandBox.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SendCommand(); } };
         var send = MakeButton("Send", Accent);
+        send.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         send.Click += (_, _) => SendCommand();
+        var clearLog = MakeButton("Clear", SurfaceRaised);
+        clearLog.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        clearLog.Click += (_, _) => { _logLines.Clear(); if (_consoleBox is not null) _consoleBox.Clear(); };
         commandRow.Controls.Add(_commandBox);
         commandRow.Controls.Add(send);
+        commandRow.Controls.Add(clearLog);
+        commandRow.Resize += (_, _) =>
+        {
+            clearLog.Left = commandRow.ClientSize.Width - clearLog.Width;
+            send.Left = clearLog.Left - send.Width - 8;
+            _commandBox.Width = Math.Max(180, send.Left - 10);
+        };
         consoleCard.Controls.Add(commandRow);
         RenderLog();
         UpdateServerState();
@@ -423,8 +510,20 @@ public sealed class MainForm : Form
     private void BuildModsPage()
     {
         var stack = BeginPage("Mods & worlds", "Manage server-side mod files, select the active world, and create safe backups.");
-        var (_, mods) = AddCard(stack, "Server mods", $"Add .jar files from trusted sources. Confirm each mod supports Minecraft {PackPlatform.Minecraft} and NeoForge.", 320);
-        _modsList = new ListBox { Width = 900, Height = 205, BackColor = SurfaceRaised, ForeColor = PrimaryText, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 9f), IntegralHeight = false };
+        var (_, mods) = AddCard(stack, "Server mods", $"Add .jar files from trusted sources. Confirm each mod supports Minecraft {PackPlatform.Minecraft} and NeoForge.", 336);
+        _modsList = new ListBox
+        {
+            Width = 900,
+            Height = 216,
+            BackColor = SurfaceRaised,
+            ForeColor = PrimaryText,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Segoe UI", 9.5f),
+            DrawMode = DrawMode.OwnerDrawFixed,
+            ItemHeight = 30,
+            IntegralHeight = false
+        };
+        _modsList.DrawItem += DrawModListItem;
         mods.Controls.Add(_modsList);
         var modButtons = new FlowLayoutPanel { Width = 900, Height = 40, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = new Padding(0, 6, 0, 0), BackColor = Surface };
         var add = MakeButton("Add mod files…", Accent);
@@ -486,32 +585,29 @@ public sealed class MainForm : Form
         heapRow.Controls.Add(heapLabel); heapRow.Controls.Add(_heapBox); heapRow.Controls.Add(gb); heapRow.Controls.Add(saveHeap);
         memory.Controls.Add(heapRow);
 
-        var (_, cuda) = AddCard(stack, "NVIDIA GPU and world generation", "The standalone kernel test is diagnostic. GPUcraft's WGAccel installer is turned off for OalgoCraft until it has been trialled with this pack.", 300);
-        _cudaStatus = MakeLabel("Checking NVIDIA GPU backends…", 9.5f, FontStyle.Regular, PrimaryText);
+        var (_, cuda) = AddCard(stack, "GPUCraft CUDA Engine", "Custom CUDA C++ terrain & noise engine (CUDA 12.x, sm_61) built for Minecraft 26.4 / NeoForge.", 278);
+        _cudaStatus = MakeLabel("Checking NVIDIA CUDA driver…", 9.5f, FontStyle.Regular, PrimaryText);
         _cudaStatus.AutoSize = true;
         _cudaStatus.MaximumSize = new Size(850, 0);
         cuda.Controls.Add(_cudaStatus);
-        _cudaServerStatus = MakeLabel("Checking the latest server-side world-generation log…", 9, FontStyle.Regular, MutedText);
+        _cudaServerStatus = MakeLabel("Checking custom GPUCraft mod & native CUDA DLL status…", 9, FontStyle.Regular, MutedText);
         _cudaServerStatus.AutoSize = true;
         _cudaServerStatus.MaximumSize = new Size(850, 0);
         cuda.Controls.Add(_cudaServerStatus);
-        _cudaToolkitStatus = MakeLabel("Checking CUDA Toolkit runtime… NVIDIA OpenCL can work without it.", 9, FontStyle.Regular, MutedText);
+        _cudaToolkitStatus = MakeLabel("Checking CUDA Toolkit 12.x runtime…", 9, FontStyle.Regular, MutedText);
         _cudaToolkitStatus.AutoSize = true;
         _cudaToolkitStatus.MaximumSize = new Size(850, 0);
         cuda.Controls.Add(_cudaToolkitStatus);
-        var smokeRow = new FlowLayoutPanel { Width = 900, Height = 42, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Surface };
-        var smoke = MakeButton("Run GPU backend smoke test", Accent);
+        var smokeRow = new BufferedFlowLayoutPanel { Width = 900, Height = 44, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = new Padding(0, 8, 0, 0), BackColor = Surface };
+        var smoke = MakeButton("Run CUDA kernel smoke test", Accent);
         smoke.Click += async (_, _) => await RunGpuBackendSmokeTestAsync();
+        _installGpuCraftButton = MakeButton("Install / update GPUCraft mod", SurfaceRaised);
+        _installGpuCraftButton.Margin = new Padding(10, 0, 0, 0);
+        _installGpuCraftButton.Click += (_, _) => InstallGpuCraftMod();
         _cudaTestResult = MakeLabel("No test run yet.", 9, FontStyle.Regular, MutedText);
-        _cudaTestResult.AutoSize = true; _cudaTestResult.Padding = new Padding(8, 11, 0, 0);
-        smokeRow.Controls.Add(smoke); smokeRow.Controls.Add(_cudaTestResult);
+        _cudaTestResult.AutoSize = true; _cudaTestResult.Padding = new Padding(10, 10, 0, 0);
+        smokeRow.Controls.Add(smoke); smokeRow.Controls.Add(_installGpuCraftButton); smokeRow.Controls.Add(_cudaTestResult);
         cuda.Controls.Add(smokeRow);
-        // OalgoCraft: no WGAccel install or compute-mode controls. documentation/GPU_EVALUATION.md asks for a trial with
-        // this pack's ~30 worldgen mods first; GPUcraft's install and mode code is kept below, unused, for that trial.
-        var note = MakeLabel("WGAccel (GPU world generation) is not installed by this app yet: it has not been trialled with OalgoCraft's world-generation mods (see documentation/GPU_EVALUATION.md). To speed up exploration, pre-generate the world with Chunky instead (documentation/SERVER.md).", 9, FontStyle.Regular, Warning);
-        note.AutoSize = true;
-        note.MaximumSize = new Size(850, 0);
-        cuda.Controls.Add(note);
         _ = RefreshTelemetryAsync();
     }
 
@@ -533,14 +629,18 @@ public sealed class MainForm : Form
                 if (_cudaServerStatus is not null)
                 {
                     _cudaServerStatus.Text = integration.Summary;
-                    _cudaServerStatus.ForeColor = integration.WorkloadObserved && integration.ParitySelfTestPassed ? Good : integration.ModuleFound ? Warning : MutedText;
+                    _cudaServerStatus.ForeColor = integration.NativeDllBundled && integration.ParityPassed ? Good : integration.ModInstalled ? Warning : MutedText;
                 }
             }
             if (_cudaToolkitStatus is not null)
             {
                 var nvrtc = NvidiaToolkitDetector.Detect();
-                _cudaToolkitStatus.Text = !nvrtc.Available ? "CUDA Toolkit NVRTC not found. The manager will try NVIDIA OpenCL through the driver instead." : nvrtc.SupportedForWgAccel ? $"CUDA Toolkit NVRTC {nvrtc.Version} found: {nvrtc.DllPath}. CUDA will be preferred if its GPU kernel passes." : $"NVRTC {nvrtc.Version} found, but WGAccel requires CUDA Toolkit 12.x or 13.x; NVIDIA OpenCL will be tried instead.";
-                _cudaToolkitStatus.ForeColor = nvrtc.SupportedForWgAccel ? Good : Warning;
+                _cudaToolkitStatus.Text = !nvrtc.Available
+                    ? "CUDA Toolkit 12.x not found. Install CUDA 12.x (not 13.x) to compile gpucraft_cuda.dll for sm_61."
+                    : nvrtc.SupportedForGpuCraft
+                        ? $"CUDA Toolkit {nvrtc.Version} found: {nvrtc.DllPath} (ready for sm_61 native build)."
+                        : $"CUDA Toolkit {nvrtc.Version} found, but GPUCraft requires CUDA 12.x for sm_61 compatibility.";
+                _cudaToolkitStatus.ForeColor = nvrtc.SupportedForGpuCraft ? Good : Warning;
             }
             UpdateServerState();
             if (IsSelectedServerBusy && DateTime.UtcNow - _lastStatusQuery > TimeSpan.FromSeconds(4))
@@ -563,10 +663,18 @@ public sealed class MainForm : Form
     private void UpdateHardware(HostSnapshot host, ServerResources server)
     {
         if (_dashCpu is not null) _dashCpu.Text = $"{host.CpuPercent:F0}%";
+        _dashCpuTile?.SetProgress(host.CpuPercent, host.CpuPercent >= 85 ? Warning : Accent);
         if (_dashRam is not null) _dashRam.Text = $"{host.MemoryUsedGb:F1} / {host.MemoryTotalGb:F1} GB";
+        if (host.MemoryTotalGb > 0)
+        {
+            var ramPct = host.MemoryUsedGb / host.MemoryTotalGb * 100.0;
+            _dashRamTile?.SetProgress(ramPct, ramPct >= 85 ? Warning : Good);
+        }
         if (_dashServerCpu is not null) _dashServerCpu.Text = server.Available ? $"{server.CpuPercent:F1}%" : "Offline";
+        _dashServerCpuTile?.SetProgress(server.Available ? server.CpuPercent : null, server.CpuPercent >= 85 ? Warning : Good);
         if (_dashServerRam is not null) _dashServerRam.Text = server.Available ? $"{server.MemoryGb:F2} GB" : "Offline";
         if (_dashGpu is not null) _dashGpu.Text = host.GpuUtilization;
+        _dashGpuTile?.SetProgress(TryParsePercent(host.GpuUtilization), Good);
         if (_dashGpuTemp is not null) _dashGpuTemp.Text = host.GpuTemperature;
         if (_dashGpuClock is not null) _dashGpuClock.Text = host.GpuClock;
         if (_dashGpuMemory is not null) _dashGpuMemory.Text = host.GpuMemory;
@@ -577,37 +685,36 @@ public sealed class MainForm : Form
         if (_sidebarGpu is not null)
         {
             var cuda = CudaDriverProbe.Inspect();
-            _sidebarGpu.Text = cuda.Available ? $"{cuda.Name}\nDriver {cuda.DriverVersion}  ·  CC {cuda.ComputeCapability}" : $"{host.GpuName}\nDriver {host.DriverVersion}  ·  OpenCL test in Settings";
-            _sidebarGpu.ForeColor = !string.IsNullOrWhiteSpace(host.GpuName) && host.GpuName != "Unknown" ? Good : MutedText;
+            _sidebarGpu.Text = cuda.Available ? $"{cuda.Name}\nDriver {cuda.DriverVersion}  ·  CC {cuda.ComputeCapability}" : $"{host.GpuName}\nDriver {host.DriverVersion}  ·  CUDA unavailable";
+            _sidebarGpu.ForeColor = cuda.Available ? Good : MutedText;
         }
         if (_cudaStatus is not null)
         {
             var cuda = CudaDriverProbe.Inspect();
             _cudaStatus.Text = cuda.Available
-                ? $"NVIDIA GPU detected: {cuda.Name}  ·  Compute capability {cuda.ComputeCapability}  ·  Driver API {cuda.DriverVersion}. Run the backend test to check CUDA and OpenCL kernel execution."
-                : $"CUDA driver API unavailable: {cuda.Error}. NVIDIA OpenCL may still be available; run the backend test to check.";
+                ? $"NVIDIA CUDA GPU detected: {cuda.Name}  ·  Compute capability {cuda.ComputeCapability}  ·  Driver API {cuda.DriverVersion}."
+                : $"NVIDIA CUDA driver API unavailable: {cuda.Error}.";
             _cudaStatus.ForeColor = cuda.Available ? Good : Warning;
         }
+    }
+
+    private static double? TryParsePercent(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var idx = value.IndexOf('%');
+        var span = idx >= 0 ? value[..idx].Trim() : value.Trim();
+        return double.TryParse(span, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
     }
 
     private void UpdateWorldgenControls()
     {
         var busy = IsSelectedServerBusy;
-        var canChangeFiles = !busy && !_worldgenOperationInProgress;
-        if (_installWgaButton is not null)
+        var canChangeFiles = !busy;
+        if (_installGpuCraftButton is not null)
         {
-            _installWgaButton.Enabled = canChangeFiles;
-            _installWgaButton.Text = _worldgenOperationInProgress ? "Installing WGAccel…" : busy ? "Server in use" : "Install WGAccel integration";
-            _installWgaButton.BackColor = canChangeFiles ? Accent : SurfaceRaised;
-            _installWgaButton.ForeColor = canChangeFiles ? PrimaryText : MutedText;
+            _installGpuCraftButton.Enabled = canChangeFiles;
+            _installGpuCraftButton.Text = busy ? "Server in use" : "Install / update GPUCraft mod";
         }
-        if (_applyAccelerationModeButton is not null)
-        {
-            _applyAccelerationModeButton.Enabled = canChangeFiles;
-            _applyAccelerationModeButton.BackColor = canChangeFiles ? SurfaceRaised : Canvas;
-            _applyAccelerationModeButton.ForeColor = canChangeFiles ? PrimaryText : MutedText;
-        }
-        if (_accelerationModeBox is not null) _accelerationModeBox.Enabled = !_worldgenOperationInProgress;
     }
 
     private DateTime? _stopRequestedAt;
@@ -727,7 +834,6 @@ public sealed class MainForm : Form
             _installStatus.Text = "Server pack imported. Review the EULA before starting.";
             _installStatus.ForeColor = Good;
             _settings.ServerDirectory = directory;
-            _settings.AccelerationModeServerDirectory = "";
             SettingsStore.Save(_settings);
             UpdateServerState();
         }
@@ -796,17 +902,8 @@ public sealed class MainForm : Form
             if (!string.IsNullOrWhiteSpace(javaPath)) _settings.JavaPath = javaPath;
             var java = await JavaDiscovery.InspectAsync(_settings.JavaPath);
             if (!java.IsCompatible) throw new InvalidOperationException($"Java {PackPlatform.JavaMajor} or newer is required. Found {java.VersionText}.");
-            string? cudaBin = null;
-            var mode = ParseAccelerationMode(_settings.AccelerationMode);
-            var managerConfiguredMode = IsAccelerationModeConfiguredFor(directory);
-            if (WgAccelModeService.IsInstalled(directory) && managerConfiguredMode && mode != AccelerationMode.CpuOnly)
-            {
-                var (result, runtime) = await ApplyAccelerationModeToServerAsync(directory, mode);
-                cudaBin = result.GpuReady && result.Backend == "CUDA" ? runtime?.BinDirectory : null;
-                if (!result.GpuReady) AppendLog($"Acceleration fallback: {result.Message}");
-            }
-            else if (WgAccelModeService.IsInstalled(directory) && managerConfiguredMode) WgAccelModeService.Apply(directory, AccelerationMode.CpuOnly, "CPU", gpuReady: false);
-            else if (WgAccelModeService.IsInstalled(directory)) AppendLog("WGAccel is present, but this manager has not applied a compute mode to this server. Its existing server-pack settings are being used.");
+            var runtime = NvidiaToolkitDetector.Detect(refresh: true);
+            string? cudaBin = runtime.SupportedForGpuCraft ? runtime.BinDirectory : null;
             _heapGigabytes = _heapBox is not null ? (int)_heapBox.Value : _settings.HeapGigabytes;
             ServerFilesService.SetHeap(directory, _heapGigabytes);
             SaveCurrentSettings();
@@ -840,7 +937,7 @@ public sealed class MainForm : Form
     private void ForceStopServer()
     {
         if (!_server.IsRunning) return;
-        var answer = MessageBox.Show(this, "The server has not stopped after the graceful request. Force-stopping can lose unsaved world changes. Continue?", "Force stop server", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+        var answer = MessageBox.Show(this, "Immediately kill the Minecraft server process? Unsaved world changes may be lost. Continue?", "Kill server", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
         if (answer != DialogResult.Yes) return;
         try { _server.ForceStop(); _stopRequestedAt = null; }
         catch (Exception ex) { ShowError(ex.Message); }
@@ -901,13 +998,20 @@ public sealed class MainForm : Form
         if (_startButton is not null) _startButton.Enabled = !serverBusy && supportedServer && accepted && !_packOperationInProgress;
         if (_stopButton is not null) _stopButton.Enabled = _server.IsRunning;
         if (_restartButton is not null) _restartButton.Enabled = _server.IsRunning;
+        if (_forceStopButton is not null) _forceStopButton.Enabled = _server.IsRunning;
         if (_dashStartButton is not null) _dashStartButton.Enabled = !serverBusy && supportedServer && accepted && !_packOperationInProgress;
         if (_dashStopButton is not null) _dashStopButton.Enabled = _server.IsRunning;
         if (_dashRestartButton is not null) _dashRestartButton.Enabled = true;
+        if (_dashKillButton is not null) _dashKillButton.Enabled = _server.IsRunning;
         if (_headerState is not null)
         {
-            _headerState.Text = _server.IsRunning ? "●  SERVER ONLINE" : externalActive ? "●  SERVER IN USE" : "●  SERVER OFFLINE";
-            _headerState.ForeColor = _server.IsRunning ? Good : externalActive ? Warning : MutedText;
+            _headerState.SetStatus(
+                _server.IsRunning ? "SERVER ONLINE" : externalActive ? "SERVER IN USE" : "SERVER OFFLINE",
+                _server.IsRunning ? Good : externalActive ? Warning : MutedText);
+            if (_headerState.Parent is { } header)
+            {
+                _headerState.Left = Math.Max(300, header.ClientSize.Width - _headerState.Width - 28);
+            }
         }
         if (_dashState is not null) _dashState.Text = _server.IsRunning ? "Running" : externalActive ? "Active outside manager" : supportedServer ? "Installed · offline" : installed ? "Wrong version" : "Not installed";
         UpdateWorldgenControls();
@@ -950,137 +1054,34 @@ public sealed class MainForm : Form
 
     private async Task RunGpuBackendSmokeTestAsync()
     {
-        if (_cudaTestResult is not null) { _cudaTestResult.Text = "Trying CUDA, then NVIDIA OpenCL…"; _cudaTestResult.ForeColor = Warning; }
+        if (_cudaTestResult is not null) { _cudaTestResult.Text = "Running CUDA driver smoke test…"; _cudaTestResult.ForeColor = Warning; }
         var (result, _) = await Task.Run(NvidiaGpuBackendProbe.TestPreferredBackend);
         if (_cudaTestResult is not null)
         {
             _cudaTestResult.Text = result.Passed ? $"Passed · {result.Backend} kernel · {result.Elapsed.TotalMilliseconds:F1} ms" : $"Failed · {result.Message}";
             _cudaTestResult.ForeColor = result.Passed ? Good : Danger;
         }
-        AppendLog(result.Passed ? $"{result.Backend} diagnostic: {result.Message} ({result.Elapsed.TotalMilliseconds:F1} ms). This is not a Minecraft workload." : $"GPU diagnostic failed: {result.Message}");
+        AppendLog(result.Passed ? $"{result.Backend} diagnostic: {result.Message} ({result.Elapsed.TotalMilliseconds:F1} ms)." : $"CUDA diagnostic failed: {result.Message}");
     }
 
-    private async Task InstallWgAccelCudaAsync()
+    private void InstallGpuCraftMod()
     {
-        if (_worldgenOperationInProgress) return;
-        if (!EnsureSelectedServerStopped("install or configure a world-generation mod")) return;
+        if (!EnsureSelectedServerStopped("install or update the GPUCraft mod")) return;
         var directory = GetCurrentServerDirectory();
         if (!ServerFilesService.IsInstalled(directory)) { ShowError($"Install or import the {PackPlatform.Label} server first."); return; }
-        if (!ServerFilesService.IsTargetNeoForge(directory)) { ShowError($"The selected server folder is not a {PackPlatform.Label} installation."); return; }
-        if (!WgAccelInstaller.SupportsPackMinecraft) { ShowError($"WGAccel has no build for Minecraft {PackPlatform.Minecraft} yet (only 1.21.1), so it cannot be installed. World generation runs on the CPU."); return; }
-        _worldgenOperationInProgress = true;
-        UpdateWorldgenControls();
         try
         {
-            var requestedMode = _accelerationModeBox?.SelectedItem is string selected ? ParseAccelerationMode(selected) : ParseAccelerationMode(_settings.AccelerationMode);
-            var modsDirectory = Path.Combine(directory, "mods");
-            var missing = WgAccelInstaller.GetMissingRecommendedMods(modsDirectory);
-            var missingText = missing.Count == 0 ? "Recommended companion mods were detected." : $"The following recommended mods were not detected: {string.Join(", ", missing)}.";
-            var answer = MessageBox.Show(this,
-                $"WGAccel is a third-party mod for specific world-generation stacks. Version and datapack compatibility must match its published list. {missingText}\n\nThe manager will back up this stopped server, download the latest NeoForge 1.21.1 mod and dedicated-server LWJGL jar, then apply {AccelerationModeLabel(requestedMode)} mode. It will prefer CUDA if NVRTC and a real GPU kernel pass; otherwise it will try NVIDIA OpenCL. CPU fallback is used only if neither GPU check passes. Continue?",
-                "Install WGAccel integration", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-            if (answer != DialogResult.Yes) return;
-
-            _settings.AccelerationMode = requestedMode.ToString();
-            SettingsStore.Save(_settings);
-            _cudaServerStatus!.Text = "Creating a safety backup before server-mod changes…";
-            await ServerFilesService.CreateBackupAsync(directory);
-            var progress = new Progress<string>(message => { if (_cudaServerStatus is not null) _cudaServerStatus.Text = message; AppendLog(message); });
-            var result = await _wgAccelInstaller.InstallAsync(directory, progress);
-            var (modeResult, _) = await ApplyAccelerationModeToServerAsync(directory, requestedMode);
-            _settings.AccelerationModeServerDirectory = Path.GetFullPath(directory);
-            SettingsStore.Save(_settings);
-            ServerFilesService.SetHeap(directory, _settings.HeapGigabytes);
-            _cudaServerStatus.Text = $"Installed WGAccel {result.ReleaseTag}. {modeResult.Message}";
-            _cudaServerStatus.ForeColor = modeResult.GpuReady || requestedMode == AccelerationMode.CpuOnly ? Good : Warning;
-            var note = result.MissingRecommendedMods.Count == 0 ? "Recommended companion mods were found." : $"Review missing recommended mods: {string.Join(", ", result.MissingRecommendedMods)}.";
-            var gpuNote = modeResult.GpuReady ? $"A {modeResult.Backend} diagnostic kernel passed. This proves GPU driver execution only; the dashboard waits for WGAccel log evidence before reporting Minecraft GPU work." : modeResult.Message;
-            MessageBox.Show(this, $"Installed {result.AccelerationJar} and {result.ServerLwjglJar}.\n\n{note}\n\n{gpuNote}", "WGAccel installed", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-        catch (Exception ex) { if (_cudaServerStatus is not null) _cudaServerStatus.Text = ex.Message; ShowError(ex.Message); }
-        finally
-        {
-            _worldgenOperationInProgress = false;
-            UpdateWorldgenControls();
-        }
-    }
-
-    private async Task ApplyAccelerationModeAsync()
-    {
-        if (_worldgenOperationInProgress) return;
-        if (!EnsureSelectedServerStopped("change its compute mode")) return;
-        var directory = GetCurrentServerDirectory();
-        var requestedMode = _accelerationModeBox?.SelectedItem is string selected ? ParseAccelerationMode(selected) : ParseAccelerationMode(_settings.AccelerationMode);
-        if (!ServerFilesService.IsInstalled(directory) || !ServerFilesService.IsTargetNeoForge(directory)) { ShowError($"Select or install a {PackPlatform.Label} server first."); return; }
-        _worldgenOperationInProgress = true;
-        UpdateWorldgenControls();
-        try
-        {
-            _settings.AccelerationMode = requestedMode.ToString();
-            SettingsStore.Save(_settings);
-            if (!WgAccelModeService.IsInstalled(directory))
+            var installedPath = WorldgenIntegrationMonitor.InstallGpuCraftMod(directory);
+            var status = WorldgenIntegrationMonitor.Read(directory);
+            if (_cudaServerStatus is not null)
             {
-                _settings.AccelerationModeServerDirectory = "";
-                SettingsStore.Save(_settings);
-                _cudaServerStatus!.Text = $"Saved {AccelerationModeLabel(requestedMode)} as the preferred mode. Install WGAccel to apply it to supported world-generation tasks.";
-                _cudaServerStatus.ForeColor = Warning;
-                MessageBox.Show(this, "The preferred mode is saved. It will take effect after the WGAccel integration is installed.", "Compute mode saved", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
+                _cudaServerStatus.Text = status.Summary;
+                _cudaServerStatus.ForeColor = status.NativeDllBundled ? Good : Warning;
             }
-            _cudaServerStatus!.Text = "Creating a safety backup before changing the compute mode…";
-            await ServerFilesService.CreateBackupAsync(directory);
-            var (result, _) = await ApplyAccelerationModeToServerAsync(directory, requestedMode);
-            _settings.AccelerationModeServerDirectory = Path.GetFullPath(directory);
-            SettingsStore.Save(_settings);
-            _cudaServerStatus.Text = result.Message;
-            _cudaServerStatus.ForeColor = result.GpuReady || requestedMode == AccelerationMode.CpuOnly ? Good : Warning;
-            MessageBox.Show(this, result.Message, "Compute mode applied", MessageBoxButtons.OK, result.GpuReady || requestedMode == AccelerationMode.CpuOnly ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            AppendLog($"Installed custom GPUCraft mod: {installedPath}");
+            MessageBox.Show(this, $"Installed:\n{installedPath}\n\n{status.Summary}", "GPUCraft mod installed", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex) { ShowError(ex.Message); }
-        finally
-        {
-            _worldgenOperationInProgress = false;
-            UpdateWorldgenControls();
-        }
-    }
-
-    private async Task<(AccelerationModeResult Result, NvrtcInfo? Runtime)> ApplyAccelerationModeToServerAsync(string directory, AccelerationMode requestedMode)
-    {
-        var (probe, runtime) = requestedMode == AccelerationMode.CpuOnly
-            ? (new GpuBackendProbeResult(false, "CPU", "CPU mode", TimeSpan.Zero, "GPU acceleration disabled by request."), (NvrtcInfo?)null)
-            : await Task.Run(NvidiaGpuBackendProbe.TestPreferredBackend);
-        var result = WgAccelModeService.Apply(directory, requestedMode, probe.Backend, probe.Passed);
-        if (requestedMode != AccelerationMode.CpuOnly && probe.Passed)
-            result = result with { Message = result.Message + " " + probe.Message };
-        else if (requestedMode != AccelerationMode.CpuOnly && !probe.Passed)
-            result = result with { Message = result.Message + " " + probe.Message };
-        if (_cudaTestResult is not null && requestedMode != AccelerationMode.CpuOnly)
-        {
-            _cudaTestResult.Text = probe.Passed ? $"Passed · {probe.Backend} GPU kernel" : $"CPU fallback · {probe.Message}";
-            _cudaTestResult.ForeColor = probe.Passed ? Good : Warning;
-        }
-        return (result, runtime);
-    }
-
-    private static AccelerationMode ParseAccelerationMode(string? value) => value?.Trim() switch
-    {
-        "CPU-only" or "CpuOnly" => AccelerationMode.CpuOnly,
-        "GPU-accelerated" or "GpuAccelerated" => AccelerationMode.GpuAccelerated,
-        _ => AccelerationMode.Hybrid
-    };
-
-    private static string AccelerationModeLabel(AccelerationMode mode) => mode switch
-    {
-        AccelerationMode.CpuOnly => "CPU-only",
-        AccelerationMode.GpuAccelerated => "GPU-accelerated",
-        _ => "Hybrid"
-    };
-
-    private bool IsAccelerationModeConfiguredFor(string directory)
-    {
-        if (string.IsNullOrWhiteSpace(_settings.AccelerationModeServerDirectory)) return false;
-        try { return Path.GetFullPath(directory).Equals(Path.GetFullPath(_settings.AccelerationModeServerDirectory), StringComparison.OrdinalIgnoreCase); }
-        catch { return false; }
     }
 
     private void RefreshMods()
@@ -1265,14 +1266,15 @@ public sealed class MainForm : Form
         return valueLabel;
     }
 
-    private static Label AddMetricTile(TableLayoutPanel grid, int column, int row, string name, string value)
+    private static MetricTile AddMetricTile(TableLayoutPanel grid, int column, int row, string name, string value)
     {
-        var tile = new Panel { Dock = DockStyle.Fill, BackColor = SurfaceRaised, Margin = new Padding(3), Padding = new Padding(9) };
-        var title = MakeLabel(name, 7.5f, FontStyle.Bold, MutedText); title.Location = new Point(8, 5); tile.Controls.Add(title);
-        var valueLabel = MakeLabel(value, 10.5f, FontStyle.Bold, PrimaryText); valueLabel.Location = new Point(8, 27); valueLabel.AutoEllipsis = true; valueLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top; tile.Controls.Add(valueLabel);
-        tile.Resize += (_, _) => valueLabel.Width = tile.ClientSize.Width - 16;
+        var tile = new MetricTile(name, value)
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(4)
+        };
         grid.Controls.Add(tile, column, row);
-        return valueLabel;
+        return tile;
     }
 
     private Button MakeActionButton(string text, Color color, Action action)
@@ -1291,29 +1293,35 @@ public sealed class MainForm : Form
 
     private static void AddActionButtons(FlowLayoutPanel parent, params Button[] buttons)
     {
-        var row = new FlowLayoutPanel { Width = parent.ClientSize.Width, Height = 42, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Surface, Margin = Padding.Empty };
+        var row = new BufferedFlowLayoutPanel { Width = parent.ClientSize.Width, Height = 44, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Surface, Margin = Padding.Empty };
         parent.SizeChanged += (_, _) => row.Width = parent.ClientSize.Width;
-        foreach (var button in buttons) { button.Margin = new Padding(0, 0, 8, 0); row.Controls.Add(button); }
+        foreach (var button in buttons) { button.Margin = new Padding(0, 0, 10, 0); row.Controls.Add(button); }
         parent.Controls.Add(row);
     }
 
     private static void AddFieldRow(FlowLayoutPanel body, string labelText, Control editor, Button action)
     {
-        var row = new Panel { Width = body.ClientSize.Width, Height = 36, BackColor = Surface, Margin = new Padding(0, 1, 0, 3) };
+        var row = new BufferedPanel { Width = body.ClientSize.Width, Height = 38, BackColor = Surface, Margin = new Padding(0, 1, 0, 4) };
         body.SizeChanged += (_, _) => row.Width = body.ClientSize.Width;
         var label = MakeLabel(labelText, 9, FontStyle.Regular, MutedText); label.Location = new Point(0, 9); label.Size = new Size(145, 20); row.Controls.Add(label);
-        editor.Location = new Point(148, 2); editor.Height = 30; editor.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top; editor.Width = 550; row.Controls.Add(editor);
-        action.Location = new Point(710, 0); action.Anchor = AnchorStyles.Top | AnchorStyles.Right; row.Controls.Add(action);
-        row.Resize += (_, _) => { editor.Width = Math.Max(180, row.ClientSize.Width - 250); action.Left = row.ClientSize.Width - action.Width; };
+        editor.Location = new Point(148, 3); editor.Height = 30; editor.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top; editor.Width = 550; row.Controls.Add(editor);
+        action.Location = new Point(710, 1); action.Anchor = AnchorStyles.Top | AnchorStyles.Right; row.Controls.Add(action);
+        row.Resize += (_, _) => { editor.Width = Math.Max(180, row.ClientSize.Width - 255); action.Left = row.ClientSize.Width - action.Width; };
         body.Controls.Add(row);
     }
 
-    private static void DrawCardBorder(object? sender, PaintEventArgs e)
+    private static void DrawModListItem(object? sender, DrawItemEventArgs e)
     {
-        if (sender is not Control control) return;
-        using var pen = new Pen(Border);
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        e.Graphics.DrawRectangle(pen, 0, 0, control.Width - 1, control.Height - 1);
+        if (sender is not ListBox list || e.Index < 0 || e.Index >= list.Items.Count) return;
+        var selected = (e.State & DrawItemState.Selected) != 0;
+        var bg = selected ? OalgoTheme.FaceHi : (e.Index % 2 == 0 ? OalgoTheme.Tile : OalgoTheme.Slot);
+        using var bgBrush = new SolidBrush(bg);
+        e.Graphics.FillRectangle(bgBrush, e.Bounds);
+
+        var text = list.Items[e.Index]?.ToString() ?? "";
+        var textColor = selected ? OalgoTheme.Ink : OalgoTheme.Ink2;
+        var textRect = new Rectangle(e.Bounds.X + 12, e.Bounds.Y, e.Bounds.Width - 24, e.Bounds.Height);
+        TextRenderer.DrawText(e.Graphics, text, e.Font ?? list.Font, textRect, textColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 
     private static Label MakeLabel(string text, float size, FontStyle style, Color color) => new()
@@ -1329,10 +1337,10 @@ public sealed class MainForm : Form
     {
         Text = text,
         BorderStyle = BorderStyle.FixedSingle,
-        BackColor = SurfaceRaised,
-        ForeColor = PrimaryText,
+        BackColor = OalgoTheme.Slot,
+        ForeColor = OalgoTheme.Ink,
         Font = new Font("Segoe UI", 9.5f),
-        Height = 28
+        Height = 30
     };
 
     private static RichTextBox MakeLogBox(int height) => new()
@@ -1340,47 +1348,61 @@ public sealed class MainForm : Form
         Width = 920,
         Height = height,
         ReadOnly = true,
-        BackColor = Color.FromArgb(9, 14, 23),
-        ForeColor = Color.FromArgb(195, 211, 230),
+        BackColor = OalgoTheme.Slot,
+        ForeColor = OalgoTheme.Ink2,
         BorderStyle = BorderStyle.FixedSingle,
-        Font = new Font("Cascadia Mono", 8.5f),
+        Font = new Font("Cascadia Mono", 8.75f),
         DetectUrls = true,
         WordWrap = false
     };
 
-    private static Button MakeButton(string text, Color backColor)
+    private static OalgoButton MakeButton(string text, Color backColor)
     {
-        var button = new Button
+        var isAccent = backColor == Accent;
+        var isGood = backColor == Good;
+        var isDanger = backColor == Danger;
+        var fill = isGood ? Color.FromArgb(32, 62, 41)
+            : isDanger ? Color.FromArgb(68, 30, 28)
+            : isAccent ? Color.FromArgb(58, 41, 27)
+            : OalgoTheme.Face;
+        var hoverFill = isGood ? Color.FromArgb(44, 86, 56)
+            : isDanger ? Color.FromArgb(95, 42, 38)
+            : OalgoTheme.FaceHi;
+        var border = isGood ? OalgoTheme.Good
+            : isDanger ? OalgoTheme.Danger
+            : isAccent ? OalgoTheme.EdgeHi
+            : OalgoTheme.Edge;
+        var topLine = isGood ? Color.FromArgb(182, 232, 156)
+            : isDanger ? Color.FromArgb(245, 174, 158)
+            : isAccent ? OalgoTheme.InsetLineHi
+            : OalgoTheme.InsetLine;
+
+        return new OalgoButton
         {
             Text = text,
             AutoSize = true,
-            MinimumSize = new Size(105, 34),
-            Height = 34,
-            FlatStyle = FlatStyle.Flat,
-            BackColor = backColor,
-            ForeColor = backColor == Good ? Canvas : PrimaryText,
-            Font = new Font("Segoe UI", 9, FontStyle.Bold),
-            Cursor = Cursors.Hand,
-            Padding = new Padding(8, 0, 8, 0),
+            MinimumSize = new Size(112, 38),
+            Height = 38,
+            FillColor = fill,
+            HoverFillColor = hoverFill,
+            BorderColor = border,
+            HoverBorderColor = OalgoTheme.EdgeHi,
+            TopLineColor = topLine,
+            HoverTopLineColor = OalgoTheme.InsetLineHi,
+            TextColor = OalgoTheme.Ink,
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            Padding = new Padding(16, 0, 16, 0),
             Margin = new Padding(0)
         };
-        button.FlatAppearance.BorderColor = Border;
-        button.FlatAppearance.BorderSize = 1;
-        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(Math.Min(backColor.R + 13, 255), Math.Min(backColor.G + 13, 255), Math.Min(backColor.B + 13, 255));
-        return button;
     }
 
-    private static Button MakeNavButton(string text) => new()
+    private static NavButton MakeNavButton(string text, string glyph) => new()
     {
         Text = text,
-        TextAlign = ContentAlignment.MiddleLeft,
-        Padding = new Padding(14, 0, 0, 0),
-        Size = new Size(195, 42),
-        FlatStyle = FlatStyle.Flat,
-        BackColor = Sidebar,
-        ForeColor = MutedText,
-        Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-        Cursor = Cursors.Hand
+        Glyph = glyph,
+        Size = new Size(220, 42),
+        SidebarColor = OalgoTheme.Sidebar,
+        Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
     };
 
     private sealed record ModItem(string Name, string Path)
