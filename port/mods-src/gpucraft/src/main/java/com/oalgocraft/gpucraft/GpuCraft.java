@@ -9,6 +9,7 @@ import com.oalgocraft.gpucraft.passive.PassivePregenCoordinator;
 import com.oalgocraft.gpucraft.passive.RegionBitmapIndex;
 import com.oalgocraft.gpucraft.pregen.PregenEvents;
 import com.oalgocraft.gpucraft.pregen.PregenScheduler;
+import com.oalgocraft.gpucraft.telemetry.ServerMetricsExporter;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -26,6 +27,7 @@ public final class GpuCraft {
     public static final PregenScheduler PREGEN = new PregenScheduler(CHUNK_LOCKS, REGION_INDEX);
     public static final PassivePregenCoordinator PASSIVE = new PassivePregenCoordinator(REGION_INDEX, CHUNK_LOCKS);
     public static final CudaTerrainEngine TERRAIN_ENGINE = new CudaTerrainEngine();
+    public static final ServerMetricsExporter METRICS_EXPORTER = new ServerMetricsExporter();
 
     public GpuCraft(IEventBus modBus, ModContainer container) {
         // Strictly ModConfig.Type.LOCAL (NOT SYNCED) -> zero config-sync packets during client handshake!
@@ -38,6 +40,6 @@ public final class GpuCraft {
         NeoForge.EVENT_BUS.addListener(PregenEvents::onServerTickPre);
         NeoForge.EVENT_BUS.addListener(PregenEvents::onServerTickPost);
         NeoForge.EVENT_BUS.addListener(PregenEvents::onServerStopping);
-        LOG.info("GPUCraft v2.0.1 initialized (Mode 1 Hybrid CPU+GPU Unison + Mode 2 Passive Pre-Gen); native MC chunk pipeline remains authoritative.");
+        LOG.info("GPUCraft v2.0.2 initialized (Mode 1 Hybrid CPU+GPU Unison + Mode 2 Passive Pre-Gen + Live Telemetry); native MC chunk pipeline remains authoritative.");
     }
 }

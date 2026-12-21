@@ -8,6 +8,12 @@ public sealed class AppSettings
     public string JavaPath { get; set; } = "java";
     public string NeoForgeVersion { get; set; } = "";
     public int HeapGigabytes { get; set; } = 8;   // OalgoCraft: 8 GB is the tested minimum (documentation/SERVER.md)
+
+    // Watchdog settings
+    public bool WatchdogEnabled { get; set; } = true;
+    public bool WatchdogAutoRestartOnCrash { get; set; } = true;
+    public int WatchdogFreezeTimeoutSeconds { get; set; } = 120;
+    public int WatchdogScheduledRestartMinutes { get; set; } = 0; // 0 = disabled, 1..10080 minutes
 }
 
 public static class SettingsStore
