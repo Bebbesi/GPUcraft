@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Drawing.Drawing2D;
 using NeoForgeServerManager.Services;
 
@@ -109,6 +110,17 @@ public sealed class MainForm : Form
     private long _clearingModLoaderSeenUtcTicks;
     private long _aotAssemblySeenUtcTicks;
     private bool _hangForceKillTriggered;
+
+    // Strictly anchored NeoForge/MC/JVM logger regexes — immune to in-game player chat (<Player> ...) spoofing.
+    private static readonly Regex CrashReportLogRegex = new(
+        @"^\[[^\]]+\]\s+\[[^\]]+/(?:FATAL|ERROR)\]\s+\[[^\]]*(?:MinecraftServer|NeoForgeMod)[^\]]*\]:\s+(?:This crash report has been saved to:|Preparing crash report\b)",
+        RegexOptions.Compiled);
+    private static readonly Regex ClearingModLoaderLogRegex = new(
+        @"^\[[^\]]+\]\s+\[[^\]]+/INFO\]\s+\[[^\]]*ModLoader[^\]]*\]:\s+Clearing ModLoader\s*$",
+        RegexOptions.Compiled);
+    private static readonly Regex AotAssemblyLogRegex = new(
+        @"^(?:\[[^\]]*aot[^\]]*\]\s+)?(?:Temporary AOTConfiguration recorded:|Launching child process .+ to assemble AOT cache)",
+        RegexOptions.Compiled);
     private DateTime _serverStartedAt;
     private DateTime _lastStatusQuery = DateTime.MinValue;
     private DateTime _lastRconMetricsQuery = DateTime.MinValue;
@@ -1023,8 +1035,10 @@ public sealed class MainForm : Form
             // Update Giocatori tab list if visible
             RenderPlayersList(liveMetrics);
 
-            // Guard against wedged JVM exit (e.g. non-daemon Distant Horizons worker threads stuck in DestroyJavaVM)
-            if (_server.IsRunning && !_hangForceKillTriggered)
+            // Guard against wedged JVM exit (e.g. non-daemon Distant Horizons worker threads stuck in DestroyJavaVM).
+            // Defense-in-depth: strictly requires !statusResponsive (confirmed server is no longer ticking/responding)
+            // in addition to anchored NeoForge logger markers, so a live healthy server can NEVER be force-killed.
+            if (_server.IsRunning && !_hangForceKillTriggered && !statusResponsive)
             {
                 var nowUtc = DateTime.UtcNow;
                 var crashTicks = Interlocked.Read(ref _crashReportSeenUtcTicks);
@@ -1037,17 +1051,31 @@ public sealed class MainForm : Form
                 var cleanShutdownHung = crashTicks == 0 && clearTicks > 0 &&
                     (nowUtc - new DateTime(clearTicks, DateTimeKind.Utc)).TotalSeconds >= cleanDeadlineSec;
 
-                if (crashHung)
+                if (crashHung || cleanShutdownHung)
                 {
-                    _hangForceKillTriggered = true;
-                    AppendLog("[Watchdog] Server JVM wedged after crash (stuck non-daemon mod threads) — force-terminating for automatic Watchdog recovery…");
-                    try { _server.ForceStop(); } catch { }
-                }
-                else if (cleanShutdownHung)
-                {
-                    _hangForceKillTriggered = true;
-                    AppendLog($"[Watchdog] Server JVM still alive {cleanDeadlineSec}s after 'Clearing ModLoader' (stuck non-daemon mod threads) — force-terminating cleanly.");
-                    try { _server.ForceStop(); } catch { }
+                    // Perform one final live status probe before force-terminating to guarantee zero false kills
+                    var stillAlive = false;
+                    try
+                    {
+                        using var verifyCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(1000));
+                        _ = await ServerStatusService.QueryLocalAsync(serverDir, verifyCts.Token);
+                        stillAlive = true;
+                    }
+                    catch { }
+
+                    if (!stillAlive)
+                    {
+                        _hangForceKillTriggered = true;
+                        if (crashHung)
+                        {
+                            AppendLog("[Watchdog] Server JVM wedged after crash (stuck non-daemon mod threads) — force-terminating for automatic Watchdog recovery…");
+                        }
+                        else
+                        {
+                            AppendLog($"[Watchdog] Server JVM still alive {cleanDeadlineSec}s after 'Clearing ModLoader' (stuck non-daemon mod threads) — force-terminating cleanly.");
+                        }
+                        try { _server.ForceStop(); } catch { }
+                    }
                 }
             }
 
@@ -1683,14 +1711,15 @@ public sealed class MainForm : Form
     private void AppendLog(string message)
     {
         if (IsDisposed) return;
-        if (message.Contains("This crash report has been saved to:", StringComparison.OrdinalIgnoreCase) ||
-            message.Contains("Preparing crash report", StringComparison.OrdinalIgnoreCase))
-            Interlocked.CompareExchange(ref _crashReportSeenUtcTicks, DateTime.UtcNow.Ticks, 0);
-        else if (message.Contains("Clearing ModLoader", StringComparison.OrdinalIgnoreCase))
-            Interlocked.CompareExchange(ref _clearingModLoaderSeenUtcTicks, DateTime.UtcNow.Ticks, 0);
-        else if (message.Contains("AOTConfiguration recorded", StringComparison.OrdinalIgnoreCase) ||
-                 message.Contains("to assemble AOT cache", StringComparison.OrdinalIgnoreCase))
-            Interlocked.CompareExchange(ref _aotAssemblySeenUtcTicks, DateTime.UtcNow.Ticks, 0);
+        if (!string.IsNullOrEmpty(message))
+        {
+            if (CrashReportLogRegex.IsMatch(message))
+                Interlocked.CompareExchange(ref _crashReportSeenUtcTicks, DateTime.UtcNow.Ticks, 0);
+            else if (ClearingModLoaderLogRegex.IsMatch(message))
+                Interlocked.CompareExchange(ref _clearingModLoaderSeenUtcTicks, DateTime.UtcNow.Ticks, 0);
+            else if (AotAssemblyLogRegex.IsMatch(message))
+                Interlocked.CompareExchange(ref _aotAssemblySeenUtcTicks, DateTime.UtcNow.Ticks, 0);
+        }
         _pendingLog.Enqueue($"[{DateTime.Now:HH:mm:ss}] {message}");
     }
 
