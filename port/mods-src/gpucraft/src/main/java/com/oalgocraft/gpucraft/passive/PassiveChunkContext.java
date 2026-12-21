@@ -21,6 +21,7 @@ public final class PassiveChunkContext {
     private static final Set<Long> ACTIVE_PASSIVE_CHUNKS = ConcurrentHashMap.newKeySet();
     private static final ThreadLocal<Boolean> IS_PASSIVE_WORKER = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private static final ThreadLocal<Boolean> IS_INTERNAL_DISPATCH = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private static volatile boolean passiveOnlySession;
 
     private PassiveChunkContext() {}
 
@@ -42,6 +43,24 @@ public final class PassiveChunkContext {
 
     public static boolean isCurrentThreadPassive() {
         return Boolean.TRUE.equals(IS_PASSIVE_WORKER.get());
+    }
+
+    /**
+     * True while Mode 2 passive pre-gen has chunks in flight on an idle server (0 players online,
+     * zero live non-passive bursts/handoffs). Ensures neighbor halo proto-chunks and {@code BIOMES}
+     * climate noise stacks triggered by passive pre-gen are accurately attributed to {@code gpuPassive}
+     * and routed through passive GPU batching.
+     */
+    public static boolean isPassiveOnlySession() {
+        return passiveOnlySession;
+    }
+
+    public static void setPassiveOnlySession(boolean active) {
+        passiveOnlySession = active;
+    }
+
+    public static boolean isEffectivePassiveWorker() {
+        return isCurrentThreadPassive() || passiveOnlySession;
     }
 
     public static boolean enterPassiveWorker(boolean passive) {
@@ -70,5 +89,6 @@ public final class PassiveChunkContext {
 
     public static void clear() {
         ACTIVE_PASSIVE_CHUNKS.clear();
+        passiveOnlySession = false;
     }
 }
