@@ -437,7 +437,7 @@ public final class CudaTerrainEngine {
         if (handle <= 0) return;
         try {
             DensityVolume[] probes = {
-                    new DensityVolume(5, 49, 5, 0, -64, 0, 4, 4, 4),   // 1,225 cells
+                    new DensityVolume(5, 49, 5, 0, -64, 0, 4, 4, 4),   // 1,225 cells (MC 26.4 Overworld NoiseChunk)
                     new DensityVolume(5, 97, 5, 0, -64, 0, 4, 4, 4),   // 2,425 cells
                     new DensityVolume(16, 96, 16, 0, -64, 0, 1, 4, 1)  // 24,576 cells
             };
@@ -449,16 +449,20 @@ public final class CudaTerrainEngine {
                 DensityBuffer mcBuf = DensityBuffer.createUnpooled(cells);
                 float[] gpuOut = new float[cells];
 
-                // 1 warmup each
+                // Proper warmup so JIT/CUDA clock boost stabilize before timing
                 dispatcher.runVanillaBypassingHook(() -> {
-                    mcBuf.fill(0.0F);
-                    normalStack.addToVolume(mcBuf, vol, 0.25, 0.25, 1.0F);
+                    for (int w = 0; w < 12; w++) {
+                        mcBuf.fill(0.0F);
+                        normalStack.addToVolume(mcBuf, vol, 0.25, 0.25, 1.0F);
+                    }
                 });
-                backend.evalHandleVolume(handle, desc, vol, 0.25, 0.25, 1.0F, gpuOut, false, false, 2000);
+                for (int w = 0; w < 12; w++) {
+                    backend.evalHandleVolume(handle, desc, vol, 0.25, 0.25, 1.0F, gpuOut, false, false, 2000);
+                }
 
                 long c0 = System.nanoTime();
                 dispatcher.runVanillaBypassingHook(() -> {
-                    for (int k = 0; k < 4; k++) {
+                    for (int k = 0; k < 12; k++) {
                         mcBuf.fill(0.0F);
                         normalStack.addToVolume(mcBuf, vol, 0.25, 0.25, 1.0F);
                     }
@@ -466,12 +470,14 @@ public final class CudaTerrainEngine {
                 long cpuNs = System.nanoTime() - c0;
 
                 long g0 = System.nanoTime();
-                for (int k = 0; k < 4; k++) {
+                for (int k = 0; k < 12; k++) {
                     backend.evalHandleVolume(handle, desc, vol, 0.25, 0.25, 1.0F, gpuOut, false, false, 2000);
                 }
                 long gpuNs = System.nanoTime() - g0;
 
-                if (gpuNs * 10L < cpuNs * 9L) { // GPU beats CPU by >= 10%
+                // Keep 1225-cell multi-octave stacks enabled whenever GPU is within 15% of CPU (or faster),
+                // because Mode 1 runs 4 GPU streams in parallel with CPU workers!
+                if (gpuNs * 100L <= cpuNs * 115L) {
                     calibratedMinCells = Math.min(calibratedMinCells, cells);
                     calibratedMinWork = Math.min(calibratedMinWork, cells * desc.layerCount());
                     break;

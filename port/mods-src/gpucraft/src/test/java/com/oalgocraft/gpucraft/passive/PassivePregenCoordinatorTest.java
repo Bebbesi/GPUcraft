@@ -22,20 +22,28 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PassivePregenCoordinatorTest {
     private static void writeMcaChunks(Path regionDir, int rx, int rz, int[][] localCoords) throws IOException {
-        Files.createDirectories(regionDir);
-        ByteBuffer buf = ByteBuffer.allocate(8192).order(ByteOrder.BIG_ENDIAN);
+        java.util.Map<int[], String> map = new java.util.LinkedHashMap<>();
         for (int[] c : localCoords) {
-            int idx = (c[0] & 31) + ((c[1] & 31) << 5);
-            buf.putInt(idx * 4, (2 << 8) | 1);
+            map.put(c, "minecraft:full");
         }
-        Files.write(regionDir.resolve("r." + rx + "." + rz + ".mca"), buf.array());
+        RegionBitmapIndexTest.writeRealAnvilMca(regionDir, rx, rz, map);
     }
 
     @Test
     void prioritizesUnexploredDimsSkipsExistingAndYieldsOnActivity(@TempDir Path tempDir) throws IOException {
         Path owRegion = tempDir.resolve("ow").resolve("region");
         Path aetherRegion = tempDir.resolve("aether").resolve("region");
-        Files.createDirectories(aetherRegion); // 0 .mca files -> UNEXPLORED!
+        Files.createDirectories(aetherRegion);
+        // Simulate MC 26.4 border proto-chunks in Aether (200 structure_starts + only 2 FULL -> MUST still be UNEXPLORED!)
+        java.util.Map<int[], String> aetherProto = new java.util.LinkedHashMap<>();
+        aetherProto.put(new int[]{10, 10}, "minecraft:full");
+        aetherProto.put(new int[]{11, 10}, "minecraft:full");
+        for (int px = 12; px < 22; px++) {
+            for (int pz = 0; pz < 20; pz++) {
+                aetherProto.put(new int[]{px, pz}, "minecraft:structure_starts");
+            }
+        }
+        RegionBitmapIndexTest.writeRealAnvilMca(aetherRegion, 0, 0, aetherProto);
 
         // Populate Overworld with 80 existing chunks (> threshold 64 -> PARTIAL) including (0,0), (1,0), (0,1)
         int[][] owExisting = new int[80][2];

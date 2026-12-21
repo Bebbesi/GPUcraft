@@ -237,8 +237,8 @@ public final class HybridUnisonDispatcher {
         CachedNoiseEntry lastEntry;
     }
 
-    public static final int DEFAULT_MIN_VOLUME_CELLS = 2048;
-    public static final int DEFAULT_MIN_WORK_UNITS = 16384;
+    public static final int DEFAULT_MIN_VOLUME_CELLS = 1225;
+    public static final int DEFAULT_MIN_WORK_UNITS = 12250;
     static final int MAX_CONSECUTIVE_GPU_FAILURES = 3;
 
     private final NativeBackend backend;

@@ -61,7 +61,16 @@ public final class PassivePregenCoordinator {
             if (level == null) return false;
             ChunkMap map = level.getChunkSource().chunkMap;
             long packed = ChunkPos.pack(cx, cz);
-            return map.getUpdatingChunkIfPresent(packed) != null || map.getVisibleChunkIfPresent(packed) != null;
+            var holder = map.getUpdatingChunkIfPresent(packed);
+            if (holder == null) {
+                holder = map.getVisibleChunkIfPresent(packed);
+            }
+            if (holder == null) {
+                return false;
+            }
+            // Only skip if the chunk has genuinely reached ChunkStatus.FULL (never skip border proto-chunks!)
+            return holder.getChunkIfPresentUnchecked(ChunkStatus.FULL) != null
+                    || holder.getPersistedStatus() == ChunkStatus.FULL;
         }
 
         @Override

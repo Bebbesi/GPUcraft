@@ -3,57 +3,123 @@ package com.oalgocraft.gpucraft.passive;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.zip.DeflaterOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class RegionBitmapIndexTest {
-    private static void writeSyntheticMca(Path regionDir, int rx, int rz, int[][] presentLocalCoords) throws IOException {
+    /**
+     * Writes a genuine Anvil {@code .mca} file containing ZLIB-compressed NBT chunks with the given
+     * {@code Status} strings (e.g., {@code "minecraft:full"} vs {@code "minecraft:structure_starts"}).
+     */
+    static void writeRealAnvilMca(Path regionDir, int rx, int rz, Map<int[], String> localCoordToStatus) throws IOException {
         Files.createDirectories(regionDir);
-        ByteBuffer buf = ByteBuffer.allocate(8192).order(ByteOrder.BIG_ENDIAN);
-        for (int[] c : presentLocalCoords) {
+        int sectorCount = 2 + localCoordToStatus.size();
+        ByteBuffer fileBuf = ByteBuffer.allocate(sectorCount * 4096).order(ByteOrder.BIG_ENDIAN);
+
+        int nextSector = 2;
+        for (Map.Entry<int[], String> entry : localCoordToStatus.entrySet()) {
+            int[] c = entry.getKey();
+            String status = entry.getValue();
             int idx = (c[0] & 31) + ((c[1] & 31) << 5);
-            // Non-zero Anvil location entry: sector offset 2, 1 sector -> (2 << 8) | 1
-            buf.putInt(idx * 4, (2 << 8) | 1);
+
+            byte[] compressed = compressChunkNbtWithStatus(status);
+            fileBuf.putInt(idx * 4, (nextSector << 8) | 1);
+            int sectorPos = nextSector * 4096;
+            fileBuf.putInt(sectorPos, compressed.length + 1); // length includes compression byte
+            fileBuf.put(sectorPos + 4, (byte) 2);             // compression type 2 = ZLIB
+            fileBuf.position(sectorPos + 5);
+            fileBuf.put(compressed);
+            nextSector++;
         }
-        Files.write(regionDir.resolve("r." + rx + "." + rz + ".mca"), buf.array());
+
+        Files.write(regionDir.resolve("r." + rx + "." + rz + ".mca"), fileBuf.array());
+    }
+
+    private static byte[] compressChunkNbtWithStatus(String status) throws IOException {
+        ByteArrayOutputStream nbtOut = new ByteArrayOutputStream();
+        try (DataOutputStream dos = new DataOutputStream(nbtOut)) {
+            // Root TAG_Compound("")
+            dos.writeByte(0x0A);
+            dos.writeUTF("");
+            // TAG_Int("DataVersion", 4800)
+            dos.writeByte(0x03);
+            dos.writeUTF("DataVersion");
+            dos.writeInt(4800);
+            // TAG_String("Status", status)
+            dos.writeByte(0x08);
+            dos.writeUTF("Status");
+            dos.writeUTF(status);
+            // TAG_End
+            dos.writeByte(0x00);
+        }
+        ByteArrayOutputStream zOut = new ByteArrayOutputStream();
+        try (DeflaterOutputStream def = new DeflaterOutputStream(zOut)) {
+            def.write(nbtOut.toByteArray());
+        }
+        return zOut.toByteArray();
     }
 
     @Test
-    void detectsExistingAndNeverLoadedChunksFromAnvilHeaders(@TempDir Path tempDir) throws IOException {
+    void detectsFullChunksAndDoesNotSkipProtoChunks(@TempDir Path tempDir) throws IOException {
         Path regionDir = tempDir.resolve("region");
-        writeSyntheticMca(regionDir, 0, 0, new int[][]{{0, 0}, {5, 12}, {31, 31}});
-        writeSyntheticMca(regionDir, -1, -1, new int[][]{{31, 31}, {0, 0}}); // (-1, -1) and (-32, -32)
+
+        Map<int[], String> r00 = new LinkedHashMap<>();
+        r00.put(new int[]{0, 0}, "minecraft:full");
+        r00.put(new int[]{5, 12}, "minecraft:full");
+        r00.put(new int[]{31, 31}, "full");
+        // Border proto-chunks written by MC 26.4 must NOT be treated as already-generated!
+        r00.put(new int[]{1, 0}, "minecraft:structure_starts");
+        r00.put(new int[]{2, 0}, "minecraft:empty");
+        r00.put(new int[]{3, 0}, "minecraft:noise");
+        r00.put(new int[]{4, 0}, "minecraft:features");
+        writeRealAnvilMca(regionDir, 0, 0, r00);
+
+        Map<int[], String> rNeg = new LinkedHashMap<>();
+        rNeg.put(new int[]{31, 31}, "minecraft:full");           // chunk (-1, -1)
+        rNeg.put(new int[]{0, 0}, "minecraft:full");             // chunk (-32, -32)
+        rNeg.put(new int[]{30, 31}, "minecraft:structure_starts"); // chunk (-2, -1) proto-chunk!
+        writeRealAnvilMca(regionDir, -1, -1, rNeg);
 
         RegionBitmapIndex index = new RegionBitmapIndex();
         String dim = "minecraft:overworld";
 
+        // FULL chunks -> true
         assertTrue(index.hasChunkOnDisk(dim, regionDir, 0, 0));
         assertTrue(index.hasChunkOnDisk(dim, regionDir, 5, 12));
         assertTrue(index.hasChunkOnDisk(dim, regionDir, 31, 31));
-        assertFalse(index.hasChunkOnDisk(dim, regionDir, 1, 0));
-        assertFalse(index.hasChunkOnDisk(dim, regionDir, 15, 15));
-
-        // Negative chunk coordinates map to r.-1.-1.mca via arithmetic shift (cx >> 5)
         assertTrue(index.hasChunkOnDisk(dim, regionDir, -1, -1));
         assertTrue(index.hasChunkOnDisk(dim, regionDir, -32, -32));
-        assertFalse(index.hasChunkOnDisk(dim, regionDir, -2, -1));
 
-        // Missing region file -> never loaded
+        // Proto-chunks -> MUST return false so Mode 2 pre-generates them to FULL!
+        assertFalse(index.hasChunkOnDisk(dim, regionDir, 1, 0), "structure_starts proto-chunk must not be skipped");
+        assertFalse(index.hasChunkOnDisk(dim, regionDir, 2, 0), "empty proto-chunk must not be skipped");
+        assertFalse(index.hasChunkOnDisk(dim, regionDir, 3, 0), "noise proto-chunk must not be skipped");
+        assertFalse(index.hasChunkOnDisk(dim, regionDir, 4, 0), "features proto-chunk must not be skipped");
+        assertFalse(index.hasChunkOnDisk(dim, regionDir, -2, -1), "negative proto-chunk must not be skipped");
+
+        // Absent chunk & missing region -> false
+        assertFalse(index.hasChunkOnDisk(dim, regionDir, 15, 15));
         assertFalse(index.hasChunkOnDisk(dim, regionDir, 100, 100));
+
+        // Directory scan counts ONLY the 5 FULL chunks (ignoring all 5 proto-chunks!)
+        RegionBitmapIndex.RegionDirScan scan = index.scanRegionDirectory(dim, regionDir);
+        assertEquals(2, scan.regionFileCount());
+        assertEquals(5L, scan.existingChunkCount(), "Only minecraft:full chunks must count toward existingChunkCount");
 
         // markGenerated immediately reflects in cache without disk write
         index.markGenerated(dim, 1, 0);
         assertTrue(index.hasChunkOnDisk(dim, regionDir, 1, 0));
         assertTrue(index.cacheHits() > 0);
-
-        RegionBitmapIndex.RegionDirScan scan = index.scanRegionDirectory(dim, regionDir);
-        assertEquals(2, scan.regionFileCount());
-        assertEquals(5L, scan.existingChunkCount());
     }
 
     @Test
