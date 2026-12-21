@@ -505,3 +505,42 @@ internal sealed class MetricTile : BufferedPanel
         }
     }
 }
+
+/// <summary>Draws Minecraft-style 5-bar signal strength icon color-coded by latency in milliseconds.</summary>
+internal static class PingSignalRenderer
+{
+    public static readonly Color Orange = Color.FromArgb(232, 155, 76);
+
+    public static (int LitBars, Color BarColor, string Text) Classify(int pingMs)
+    {
+        if (pingMs < 0) return (0, OalgoTheme.Muted, "— ms");
+        if (pingMs < 50) return (5, OalgoTheme.Good, $"{pingMs} ms");
+        if (pingMs < 100) return (4, OalgoTheme.Good, $"{pingMs} ms");
+        if (pingMs < 150) return (3, OalgoTheme.Warning, $"{pingMs} ms");
+        if (pingMs < 300) return (2, Orange, $"{pingMs} ms");
+        return (1, OalgoTheme.Danger, $"{pingMs} ms");
+    }
+
+    public static void Draw(Graphics g, int x, int y, int width, int height, int pingMs)
+    {
+        var (litBars, color, _) = Classify(pingMs);
+        const int totalBars = 5;
+        var gap = 2;
+        var barWidth = Math.Max(3, (width - gap * (totalBars - 1)) / totalBars);
+        var darkSlot = Color.FromArgb(62, 52, 44);
+        var shadow = OalgoTheme.PixelShadow;
+
+        using var litBrush = new SolidBrush(color);
+        using var offBrush = new SolidBrush(darkSlot);
+        using var shadowBrush = new SolidBrush(shadow);
+
+        for (var i = 0; i < totalBars; i++)
+        {
+            var barHeight = Math.Max(4, (int)Math.Round(height * ((i + 1) / (double)totalBars)));
+            var bx = x + i * (barWidth + gap);
+            var by = y + (height - barHeight);
+            g.FillRectangle(shadowBrush, bx + 1, by + 1, barWidth, barHeight);
+            g.FillRectangle(i < litBars ? litBrush : offBrush, bx, by, barWidth, barHeight);
+        }
+    }
+}

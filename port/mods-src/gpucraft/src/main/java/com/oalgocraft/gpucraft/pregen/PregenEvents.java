@@ -35,6 +35,7 @@ public final class PregenEvents {
 
     public static void onServerStarted(ServerStartedEvent event) {
         GpuCraft.PASSIVE.startForServer(event.getServer());
+        GpuCraft.METRICS_EXPORTER.startForServer(event.getServer());
     }
 
     public static void onServerTickPre(ServerTickEvent.Pre event) {
@@ -44,10 +45,12 @@ public final class PregenEvents {
     public static void onServerTickPost(ServerTickEvent.Post event) {
         GpuCraft.PREGEN.tick(event.getServer(), event.hasTime());
         GpuCraft.PASSIVE.onServerTickPost(event.getServer(), event.hasTime());
+        GpuCraft.METRICS_EXPORTER.onServerTickPost(event.getServer());
     }
 
     public static void onServerStopping(ServerStoppingEvent event) {
-        GpuCraft.LOG.info("GPUCraft shutting down passive pre-generator, manual scheduler, and CUDA terrain engine.");
+        GpuCraft.LOG.info("GPUCraft shutting down passive pre-generator, manual scheduler, telemetry exporter, and CUDA terrain engine.");
+        GpuCraft.METRICS_EXPORTER.shutdown();
         GpuCraft.PASSIVE.shutdown();
         GpuCraft.PREGEN.shutdown();
         GpuCraft.TERRAIN_ENGINE.shutdown();
