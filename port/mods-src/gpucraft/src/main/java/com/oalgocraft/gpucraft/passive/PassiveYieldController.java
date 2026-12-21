@@ -18,6 +18,8 @@ public final class PassiveYieldController {
         MANUALLY_PAUSED,
         PLAYERS_ONLINE,
         ACTIVE_BURST,
+        AUTOSAVE_WINDOW,
+        TICK_SPIKE_BACKOFF,
         NO_TICK_TIME,
         MSPT_PAUSE,
         HEAP_PRESSURE,
@@ -44,15 +46,20 @@ public final class PassiveYieldController {
     private volatile double pauseMspt = 25.0;
     private volatile double maxHeapFraction = 0.82;
     private volatile long minFreeDiskBytes = 10L * 1024L * 1024L * 1024L;
+    private volatile long spikeBackoffNanos = 5_000_000_000L;
 
     // Rolling 1-second live chunk load counter (lock-free)
     private final AtomicLong liveWindowStartNanos = new AtomicLong(System.nanoTime());
     private final AtomicInteger liveWindowCount = new AtomicInteger();
+    private final AtomicLong lastLiveActivityNanos = new AtomicLong(Long.MIN_VALUE / 2);
     private final AtomicLong cooldownUntilNanos = new AtomicLong();
+    private final AtomicLong spikeBackoffUntilNanos = new AtomicLong();
 
     // Tick duration & resource gauges
     private volatile long tickStartNanos;
+    private volatile long prevTickPostNanos;
     private volatile double lastTickMs;
+    private volatile double lastTickGapMs;
     private volatile double lastHeapFraction;
     private volatile long lastUsableDiskBytes = Long.MAX_VALUE;
     private volatile YieldReason lastReason = YieldReason.NONE;
@@ -95,6 +102,7 @@ public final class PassiveYieldController {
     }
     public void setMaxHeapFraction(double frac) { this.maxHeapFraction = frac; }
     public void setMinFreeDiskBytes(long bytes) { this.minFreeDiskBytes = bytes; }
+    public void setSpikeBackoffSeconds(int seconds) { this.spikeBackoffNanos = Math.max(0, seconds) * 1_000_000_000L; }
     public void updateUsableDiskBytes(long bytes) { this.lastUsableDiskBytes = bytes; }
 
     public void refreshDiskSpaceAsyncSafe(Path worldDir) {
@@ -114,9 +122,18 @@ public final class PassiveYieldController {
     }
 
     public void onTickPost() {
+        long now = System.nanoTime();
         long start = tickStartNanos;
         if (start > 0L) {
-            lastTickMs = (System.nanoTime() - start) / 1_000_000.0;
+            lastTickMs = (now - start) / 1_000_000.0;
+        }
+        long prevPost = prevTickPostNanos;
+        prevTickPostNanos = now;
+        if (prevPost > 0L) {
+            lastTickGapMs = (now - prevPost) / 1_000_000.0;
+        }
+        if (lastTickMs >= pauseMspt || lastTickGapMs >= 120.0) {
+            triggerSpikeBackoff(now);
         }
         if (++heapSampleCounter >= 20) {
             heapSampleCounter = 0;
@@ -133,6 +150,7 @@ public final class PassiveYieldController {
      * 1-second rate reaches {@link #activeBurstThresholdPerSec}.
      */
     public void notifyLiveChunkActivity(long nowNanos) {
+        lastLiveActivityNanos.accumulateAndGet(nowNanos, Math::max);
         if (!yieldOnActiveBurst) {
             return;
         }
@@ -162,6 +180,26 @@ public final class PassiveYieldController {
         }
     }
 
+    /** Triggers a short recovery backoff after a tick/autosave/GC stall so Mode 2 never compounds spikes. */
+    public void triggerSpikeBackoff(long nowNanos) {
+        if (spikeBackoffNanos <= 0L) {
+            return;
+        }
+        long target = nowNanos + spikeBackoffNanos;
+        long prev = spikeBackoffUntilNanos.get();
+        while (target > prev && !spikeBackoffUntilNanos.compareAndSet(prev, target)) {
+            prev = spikeBackoffUntilNanos.get();
+        }
+    }
+
+    public boolean isActiveOrPlayerCoolingDown(long nowNanos) {
+        if (nowNanos < cooldownUntilNanos.get()) {
+            return true;
+        }
+        long lastLive = lastLiveActivityNanos.get();
+        return lastLive > 0L && (nowNanos - lastLive) < 5_000_000_000L;
+    }
+
     public Decision evaluate(
             long nowNanos,
             int onlinePlayerCount,
@@ -169,6 +207,18 @@ public final class PassiveYieldController {
             boolean hasTime,
             boolean gpuAvailable,
             boolean vramPressure
+    ) {
+        return evaluate(nowNanos, onlinePlayerCount, averageTickNanos, hasTime, gpuAvailable, vramPressure, false);
+    }
+
+    public Decision evaluate(
+            long nowNanos,
+            int onlinePlayerCount,
+            long averageTickNanos,
+            boolean hasTime,
+            boolean gpuAvailable,
+            boolean vramPressure,
+            boolean autosaveActive
     ) {
         if (shuttingDown) {
             return record(YieldReason.SHUTTING_DOWN, false);
@@ -186,6 +236,12 @@ public final class PassiveYieldController {
         if (yieldOnActiveBurst && nowNanos < cooldownUntilNanos.get()) {
             return record(YieldReason.ACTIVE_BURST, false);
         }
+        if (autosaveActive) {
+            return record(YieldReason.AUTOSAVE_WINDOW, false);
+        }
+        if (nowNanos < spikeBackoffUntilNanos.get()) {
+            return record(YieldReason.TICK_SPIKE_BACKOFF, false);
+        }
         if (vramPressure) {
             return record(YieldReason.VRAM_PRESSURE, false);
         }
@@ -198,6 +254,7 @@ public final class PassiveYieldController {
         double avgMs = averageTickNanos / 1_000_000.0;
         double effectiveMs = Math.max(avgMs, lastTickMs);
         if (effectiveMs >= pauseMspt) {
+            triggerSpikeBackoff(nowNanos);
             return record(YieldReason.MSPT_PAUSE, false);
         }
         if (lastHeapFraction > maxHeapFraction) {
@@ -222,7 +279,7 @@ public final class PassiveYieldController {
         return lastUsableDiskBytes == Long.MAX_VALUE ? -1L : lastUsableDiskBytes / (1024L * 1024L * 1024L);
     }
     public long cooldownRemainingSec(long nowNanos) {
-        long rem = cooldownUntilNanos.get() - nowNanos;
+        long rem = Math.max(cooldownUntilNanos.get(), spikeBackoffUntilNanos.get()) - nowNanos;
         return rem > 0L ? (rem + 999_999_999L) / 1_000_000_000L : 0L;
     }
 }

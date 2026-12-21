@@ -508,7 +508,7 @@ public final class HybridUnisonDispatcher {
             return false;
         }
 
-        boolean passive = PassiveChunkContext.isCurrentThreadPassive();
+        boolean passive = PassiveChunkContext.isEffectivePassiveWorker();
         if (!passive && mode == Mode.AUTO && cells < minVolumeCells) {
             cpuBelowThreshold.incrementAndGet();
             return false;
@@ -647,7 +647,7 @@ public final class HybridUnisonDispatcher {
             }
         }
 
-        boolean passive = PassiveChunkContext.isCurrentThreadPassive();
+        boolean passive = PassiveChunkContext.isEffectivePassiveWorker();
         boolean nonBlocking = !passive && mode == Mode.AUTO && overflowToCpuImmediately;
         int waitMs = nonBlocking ? 0 : (passive ? passiveSlotWaitMs : 2);
         int[] outIdx = new int[count];
@@ -804,7 +804,7 @@ public final class HybridUnisonDispatcher {
     public String statusLine() {
         CudaNative.VramStats vs = backend.isAvailable() && !wgaccelDeferred ? backend.getVramStats() : CudaNative.VramStats.EMPTY;
         return String.format(Locale.ROOT,
-                "GPUCraft v2.0 GPU: mode=%s, native=%s, certified=%s, biomes=%s%s, streams=%d/%d, "
+                "GPUCraft v2.0.1 GPU: mode=%s, native=%s, certified=%s, biomes=%s%s, streams=%d/%d, "
                         + "vram=%.1f/%dMB (hostFree=%.0fMB%s), minCells=%d, minWork=%d, "
                         + "gpuActive=%d, gpuPassive=%d, gpuBiomes=%d, zeroSkip=%d, "
                         + "cpuUnisonOverflow=%d, cpuBelowThresh=%d, cpuVramFb=%d, gpuCells=%d%s%s",

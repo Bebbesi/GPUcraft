@@ -162,5 +162,16 @@ class HybridUnisonDispatcherTest {
         assertEquals(1L, disp.gpuPassiveDispatches());
         assertEquals(1L, disp.passiveBatcher().batchesDispatched());
         assertEquals(1, backend.evalCalls.get());
+
+        // Passive-only idle session (e.g. neighbor halo proto-chunks / BIOMES noise stacks during Mode 2)
+        // must also route to gpuPassive even when IS_PASSIVE_WORKER ThreadLocal is false!
+        PassiveChunkContext.setPassiveOnlySession(true);
+        try {
+            assertTrue(disp.tryAddToVolume(stack, buf, vol, 0.25, 0.25, 1.0F));
+        } finally {
+            PassiveChunkContext.setPassiveOnlySession(false);
+        }
+        assertEquals(2L, disp.gpuPassiveDispatches());
+        assertEquals(0L, disp.gpuActiveDispatches());
     }
 }

@@ -220,4 +220,86 @@ class PassivePregenCoordinatorTest {
 
         coord.shutdown();
     }
+
+    @Test
+    void dimensionStickinessAutosaveWindowSpikeBackoffAndPassiveOnlySessionWork(@TempDir Path tempDir) throws IOException {
+        Path dimAReg = tempDir.resolve("a").resolve("region");
+        Path dimBReg = tempDir.resolve("b").resolve("region");
+        Files.createDirectories(dimAReg);
+        Files.createDirectories(dimBReg);
+
+        RegionBitmapIndex regionIndex = new RegionBitmapIndex();
+        ChunkCoordLockTable lockTable = new ChunkCoordLockTable();
+        PassiveYieldController yieldController = new PassiveYieldController();
+        yieldController.setSpikeBackoffSeconds(5);
+
+        List<String> dispatchedDims = new ArrayList<>();
+        List<CompletableFuture<ChunkResult<ChunkAccess>>> pending = new ArrayList<>();
+        PassivePregenCoordinator.LevelBridge bridge = new PassivePregenCoordinator.LevelBridge() {
+            @Override public boolean isChunkAlreadyLoaded(String d, ServerLevel l, int x, int z) { return false; }
+            @Override public int loadedChunkCount(String d, ServerLevel l) { return 0; }
+            @Override
+            public CompletableFuture<ChunkResult<ChunkAccess>> requestFullChunk(String d, ServerLevel l, int x, int z) {
+                dispatchedDims.add(d);
+                CompletableFuture<ChunkResult<ChunkAccess>> f = new CompletableFuture<>();
+                pending.add(f);
+                return f;
+            }
+        };
+
+        PassivePregenCoordinator coord = new PassivePregenCoordinator(
+                regionIndex, lockTable, yieldController, new PregenCheckpointStore(), bridge);
+        coord.configureBounds(4, 2, 1, 64);
+
+        coord.discoverDimensionsSync(
+                List.of(
+                        new DimensionDiscoveryService.DimensionInput("test:dim_a", dimAReg, 128),
+                        new DimensionDiscoveryService.DimensionInput("test:dim_b", dimBReg, 128)
+                ),
+                null,
+                null
+        );
+        coord.refillCandidatesSync();
+
+        long t = 10_000_000_000L;
+
+        // 1. Autosave window immediately yields with AUTOSAVE_WINDOW
+        assertEquals(0, coord.tickWithInputs(t, 0, 5_000_000L, true, true, false, true));
+        assertEquals(PassiveYieldController.YieldReason.AUTOSAVE_WINDOW, yieldController.lastReason());
+
+        // 2. Single-tick MSPT spike (>=25ms) pauses AND triggers 5s TICK_SPIKE_BACKOFF
+        assertEquals(0, coord.tickWithInputs(t + 50_000_000L, 0, 30_000_000L, true, true, false, false));
+        assertEquals(PassiveYieldController.YieldReason.MSPT_PAUSE, yieldController.lastReason());
+        assertEquals(0, coord.tickWithInputs(t + 1_000_000_000L, 0, 4_000_000L, true, true, false, false));
+        assertEquals(PassiveYieldController.YieldReason.TICK_SPIKE_BACKOFF, yieldController.lastReason());
+
+        // 3. After 5s backoff expires, stickiness stays on dim_a for DIM_STICKINESS_DISPATCHES (24) chunks, then rotates to dim_b
+        long tAfterBackoff = t + 6_000_000_000L;
+        for (int i = 0; i < PassivePregenCoordinator.DIM_STICKINESS_DISPATCHES; i++) {
+            int n = coord.tickWithInputs(tAfterBackoff + i * 50_000_000L, 0, 5_000_000L, true, true, false, false);
+            assertEquals(1, n);
+            assertTrue(PassiveChunkContext.isPassiveOnlySession(),
+                    "Idle passive pregen with chunks in-flight must enable passiveOnlySession for accurate gpuPassive attribution");
+            pending.forEach(f -> f.complete(ChunkResult.of(null)));
+            pending.clear();
+            assertFalse(PassiveChunkContext.isPassiveOnlySession(),
+                    "Completing all in-flight passive chunks must clear passiveOnlySession");
+        }
+        assertEquals(PassivePregenCoordinator.DIM_STICKINESS_DISPATCHES, dispatchedDims.size());
+        assertTrue(dispatchedDims.stream().allMatch("test:dim_a"::equals),
+                "First 24 dispatches must stick to dim_a to keep only 1 ChunkMap/region dirty");
+
+        // 25th dispatch must rotate cleanly to dim_b!
+        int next = coord.tickWithInputs(tAfterBackoff + 2_000_000_000L, 0, 5_000_000L, true, true, false, false);
+        assertEquals(1, next);
+        assertEquals("test:dim_b", dispatchedDims.get(PassivePregenCoordinator.DIM_STICKINESS_DISPATCHES));
+        assertTrue(PassiveChunkContext.isPassiveOnlySession());
+
+        // Live chunk request immediately clears passiveOnlySession!
+        coord.onLiveChunkRequest("test:dim_b", 5, 5, tAfterBackoff + 2_050_000_000L);
+        assertFalse(PassiveChunkContext.isPassiveOnlySession());
+
+        pending.forEach(f -> f.complete(ChunkResult.of(null)));
+        coord.shutdown();
+    }
 }

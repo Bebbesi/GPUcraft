@@ -38,6 +38,6 @@ public final class GpuCraft {
         NeoForge.EVENT_BUS.addListener(PregenEvents::onServerTickPre);
         NeoForge.EVENT_BUS.addListener(PregenEvents::onServerTickPost);
         NeoForge.EVENT_BUS.addListener(PregenEvents::onServerStopping);
-        LOG.info("GPUCraft v2.0 initialized (Mode 1 Hybrid CPU+GPU Unison + Mode 2 Passive Pre-Gen); native MC chunk pipeline remains authoritative.");
+        LOG.info("GPUCraft v2.0.1 initialized (Mode 1 Hybrid CPU+GPU Unison + Mode 2 Passive Pre-Gen); native MC chunk pipeline remains authoritative.");
     }
 }
