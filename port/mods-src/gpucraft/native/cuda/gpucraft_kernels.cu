@@ -869,6 +869,189 @@ __global__ void gpucraft_noise_stack_volume_k4_kernel(
     }
 }
 
+// Small-volume K=1 specialization (blockSize=64) for Overworld 5x49x5 (1225 cells) and 4x96x4 (1536 cells):
+// Launches 20-24 blocks across Pascal sm_61 SMs instead of 2 blocks with K=4, cutting latency ~3-4x.
+__global__ void gpucraft_noise_stack_volume_k1_kernel(
+    int32_t layer_count,
+    const uint8_t* __restrict__ d_perms_flat,
+    const double* __restrict__ d_offset_xs,
+    const double* __restrict__ d_offset_ys,
+    const double* __restrict__ d_offset_zs,
+    const double* __restrict__ d_frequencies,
+    const float* __restrict__ d_layer_amps,
+    int32_t min_block_x, int32_t min_block_y, int32_t min_block_z,
+    int32_t step_block_x, int32_t step_block_y, int32_t step_block_z,
+    uint32_t size_y, uint32_t size_z, uint32_t total_cells,
+    double xz_scale, double y_scale, float amplitude,
+    float* __restrict__ d_out, int accumulate
+) {
+    __shared__ uint32_t s_perms_u32[kTileLayers * 64];
+    __shared__ double s_ox[kTileLayers];
+    __shared__ double s_oy[kTileLayers];
+    __shared__ double s_oz[kTileLayers];
+    __shared__ double s_freq[kTileLayers];
+    __shared__ float s_amp[kTileLayers];
+
+    const uint32_t cell_idx = blockIdx.x * blockDim.x + threadIdx.x;
+    const bool active = cell_idx < total_cells;
+
+    double block_x = 0.0;
+    double block_y = 0.0;
+    double block_z = 0.0;
+    float acc = 0.0f;
+
+    if (active) {
+        const uint32_t iy = cell_idx % size_y;
+        const uint32_t xz = cell_idx / size_y;
+        const uint32_t iz = xz % size_z;
+        const uint32_t ix = xz / size_z;
+
+        block_x = static_cast<double>(min_block_x + static_cast<int32_t>(ix) * step_block_x);
+        block_y = static_cast<double>(min_block_y + static_cast<int32_t>(iy) * step_block_y);
+        block_z = static_cast<double>(min_block_z + static_cast<int32_t>(iz) * step_block_z);
+        acc = accumulate ? d_out[cell_idx] : 0.0f;
+    }
+
+    const uint32_t* d_perms_u32 = reinterpret_cast<const uint32_t*>(d_perms_flat);
+    const uint8_t* s_perms = reinterpret_cast<const uint8_t*>(s_perms_u32);
+
+    for (int32_t base = 0; base < layer_count; base += kTileLayers) {
+        const int32_t tile_n = (layer_count - base < kTileLayers) ? (layer_count - base) : kTileLayers;
+        for (int32_t tl = 0; tl < tile_n; ++tl) {
+            s_perms_u32[tl * 64 + threadIdx.x] =
+                d_perms_u32[static_cast<std::size_t>(base + tl) * 64 + threadIdx.x];
+        }
+        if (static_cast<int32_t>(threadIdx.x) < tile_n) {
+            const int32_t l = base + static_cast<int32_t>(threadIdx.x);
+            s_ox[threadIdx.x] = d_offset_xs[l];
+            s_oy[threadIdx.x] = d_offset_ys[l];
+            s_oz[threadIdx.x] = d_offset_zs[l];
+            s_freq[threadIdx.x] = d_frequencies[l];
+            s_amp[threadIdx.x] = d_layer_amps[l];
+        }
+        __syncthreads();
+
+        if (active) {
+            for (int32_t tl = 0; tl < tile_n; ++tl) {
+                const uint8_t* perm = s_perms + tl * 256;
+                const double freq = s_freq[tl];
+                const double layer_xz_scale = xz_scale * freq;
+                const double layer_y_scale = y_scale * freq;
+                const float layer_amp = amplitude * s_amp[tl];
+
+                const gpucraft::PerlinXZSetup xz_setup = gpucraft::perlin_prepare_xz(
+                    perm, s_ox[tl], s_oz[tl],
+                    block_x * layer_xz_scale,
+                    block_z * layer_xz_scale
+                );
+                const float sample = gpucraft::perlin_sample_y_with_xz(
+                    perm, xz_setup, s_oy[tl], block_y * layer_y_scale
+                );
+                acc += layer_amp * sample;
+            }
+        }
+        if (base + kTileLayers < layer_count) {
+            __syncthreads();
+        }
+    }
+
+    if (active) {
+        d_out[cell_idx] = acc;
+    }
+}
+
+__global__ void gpucraft_smeared_stack_volume_k1_kernel(
+    int32_t layer_count,
+    const uint8_t* __restrict__ d_perms_flat,
+    const double* __restrict__ d_offset_xs,
+    const double* __restrict__ d_offset_ys,
+    const double* __restrict__ d_offset_zs,
+    const double* __restrict__ d_fudge_y_scales,
+    const double* __restrict__ d_frequencies,
+    const float* __restrict__ d_layer_amps,
+    int32_t min_block_x, int32_t min_block_y, int32_t min_block_z,
+    int32_t step_block_x, int32_t step_block_y, int32_t step_block_z,
+    uint32_t size_y, uint32_t size_z, uint32_t total_cells,
+    double xz_scale, double y_scale, float amplitude,
+    float* __restrict__ d_out, int accumulate
+) {
+    __shared__ uint32_t s_perms_u32[kTileLayers * 64];
+    __shared__ double s_ox[kTileLayers];
+    __shared__ double s_oy[kTileLayers];
+    __shared__ double s_oz[kTileLayers];
+    __shared__ double s_fudge[kTileLayers];
+    __shared__ double s_freq[kTileLayers];
+    __shared__ float s_amp[kTileLayers];
+
+    const uint32_t cell_idx = blockIdx.x * blockDim.x + threadIdx.x;
+    const bool active = cell_idx < total_cells;
+
+    double block_x = 0.0;
+    double block_y = 0.0;
+    double block_z = 0.0;
+    float acc = 0.0f;
+
+    if (active) {
+        const uint32_t iy = cell_idx % size_y;
+        const uint32_t xz = cell_idx / size_y;
+        const uint32_t iz = xz % size_z;
+        const uint32_t ix = xz / size_z;
+
+        block_x = static_cast<double>(min_block_x + static_cast<int32_t>(ix) * step_block_x);
+        block_y = static_cast<double>(min_block_y + static_cast<int32_t>(iy) * step_block_y);
+        block_z = static_cast<double>(min_block_z + static_cast<int32_t>(iz) * step_block_z);
+        acc = accumulate ? d_out[cell_idx] : 0.0f;
+    }
+
+    const uint32_t* d_perms_u32 = reinterpret_cast<const uint32_t*>(d_perms_flat);
+    const uint8_t* s_perms = reinterpret_cast<const uint8_t*>(s_perms_u32);
+
+    for (int32_t base = 0; base < layer_count; base += kTileLayers) {
+        const int32_t tile_n = (layer_count - base < kTileLayers) ? (layer_count - base) : kTileLayers;
+        for (int32_t tl = 0; tl < tile_n; ++tl) {
+            s_perms_u32[tl * 64 + threadIdx.x] =
+                d_perms_u32[static_cast<std::size_t>(base + tl) * 64 + threadIdx.x];
+        }
+        if (static_cast<int32_t>(threadIdx.x) < tile_n) {
+            const int32_t l = base + static_cast<int32_t>(threadIdx.x);
+            s_ox[threadIdx.x] = d_offset_xs[l];
+            s_oy[threadIdx.x] = d_offset_ys[l];
+            s_oz[threadIdx.x] = d_offset_zs[l];
+            s_fudge[threadIdx.x] = d_fudge_y_scales[l];
+            s_freq[threadIdx.x] = d_frequencies[l];
+            s_amp[threadIdx.x] = d_layer_amps[l];
+        }
+        __syncthreads();
+
+        if (active) {
+            for (int32_t tl = 0; tl < tile_n; ++tl) {
+                const uint8_t* perm = s_perms + tl * 256;
+                const double freq = s_freq[tl];
+                const double layer_xz_scale = xz_scale * freq;
+                const double layer_y_scale = y_scale * freq;
+                const float layer_amp = amplitude * s_amp[tl];
+
+                const gpucraft::PerlinXZSetup xz_setup = gpucraft::perlin_prepare_xz(
+                    perm, s_ox[tl], s_oz[tl],
+                    block_x * layer_xz_scale,
+                    block_z * layer_xz_scale
+                );
+                const float sample = gpucraft::smeared_perlin_sample_y_with_xz(
+                    perm, xz_setup, s_oy[tl], s_fudge[tl], block_y * layer_y_scale
+                );
+                acc += layer_amp * sample;
+            }
+        }
+        if (base + kTileLayers < layer_count) {
+            __syncthreads();
+        }
+    }
+
+    if (active) {
+        d_out[cell_idx] = acc;
+    }
+}
+
 __global__ void gpucraft_smeared_stack_volume_k4_kernel(
     int32_t layer_count,
     const uint8_t* __restrict__ d_perms_flat,
@@ -1814,28 +1997,58 @@ extern "C" int gpucraft_cuda_eval_handle_volume_cb(
             );
             break;
         case NoiseKind::PERLIN_STACK:
-            gpucraft_noise_stack_volume_k4_kernel<<<blocks, kBlockSize, 0, slot.stream>>>(
-                desc->layer_count,
-                desc->d_perms, desc->d_ox, desc->d_oy, desc->d_oz,
-                desc->d_freq, desc->d_amp,
-                min_block_x, min_block_y, min_block_z,
-                step_block_x, step_block_y, step_block_z,
-                sy, sz, y_tiles, total_tiles,
-                xz_scale, y_scale, amplitude,
-                slot.d_out.ptr, accumulate
-            );
+            if (total <= 4096u) {
+                const uint32_t total_cells_u32 = static_cast<uint32_t>(total);
+                const unsigned int k1_blocks = (total_cells_u32 + 63u) / 64u;
+                gpucraft_noise_stack_volume_k1_kernel<<<k1_blocks, 64, 0, slot.stream>>>(
+                    desc->layer_count,
+                    desc->d_perms, desc->d_ox, desc->d_oy, desc->d_oz,
+                    desc->d_freq, desc->d_amp,
+                    min_block_x, min_block_y, min_block_z,
+                    step_block_x, step_block_y, step_block_z,
+                    sy, sz, total_cells_u32,
+                    xz_scale, y_scale, amplitude,
+                    slot.d_out.ptr, accumulate
+                );
+            } else {
+                gpucraft_noise_stack_volume_k4_kernel<<<blocks, kBlockSize, 0, slot.stream>>>(
+                    desc->layer_count,
+                    desc->d_perms, desc->d_ox, desc->d_oy, desc->d_oz,
+                    desc->d_freq, desc->d_amp,
+                    min_block_x, min_block_y, min_block_z,
+                    step_block_x, step_block_y, step_block_z,
+                    sy, sz, y_tiles, total_tiles,
+                    xz_scale, y_scale, amplitude,
+                    slot.d_out.ptr, accumulate
+                );
+            }
             break;
         case NoiseKind::SMEARED_STACK:
-            gpucraft_smeared_stack_volume_k4_kernel<<<blocks, kBlockSize, 0, slot.stream>>>(
-                desc->layer_count,
-                desc->d_perms, desc->d_ox, desc->d_oy, desc->d_oz,
-                desc->d_fudge, desc->d_freq, desc->d_amp,
-                min_block_x, min_block_y, min_block_z,
-                step_block_x, step_block_y, step_block_z,
-                sy, sz, y_tiles, total_tiles,
-                xz_scale, y_scale, amplitude,
-                slot.d_out.ptr, accumulate
-            );
+            if (total <= 4096u) {
+                const uint32_t total_cells_u32 = static_cast<uint32_t>(total);
+                const unsigned int k1_blocks = (total_cells_u32 + 63u) / 64u;
+                gpucraft_smeared_stack_volume_k1_kernel<<<k1_blocks, 64, 0, slot.stream>>>(
+                    desc->layer_count,
+                    desc->d_perms, desc->d_ox, desc->d_oy, desc->d_oz,
+                    desc->d_fudge, desc->d_freq, desc->d_amp,
+                    min_block_x, min_block_y, min_block_z,
+                    step_block_x, step_block_y, step_block_z,
+                    sy, sz, total_cells_u32,
+                    xz_scale, y_scale, amplitude,
+                    slot.d_out.ptr, accumulate
+                );
+            } else {
+                gpucraft_smeared_stack_volume_k4_kernel<<<blocks, kBlockSize, 0, slot.stream>>>(
+                    desc->layer_count,
+                    desc->d_perms, desc->d_ox, desc->d_oy, desc->d_oz,
+                    desc->d_fudge, desc->d_freq, desc->d_amp,
+                    min_block_x, min_block_y, min_block_z,
+                    step_block_x, step_block_y, step_block_z,
+                    sy, sz, y_tiles, total_tiles,
+                    xz_scale, y_scale, amplitude,
+                    slot.d_out.ptr, accumulate
+                );
+            }
             break;
     }
 

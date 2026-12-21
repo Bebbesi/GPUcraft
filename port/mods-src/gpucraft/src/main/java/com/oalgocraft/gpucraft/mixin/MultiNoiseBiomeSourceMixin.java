@@ -35,8 +35,7 @@ public abstract class MultiNoiseBiomeSourceMixin {
             CallbackInfoReturnable<NoiseBiomeResolver> cir
     ) {
         HybridUnisonDispatcher disp = GpuCraft.TERRAIN_ENGINE.dispatcher();
-        if (!disp.isGpuBiomesCertified() || disp.isBiolithBypass() || disp.isWgaccelDeferred()
-                || disp.isVramPressurePaused() || disp.mode() == HybridUnisonDispatcher.Mode.CPU_ONLY) {
+        if (!disp.isGpuBiomesActiveForCurrentMode()) {
             return;
         }
         Climate.ParameterList<Holder<Biome>> params = this.parameters();

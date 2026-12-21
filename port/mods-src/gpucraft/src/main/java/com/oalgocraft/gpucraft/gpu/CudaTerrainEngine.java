@@ -419,9 +419,76 @@ public final class CudaTerrainEngine {
                     mismatches++;
                 }
             }
+            if (mismatches == 0 && GpuCraftConfig.adaptiveTunerEnabled()
+                    && backend == HybridUnisonDispatcher.CUDA_NATIVE_BACKEND) {
+                calibrateBiomeCrossover(backend, handle, list, temp, hum, cont, eros, depth, weird, count, gpuLeafIdx);
+            }
             return mismatches;
         } finally {
             backend.evictHandle(handle);
+        }
+    }
+
+    /**
+     * Startup crossover check for 1,536-point {@code Climate$RTree} lookup: only enable automatic
+     * GPU biome offloading in {@code AUTO} mode when CUDA beats MC's warm-started CPU R-Tree by >=15%.
+     */
+    private void calibrateBiomeCrossover(
+            HybridUnisonDispatcher.NativeBackend backend,
+            int handle,
+            Climate.ParameterList<Integer> list,
+            float[] temp, float[] hum, float[] cont,
+            float[] eros, float[] depth, float[] weird,
+            int count,
+            int[] gpuLeafIdx
+    ) {
+        try {
+            // Simulate a spatially coherent 4x96x4 Minecraft chunk where climate values vary smoothly
+            // across adjacent quart samples, matching MC's ThreadLocal<Leaf> warm-start locality.
+            float[] cohT = new float[count];
+            float[] cohH = new float[count];
+            float[] cohC = new float[count];
+            float[] cohE = new float[count];
+            float[] cohD = new float[count];
+            float[] cohW = new float[count];
+            Climate.TargetPoint[] targets = new Climate.TargetPoint[count];
+            for (int i = 0; i < count; i++) {
+                int y = i % 96;
+                int xz = i / 96;
+                cohT[i] = -0.35F + (xz * 0.015F);
+                cohH[i] = 0.10F + ((xz % 4) * 0.02F);
+                cohC[i] = 0.25F + ((xz / 4) * 0.015F);
+                cohE[i] = -0.10F;
+                cohD[i] = -0.60F + (y * 0.014F);
+                cohW[i] = 0.15F;
+                targets[i] = Climate.target(cohT[i], cohH[i], cohC[i], cohE[i], cohD[i], cohW[i]);
+            }
+            int sink = 0;
+            for (int w = 0; w < 8; w++) {
+                for (int i = 0; i < count; i++) {
+                    sink ^= list.findValueIndex(targets[i]);
+                }
+                backend.evalBiomeRTree(handle, cohT, cohH, cohC, cohE, cohD, cohW, count, gpuLeafIdx, true, 0);
+            }
+            long c0 = System.nanoTime();
+            for (int k = 0; k < 16; k++) {
+                for (int i = 0; i < count; i++) {
+                    sink ^= list.findValueIndex(targets[i]);
+                }
+            }
+            long cpuNs = System.nanoTime() - c0;
+
+            long g0 = System.nanoTime();
+            for (int k = 0; k < 16; k++) {
+                backend.evalBiomeRTree(handle, cohT, cohH, cohC, cohE, cohD, cohW, count, gpuLeafIdx, true, 0);
+            }
+            long gpuNs = System.nanoTime() - g0;
+
+            boolean gpuFaster = (gpuNs * 100L) < (cpuNs * 85L);
+            dispatcher.setGpuBiomesFaster(gpuFaster);
+            GpuCraft.LOG.info("GPUCraft biome RTree crossover ({} coherent pts, sink={}): cpu={}us, gpu={}us -> autoGpuBiomes={}",
+                    count, sink & 1, cpuNs / 16_000L, gpuNs / 16_000L, gpuFaster);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -443,13 +510,16 @@ public final class CudaTerrainEngine {
             };
             int calibratedMinCells = GpuCraftConfig.minVolumeCells();
             int calibratedMinWork = GpuCraftConfig.minWorkUnits();
+            long probe0CpuUs = -1L;
+            long probe0GpuUs = -1L;
 
-            for (DensityVolume vol : probes) {
+            for (int p = 0; p < probes.length; p++) {
+                DensityVolume vol = probes[p];
                 int cells = vol.sizeX() * vol.sizeY() * vol.sizeZ();
                 DensityBuffer mcBuf = DensityBuffer.createUnpooled(cells);
                 float[] gpuOut = new float[cells];
 
-                // Proper warmup so JIT/CUDA clock boost stabilize before timing
+                // Proper warmup so JIT/CUDA clock boost stabilize before timing (use nonBlocking=true fast-sync path!)
                 dispatcher.runVanillaBypassingHook(() -> {
                     for (int w = 0; w < 12; w++) {
                         mcBuf.fill(0.0F);
@@ -457,7 +527,7 @@ public final class CudaTerrainEngine {
                     }
                 });
                 for (int w = 0; w < 12; w++) {
-                    backend.evalHandleVolume(handle, desc, vol, 0.25, 0.25, 1.0F, gpuOut, false, false, 2000);
+                    backend.evalHandleVolume(handle, desc, vol, 0.25, 0.25, 1.0F, gpuOut, false, true, 0);
                 }
 
                 long c0 = System.nanoTime();
@@ -471,11 +541,16 @@ public final class CudaTerrainEngine {
 
                 long g0 = System.nanoTime();
                 for (int k = 0; k < 12; k++) {
-                    backend.evalHandleVolume(handle, desc, vol, 0.25, 0.25, 1.0F, gpuOut, false, false, 2000);
+                    backend.evalHandleVolume(handle, desc, vol, 0.25, 0.25, 1.0F, gpuOut, false, true, 0);
                 }
                 long gpuNs = System.nanoTime() - g0;
 
-                // Keep 1225-cell multi-octave stacks enabled whenever GPU is within 15% of CPU (or faster),
+                if (p == 0) {
+                    probe0CpuUs = cpuNs / 12_000L;
+                    probe0GpuUs = gpuNs / 12_000L;
+                }
+
+                // Keep 1024+/1225-cell multi-octave stacks enabled whenever GPU is competitive with CPU,
                 // because Mode 1 runs 4 GPU streams in parallel with CPU workers!
                 if (gpuNs * 100L <= cpuNs * 115L) {
                     calibratedMinCells = Math.min(calibratedMinCells, cells);
@@ -485,8 +560,8 @@ public final class CudaTerrainEngine {
             }
             dispatcher.setMinVolumeCells(calibratedMinCells);
             dispatcher.setMinWorkUnits(calibratedMinWork);
-            GpuCraft.LOG.info("GPUCraft startup calibration: minVolumeCells={}, minWorkUnits={}",
-                    calibratedMinCells, calibratedMinWork);
+            GpuCraft.LOG.info("GPUCraft startup calibration: minVolumeCells={}, minWorkUnits={} (1225x{} probe: cpu={}us, gpu={}us)",
+                    calibratedMinCells, calibratedMinWork, desc.layerCount(), probe0CpuUs, probe0GpuUs);
         } catch (Throwable ignored) {
         } finally {
             backend.evictHandle(handle);

@@ -237,8 +237,8 @@ public final class HybridUnisonDispatcher {
         CachedNoiseEntry lastEntry;
     }
 
-    public static final int DEFAULT_MIN_VOLUME_CELLS = 1225;
-    public static final int DEFAULT_MIN_WORK_UNITS = 12250;
+    public static final int DEFAULT_MIN_VOLUME_CELLS = 1024;
+    public static final int DEFAULT_MIN_WORK_UNITS = 10000;
     static final int MAX_CONSECUTIVE_GPU_FAILURES = 3;
 
     private final NativeBackend backend;
@@ -247,6 +247,7 @@ public final class HybridUnisonDispatcher {
     private volatile Mode mode = Mode.AUTO;
     private volatile boolean gpuCertified;
     private volatile boolean gpuBiomesCertified;
+    private volatile boolean gpuBiomesFaster = true;
     private volatile boolean vramPressurePaused;
     private volatile boolean wgaccelDeferred;
     private volatile boolean biolithBypass;
@@ -383,6 +384,21 @@ public final class HybridUnisonDispatcher {
 
     public boolean isGpuBiomesCertified() { return gpuBiomesCertified; }
     public void setGpuBiomesCertified(boolean certified) { this.gpuBiomesCertified = certified; }
+
+    public boolean isGpuBiomesFaster() { return gpuBiomesFaster; }
+    public void setGpuBiomesFaster(boolean faster) { this.gpuBiomesFaster = faster; }
+
+    /**
+     * Whether {@code MultiNoiseBiomeSourceMixin} should offload {@code Climate$RTree} to GPU
+     * under the current mode and hardware crossover calibration.
+     */
+    public boolean isGpuBiomesActiveForCurrentMode() {
+        if (!enableGpuBiomes || biolithBypass || mode == Mode.CPU_ONLY
+                || !gpuBiomesCertified || wgaccelDeferred || vramPressurePaused || !backend.isAvailable()) {
+            return false;
+        }
+        return mode == Mode.GPU_PREFERRED || gpuBiomesFaster;
+    }
 
     public boolean isVramPressurePaused() { return vramPressurePaused; }
     public void setVramPressurePaused(boolean paused) { this.vramPressurePaused = paused; }
@@ -598,8 +614,7 @@ public final class HybridUnisonDispatcher {
             float[] eros, float[] depth, float[] weird,
             int count
     ) {
-        if (bypassHook.get() || !enableGpuBiomes || biolithBypass || mode == Mode.CPU_ONLY
-                || !gpuBiomesCertified || wgaccelDeferred || vramPressurePaused || !backend.isAvailable()) {
+        if (bypassHook.get() || !isGpuBiomesActiveForCurrentMode()) {
             return null;
         }
         if (!allowGpuOnMainThread && serverMainThread != null && Thread.currentThread() == serverMainThread) {
@@ -796,8 +811,8 @@ public final class HybridUnisonDispatcher {
                 mode,
                 backend.isAvailable(),
                 gpuCertified,
-                gpuBiomesCertified && enableGpuBiomes && !biolithBypass,
-                biolithBypass ? "(biolith-deferred)" : "",
+                isGpuBiomesActiveForCurrentMode(),
+                biolithBypass ? "(biolith-deferred)" : (!gpuBiomesFaster && mode == Mode.AUTO ? "(cpu-faster)" : ""),
                 vs.activeSlots(),
                 vs.totalSlots() > 0 ? vs.totalSlots() : streamCount,
                 vs.trackedVramMb(),

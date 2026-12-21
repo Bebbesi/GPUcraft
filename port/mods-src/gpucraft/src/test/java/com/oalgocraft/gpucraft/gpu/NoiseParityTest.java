@@ -325,6 +325,8 @@ class NoiseParityTest {
                                 net.minecraft.world.level.biome.Climate.Parameter.span(-1.0F, 1.0F),
                                 net.minecraft.world.level.biome.Climate.Parameter.span(-1.0F, 1.0F), 0L), h1)
         ));
+        // Force GPU_PREFERRED to exercise the typed Holder<Biome> GPU RTree JNI path even when CPU wins small-batch crossover
+        engine.setMode(CudaTerrainEngine.Mode.GPU_PREFERRED);
         int count = 64;
         float[] temp = new float[count];
         float[] zeros = new float[count];

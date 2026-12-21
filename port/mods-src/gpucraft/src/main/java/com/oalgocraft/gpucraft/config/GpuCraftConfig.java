@@ -101,11 +101,11 @@ public final class GpuCraftConfig {
                 .comment("Maximum page-locked host staging RAM in MiB (32..512)")
                 .defineInRange("pinnedHostCapMb", 128, 32, 512);
         MIN_VOLUME_CELLS = b
-                .comment("Minimum DensityVolume cell count for active Mode 1 GPU dispatch (1225 = MC 26.4 Overworld 5x49x5 NoiseChunk)")
-                .defineInRange("minVolumeCells", 1225, 256, 65536);
+                .comment("Minimum DensityVolume cell count for active Mode 1 GPU dispatch (1024 admits MC 26.4 Overworld 5x49x5 = 1225 NoiseChunks)")
+                .defineInRange("minVolumeCells", 1024, 256, 65536);
         MIN_WORK_UNITS = b
-                .comment("Minimum work units (cells * noiseLayers) for active Mode 1 GPU dispatch (keeps 1225x1 on CPU, routes 1225x10+ stacks to GPU)")
-                .defineInRange("minWorkUnits", 12250, 512, 262144);
+                .comment("Minimum work units (cells * noiseLayers) for active Mode 1 GPU dispatch (keeps 1225x1 on CPU, routes 1225x9+ stacks to GPU)")
+                .defineInRange("minWorkUnits", 10000, 512, 262144);
         ADAPTIVE_TUNER_ENABLED = b
                 .comment("Enable startup calibration + EWMA CPU-vs-GPU cost model")
                 .define("adaptiveTunerEnabled", true);
@@ -246,11 +246,11 @@ public final class GpuCraftConfig {
     }
 
     public static int minVolumeCells() {
-        return isLoaded() ? MIN_VOLUME_CELLS.get() : 1225;
+        return isLoaded() ? MIN_VOLUME_CELLS.get() : 1024;
     }
 
     public static int minWorkUnits() {
-        return isLoaded() ? MIN_WORK_UNITS.get() : 12250;
+        return isLoaded() ? MIN_WORK_UNITS.get() : 10000;
     }
 
     public static boolean adaptiveTunerEnabled() {
