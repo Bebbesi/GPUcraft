@@ -111,11 +111,14 @@ class PassivePregenCoordinatorTest {
         assertTrue(dispatchedDims.stream().allMatch("aether:the_aether"::equals),
                 "UNEXPLORED dimensions must be prioritized ahead of PARTIAL dimensions");
 
-        // Verify per-chunk lock + ACTIVE_HANDOFF promotion on live request
+        // Verify per-chunk lock + ACTIVE_HANDOFF promotion + PassiveChunkContext unmarking on live request
         long firstAetherPos = ChunkPos.pack(0, 0);
         assertEquals(ChunkCoordLockTable.State.PASSIVE_IN_FLIGHT, lockTable.stateOf("aether:the_aether", firstAetherPos));
+        assertTrue(PassiveChunkContext.isPassiveChunk(firstAetherPos));
         coord.onLiveChunkRequest("aether:the_aether", 0, 0, t0);
         assertEquals(ChunkCoordLockTable.State.ACTIVE_HANDOFF, lockTable.stateOf("aether:the_aether", firstAetherPos));
+        assertFalse(PassiveChunkContext.isPassiveChunk(firstAetherPos),
+                "Handed-off chunk must immediately be unmarked passive so it runs as Mode 1 active");
         assertEquals(1L, lockTable.activeHandoffs());
 
         // Instant yield during cooldown triggered by live handoff!

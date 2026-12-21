@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -14,9 +15,8 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Micro-batching coalescer for Mode 2 (Passive GPU-Only Pre-Generation).
  *
- * <p>When multiple passive worldgen workers evaluate the same {@code NoiseStack} handle within a
- * bounded microsecond window (default 400 us), their volumes are packed into a single
- * {@code gpucraft_cuda_eval_handle_volume_batch} CUDA launch to saturate all 28 SMs on GTX 1080 Ti.
+ * <p>Uses per-item {@link AtomicBoolean} buffer-ownership handoff so a timed-out follower thread
+ * falling back to CPU can NEVER race with the leader thread copying GPU output into {@code outBuffer}.
  */
 public final class PassiveGpuBatcher {
     public static final int MAX_BATCH_SIZE = 8;
@@ -60,6 +60,8 @@ public final class PassiveGpuBatcher {
         final float[] outBuffer;
         final int cells;
         final boolean accumulate;
+        /** Exclusive ownership gate for writing into {@code outBuffer} (leader GPU copy vs follower CPU fallback). */
+        final AtomicBoolean ownerClaimed = new AtomicBoolean(false);
         final CompletableFuture<Integer> future = new CompletableFuture<>();
 
         PendingItem(NoiseDescriptor descriptor, DensityVolume volume, double xzScale, double yScale, float amplitude,
@@ -155,17 +157,34 @@ public final class PassiveGpuBatcher {
         }
 
         if (isLeader) {
-            int rc = executeBatch(handle, batch, waitMs);
-            for (PendingItem p : batch) {
-                p.future.complete(rc);
+            int rc = CudaNative.ERR_LINKAGE_OR_RUNTIME;
+            try {
+                rc = executeBatch(handle, batch, waitMs);
+            } catch (Throwable ignored) {
+                rc = CudaNative.ERR_LINKAGE_OR_RUNTIME;
+            } finally {
+                for (PendingItem p : batch) {
+                    if (!p.future.isDone()) {
+                        p.future.complete(rc);
+                    }
+                }
             }
-            return rc;
+            return item.future.getNow(rc);
         }
 
         try {
             return item.future.get(Math.max(50, waitMs + 250), TimeUnit.MILLISECONDS);
         } catch (Exception e) {
-            return CudaNative.ERR_GPU_BUSY;
+            // Attempt to claim exclusive ownership of outBuffer before falling back to CPU.
+            // If leader already claimed ownership, it is currently copying the finished GPU result (~us) -> wait for it!
+            if (item.ownerClaimed.compareAndSet(false, true)) {
+                return CudaNative.ERR_GPU_BUSY;
+            }
+            try {
+                return item.future.get(2, TimeUnit.SECONDS);
+            } catch (Exception ignored) {
+                return CudaNative.ERR_GPU_BUSY;
+            }
         }
     }
 
@@ -174,18 +193,23 @@ public final class PassiveGpuBatcher {
         if (bcount == 0) {
             return CudaNative.OK;
         }
-        // Single-item fast path: avoid allocating packed float[] and double-copying when only 1 passive chunk is active
+        // Single-item zero-copy fast path
         if (bcount == 1 && singleExecutor != null) {
             PendingItem p = batch.get(0);
+            if (!p.ownerClaimed.compareAndSet(false, true)) {
+                p.future.complete(CudaNative.ERR_GPU_BUSY);
+                return CudaNative.ERR_GPU_BUSY;
+            }
             int rc = singleExecutor.evalSingle(
                     handle, p.descriptor, p.volume, p.xzScale, p.yScale, p.amplitude, p.outBuffer, p.accumulate, waitMs);
             if (rc == CudaNative.OK) {
                 batchesDispatched.incrementAndGet();
                 itemsCoalesced.incrementAndGet();
             }
+            p.future.complete(rc);
             return rc;
         }
-        // Check if any item requires accumulate; if mixed, we pass accumulate=true and zero-fill non-acc slices
+
         boolean anyAccumulate = false;
         int totalFloats = 0;
         for (PendingItem p : batch) {
@@ -219,7 +243,10 @@ public final class PassiveGpuBatcher {
             taskScales[i * 2 + 1] = p.yScale;
             taskAmps[i] = p.amplitude;
             if (anyAccumulate && p.accumulate) {
-                System.arraycopy(p.outBuffer, 0, packedOut, offset, p.cells);
+                // Only read p.outBuffer if follower has not timed out and claimed it for CPU
+                if (!p.ownerClaimed.get()) {
+                    System.arraycopy(p.outBuffer, 0, packedOut, offset, p.cells);
+                }
             }
             offset += p.cells;
         }
@@ -228,11 +255,21 @@ public final class PassiveGpuBatcher {
         if (rc == CudaNative.OK) {
             offset = 0;
             for (PendingItem p : batch) {
-                System.arraycopy(packedOut, offset, p.outBuffer, 0, p.cells);
+                if (p.ownerClaimed.compareAndSet(false, true)) {
+                    System.arraycopy(packedOut, offset, p.outBuffer, 0, p.cells);
+                    p.future.complete(CudaNative.OK);
+                } else {
+                    // Follower timed out and took exclusive ownership for CPU fallback — NEVER touch p.outBuffer!
+                    p.future.complete(CudaNative.ERR_GPU_BUSY);
+                }
                 offset += p.cells;
             }
             batchesDispatched.incrementAndGet();
             itemsCoalesced.addAndGet(bcount);
+        } else {
+            for (PendingItem p : batch) {
+                p.future.complete(rc);
+            }
         }
         return rc;
     }

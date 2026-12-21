@@ -21,7 +21,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -90,7 +89,8 @@ public final class PassivePregenCoordinator {
         volatile int priority;
         volatile int radiusBlocks;
         volatile ChunkSpiralCursor cursor;
-        final ConcurrentLinkedQueue<ChunkSpiralCursor.Coordinate> candidates = new ConcurrentLinkedQueue<>();
+        final Object queueLock = new Object();
+        final java.util.ArrayDeque<ChunkSpiralCursor.Coordinate> candidates = new java.util.ArrayDeque<>(CANDIDATE_QUEUE_CAP);
         final AtomicInteger candidateSize = new AtomicInteger();
         final AtomicInteger inFlight = new AtomicInteger();
         final AtomicInteger consecutiveErrors = new AtomicInteger();
@@ -236,12 +236,14 @@ public final class PassivePregenCoordinator {
 
     private void updateTaskRadius(PassiveDimTask task, int newRadiusBlocks) {
         int newRadiusChunks = (newRadiusBlocks + 15) / 16;
-        task.radiusBlocks = newRadiusBlocks;
-        if (task.cursor.radius() != newRadiusChunks) {
-            task.cursor = new ChunkSpiralCursor(newRadiusChunks);
-            task.exhausted = false;
-            task.candidates.clear();
-            task.candidateSize.set(0);
+        synchronized (task.queueLock) {
+            task.radiusBlocks = newRadiusBlocks;
+            if (task.cursor.radius() != newRadiusChunks) {
+                task.cursor = new ChunkSpiralCursor(newRadiusChunks);
+                task.exhausted = false;
+                task.candidates.clear();
+                task.candidateSize.set(0);
+            }
         }
     }
 
@@ -424,11 +426,20 @@ public final class PassivePregenCoordinator {
             }
             int scannedThisPass = 0;
             while (task.candidateSize.get() < CANDIDATE_QUEUE_CAP && scannedThisPass < 512) {
-                if (!task.cursor.hasNext()) {
-                    task.exhausted = true;
-                    break;
+                ChunkSpiralCursor.Coordinate coord;
+                synchronized (task.queueLock) {
+                    if (task.exhausted || task.candidates.size() >= CANDIDATE_QUEUE_CAP) {
+                        break;
+                    }
+                    if (!task.cursor.hasNext()) {
+                        task.exhausted = true;
+                        break;
+                    }
+                    coord = task.cursor.next();
+                    if (!task.cursor.hasNext()) {
+                        task.exhausted = true;
+                    }
                 }
-                ChunkSpiralCursor.Coordinate coord = task.cursor.next();
                 scannedThisPass++;
                 if (regionIndex.hasChunkOnDisk(task.dimensionId, task.regionDir, coord.x(), coord.z())) {
                     task.skippedExisting.incrementAndGet();
@@ -438,11 +449,10 @@ public final class PassivePregenCoordinator {
                 if (lockTable.isLocked(task.dimensionId, packed)) {
                     continue;
                 }
-                task.candidates.offer(coord);
-                task.candidateSize.incrementAndGet();
-            }
-            if (!task.cursor.hasNext()) {
-                task.exhausted = true;
+                synchronized (task.queueLock) {
+                    task.candidates.addLast(coord);
+                    task.candidateSize.set(task.candidates.size());
+                }
             }
         }
     }
@@ -503,11 +513,14 @@ public final class PassivePregenCoordinator {
                 }
             }
 
-            ChunkSpiralCursor.Coordinate coord = task.candidates.poll();
+            ChunkSpiralCursor.Coordinate coord;
+            synchronized (task.queueLock) {
+                coord = task.candidates.pollFirst();
+                task.candidateSize.set(task.candidates.size());
+            }
             if (coord == null) {
                 continue;
             }
-            task.candidateSize.decrementAndGet();
 
             if (levelBridge.isChunkAlreadyLoaded(task.dimensionId, task.level, coord.x(), coord.z())) {
                 task.skippedExisting.incrementAndGet();
@@ -611,6 +624,7 @@ public final class PassivePregenCoordinator {
     void onLiveChunkRequest(String dimensionId, int cx, int cz, long nowNanos) {
         long packed = ChunkPos.pack(cx, cz);
         if (lockTable.promoteToActiveHandoff(dimensionId, packed)) {
+            PassiveChunkContext.unmarkChunkPassive(cx, cz);
             yieldController.triggerCooldown(nowNanos);
         } else {
             yieldController.notifyLiveChunkActivity(nowNanos);
