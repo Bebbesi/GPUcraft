@@ -1,11 +1,20 @@
 package com.oalgocraft.gpucraft.passive;
 
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.visitors.CollectFields;
+import net.minecraft.nbt.visitors.FieldSelector;
+
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,9 +23,8 @@ import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.zip.DataFormatException;
 import java.util.zip.GZIPInputStream;
-import java.util.zip.Inflater;
+import java.util.zip.InflaterInputStream;
 
 /**
  * Lock-free-friendly, memory-bounded Anvil {@code .mca} region bitmap index that distinguishes
@@ -24,18 +32,17 @@ import java.util.zip.Inflater;
  * {@code structure_starts}, {@code noise}, {@code features}).
  *
  * <p>Reads the 4 KB Anvil location header first (empty entries cost zero extra I/O), and for
- * non-empty entries inspects the chunk's compressed NBT {@code Status}/{@code status} tag on
- * the background {@code gpucraft-region-scanner} daemon thread — never on the server tick thread!
+ * non-empty entries uses Minecraft 26.4's depth-0 streaming {@link CollectFields} visitor via
+ * {@link NbtIo#parse} to inspect ONLY root-level {@code "status"}/{@code "Status"} tags —
+ * completely immune to nested modded block-entity or structure compounds that also contain a
+ * {@code "status"} field.
  */
 public final class RegionBitmapIndex {
     public static final int MAX_CACHED_REGIONS = 1024;
     private static final int ANVIL_HEADER_BYTES = 4096;
     private static final int MAX_CHUNK_COMPRESSED_BYTES = 4 * 1024 * 1024;
-    private static final int INFLATE_BUF_SIZE = 8192;
-    private static final int WINDOW_OVERLAP = 48;
-
-    private static final byte[] STATUS_FULL_NS = "minecraft:full".getBytes(StandardCharsets.UTF_8);
-    private static final byte[] STATUS_FULL_SHORT = "full".getBytes(StandardCharsets.UTF_8);
+    private static final long NBT_ACCOUNTER_LIMIT_BYTES = 4L * 1024L * 1024L;
+    private static final int STREAM_BUF_SIZE = 8192;
 
     public record RegionKey(String dimensionId, int regionX, int regionZ) {}
 
@@ -159,7 +166,6 @@ public final class RegionBitmapIndex {
         int regionFiles = 0;
         long existingChunks = 0L;
         ByteBuffer headerBuf = ByteBuffer.allocate(ANVIL_HEADER_BYTES).order(ByteOrder.BIG_ENDIAN);
-        byte[] inflateBuf = new byte[WINDOW_OVERLAP + INFLATE_BUF_SIZE];
 
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(regionDir, "r.*.*.mca")) {
             for (Path path : stream) {
@@ -167,7 +173,7 @@ public final class RegionBitmapIndex {
                     continue;
                 }
                 regionFiles++;
-                BitSet bits = readRegionFullChunks(path, headerBuf, inflateBuf);
+                BitSet bits = readRegionFullChunks(path, headerBuf);
                 existingChunks += bits.cardinality();
 
                 String name = path.getFileName().toString();
@@ -205,11 +211,10 @@ public final class RegionBitmapIndex {
             return new BitSet(1024);
         }
         ByteBuffer headerBuf = ByteBuffer.allocate(ANVIL_HEADER_BYTES).order(ByteOrder.BIG_ENDIAN);
-        byte[] inflateBuf = new byte[WINDOW_OVERLAP + INFLATE_BUF_SIZE];
-        return readRegionFullChunks(mca, headerBuf, inflateBuf);
+        return readRegionFullChunks(mca, headerBuf);
     }
 
-    private BitSet readRegionFullChunks(Path mca, ByteBuffer headerBuf, byte[] inflateBuf) {
+    private BitSet readRegionFullChunks(Path mca, ByteBuffer headerBuf) {
         BitSet bits = new BitSet(1024);
         headerBuf.clear();
         try (FileChannel ch = FileChannel.open(mca, StandardOpenOption.READ)) {
@@ -243,13 +248,16 @@ public final class RegionBitmapIndex {
                 }
                 int payloadLen = chunkHdr.getInt(0);
                 int compressionType = chunkHdr.get(4) & 0xFF;
-                int dataLen = payloadLen - 1;
-                if (dataLen <= 0 || dataLen > MAX_CHUNK_COMPRESSED_BYTES || byteOffset + 5L + dataLen > fileSize) {
+
+                // External chunk file (.mcc, bit 7 set -> compressionType >= 128) has payloadLen == 1 (dataLen == 0)
+                // and only occurs for oversized (>1 MiB) already-generated player/base chunks: treat as existing!
+                if ((compressionType & 0x80) != 0) {
+                    bits.set(i);
                     continue;
                 }
 
-                // External chunk file flag (bit 7 set -> compressionType >= 128) is rare; skip safely
-                if ((compressionType & 0x80) != 0) {
+                int dataLen = payloadLen - 1;
+                if (dataLen <= 0 || dataLen > MAX_CHUNK_COMPRESSED_BYTES || byteOffset + 5L + dataLen > fileSize) {
                     continue;
                 }
 
@@ -259,7 +267,7 @@ public final class RegionBitmapIndex {
                     continue;
                 }
 
-                if (isCompressedChunkStatusFull(compressed, compressionType, inflateBuf)) {
+                if (isCompressedChunkStatusFull(compressed, compressionType)) {
                     bits.set(i);
                 }
             }
@@ -282,107 +290,42 @@ public final class RegionBitmapIndex {
     }
 
     /**
-     * Streams decompressed NBT bytes looking for {@code TAG_String "Status"|"status"} and returns
-     * {@code true} ONLY if its value is {@code "minecraft:full"} or {@code "full"}.
+     * Parses ONLY depth-0 root {@code TAG_String "status"|"Status"} via Minecraft 26.4's streaming
+     * {@link CollectFields} visitor (zero nested allocation, immune to modded BE/structure fields,
+     * halts stream immediately once root status is found).
      */
-    static boolean isCompressedChunkStatusFull(byte[] data, int compressionType, byte[] workBuf) {
-        if (compressionType == 3) {
-            return scanStatusTagInWindow(data, 0, data.length) == 1;
-        }
-        if (compressionType == 2) {
-            Inflater inflater = new Inflater();
-            try {
-                inflater.setInput(data);
-                int carry = 0;
-                while (!inflater.finished() && !inflater.needsInput()) {
-                    int n = inflater.inflate(workBuf, carry, INFLATE_BUF_SIZE);
-                    if (n <= 0) {
-                        if (inflater.needsDictionary()) break;
-                        break;
-                    }
-                    int total = carry + n;
-                    int verdict = scanStatusTagInWindow(workBuf, 0, total);
-                    if (verdict != 0) {
-                        return verdict > 0;
-                    }
-                    carry = Math.min(WINDOW_OVERLAP, total);
-                    System.arraycopy(workBuf, total - carry, workBuf, 0, carry);
-                }
-            } catch (DataFormatException ignored) {
-            } finally {
-                inflater.end();
+    static boolean isCompressedChunkStatusFull(byte[] data, int compressionType) {
+        try (InputStream raw = openDecompressedStream(data, compressionType)) {
+            if (raw == null) {
+                return false;
             }
-            return false;
-        }
-        if (compressionType == 1) {
-            try (GZIPInputStream gis = new GZIPInputStream(new ByteArrayInputStream(data))) {
-                int carry = 0;
-                int n;
-                while ((n = gis.read(workBuf, carry, INFLATE_BUF_SIZE)) > 0) {
-                    int total = carry + n;
-                    int verdict = scanStatusTagInWindow(workBuf, 0, total);
-                    if (verdict != 0) {
-                        return verdict > 0;
+            try (DataInputStream dis = new DataInputStream(new BufferedInputStream(raw, STREAM_BUF_SIZE))) {
+                CollectFields visitor = new CollectFields(
+                        new FieldSelector(StringTag.TYPE, "status"),
+                        new FieldSelector(StringTag.TYPE, "Status")
+                );
+                NbtIo.parse(dis, visitor, NbtAccounter.create(NBT_ACCOUNTER_LIMIT_BYTES));
+                if (visitor.getResult() instanceof CompoundTag root) {
+                    String status = root.getStringOr("status", "");
+                    if (status.isEmpty()) {
+                        status = root.getStringOr("Status", "");
                     }
-                    carry = Math.min(WINDOW_OVERLAP, total);
-                    System.arraycopy(workBuf, total - carry, workBuf, 0, carry);
+                    return "minecraft:full".equals(status) || "full".equals(status);
                 }
-            } catch (IOException ignored) {
             }
-            return false;
+        } catch (Throwable ignored) {
         }
         return false;
     }
 
-    /**
-     * Scans {@code buf[off..off+len)} for an NBT {@code TAG_String} named {@code Status} or {@code status}:
-     * {@code [0x08, 0x00, 0x06, 'S'|'s', 't', 'a', 't', 'u', 's', hiLen, loLen, valueBytes...]}.
-     *
-     * @return {@code 1} if {@code minecraft:full}/{@code full}, {@code -1} if another status (proto-chunk),
-     *         {@code 0} if not yet seen in this buffer window.
-     */
-    static int scanStatusTagInWindow(byte[] buf, int off, int len) {
-        int end = off + len;
-        int limit = end - 11; // 1(tag) + 2(nameLen) + 6("Status") + 2(valLen) = 11 header bytes
-        for (int i = off; i <= limit; i++) {
-            if (buf[i] == 0x08
-                    && buf[i + 1] == 0x00
-                    && buf[i + 2] == 0x06
-                    && (buf[i + 3] == 'S' || buf[i + 3] == 's')
-                    && buf[i + 4] == 't'
-                    && buf[i + 5] == 'a'
-                    && buf[i + 6] == 't'
-                    && buf[i + 7] == 'u'
-                    && buf[i + 8] == 's') {
-                int valLen = ((buf[i + 9] & 0xFF) << 8) | (buf[i + 10] & 0xFF);
-                int valStart = i + 11;
-                if (valLen <= 0 || valLen > 64) {
-                    continue;
-                }
-                if (valStart + valLen > end) {
-                    // Spans into next inflate window — let overlap catch it on next iteration
-                    return 0;
-                }
-                if (matchesBytes(buf, valStart, valLen, STATUS_FULL_NS)
-                        || matchesBytes(buf, valStart, valLen, STATUS_FULL_SHORT)) {
-                    return 1;
-                }
-                return -1;
-            }
-        }
-        return 0;
-    }
-
-    private static boolean matchesBytes(byte[] buf, int off, int len, byte[] expected) {
-        if (len != expected.length) {
-            return false;
-        }
-        for (int i = 0; i < len; i++) {
-            if (buf[off + i] != expected[i]) {
-                return false;
-            }
-        }
-        return true;
+    private static InputStream openDecompressedStream(byte[] data, int compressionType) throws IOException {
+        ByteArrayInputStream bais = new ByteArrayInputStream(data);
+        return switch (compressionType) {
+            case 1 -> new GZIPInputStream(bais, STREAM_BUF_SIZE);
+            case 2 -> new InflaterInputStream(bais);
+            case 3 -> bais;
+            default -> null;
+        };
     }
 
     /** Matches vanilla {@code RegionFile#getOffsetIndex(ChunkPos)}: {@code (cx & 31) + (cz & 31) * 32}. */

@@ -46,20 +46,36 @@ class RegionBitmapIndexTest {
     }
 
     private static byte[] compressChunkNbtWithStatus(String status) throws IOException {
+        return compressChunkNbt("status", status, false);
+    }
+
+    private static byte[] compressChunkNbt(String statusKey, String status, boolean prependNestedModdedStatus) throws IOException {
         ByteArrayOutputStream nbtOut = new ByteArrayOutputStream();
         try (DataOutputStream dos = new DataOutputStream(nbtOut)) {
             // Root TAG_Compound("")
             dos.writeByte(0x0A);
             dos.writeUTF("");
-            // TAG_Int("DataVersion", 4800)
+            // TAG_Int("DataVersion", 5136) — MC 26.4 DataVersion
             dos.writeByte(0x03);
             dos.writeUTF("DataVersion");
-            dos.writeInt(4800);
-            // TAG_String("Status", status)
+            dos.writeInt(5136);
+            if (prependNestedModdedStatus) {
+                // Nested compound mimicking modded block_entities / machines with a "status": "idle" tag BEFORE root status!
+                dos.writeByte(0x0A);
+                dos.writeUTF("block_entities");
+                dos.writeByte(0x08);
+                dos.writeUTF("status");
+                dos.writeUTF("idle");
+                dos.writeByte(0x08);
+                dos.writeUTF("Status");
+                dos.writeUTF("running");
+                dos.writeByte(0x00); // end block_entities
+            }
+            // Root TAG_String("status" or "Status", status)
             dos.writeByte(0x08);
-            dos.writeUTF("Status");
+            dos.writeUTF(statusKey);
             dos.writeUTF(status);
-            // TAG_End
+            // TAG_End root
             dos.writeByte(0x00);
         }
         ByteArrayOutputStream zOut = new ByteArrayOutputStream();
@@ -120,6 +136,74 @@ class RegionBitmapIndexTest {
         index.markGenerated(dim, 1, 0);
         assertTrue(index.hasChunkOnDisk(dim, regionDir, 1, 0));
         assertTrue(index.cacheHits() > 0);
+    }
+
+    @Test
+    void handlesLowercaseStatusNestedModdedCompoundsAndExternalMcc(@TempDir Path tempDir) throws IOException {
+        Path regionDir = tempDir.resolve("region");
+        Files.createDirectories(regionDir);
+
+        // Build a region file with 4 special chunks:
+        // (0,0): MC 26.4 lowercase "status"="minecraft:full" preceded by nested block_entities.status="idle" -> MUST BE TRUE
+        // (1,0): Legacy uppercase "Status"="minecraft:full" preceded by nested block_entities.Status="running" -> MUST BE TRUE
+        // (2,0): Proto-chunk lowercase "status"="minecraft:noise" with nested block_entities.status="minecraft:full" -> MUST BE FALSE
+        // (3,0): External .mcc chunk (compressionType = 0x82, payloadLen = 1 / dataLen = 0) -> MUST BE TRUE
+        ByteBuffer fileBuf = ByteBuffer.allocate(6 * 4096).order(ByteOrder.BIG_ENDIAN);
+
+        byte[] c0 = compressChunkNbt("status", "minecraft:full", true);
+        writeSectorChunk(fileBuf, 0, 0, 2, (byte) 2, c0);
+
+        byte[] c1 = compressChunkNbt("Status", "minecraft:full", true);
+        writeSectorChunk(fileBuf, 1, 0, 3, (byte) 2, c1);
+
+        // Nested "status": "minecraft:full" inside a proto-chunk must NOT produce a false positive!
+        ByteArrayOutputStream protoOut = new ByteArrayOutputStream();
+        try (DataOutputStream dos = new DataOutputStream(protoOut)) {
+            dos.writeByte(0x0A); dos.writeUTF("");
+            dos.writeByte(0x0A); dos.writeUTF("structures");
+            dos.writeByte(0x08); dos.writeUTF("status"); dos.writeUTF("minecraft:full");
+            dos.writeByte(0x00);
+            dos.writeByte(0x08); dos.writeUTF("status"); dos.writeUTF("minecraft:noise");
+            dos.writeByte(0x00);
+        }
+        ByteArrayOutputStream protoZ = new ByteArrayOutputStream();
+        try (DeflaterOutputStream def = new DeflaterOutputStream(protoZ)) {
+            def.write(protoOut.toByteArray());
+        }
+        writeSectorChunk(fileBuf, 2, 0, 4, (byte) 2, protoZ.toByteArray());
+
+        // External .mcc chunk: payloadLen = 1 (dataLen = 0), compressionType = 0x82 (bit 7 set)
+        int idx3 = (3 & 31);
+        fileBuf.putInt(idx3 * 4, (5 << 8) | 1);
+        fileBuf.putInt(5 * 4096, 1);
+        fileBuf.put(5 * 4096 + 4, (byte) 0x82);
+
+        Files.write(regionDir.resolve("r.0.0.mca"), fileBuf.array());
+
+        RegionBitmapIndex index = new RegionBitmapIndex();
+        String dim = "minecraft:overworld";
+
+        assertTrue(index.hasChunkOnDisk(dim, regionDir, 0, 0),
+                "MC 26.4 lowercase status=minecraft:full after nested block_entities.status=idle must return true");
+        assertTrue(index.hasChunkOnDisk(dim, regionDir, 1, 0),
+                "Uppercase Status=minecraft:full after nested block_entities must return true");
+        assertFalse(index.hasChunkOnDisk(dim, regionDir, 2, 0),
+                "Proto-chunk with nested status=minecraft:full must return false");
+        assertTrue(index.hasChunkOnDisk(dim, regionDir, 3, 0),
+                "External .mcc chunk (compressionType bit 7 set, dataLen=0) must be treated as existing");
+
+        RegionBitmapIndex.RegionDirScan scan = index.scanRegionDirectory(dim, regionDir);
+        assertEquals(3L, scan.existingChunkCount());
+    }
+
+    private static void writeSectorChunk(ByteBuffer fileBuf, int lx, int lz, int sector, byte compression, byte[] payload) {
+        int idx = (lx & 31) + ((lz & 31) << 5);
+        fileBuf.putInt(idx * 4, (sector << 8) | 1);
+        int pos = sector * 4096;
+        fileBuf.putInt(pos, payload.length + 1);
+        fileBuf.put(pos + 4, compression);
+        fileBuf.position(pos + 5);
+        fileBuf.put(payload);
     }
 
     @Test
