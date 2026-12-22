@@ -5,12 +5,14 @@ import com.oalgocraft.gpucraft.GpuCraft;
 import com.oalgocraft.gpucraft.config.GpuCraftConfig;
 import net.minecraft.core.Holder;
 import net.minecraft.util.Interval;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.densityfunction.DensityBuffer;
 import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
 import net.minecraft.world.level.levelgen.synth.Noise;
+import net.minecraft.world.level.levelgen.synth.NoiseStack;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import net.minecraft.world.level.levelgen.synth.PerlinNoise;
 import net.minecraft.world.level.levelgen.synth.SmearedPerlinNoise;
@@ -250,6 +252,7 @@ public final class CudaTerrainEngine {
         PerlinNoise perlin = new PerlinNoise(rng.fork());
         SmearedPerlinNoise smeared = new SmearedPerlinNoise(rng.fork(), 0.25);
         Noise normalStack = NormalNoise.createParity(-7, 1.0, 1.0, 2.0, 2.0, 1.0).create(rng.fork());
+        Noise smearedStack16 = createBlendedSmearedStack16(rng.fork());
 
         int cpuMismatches = 0;
         int gpuMismatches = 0;
@@ -257,10 +260,10 @@ public final class CudaTerrainEngine {
         boolean gpuLoaded = backend.isAvailable() && !dispatcher.isWgaccelDeferred();
         boolean gpuRan = gpuLoaded;
 
-        Noise[] cases = {perlin, smeared, normalStack};
-        double[] xzScales = {0.015625, 0.03125, 0.25};
-        double[] yScales = {0.03125, 0.0625, 0.5};
-        float[] amps = {1.0F, 0.75F, 1.25F};
+        Noise[] cases = {perlin, smeared, normalStack, smearedStack16};
+        double[] xzScales = {0.015625, 0.03125, 0.25, 684.412 * 0.25};
+        double[] yScales = {0.03125, 0.0625, 0.5, 684.412 * 0.125};
+        float[] amps = {1.0F, 0.75F, 1.25F, 1.0F};
 
         for (DensityVolume volume : volumes) {
             int cellCount = volume.sizeX() * volume.sizeY() * volume.sizeZ();
@@ -354,6 +357,21 @@ public final class CudaTerrainEngine {
         }
         return new ParityReport(cpuExact, gpuLoaded, gpuExact, biomesExact,
                 totalSamples, cpuMismatches, gpuMismatches, biomeMismatches, summary);
+    }
+
+    static Noise createBlendedSmearedStack16(RandomSource rng) {
+        double yMul = 684.412 * 0.125;
+        double smearScale = yMul * 8.0;
+        int count = 16;
+        double freq = 1.0;
+        double amp = 0.9999847412109375 / (Math.pow(2.0, count) - 1.0);
+        NoiseStack.Builder builder = NoiseStack.builder();
+        for (int i = count - 1; i >= 0; i--) {
+            builder.add(new SmearedPerlinNoise(rng, smearScale * freq), freq, (float) amp);
+            freq /= 2.0;
+            amp *= 2.0;
+        }
+        return builder.build();
     }
 
     private int verifyBiomeParity(HybridUnisonDispatcher.NativeBackend backend) {

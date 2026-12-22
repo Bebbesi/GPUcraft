@@ -3,7 +3,9 @@ package com.oalgocraft.gpucraft.gpu;
 import com.oalgocraft.gpucraft.passive.PassiveChunkContext;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.densityfunction.DensityBuffer;
+import net.minecraft.world.level.levelgen.densityfunction.DensityBufferPool;
 import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
+import net.minecraft.world.level.levelgen.densityfunction.ScopedDensityBuffer;
 import net.minecraft.world.level.levelgen.synth.Noise;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import org.junit.jupiter.api.Test;
@@ -173,5 +175,63 @@ class HybridUnisonDispatcherTest {
         }
         assertEquals(2L, disp.gpuPassiveDispatches());
         assertEquals(0L, disp.gpuActiveDispatches());
+    }
+
+    @Test
+    void scopedDensityBufferRestoreClearsAllZeroAndPreventsStaleZeroSkip() {
+        final boolean[] sawAccumulate = {false};
+        HybridUnisonDispatcher.NativeBackend spyBackend = new HybridUnisonDispatcher.NativeBackend() {
+            @Override public boolean isAvailable() { return true; }
+            @Override public int configure(int s, long b, long r, long p) { return CudaNative.OK; }
+            @Override public CudaNative.VramStats getVramStats() { return CudaNative.VramStats.EMPTY; }
+            @Override public int trimIdleBuffers() { return 0; }
+            @Override public int registerDescriptor(NoiseDescriptor d) { return 1; }
+            @Override public int registerBiomeTree(BiomeTreeExtractor.FlatBiomeTree<?> t) { return 1; }
+            @Override public void evictHandle(int h) {}
+            @Override public void clearCaches() {}
+            @Override public int evalHandleVolume(
+                    int handle, NoiseDescriptor desc, DensityVolume vol,
+                    double xz, double y, float amp, float[] out, boolean acc, boolean nb, int waitMs) {
+                sawAccumulate[0] = acc;
+                CudaTerrainEngine.dispatchCpuRef(desc, vol, xz, y, amp, out, acc);
+                return CudaNative.OK;
+            }
+            @Override public int evalHandleVolumeBatch(
+                    int h, int bc, int[] ti, double[] ts, float[] ta, float[] po, int tf, boolean acc, int w) {
+                return CudaNative.ERR_UNAVAILABLE;
+            }
+            @Override public int evalBiomeRTree(
+                    int th, float[] t, float[] hu, float[] c, float[] e, float[] d, float[] w,
+                    int cnt, int[] out, boolean nb, int wm) {
+                return CudaNative.ERR_UNAVAILABLE;
+            }
+            @Override public String lastError() { return ""; }
+            @Override public void shutdown() {}
+        };
+
+        HybridUnisonDispatcher disp = new HybridUnisonDispatcher(spyBackend);
+        disp.setGpuCertified(true);
+        disp.setMinVolumeCells(64);
+        disp.setMinWorkUnits(64);
+
+        Noise stack = NormalNoise.createParity(-5, 1.0, 1.0).create(new XoroshiroRandomSource(9L, 13L));
+        DensityBufferPool pool = new DensityBufferPool(8);
+
+        // Acquire a 256-cell buffer, dirty its tail, close, re-acquire at 128 cells, fill(0.0F), close,
+        // then re-acquire at 256 cells (triggers ScopedDensityBuffer.restore(256) with non-zero tail!).
+        ScopedDensityBuffer b1 = pool.acquire(256);
+        b1.fill(1.5F);
+        b1.close();
+
+        ScopedDensityBuffer b2 = pool.acquire(128);
+        b2.fill(0.0F);
+        b2.close();
+
+        ScopedDensityBuffer b3 = pool.acquire(256);
+        assertSame(b1, b3, "Pool should reuse the 256-capacity buffer via restore(256)");
+        DensityVolume vol = new DensityVolume(4, 16, 4, 0, 0, 0, 1, 1, 1); // 256 cells
+        assertTrue(disp.tryAddToVolume(stack, b3, vol, 0.25, 0.25, 1.0F));
+        assertTrue(sawAccumulate[0], "Restored ScopedDensityBuffer must NOT take zero-skip accumulate=false");
+        b3.close();
     }
 }

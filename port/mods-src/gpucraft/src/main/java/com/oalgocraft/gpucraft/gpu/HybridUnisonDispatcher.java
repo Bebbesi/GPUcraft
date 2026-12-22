@@ -536,7 +536,7 @@ public final class HybridUnisonDispatcher {
         boolean accumulate = true;
         float[] raw;
         if (buffer instanceof DensityBufferAccess access) {
-            if (access.gpucraft$isAllZero()) {
+            if (access.gpucraft$isAllZero() && cells <= buffer.size()) {
                 accumulate = false;
             }
             raw = access.gpucraft$rawValues();
@@ -804,10 +804,11 @@ public final class HybridUnisonDispatcher {
     public String statusLine() {
         CudaNative.VramStats vs = backend.isAvailable() && !wgaccelDeferred ? backend.getVramStats() : CudaNative.VramStats.EMPTY;
         return String.format(Locale.ROOT,
-                "GPUCraft v2.0.4 GPU: mode=%s, native=%s, certified=%s, biomes=%s%s, streams=%d/%d, "
+                "GPUCraft v%s GPU: mode=%s, native=%s, certified=%s, biomes=%s%s, streams=%d/%d, "
                         + "vram=%.1f/%dMB (hostFree=%.0fMB%s), minCells=%d, minWork=%d, "
                         + "gpuActive=%d, gpuPassive=%d, gpuBiomes=%d, zeroSkip=%d, "
                         + "cpuUnisonOverflow=%d, cpuBelowThresh=%d, cpuVramFb=%d, gpuCells=%d%s%s",
+                GpuCraft.VERSION,
                 mode,
                 backend.isAvailable(),
                 gpuCertified,
