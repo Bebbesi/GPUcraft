@@ -47,6 +47,7 @@ public final class PassivePregenCoordinator {
     public static final int CANDIDATE_QUEUE_CAP = 64;
     public static final int MAX_CONSECUTIVE_ERRORS_PER_DIM = 8;
     public static final int DIM_STICKINESS_DISPATCHES = 24;
+    public static final long DEFAULT_IN_FLIGHT_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(45);
     private static final int AUTOSAVE_INTERVAL_TICKS = 6000;
     private static final int AUTOSAVE_GUARD_TICKS = 60;
     private static final int THROTTLED_TICK_INTERVAL = 4;
@@ -57,6 +58,9 @@ public final class PassivePregenCoordinator {
         int loadedChunkCount(String dimId, ServerLevel level);
 
         CompletableFuture<ChunkResult<ChunkAccess>> requestFullChunk(String dimId, ServerLevel level, int cx, int cz);
+
+        default void releaseFullChunkTicket(String dimId, ServerLevel level, int cx, int cz) {
+        }
     }
 
     private static final LevelBridge NATIVE_BRIDGE = new LevelBridge() {
@@ -84,15 +88,36 @@ public final class PassivePregenCoordinator {
 
         @Override
         public CompletableFuture<ChunkResult<ChunkAccess>> requestFullChunk(String dimId, ServerLevel level, int cx, int cz) {
-            ServerChunkCache cache = level.getChunkSource();
-            boolean prev = PassiveChunkContext.enterInternalDispatch();
-            try {
-                return cache.getChunkFuture(cx, cz, ChunkStatus.FULL, true);
-            } finally {
-                PassiveChunkContext.exitInternalDispatch(prev);
-            }
+            return NonBlockingChunkTickets.requestFullChunkNonBlocking(
+                    level, cx, cz, NonBlockingChunkTickets.PASSIVE_PREGEN_TICKET);
+        }
+
+        @Override
+        public void releaseFullChunkTicket(String dimId, ServerLevel level, int cx, int cz) {
+            NonBlockingChunkTickets.releaseChunkTicket(
+                    level, cx, cz, NonBlockingChunkTickets.PASSIVE_PREGEN_TICKET);
         }
     };
+
+    private record InFlightKey(String dimensionId, long packedPos) {
+    }
+
+    private static final class InFlightEntry {
+        final PassiveDimTask task;
+        final int cx;
+        final int cz;
+        final long packed;
+        final long dispatchedAtNanos;
+        final AtomicBoolean finished = new AtomicBoolean(false);
+
+        InFlightEntry(PassiveDimTask task, int cx, int cz, long packed, long dispatchedAtNanos) {
+            this.task = task;
+            this.cx = cx;
+            this.cz = cz;
+            this.packed = packed;
+            this.dispatchedAtNanos = dispatchedAtNanos;
+        }
+    }
 
     public static final class PassiveDimTask {
         final String dimensionId;
@@ -168,6 +193,7 @@ public final class PassivePregenCoordinator {
 
     private final ConcurrentHashMap<String, PassiveDimTask> tasks = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Integer> radiusOverrides = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<InFlightKey, InFlightEntry> inFlightEntries = new ConcurrentHashMap<>();
     private final AtomicInteger globalInFlight = new AtomicInteger();
     private final AtomicBoolean scanRunning = new AtomicBoolean();
     private final AtomicBoolean refillRunning = new AtomicBoolean();
@@ -181,6 +207,7 @@ public final class PassivePregenCoordinator {
     private volatile int maxInFlightPerDim = 2;
     private volatile int maxDispatchesPerTick = 1;
     private volatile int maxPendingLoadedChunks = 64;
+    private volatile long inFlightTimeoutNanos = DEFAULT_IN_FLIGHT_TIMEOUT_NANOS;
     private volatile int weightedCursor;
     private volatile String stickyDimId;
     private int stickyDimDispatches;
@@ -214,6 +241,11 @@ public final class PassivePregenCoordinator {
     public PassiveYieldController yieldController() { return yieldController; }
     public int globalInFlight() { return globalInFlight.get(); }
     public Map<String, PassiveDimTask> tasks() { return tasks; }
+    public long inFlightTimeoutNanos() { return inFlightTimeoutNanos; }
+
+    public void setInFlightTimeoutNanos(long timeoutNanos) {
+        this.inFlightTimeoutNanos = Math.max(TimeUnit.MILLISECONDS.toNanos(100), timeoutNanos);
+    }
 
     public void applyConfig() {
         yieldController.applyConfig();
@@ -541,6 +573,8 @@ public final class PassivePregenCoordinator {
             boolean vramPressure,
             boolean autosaveActive
     ) {
+        reapTimedOutInFlight(nowNanos);
+
         PassiveYieldController.Decision decision = yieldController.evaluate(
                 nowNanos, onlinePlayers, averageTickNanos, hasTime, gpuAvailable, vramPressure, autosaveActive);
         if (!decision.canDispatch() || tasks.isEmpty()) {
@@ -679,6 +713,45 @@ public final class PassivePregenCoordinator {
         return chosen;
     }
 
+    private void reapTimedOutInFlight(long nowNanos) {
+        if (inFlightEntries.isEmpty()) {
+            return;
+        }
+        long timeoutNanos = this.inFlightTimeoutNanos;
+        long timeoutSec = Math.max(1L, TimeUnit.NANOSECONDS.toSeconds(timeoutNanos));
+        for (Map.Entry<InFlightKey, InFlightEntry> mapEntry : inFlightEntries.entrySet()) {
+            InFlightEntry entry = mapEntry.getValue();
+            if (nowNanos - entry.dispatchedAtNanos < timeoutNanos) {
+                continue;
+            }
+            if (!entry.finished.compareAndSet(false, true)) {
+                continue;
+            }
+            inFlightEntries.remove(mapEntry.getKey(), entry);
+            releaseInFlightResources(entry, true);
+            recordTaskError(entry.task, "in-flight chunk timed out after " + timeoutSec + "s");
+            GpuCraft.LOG.warn("GPUCraft passive pregen chunk ({},{}) in {} timed out after {}s; released ticket and slot",
+                    entry.cx, entry.cz, entry.task.dimensionId, timeoutSec);
+        }
+    }
+
+    private void releaseInFlightResources(InFlightEntry entry, boolean releaseTicket) {
+        if (releaseTicket) {
+            try {
+                levelBridge.releaseFullChunkTicket(entry.task.dimensionId, entry.task.level, entry.cx, entry.cz);
+            } catch (RuntimeException ex) {
+                GpuCraft.LOG.debug("GPUCraft ignored passive ticket release error for ({},{}) in {}: {}",
+                        entry.cx, entry.cz, entry.task.dimensionId, ex.getMessage());
+            }
+        }
+        PassiveChunkContext.unmarkChunkPassive(entry.cx, entry.cz);
+        lockTable.release(entry.task.dimensionId, entry.packed);
+        entry.task.inFlight.decrementAndGet();
+        if (globalInFlight.decrementAndGet() <= 0) {
+            PassiveChunkContext.setPassiveOnlySession(false);
+        }
+    }
+
     private void dispatchPassiveChunk(
             PassiveDimTask task, ChunkSpiralCursor.Coordinate coord, long packed, long nowNanos, int onlinePlayers
     ) {
@@ -690,11 +763,22 @@ public final class PassivePregenCoordinator {
         PassiveChunkContext.markChunkPassive(coord.x(), coord.z());
         updatePassiveOnlySessionFlag(nowNanos, onlinePlayers);
 
+        InFlightKey key = new InFlightKey(task.dimensionId, packed);
+        InFlightEntry entry = new InFlightEntry(task, coord.x(), coord.z(), packed, nowNanos);
+        inFlightEntries.put(key, entry);
+
         try {
             CompletableFuture<ChunkResult<ChunkAccess>> future =
                     levelBridge.requestFullChunk(task.dimensionId, task.level, coord.x(), coord.z());
+            if (future == null) {
+                throw new IllegalStateException("levelBridge.requestFullChunk returned null");
+            }
 
             future.whenComplete((result, throwable) -> {
+                if (!entry.finished.compareAndSet(false, true)) {
+                    return;
+                }
+                inFlightEntries.remove(key, entry);
                 try {
                     if (throwable != null) {
                         recordTaskError(task, throwable.toString());
@@ -706,21 +790,14 @@ public final class PassivePregenCoordinator {
                         regionIndex.markGenerated(task.dimensionId, coord.x(), coord.z());
                     }
                 } finally {
-                    PassiveChunkContext.unmarkChunkPassive(coord.x(), coord.z());
-                    lockTable.release(task.dimensionId, packed);
-                    task.inFlight.decrementAndGet();
-                    if (globalInFlight.decrementAndGet() == 0) {
-                        PassiveChunkContext.setPassiveOnlySession(false);
-                    }
+                    releaseInFlightResources(entry, true);
                 }
             });
         } catch (RuntimeException ex) {
-            recordTaskError(task, ex.toString());
-            PassiveChunkContext.unmarkChunkPassive(coord.x(), coord.z());
-            lockTable.release(task.dimensionId, packed);
-            task.inFlight.decrementAndGet();
-            if (globalInFlight.decrementAndGet() == 0) {
-                PassiveChunkContext.setPassiveOnlySession(false);
+            if (entry.finished.compareAndSet(false, true)) {
+                inFlightEntries.remove(key, entry);
+                recordTaskError(task, ex.toString());
+                releaseInFlightResources(entry, false);
             }
             GpuCraft.LOG.error("GPUCraft passive pregen failed requesting ({},{}) in {}",
                     coord.x(), coord.z(), task.dimensionId, ex);
@@ -790,6 +867,15 @@ public final class PassivePregenCoordinator {
             scannerExecutor = null;
         }
         saveCheckpointSafe();
+        for (Map.Entry<InFlightKey, InFlightEntry> mapEntry : inFlightEntries.entrySet()) {
+            InFlightEntry entry = mapEntry.getValue();
+            if (entry.finished.compareAndSet(false, true)) {
+                inFlightEntries.remove(mapEntry.getKey(), entry);
+                releaseInFlightResources(entry, true);
+            }
+        }
+        inFlightEntries.clear();
+        globalInFlight.set(0);
         tasks.clear();
         lockTable.clear();
         PassiveChunkContext.clear();
