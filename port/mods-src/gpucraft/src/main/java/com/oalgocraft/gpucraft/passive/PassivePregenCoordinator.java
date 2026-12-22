@@ -192,11 +192,13 @@ public final class PassivePregenCoordinator {
     private final LevelBridge levelBridge;
 
     private final ConcurrentHashMap<String, PassiveDimTask> tasks = new ConcurrentHashMap<>();
+    private volatile PassiveDimTask[] taskSnapshot = new PassiveDimTask[0];
     private final ConcurrentHashMap<String, Integer> radiusOverrides = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<InFlightKey, InFlightEntry> inFlightEntries = new ConcurrentHashMap<>();
     private final AtomicInteger globalInFlight = new AtomicInteger();
     private final AtomicBoolean scanRunning = new AtomicBoolean();
     private final AtomicBoolean refillRunning = new AtomicBoolean();
+    private final AtomicBoolean refillNeeded = new AtomicBoolean(true);
 
     private volatile MinecraftServer activeServer;
     private volatile Path worldDir;
@@ -264,10 +266,26 @@ public final class PassivePregenCoordinator {
         this.maxPendingLoadedChunks = Math.max(8, maxPendingLoaded);
     }
 
+    private PassiveDimTask[] refreshTaskSnapshot() {
+        PassiveDimTask[] snap = tasks.values().toArray(new PassiveDimTask[0]);
+        java.util.Arrays.sort(snap, java.util.Comparator.comparing(t -> t.dimensionId));
+        this.taskSnapshot = snap;
+        this.refillNeeded.set(true);
+        return snap;
+    }
+
+    private PassiveDimTask[] getTaskSnapshot() {
+        PassiveDimTask[] snap = this.taskSnapshot;
+        if (snap.length != tasks.size()) {
+            return refreshTaskSnapshot();
+        }
+        return snap;
+    }
+
     public void setDefaultRadiusBlocks(int radiusBlocks) {
         int clamped = Math.max(16, Math.min(32768, radiusBlocks));
         this.defaultRadiusBlocks = clamped;
-        for (PassiveDimTask task : tasks.values()) {
+        for (PassiveDimTask task : getTaskSnapshot()) {
             if (!radiusOverrides.containsKey(task.dimensionId)) {
                 updateTaskRadius(task, clamped);
             }
@@ -292,6 +310,7 @@ public final class PassivePregenCoordinator {
                 task.exhausted = false;
                 task.candidates.clear();
                 task.candidateSize.set(0);
+                refillNeeded.set(true);
             }
         }
     }
@@ -316,10 +335,11 @@ public final class PassivePregenCoordinator {
     }
 
     private void resumeErroredTasks() {
-        for (PassiveDimTask task : tasks.values()) {
+        for (PassiveDimTask task : getTaskSnapshot()) {
             if (task.pausedByError) {
                 task.consecutiveErrors.set(0);
                 task.pausedByError = false;
+                refillNeeded.set(true);
             }
         }
     }
@@ -420,12 +440,35 @@ public final class PassivePregenCoordinator {
                 return task;
             });
         }
+        refreshTaskSnapshot();
         return discovered;
+    }
+
+    private boolean isServerStoppingOrStopped(MinecraftServer server) {
+        if (yieldController.isShuttingDown() || Thread.currentThread().isInterrupted()) {
+            return true;
+        }
+        if (server != null) {
+            try {
+                if (server.isStopped() || !server.isRunning()) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void runDiscoveryScanSafe() {
         MinecraftServer server = this.activeServer;
-        if (server == null || yieldController.isShuttingDown() || !scanRunning.compareAndSet(false, true)) {
+        if (server == null || isServerStoppingOrStopped(server)) {
+            if (server != null && !yieldController.isShuttingDown()) {
+                shutdown();
+            }
+            return;
+        }
+        if (!scanRunning.compareAndSet(false, true)) {
             return;
         }
         try {
@@ -463,11 +506,28 @@ public final class PassivePregenCoordinator {
     }
 
     private void refillCandidatesSafe() {
-        if (yieldController.isShuttingDown() || !refillRunning.compareAndSet(false, true)) {
+        MinecraftServer server = this.activeServer;
+        if (isServerStoppingOrStopped(server)) {
+            if (server != null && !yieldController.isShuttingDown()) {
+                shutdown();
+            }
+            return;
+        }
+        if (!yieldController.isEnabled() || yieldController.isManuallyPaused()) {
+            return;
+        }
+        if (getTaskSnapshot().length == 0 || !refillNeeded.compareAndSet(true, false)) {
+            return;
+        }
+        if (!refillRunning.compareAndSet(false, true)) {
+            refillNeeded.set(true);
             return;
         }
         try {
-            refillCandidatesSync();
+            boolean anyStillBelowCap = refillCandidatesInternal();
+            if (anyStillBelowCap && !yieldController.isShuttingDown()) {
+                refillNeeded.set(true);
+            }
         } catch (Throwable ignored) {
         } finally {
             refillRunning.set(false);
@@ -476,12 +536,31 @@ public final class PassivePregenCoordinator {
 
     /** Refills never-loaded chunk candidates for all active tasks (runs on daemon thread or unit test). */
     public void refillCandidatesSync() {
-        for (PassiveDimTask task : tasks.values()) {
+        if (yieldController.isShuttingDown() || Thread.currentThread().isInterrupted()) {
+            return;
+        }
+        refillCandidatesInternal();
+    }
+
+    private boolean refillCandidatesInternal() {
+        boolean anyStillBelowCap = false;
+        PassiveDimTask[] snap = getTaskSnapshot();
+        for (int i = 0; i < snap.length; i++) {
+            if (yieldController.isShuttingDown() || Thread.currentThread().isInterrupted()) {
+                return false;
+            }
+            PassiveDimTask task = snap[i];
             if (task.exhausted || task.pausedByError) {
+                continue;
+            }
+            if (task.candidateSize.get() >= CANDIDATE_QUEUE_CAP) {
                 continue;
             }
             int scannedThisPass = 0;
             while (task.candidateSize.get() < CANDIDATE_QUEUE_CAP && scannedThisPass < 512) {
+                if (yieldController.isShuttingDown() || Thread.currentThread().isInterrupted()) {
+                    return false;
+                }
                 ChunkSpiralCursor.Coordinate coord;
                 synchronized (task.queueLock) {
                     if (task.exhausted || task.candidates.size() >= CANDIDATE_QUEUE_CAP) {
@@ -510,7 +589,11 @@ public final class PassivePregenCoordinator {
                     task.candidateSize.set(task.candidates.size());
                 }
             }
+            if (!task.exhausted && !task.pausedByError && task.candidateSize.get() < CANDIDATE_QUEUE_CAP) {
+                anyStillBelowCap = true;
+            }
         }
+        return anyStillBelowCap;
     }
 
     public void onServerTickPre() {
@@ -594,7 +677,9 @@ public final class PassivePregenCoordinator {
 
         // Global pending loaded-chunk backpressure across all active dimensions
         int globalLoadedDelta = 0;
-        for (PassiveDimTask t : tasks.values()) {
+        PassiveDimTask[] snap = getTaskSnapshot();
+        for (int i = 0; i < snap.length; i++) {
+            PassiveDimTask t = snap[i];
             if (t.level != null) {
                 globalLoadedDelta += Math.max(0, levelBridge.loadedChunkCount(t.dimensionId, t.level) - t.baselineLoadedChunks);
             }
@@ -634,7 +719,11 @@ public final class PassivePregenCoordinator {
                 task.candidateSize.set(task.candidates.size());
             }
             if (coord == null) {
+                refillNeeded.set(true);
                 continue;
+            }
+            if (task.candidateSize.get() < CANDIDATE_QUEUE_CAP) {
+                refillNeeded.set(true);
             }
 
             if (levelBridge.isChunkAlreadyLoaded(task.dimensionId, task.level, coord.x(), coord.z())) {
@@ -664,53 +753,87 @@ public final class PassivePregenCoordinator {
     }
 
     private PassiveDimTask selectNextEligibleTask() {
-        List<PassiveDimTask> unexploredAll = new ArrayList<>();
-        List<PassiveDimTask> otherAll = new ArrayList<>();
-        for (PassiveDimTask task : tasks.values()) {
-            if (task.pausedByError || task.candidateSize.get() <= 0) {
-                continue;
-            }
-            if (task.tier == DimensionDiscoveryService.Tier.UNEXPLORED) {
-                unexploredAll.add(task);
-            } else {
-                otherAll.add(task);
-            }
-        }
-        List<PassiveDimTask> activeTier = !unexploredAll.isEmpty() ? unexploredAll : otherAll;
-        if (activeTier.isEmpty()) {
+        PassiveDimTask[] snap = getTaskSnapshot();
+        if (snap.length == 0) {
             return null;
         }
-        activeTier.sort(java.util.Comparator.comparing(t -> t.dimensionId));
+        boolean hasUnexplored = false;
+        for (int i = 0; i < snap.length; i++) {
+            PassiveDimTask task = snap[i];
+            if (!task.pausedByError && task.candidateSize.get() > 0
+                    && task.tier == DimensionDiscoveryService.Tier.UNEXPLORED) {
+                hasUnexplored = true;
+                break;
+            }
+        }
 
-        // Dimension-locality stickiness: stay on 1 dimension for DIM_STICKINESS_DISPATCHES chunks
-        // before rotating so only 1 ChunkMap / .mca region file is dirty at a time (prevents 27-dim autosave stalls
-        // and reuses border proto-chunk halos across consecutive spiral chunks).
+        // Dimension-locality stickiness fast path (zero allocation): stay on 1 dimension for
+        // DIM_STICKINESS_DISPATCHES chunks before rotating so only 1 ChunkMap / .mca region file is dirty at a time.
         String currentSticky = this.stickyDimId;
         if (currentSticky != null && stickyDimDispatches < DIM_STICKINESS_DISPATCHES) {
-            for (PassiveDimTask task : activeTier) {
+            for (int i = 0; i < snap.length; i++) {
+                PassiveDimTask task = snap[i];
+                if (task.pausedByError || task.candidateSize.get() <= 0) {
+                    continue;
+                }
+                if (hasUnexplored && task.tier != DimensionDiscoveryService.Tier.UNEXPLORED) {
+                    continue;
+                }
                 if (task.dimensionId.equals(currentSticky)) {
                     return task.inFlight.get() < maxInFlightPerDim ? task : null;
                 }
             }
         }
 
-        // Rotate to the next eligible dimension in the active tier
-        List<PassiveDimTask> eligible = new ArrayList<>();
-        for (PassiveDimTask task : activeTier) {
+        // Count eligible tasks in active tier (snap is already sorted by dimensionId)
+        int eligibleCount = 0;
+        for (int i = 0; i < snap.length; i++) {
+            PassiveDimTask task = snap[i];
+            if (task.pausedByError || task.candidateSize.get() <= 0) {
+                continue;
+            }
+            if (hasUnexplored && task.tier != DimensionDiscoveryService.Tier.UNEXPLORED) {
+                continue;
+            }
             if (task.inFlight.get() < maxInFlightPerDim) {
-                eligible.add(task);
+                eligibleCount++;
             }
         }
-        if (eligible.isEmpty()) {
+        if (eligibleCount == 0) {
             return null;
         }
-        PassiveDimTask chosen = eligible.get(Math.floorMod(weightedCursor++, eligible.size()));
-        if (chosen.dimensionId.equals(currentSticky) && eligible.size() > 1) {
-            chosen = eligible.get(Math.floorMod(weightedCursor++, eligible.size()));
+
+        int pickIdx = Math.floorMod(weightedCursor++, eligibleCount);
+        PassiveDimTask chosen = nthEligible(snap, hasUnexplored, pickIdx);
+        if (chosen != null && chosen.dimensionId.equals(currentSticky) && eligibleCount > 1) {
+            pickIdx = Math.floorMod(weightedCursor++, eligibleCount);
+            chosen = nthEligible(snap, hasUnexplored, pickIdx);
         }
-        this.stickyDimId = chosen.dimensionId;
-        this.stickyDimDispatches = 0;
+        if (chosen != null) {
+            this.stickyDimId = chosen.dimensionId;
+            this.stickyDimDispatches = 0;
+        }
         return chosen;
+    }
+
+    private PassiveDimTask nthEligible(PassiveDimTask[] snap, boolean unexploredOnly, int targetIdx) {
+        int seen = 0;
+        for (int i = 0; i < snap.length; i++) {
+            PassiveDimTask task = snap[i];
+            if (task.pausedByError || task.candidateSize.get() <= 0) {
+                continue;
+            }
+            if (unexploredOnly && task.tier != DimensionDiscoveryService.Tier.UNEXPLORED) {
+                continue;
+            }
+            if (task.inFlight.get() < maxInFlightPerDim) {
+                if (seen == targetIdx) {
+                    return task;
+                }
+                seen++;
+            }
+        }
+        return null;
     }
 
     private void reapTimedOutInFlight(long nowNanos) {
@@ -836,7 +959,7 @@ public final class PassivePregenCoordinator {
 
     public PregenCheckpointStore.CheckpointState buildCheckpointState() {
         PregenCheckpointStore.CheckpointState state = new PregenCheckpointStore.CheckpointState();
-        for (PassiveDimTask task : tasks.values()) {
+        for (PassiveDimTask task : getTaskSnapshot()) {
             state.dimensions.put(task.dimensionId, new PregenCheckpointStore.DimensionCheckpoint(
                     task.radiusBlocks,
                     task.cursor.snapshot(),
@@ -877,6 +1000,8 @@ public final class PassivePregenCoordinator {
         inFlightEntries.clear();
         globalInFlight.set(0);
         tasks.clear();
+        taskSnapshot = new PassiveDimTask[0];
+        refillNeeded.set(false);
         lockTable.clear();
         PassiveChunkContext.clear();
         stickyDimId = null;
@@ -903,7 +1028,7 @@ public final class PassivePregenCoordinator {
                 yieldController.lastHeapFraction() * 100.0,
                 yieldController.lastUsableDiskGb() >= 0 ? String.valueOf(yieldController.lastUsableDiskGb()) : "n/a"
         ));
-        for (PassiveDimTask task : tasks.values()) {
+        for (PassiveDimTask task : getTaskSnapshot()) {
             lines.add(task.statusLine());
         }
         return lines;

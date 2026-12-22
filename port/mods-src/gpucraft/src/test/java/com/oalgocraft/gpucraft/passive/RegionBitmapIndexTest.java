@@ -196,6 +196,37 @@ class RegionBitmapIndexTest {
         assertEquals(3L, scan.existingChunkCount());
     }
 
+    @Test
+    void unchangedMcaFilesSkipDiskReadsAndModifiedFilesInvalidate(@TempDir Path tempDir) throws IOException {
+        Path regionDir = tempDir.resolve("region");
+        Map<int[], String> r00 = new LinkedHashMap<>();
+        r00.put(new int[]{0, 0}, "minecraft:full");
+        r00.put(new int[]{1, 0}, "minecraft:full");
+        writeRealAnvilMca(regionDir, 0, 0, r00);
+
+        RegionBitmapIndex index = new RegionBitmapIndex();
+        String dim = "minecraft:overworld";
+
+        RegionBitmapIndex.RegionDirScan first = index.scanRegionDirectory(dim, regionDir);
+        assertEquals(2L, first.existingChunkCount());
+        long readsAfterFirst = index.diskHeaderReads();
+        assertEquals(1L, readsAfterFirst);
+
+        // Second scan on unchanged .mca must serve from stat cache (zero extra disk reads)
+        RegionBitmapIndex.RegionDirScan second = index.scanRegionDirectory(dim, regionDir);
+        assertEquals(2L, second.existingChunkCount());
+        assertEquals(readsAfterFirst, index.diskHeaderReads(), "Unchanged .mca must not re-read disk");
+        assertTrue(index.cacheHits() > 0, "Stat cache hit must increment cacheHits");
+
+        // Writing a 3rd chunk changes file size -> must invalidate stat cache and re-read
+        r00.put(new int[]{2, 0}, "minecraft:full");
+        writeRealAnvilMca(regionDir, 0, 0, r00);
+
+        RegionBitmapIndex.RegionDirScan third = index.scanRegionDirectory(dim, regionDir);
+        assertEquals(3L, third.existingChunkCount());
+        assertEquals(readsAfterFirst + 1L, index.diskHeaderReads(), "Modified .mca must re-read disk");
+    }
+
     private static void writeSectorChunk(ByteBuffer fileBuf, int lx, int lz, int sector, byte compression, byte[] payload) {
         int idx = (lx & 31) + ((lz & 31) << 5);
         fileBuf.putInt(idx * 4, (sector << 8) | 1);

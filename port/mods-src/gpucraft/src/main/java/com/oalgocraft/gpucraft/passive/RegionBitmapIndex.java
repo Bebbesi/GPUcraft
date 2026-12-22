@@ -19,9 +19,11 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.InflaterInputStream;
@@ -31,16 +33,15 @@ import java.util.zip.InflaterInputStream;
  * genuinely generated {@code minecraft:full} chunks from border proto-chunks ({@code empty},
  * {@code structure_starts}, {@code noise}, {@code features}).
  *
- * <p>Reads the 4 KB Anvil location header first (empty entries cost zero extra I/O), and for
- * non-empty entries uses Minecraft 26.4's depth-0 streaming {@link CollectFields} visitor via
- * {@link NbtIo#parse} to inspect ONLY root-level {@code "status"}/{@code "Status"} tags —
- * completely immune to nested modded block-entity or structure compounds that also contain a
- * {@code "status"} field.
+ * <p>Caches per-file {@code (size, lastModifiedTime)} stamps so periodic directory rescans skip
+ * unchanged {@code .mca} files with zero I/O or heap allocation, and reuses thread-local scratch
+ * buffers when reading modified region files.
  */
 public final class RegionBitmapIndex {
     public static final int MAX_CACHED_REGIONS = 1024;
     private static final int ANVIL_HEADER_BYTES = 4096;
     private static final int MAX_CHUNK_COMPRESSED_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_RETAINED_SCRATCH_BYTES = 256 * 1024;
     private static final long NBT_ACCOUNTER_LIMIT_BYTES = 4L * 1024L * 1024L;
     private static final int STREAM_BUF_SIZE = 8192;
 
@@ -48,7 +49,30 @@ public final class RegionBitmapIndex {
 
     public record RegionDirScan(int regionFileCount, long existingChunkCount) {}
 
+    private record FileStatEntry(long fileSize, long lastModifiedMillis, BitSet bits) {}
+
+    private static final class ScratchBuffers {
+        final ByteBuffer headerBuf = ByteBuffer.allocate(ANVIL_HEADER_BYTES).order(ByteOrder.BIG_ENDIAN);
+        final ByteBuffer chunkHdr = ByteBuffer.allocate(5).order(ByteOrder.BIG_ENDIAN);
+        byte[] compressed = new byte[16 * 1024];
+
+        byte[] ensureCompressed(int len) {
+            if (len <= compressed.length) {
+                return compressed;
+            }
+            byte[] next = new byte[len];
+            if (len <= MAX_RETAINED_SCRATCH_BYTES) {
+                compressed = next;
+            }
+            return next;
+        }
+    }
+
+    private static final ThreadLocal<ScratchBuffers> SCRATCH = ThreadLocal.withInitial(ScratchBuffers::new);
+
     private final Map<RegionKey, BitSet> lruCache;
+    private final ConcurrentHashMap<Path, FileStatEntry> fileStatCache = new ConcurrentHashMap<>();
+    private final int maxCachedRegions;
     private final AtomicLong diskHeaderReads = new AtomicLong();
     private final AtomicLong cacheHits = new AtomicLong();
 
@@ -58,6 +82,7 @@ public final class RegionBitmapIndex {
 
     public RegionBitmapIndex(int maxCachedRegions) {
         int cap = Math.max(16, maxCachedRegions);
+        this.maxCachedRegions = cap;
         this.lruCache = new LinkedHashMap<>(Math.min(cap, 256), 0.75F, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<RegionKey, BitSet> eldest) {
@@ -127,18 +152,22 @@ public final class RegionBitmapIndex {
         synchronized (lruCache) {
             lruCache.remove(new RegionKey(dimensionId, rx, rz));
         }
+        String suffix = "r." + rx + "." + rz + ".mca";
+        fileStatCache.keySet().removeIf(p -> p.getFileName() != null && suffix.equals(p.getFileName().toString()));
     }
 
     public void invalidateDimension(String dimensionId) {
         synchronized (lruCache) {
             lruCache.keySet().removeIf(k -> k.dimensionId().equals(dimensionId));
         }
+        fileStatCache.clear();
     }
 
     public void clear() {
         synchronized (lruCache) {
             lruCache.clear();
         }
+        fileStatCache.clear();
     }
 
     public int cachedRegionCount() {
@@ -157,7 +186,8 @@ public final class RegionBitmapIndex {
 
     /**
      * Scans all {@code r.*.*.mca} files in {@code regionDir}, counting ONLY chunks whose NBT
-     * {@code Status} is {@code minecraft:full} (never border proto-chunks!).
+     * {@code Status} is {@code minecraft:full} (never border proto-chunks!). Unchanged {@code .mca}
+     * files (matching size + mtime) are served from cache with zero disk I/O or heap allocation.
      */
     public RegionDirScan scanRegionDirectory(String dimensionId, Path regionDir) {
         if (regionDir == null || !Files.isDirectory(regionDir)) {
@@ -165,15 +195,24 @@ public final class RegionBitmapIndex {
         }
         int regionFiles = 0;
         long existingChunks = 0L;
-        ByteBuffer headerBuf = ByteBuffer.allocate(ANVIL_HEADER_BYTES).order(ByteOrder.BIG_ENDIAN);
+        ScratchBuffers scratch = SCRATCH.get();
 
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(regionDir, "r.*.*.mca")) {
             for (Path path : stream) {
-                if (!Files.isRegularFile(path)) {
+                if (Thread.currentThread().isInterrupted()) {
+                    break;
+                }
+                BasicFileAttributes attrs;
+                try {
+                    attrs = Files.readAttributes(path, BasicFileAttributes.class);
+                } catch (IOException ignored) {
+                    continue;
+                }
+                if (!attrs.isRegularFile()) {
                     continue;
                 }
                 regionFiles++;
-                BitSet bits = readRegionFullChunks(path, headerBuf);
+                BitSet bits = readRegionFullChunksCached(path, attrs.size(), attrs.lastModifiedTime().toMillis(), scratch);
                 existingChunks += bits.cardinality();
 
                 String name = path.getFileName().toString();
@@ -190,7 +229,7 @@ public final class RegionBitmapIndex {
                                     prev.or(bits);
                                 }
                             } else {
-                                lruCache.put(key, bits);
+                                lruCache.put(key, (BitSet) bits.clone());
                             }
                         }
                     } catch (NumberFormatException ignored) {
@@ -207,15 +246,39 @@ public final class RegionBitmapIndex {
             return new BitSet(1024);
         }
         Path mca = regionDir.resolve("r." + rx + "." + rz + ".mca");
-        if (!Files.isRegularFile(mca)) {
+        BasicFileAttributes attrs;
+        try {
+            attrs = Files.readAttributes(mca, BasicFileAttributes.class);
+        } catch (IOException ignored) {
             return new BitSet(1024);
         }
-        ByteBuffer headerBuf = ByteBuffer.allocate(ANVIL_HEADER_BYTES).order(ByteOrder.BIG_ENDIAN);
-        return readRegionFullChunks(mca, headerBuf);
+        if (!attrs.isRegularFile()) {
+            return new BitSet(1024);
+        }
+        BitSet cached = readRegionFullChunksCached(mca, attrs.size(), attrs.lastModifiedTime().toMillis(), SCRATCH.get());
+        return (BitSet) cached.clone();
     }
 
-    private BitSet readRegionFullChunks(Path mca, ByteBuffer headerBuf) {
+    private BitSet readRegionFullChunksCached(Path mca, long fileSize, long mtimeMillis, ScratchBuffers scratch) {
+        FileStatEntry entry = fileStatCache.get(mca);
+        if (entry != null && entry.fileSize() == fileSize && entry.lastModifiedMillis() == mtimeMillis) {
+            cacheHits.incrementAndGet();
+            return entry.bits();
+        }
+        BitSet bits = readRegionFullChunks(mca, scratch);
+        if (!Thread.currentThread().isInterrupted()) {
+            if (fileStatCache.size() >= maxCachedRegions * 2) {
+                fileStatCache.clear();
+            }
+            fileStatCache.put(mca, new FileStatEntry(fileSize, mtimeMillis, bits));
+        }
+        return bits;
+    }
+
+    private BitSet readRegionFullChunks(Path mca, ScratchBuffers scratch) {
         BitSet bits = new BitSet(1024);
+        ByteBuffer headerBuf = scratch.headerBuf;
+        ByteBuffer chunkHdr = scratch.chunkHdr;
         headerBuf.clear();
         try (FileChannel ch = FileChannel.open(mca, StandardOpenOption.READ)) {
             long fileSize = ch.size();
@@ -227,8 +290,10 @@ public final class RegionBitmapIndex {
             }
             diskHeaderReads.incrementAndGet();
 
-            ByteBuffer chunkHdr = ByteBuffer.allocate(5).order(ByteOrder.BIG_ENDIAN);
             for (int i = 0; i < 1024; i++) {
+                if (Thread.currentThread().isInterrupted()) {
+                    return bits;
+                }
                 int loc = headerBuf.getInt(i * 4);
                 if (loc == 0) {
                     continue;
@@ -261,13 +326,13 @@ public final class RegionBitmapIndex {
                     continue;
                 }
 
-                byte[] compressed = new byte[dataLen];
-                ByteBuffer dataBuf = ByteBuffer.wrap(compressed);
+                byte[] compressed = scratch.ensureCompressed(dataLen);
+                ByteBuffer dataBuf = ByteBuffer.wrap(compressed, 0, dataLen);
                 if (!readFully(ch, dataBuf, byteOffset + 5L)) {
                     continue;
                 }
 
-                if (isCompressedChunkStatusFull(compressed, compressionType)) {
+                if (isCompressedChunkStatusFull(compressed, dataLen, compressionType)) {
                     bits.set(i);
                 }
             }
@@ -295,7 +360,14 @@ public final class RegionBitmapIndex {
      * halts stream immediately once root status is found).
      */
     static boolean isCompressedChunkStatusFull(byte[] data, int compressionType) {
-        try (InputStream raw = openDecompressedStream(data, compressionType)) {
+        return isCompressedChunkStatusFull(data, data == null ? 0 : data.length, compressionType);
+    }
+
+    static boolean isCompressedChunkStatusFull(byte[] data, int dataLen, int compressionType) {
+        if (data == null || dataLen <= 0) {
+            return false;
+        }
+        try (InputStream raw = openDecompressedStream(data, dataLen, compressionType)) {
             if (raw == null) {
                 return false;
             }
@@ -318,8 +390,8 @@ public final class RegionBitmapIndex {
         return false;
     }
 
-    private static InputStream openDecompressedStream(byte[] data, int compressionType) throws IOException {
-        ByteArrayInputStream bais = new ByteArrayInputStream(data);
+    private static InputStream openDecompressedStream(byte[] data, int dataLen, int compressionType) throws IOException {
+        ByteArrayInputStream bais = new ByteArrayInputStream(data, 0, dataLen);
         return switch (compressionType) {
             case 1 -> new GZIPInputStream(bais, STREAM_BUF_SIZE);
             case 2 -> new InflaterInputStream(bais);
