@@ -302,4 +302,179 @@ class PassivePregenCoordinatorTest {
         pending.forEach(f -> f.complete(ChunkResult.of(null)));
         coord.shutdown();
     }
+
+    @Test
+    void passiveTicketLifecycleReleasesOnCompletionExceptionAndShutdown(@TempDir Path tempDir) throws IOException {
+        Path dimReg = tempDir.resolve("dim").resolve("region");
+        Files.createDirectories(dimReg);
+
+        RegionBitmapIndex regionIndex = new RegionBitmapIndex();
+        ChunkCoordLockTable lockTable = new ChunkCoordLockTable();
+        PassiveYieldController yieldController = new PassiveYieldController();
+
+        List<Long> acquiredTickets = new ArrayList<>();
+        List<Long> releasedTickets = new ArrayList<>();
+        List<CompletableFuture<ChunkResult<ChunkAccess>>> pending = new ArrayList<>();
+        java.util.concurrent.atomic.AtomicInteger callNum = new java.util.concurrent.atomic.AtomicInteger();
+
+        PassivePregenCoordinator.LevelBridge bridge = new PassivePregenCoordinator.LevelBridge() {
+            @Override public boolean isChunkAlreadyLoaded(String d, ServerLevel l, int x, int z) { return false; }
+            @Override public int loadedChunkCount(String d, ServerLevel l) { return 0; }
+            @Override
+            public CompletableFuture<ChunkResult<ChunkAccess>> requestFullChunk(String d, ServerLevel l, int x, int z) {
+                int n = callNum.incrementAndGet();
+                if (n == 2) {
+                    // Synchronous failure inside requestFullChunk cleans up its own ticket before throwing
+                    throw new IllegalStateException("simulated dispatch error");
+                }
+                acquiredTickets.add(ChunkPos.pack(x, z));
+                CompletableFuture<ChunkResult<ChunkAccess>> f = new CompletableFuture<>();
+                pending.add(f);
+                return f;
+            }
+            @Override
+            public void releaseFullChunkTicket(String d, ServerLevel l, int x, int z) {
+                releasedTickets.add(ChunkPos.pack(x, z));
+            }
+        };
+
+        PassivePregenCoordinator coord = new PassivePregenCoordinator(
+                regionIndex, lockTable, yieldController, new PregenCheckpointStore(), bridge);
+        coord.configureBounds(4, 4, 3, 64);
+        coord.discoverDimensionsSync(
+                List.of(new DimensionDiscoveryService.DimensionInput("test:ticket_dim", dimReg, 64)),
+                null,
+                null
+        );
+        coord.refillCandidatesSync();
+
+        long t0 = 1_000_000_000L;
+        int dispatched = coord.tickWithInputs(t0, 0, 5_000_000L, true, true, false);
+        assertEquals(3, dispatched);
+        assertEquals(2, acquiredTickets.size(), "Calls 1 and 3 hold active tickets; call 2 threw synchronously");
+        assertEquals(2, coord.globalInFlight());
+        assertEquals(1L, coord.tasks().get("test:ticket_dim").failed());
+
+        // Complete first chunk -> releases exactly its ticket
+        pending.get(0).complete(ChunkResult.of(null));
+        assertEquals(1, releasedTickets.size());
+        assertEquals(acquiredTickets.get(0), releasedTickets.get(0));
+        assertEquals(1, coord.globalInFlight());
+
+        // Shutdown while second chunk is still in-flight -> releases remaining ticket cleanly
+        coord.shutdown();
+        assertEquals(2, releasedTickets.size());
+        assertEquals(acquiredTickets.get(1), releasedTickets.get(1));
+        assertEquals(0, coord.globalInFlight());
+        assertEquals(0, lockTable.activeLockCount());
+
+        // Late completion after shutdown MUST NOT double-release or underflow counters
+        pending.get(1).complete(ChunkResult.of(null));
+        assertEquals(2, releasedTickets.size());
+        assertEquals(0, coord.globalInFlight());
+    }
+
+    @Test
+    void inFlightTimeoutWatchdogReapsStuckChunksReleasesTicketsAndTripsCircuitBreaker(@TempDir Path tempDir) throws IOException {
+        Path stuckReg = tempDir.resolve("stuck").resolve("region");
+        Path healthyReg = tempDir.resolve("healthy").resolve("region");
+        Files.createDirectories(stuckReg);
+        Files.createDirectories(healthyReg);
+
+        RegionBitmapIndex regionIndex = new RegionBitmapIndex();
+        ChunkCoordLockTable lockTable = new ChunkCoordLockTable();
+        PassiveYieldController yieldController = new PassiveYieldController();
+
+        List<Long> releasedTickets = new ArrayList<>();
+        List<CompletableFuture<ChunkResult<ChunkAccess>>> neverCompleting = new ArrayList<>();
+
+        PassivePregenCoordinator.LevelBridge bridge = new PassivePregenCoordinator.LevelBridge() {
+            @Override public boolean isChunkAlreadyLoaded(String d, ServerLevel l, int x, int z) { return false; }
+            @Override public int loadedChunkCount(String d, ServerLevel l) { return 0; }
+            @Override
+            public CompletableFuture<ChunkResult<ChunkAccess>> requestFullChunk(String d, ServerLevel l, int x, int z) {
+                if ("the_bumblezone:the_bumblezone".equals(d)) {
+                    CompletableFuture<ChunkResult<ChunkAccess>> hung = new CompletableFuture<>();
+                    neverCompleting.add(hung);
+                    return hung;
+                }
+                return CompletableFuture.completedFuture(ChunkResult.of(null));
+            }
+            @Override
+            public void releaseFullChunkTicket(String d, ServerLevel l, int x, int z) {
+                if ("the_bumblezone:the_bumblezone".equals(d)) {
+                    releasedTickets.add(ChunkPos.pack(x, z));
+                }
+            }
+        };
+
+        PassivePregenCoordinator coord = new PassivePregenCoordinator(
+                regionIndex, lockTable, yieldController, new PregenCheckpointStore(), bridge);
+        assertEquals(java.util.concurrent.TimeUnit.SECONDS.toNanos(45), coord.inFlightTimeoutNanos(),
+                "Default in-flight watchdog timeout must be 45 seconds");
+        coord.configureBounds(1, 1, 1, 64);
+
+        coord.discoverDimensionsSync(
+                List.of(
+                        new DimensionDiscoveryService.DimensionInput("the_bumblezone:the_bumblezone", stuckReg, 64),
+                        new DimensionDiscoveryService.DimensionInput("minecraft:the_end", healthyReg, 64)
+                ),
+                null,
+                null
+        );
+        coord.refillCandidatesSync();
+
+        // Force sticky dimension onto the_bumblezone by starting with it first (alphabetically minecraft:the_end < the_bumblezone)
+        // Remove the_end temporarily until we verify single-chunk timeout + yield reaping, then verify circuit breaker.
+        PassivePregenCoordinator.PassiveDimTask endTask = coord.tasks().remove("minecraft:the_end");
+
+        long t = 10_000_000_000L;
+        // Dispatch chunk 0 -> future hangs forever
+        assertEquals(1, coord.tickWithInputs(t, 0, 5_000_000L, true, true, false));
+        assertEquals(1, coord.globalInFlight());
+        assertEquals(1, lockTable.activeLockCount());
+        assertEquals(0, releasedTickets.size());
+
+        // At +44s (below 45s timeout), chunk is still in-flight
+        assertEquals(0, coord.tickWithInputs(t + java.util.concurrent.TimeUnit.SECONDS.toNanos(44), 1, 5_000_000L, true, true, false));
+        assertEquals(1, coord.globalInFlight());
+        assertEquals(0, releasedTickets.size());
+
+        // At +45s EVEN WHILE YIELDED (onlinePlayers=1), watchdog MUST reap the stuck chunk, release ticket & lock!
+        assertEquals(0, coord.tickWithInputs(t + java.util.concurrent.TimeUnit.SECONDS.toNanos(45), 1, 5_000_000L, true, true, false));
+        assertEquals(0, coord.globalInFlight());
+        assertEquals(0, lockTable.activeLockCount());
+        assertEquals(1, releasedTickets.size());
+        assertEquals(1L, coord.tasks().get("the_bumblezone:the_bumblezone").failed());
+
+        // Late completion of the timed-out future must be a safe no-op (no double release / negative counters)
+        neverCompleting.get(0).complete(ChunkResult.of(null));
+        assertEquals(0, coord.globalInFlight());
+        assertEquals(1, releasedTickets.size());
+        assertEquals(0L, coord.tasks().get("the_bumblezone:the_bumblezone").completed());
+
+        // 7 more consecutive timeouts -> trips MAX_CONSECUTIVE_ERRORS_PER_DIM (8) circuit breaker, letting healthy dim run
+        coord.tasks().put("minecraft:the_end", endTask);
+        long step = java.util.concurrent.TimeUnit.SECONDS.toNanos(46);
+        long now = t + java.util.concurrent.TimeUnit.SECONDS.toNanos(100);
+        for (int i = 0; i < PassivePregenCoordinator.MAX_CONSECUTIVE_ERRORS_PER_DIM - 1; i++) {
+            assertEquals(1, coord.tickWithInputs(now, 0, 5_000_000L, true, true, false));
+            now += step;
+            // Reap while yielded (hasTime=false -> no cooldown triggered)
+            assertEquals(0, coord.tickWithInputs(now, 0, 5_000_000L, false, true, false));
+            now += java.util.concurrent.TimeUnit.SECONDS.toNanos(1);
+        }
+
+        PassivePregenCoordinator.PassiveDimTask bz = coord.tasks().get("the_bumblezone:the_bumblezone");
+        assertTrue(bz.pausedByError(), "Dimension with 8 consecutive in-flight timeouts must trip circuit breaker");
+        assertEquals(PassivePregenCoordinator.MAX_CONSECUTIVE_ERRORS_PER_DIM, bz.failed());
+        assertEquals(PassivePregenCoordinator.MAX_CONSECUTIVE_ERRORS_PER_DIM, releasedTickets.size());
+        assertEquals(0, coord.globalInFlight());
+
+        // Healthy dimension now proceeds cleanly
+        assertEquals(1, coord.tickWithInputs(now + step, 0, 5_000_000L, true, true, false));
+        assertTrue(endTask.completed() >= 1L);
+
+        coord.shutdown();
+    }
 }

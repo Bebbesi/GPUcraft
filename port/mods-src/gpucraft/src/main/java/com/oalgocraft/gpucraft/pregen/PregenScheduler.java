@@ -2,7 +2,7 @@ package com.oalgocraft.gpucraft.pregen;
 
 import com.oalgocraft.gpucraft.GpuCraft;
 import com.oalgocraft.gpucraft.passive.ChunkCoordLockTable;
-import com.oalgocraft.gpucraft.passive.PassiveChunkContext;
+import com.oalgocraft.gpucraft.passive.NonBlockingChunkTickets;
 import com.oalgocraft.gpucraft.passive.RegionBitmapIndex;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkResult;
@@ -33,12 +33,12 @@ public final class PregenScheduler {
     }
 
     private static final ChunkDispatcher NATIVE_DISPATCHER = (job, chunkX, chunkZ) -> {
-        boolean prev = PassiveChunkContext.enterInternalDispatch();
-        try {
-            return job.level().getChunkSource().getChunkFuture(chunkX, chunkZ, ChunkStatus.FULL, true);
-        } finally {
-            PassiveChunkContext.exitInternalDispatch(prev);
-        }
+        CompletableFuture<ChunkResult<ChunkAccess>> future =
+                NonBlockingChunkTickets.requestFullChunkNonBlocking(
+                        job.level(), chunkX, chunkZ, NonBlockingChunkTickets.MANUAL_PREGEN_TICKET);
+        future.whenComplete((result, throwable) -> NonBlockingChunkTickets.releaseChunkTicket(
+                job.level(), chunkX, chunkZ, NonBlockingChunkTickets.MANUAL_PREGEN_TICKET));
+        return future;
     };
 
     private final ChunkDispatcher dispatcher;
