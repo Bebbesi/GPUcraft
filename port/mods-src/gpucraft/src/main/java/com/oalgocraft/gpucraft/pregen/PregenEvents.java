@@ -6,6 +6,7 @@ import com.oalgocraft.gpucraft.gpu.CudaTerrainEngine;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -49,6 +50,14 @@ public final class PregenEvents {
     }
 
     public static void onServerStopping(ServerStoppingEvent event) {
+        shutdownAll();
+    }
+
+    public static void onServerStopped(ServerStoppedEvent event) {
+        shutdownAll();
+    }
+
+    private static void shutdownAll() {
         GpuCraft.LOG.info("GPUCraft shutting down passive pre-generator, manual scheduler, telemetry exporter, and CUDA terrain engine.");
         GpuCraft.METRICS_EXPORTER.shutdown();
         GpuCraft.PASSIVE.shutdown();

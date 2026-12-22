@@ -477,4 +477,31 @@ class PassivePregenCoordinatorTest {
 
         coord.shutdown();
     }
+
+    @Test
+    void refillIsNoOpWhenShuttingDown(@TempDir Path tempDir) throws IOException {
+        Path regDir = tempDir.resolve("ow").resolve("region");
+        Files.createDirectories(regDir);
+        RegionBitmapIndex regionIndex = new RegionBitmapIndex();
+        ChunkCoordLockTable lockTable = new ChunkCoordLockTable();
+        PassiveYieldController yieldController = new PassiveYieldController();
+        PassivePregenCoordinator.LevelBridge bridge = new PassivePregenCoordinator.LevelBridge() {
+            @Override public boolean isChunkAlreadyLoaded(String d, ServerLevel l, int x, int z) { return false; }
+            @Override public int loadedChunkCount(String d, ServerLevel l) { return 0; }
+            @Override public CompletableFuture<ChunkResult<ChunkAccess>> requestFullChunk(String d, ServerLevel l, int x, int z) {
+                return CompletableFuture.completedFuture(ChunkResult.of(null));
+            }
+        };
+        PassivePregenCoordinator coord = new PassivePregenCoordinator(
+                regionIndex, lockTable, yieldController, new PregenCheckpointStore(), bridge);
+        coord.discoverDimensionsSync(
+                List.of(new DimensionDiscoveryService.DimensionInput("minecraft:overworld", regDir, 64)),
+                null, null);
+        yieldController.setShuttingDown(true);
+        coord.refillCandidatesSync();
+        assertEquals(0, coord.tasks().get("minecraft:overworld").candidateSize.get(),
+                "refillCandidatesSync must skip work immediately once shutting down");
+        coord.shutdown();
+        assertEquals(0, coord.tasks().size());
+    }
 }
