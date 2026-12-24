@@ -38,6 +38,7 @@ public static class SparkService
 {
     private static readonly Regex MinecraftFormatRegex = new(@"§.", RegexOptions.Compiled);
     private static readonly Regex AnsiEscapeRegex = new(@"\x1b\[[0-9;]*[A-Za-z]", RegexOptions.Compiled);
+    private static readonly Regex LogHeaderRegex = new(@"^(?:\[[^\]]+\]\s+){1,3}(?:\[[^\]]+\]:\s*)?", RegexOptions.Compiled);
     private static readonly Regex SparkUrlRegex = new(@"https://spark\.lucko\.me/[A-Za-z0-9_-]+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex MemoryLineRegex = new(@"(\d+(?:\.\d+)?\s*[KMGT]?B\s*/\s*\d+(?:\.\d+)?\s*[KMGT]?B(?:\s*\(\d+(?:\.\d+)?%\))?)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
@@ -46,6 +47,75 @@ public static class SparkService
         if (string.IsNullOrEmpty(input)) return "";
         var noAnsi = AnsiEscapeRegex.Replace(input, "");
         return MinecraftFormatRegex.Replace(noAnsi, "");
+    }
+
+    /// <summary>Strips leading NeoForge/MC log headers ([date] [thread/INFO] [logger/]: ) and formatting codes.</summary>
+    public static string StripLogPrefix(string? line)
+    {
+        if (string.IsNullOrEmpty(line)) return "";
+        var clean = StripFormatting(line).TrimStart();
+        var stripped = LogHeaderRegex.Replace(clean, "");
+        if (stripped.StartsWith(":", StringComparison.Ordinal))
+            stripped = stripped[1..].TrimStart();
+        return stripped.TrimEnd('\r', '\n');
+    }
+
+    public static bool IsSparkConsoleLine(string? line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return false;
+        var raw = StripFormatting(line);
+        if (raw.Contains("spark-worker-pool", StringComparison.OrdinalIgnoreCase) ||
+            raw.Contains("[spark]", StringComparison.OrdinalIgnoreCase) ||
+            raw.Contains("[⚡]", StringComparison.Ordinal) ||
+            raw.Contains("spark.lucko.me", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var body = StripLogPrefix(raw).Trim();
+        if (body.Length == 0) return false;
+        return body.StartsWith(">", StringComparison.Ordinal) ||
+               body.StartsWith("TPS from last", StringComparison.OrdinalIgnoreCase) ||
+               body.StartsWith("Tick durations", StringComparison.OrdinalIgnoreCase) ||
+               body.StartsWith("CPU usage", StringComparison.OrdinalIgnoreCase) ||
+               body.StartsWith("Memory usage", StringComparison.OrdinalIgnoreCase) ||
+               body.StartsWith("Heap", StringComparison.OrdinalIgnoreCase) ||
+               body.StartsWith("Disk usage", StringComparison.OrdinalIgnoreCase) ||
+               body.StartsWith("Network", StringComparison.OrdinalIgnoreCase) ||
+               body.StartsWith("GC ", StringComparison.OrdinalIgnoreCase) ||
+               body.StartsWith("G1 ", StringComparison.OrdinalIgnoreCase) ||
+               body.StartsWith("Profiler ", StringComparison.OrdinalIgnoreCase) ||
+               body.StartsWith("Tick monitor", StringComparison.OrdinalIgnoreCase) ||
+               body.StartsWith("Uploading ", StringComparison.OrdinalIgnoreCase) ||
+               body.StartsWith("The profiler", StringComparison.OrdinalIgnoreCase) ||
+               body.StartsWith("A profiler", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static long GetLatestLogLength(string serverDirectory)
+    {
+        try
+        {
+            var logPath = Path.Combine(serverDirectory, "logs", "latest.log");
+            return File.Exists(logPath) ? new FileInfo(logPath).Length : 0L;
+        }
+        catch { return 0L; }
+    }
+
+    public static string[] ReadLogDelta(string serverDirectory, long startOffset)
+    {
+        try
+        {
+            var logPath = Path.Combine(serverDirectory, "logs", "latest.log");
+            if (!File.Exists(logPath)) return Array.Empty<string>();
+            using var fs = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var safeOffset = startOffset >= 0 && startOffset <= fs.Length ? startOffset : 0L;
+            fs.Seek(safeOffset, SeekOrigin.Begin);
+            using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            var text = reader.ReadToEnd();
+            if (string.IsNullOrEmpty(text)) return Array.Empty<string>();
+            return text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+        }
+        catch { return Array.Empty<string>(); }
     }
 
     public static bool TryExtractSparkUrl(string? line, out string url)

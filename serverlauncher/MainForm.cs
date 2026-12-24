@@ -148,6 +148,10 @@ public sealed class MainForm : Form
     private string _sparkLastOutput = "";
     private bool _sparkTickMonitorActive;
     private bool _suppressSparkHistoryNav;
+    private readonly object _sparkCaptureLock = new();
+    private bool _sparkCaptureActive;
+    private readonly List<string> _sparkCaptureLines = new();
+    private long _sparkCaptureLastLineUtcTicks;
     private ComboBox? _sparkPresetBox;
     private Label? _sparkStatusLabel;
     private Label? _sparkTpsVal;
@@ -1726,75 +1730,163 @@ public sealed class MainForm : Form
     private async Task RunSparkCommandAsync(string command, string kind, bool pollLogForUrl)
     {
         var serverDir = GetCurrentServerDirectory();
-        var prevLogUrl = pollLogForUrl ? SparkService.TryFindLatestSparkUrlInLog(serverDir) : null;
         SetSparkStatus($"Invio /{command}…", Warning);
         try
         {
-            string? reply = null;
-            var rconCfg = RconClient.ReadConfig(serverDir);
-            if (rconCfg.Enabled)
-            {
-                try { reply = await RconClient.ExecuteAsync(serverDir, command); }
-                catch { reply = null; }
-            }
+            var capturedLines = new List<string>();
+            string? capturedUrl = null;
 
-            if (reply is null)
+            if (_server.IsRunning)
             {
-                if (_server.IsRunning)
+                // Prefer managed stdin so async spark-worker-pool stdout lines are captured directly!
+                lock (_sparkCaptureLock)
+                {
+                    _sparkCaptureLines.Clear();
+                    _sparkCaptureLastLineUtcTicks = 0;
+                    _sparkCaptureActive = true;
+                }
+                try
                 {
                     _server.SendCommand(command);
-                    reply = $"Comando inviato su console gestita: /{command} (attendi output nella console / log).";
+                    var maxWaitMs = pollLogForUrl ? 8000 : 2500;
+                    var sw = Stopwatch.StartNew();
+                    while (sw.ElapsedMilliseconds < maxWaitMs)
+                    {
+                        await Task.Delay(100);
+                        int count;
+                        long lastTicks;
+                        string? foundUrl = null;
+                        lock (_sparkCaptureLock)
+                        {
+                            count = _sparkCaptureLines.Count;
+                            lastTicks = _sparkCaptureLastLineUtcTicks;
+                            foreach (var l in _sparkCaptureLines)
+                            {
+                                if (SparkService.TryExtractSparkUrl(l, out var u))
+                                    foundUrl = u;
+                            }
+                        }
+                        if (pollLogForUrl && foundUrl is not null)
+                        {
+                            capturedUrl = foundUrl;
+                            break;
+                        }
+                        if (!pollLogForUrl && count > 0 && lastTicks > 0 &&
+                            (DateTime.UtcNow.Ticks - lastTicks) >= TimeSpan.FromMilliseconds(350).Ticks)
+                        {
+                            break;
+                        }
+                    }
+
+                    lock (_sparkCaptureLock)
+                    {
+                        capturedLines.AddRange(_sparkCaptureLines);
+                    }
                 }
-                else
+                finally
                 {
-                    throw new InvalidOperationException("Server non attivo o RCON non raggiungibile. Avvia il server o abilita RCON in IMPOSTAZIONI AVANZATE.");
+                    lock (_sparkCaptureLock)
+                    {
+                        _sparkCaptureActive = false;
+                    }
+                }
+            }
+            else
+            {
+                // External server fallback: RCON + latest.log delta polling for async spark-worker-pool output.
+                var rconCfg = RconClient.ReadConfig(serverDir);
+                if (!rconCfg.Enabled)
+                    throw new InvalidOperationException("Server non attivo o RCON non abilitato. Avvia il server o abilita RCON in IMPOSTAZIONI AVANZATE.");
+
+                var startOffset = SparkService.GetLatestLogLength(serverDir);
+                var reply = await RconClient.ExecuteAsync(serverDir, command);
+                var cleanReply = SparkService.StripFormatting(reply).Trim();
+                if (!string.IsNullOrEmpty(cleanReply))
+                {
+                    capturedLines.Add(cleanReply);
+                    if (SparkService.TryExtractSparkUrl(cleanReply, out var u))
+                        capturedUrl = u;
+                }
+
+                if (capturedLines.Count == 0 || (pollLogForUrl && capturedUrl is null))
+                {
+                    var maxWaitMs = pollLogForUrl ? 8000 : 2000;
+                    var sw = Stopwatch.StartNew();
+                    var lastCount = 0;
+                    var quietMs = 0;
+                    while (sw.ElapsedMilliseconds < maxWaitMs)
+                    {
+                        await Task.Delay(150);
+                        var delta = SparkService.ReadLogDelta(serverDir, startOffset);
+                        var sparkLines = delta
+                            .Where(SparkService.IsSparkConsoleLine)
+                            .Select(SparkService.StripLogPrefix)
+                            .Where(s => !string.IsNullOrWhiteSpace(s))
+                            .ToList();
+
+                        foreach (var l in sparkLines)
+                        {
+                            if (SparkService.TryExtractSparkUrl(l, out var u))
+                                capturedUrl = u;
+                        }
+
+                        if (pollLogForUrl && capturedUrl is not null)
+                        {
+                            capturedLines = sparkLines;
+                            break;
+                        }
+                        if (sparkLines.Count > 0)
+                        {
+                            if (sparkLines.Count == lastCount)
+                            {
+                                quietMs += 150;
+                                if (!pollLogForUrl && quietMs >= 350)
+                                {
+                                    capturedLines = sparkLines;
+                                    break;
+                                }
+                            }
+                            else
+                            {
+                                lastCount = sparkLines.Count;
+                                quietMs = 0;
+                                capturedLines = sparkLines;
+                            }
+                        }
+                    }
                 }
             }
 
-            var clean = SparkService.StripFormatting(reply).Trim();
-            if (string.IsNullOrEmpty(clean)) clean = $"/{command} eseguito.";
-            _sparkLastOutput = $"[{DateTime.Now:HH:mm:ss}] /{command}\r\n{clean}";
+            var combined = string.Join(Environment.NewLine, capturedLines).Trim();
+            if (string.IsNullOrEmpty(combined)) combined = $"/{command} eseguito.";
+            _sparkLastOutput = $"[{DateTime.Now:HH:mm:ss}] /{command}\r\n{combined}";
             if (_sparkOutputBox is not null && !_sparkOutputBox.IsDisposed)
                 _sparkOutputBox.Text = _sparkLastOutput;
 
-            // Update 4-tile summary when TPS/Health output is returned
             if (kind == "TPS")
             {
-                var snap = SparkService.ParseTpsOutput(clean);
+                var snap = SparkService.ParseTpsOutput(combined);
                 if (snap.TpsSummary is not null && _sparkTpsVal is not null) _sparkTpsVal.Text = snap.TpsSummary;
                 if (snap.TickDurationSummary is not null && _sparkMsptVal is not null) _sparkMsptVal.Text = snap.TickDurationSummary;
                 if (snap.CpuSummary is not null && _sparkCpuVal is not null) _sparkCpuVal.Text = snap.CpuSummary;
             }
             else if (kind == "Health")
             {
-                var snap = SparkService.ParseHealthOutput(clean);
+                var snap = SparkService.ParseHealthOutput(combined);
                 if (snap.TpsSummary is not null && _sparkTpsVal is not null) _sparkTpsVal.Text = snap.TpsSummary;
                 if (snap.TickDurationSummary is not null && _sparkMsptVal is not null) _sparkMsptVal.Text = snap.TickDurationSummary;
                 if (snap.MemorySummary is not null && _sparkHeapVal is not null) _sparkHeapVal.Text = snap.MemorySummary;
                 if (snap.CpuSummary is not null && _sparkCpuVal is not null) _sparkCpuVal.Text = snap.CpuSummary;
             }
 
-            if (SparkService.TryExtractSparkUrl(clean, out var url))
-            {
-                OnSparkUrlCaptured(url, kind);
-                await NavigateSparkViewerAsync(url);
-                return;
-            }
+            if (capturedUrl is null && SparkService.TryExtractSparkUrl(combined, out var extracted))
+                capturedUrl = extracted;
 
-            if (pollLogForUrl)
+            if (capturedUrl is not null)
             {
-                SetSparkStatus("Attesa upload report spark.lucko.me…", Warning);
-                for (var attempt = 0; attempt < 8; attempt++)
-                {
-                    await Task.Delay(500);
-                    var latest = SparkService.TryFindLatestSparkUrlInLog(serverDir);
-                    if (!string.IsNullOrEmpty(latest) && !string.Equals(latest, prevLogUrl, StringComparison.OrdinalIgnoreCase))
-                    {
-                        OnSparkUrlCaptured(latest, kind);
-                        await NavigateSparkViewerAsync(latest);
-                        return;
-                    }
-                }
+                OnSparkUrlCaptured(capturedUrl, kind);
+                await NavigateSparkViewerAsync(capturedUrl);
+                return;
             }
 
             SetSparkStatus($"/{command} completato.", Good);
@@ -2823,6 +2915,22 @@ public sealed class MainForm : Form
                 Interlocked.CompareExchange(ref _clearingModLoaderSeenUtcTicks, DateTime.UtcNow.Ticks, 0);
             else if (AotAssemblyLogRegex.IsMatch(message))
                 Interlocked.CompareExchange(ref _aotAssemblySeenUtcTicks, DateTime.UtcNow.Ticks, 0);
+
+            if (SparkService.IsSparkConsoleLine(message))
+            {
+                lock (_sparkCaptureLock)
+                {
+                    if (_sparkCaptureActive)
+                    {
+                        var stripped = SparkService.StripLogPrefix(message);
+                        if (!string.IsNullOrWhiteSpace(stripped))
+                        {
+                            _sparkCaptureLines.Add(stripped);
+                            _sparkCaptureLastLineUtcTicks = DateTime.UtcNow.Ticks;
+                        }
+                    }
+                }
+            }
 
             if (SparkService.TryExtractSparkUrl(message, out var sparkUrl))
             {
