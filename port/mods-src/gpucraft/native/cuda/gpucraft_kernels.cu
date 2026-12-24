@@ -21,8 +21,8 @@
 namespace {
 
 constexpr unsigned int kBlockSize = 256;
-constexpr int kMaxStreams = 8;
-constexpr int kDefaultStreams = 4;
+constexpr int kMaxStreams = 24;
+constexpr int kDefaultStreams = 16;
 constexpr int kTileLayers = 16;
 
 constexpr uint64_t kDefaultVramBudget = 512ULL * 1024ULL * 1024ULL;

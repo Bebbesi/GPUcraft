@@ -20,7 +20,7 @@ import org.slf4j.Logger;
 @Mod(GpuCraft.MOD_ID)
 public final class GpuCraft {
     public static final String MOD_ID = "gpucraft";
-    public static final String VERSION = "2.0.5";
+    public static final String VERSION = "2.0.6";
     public static final Logger LOG = LogUtils.getLogger();
 
     public static final RegionBitmapIndex REGION_INDEX = new RegionBitmapIndex();

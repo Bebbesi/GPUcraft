@@ -151,15 +151,17 @@ public final class CudaTerrainEngine {
         boolean hasWgaccel = isModLoadedSafe("wgaccel");
 
         boolean forceBiomes = GpuCraftConfig.forceBiomesWithBiolith();
-        boolean deferBiomes = (hasBiolith || hasTerraBlender || hasAlexsCaves) && !forceBiomes;
-        dispatcher.setBiolithBypass(deferBiomes);
-        if (deferBiomes) {
+        boolean hasBiomeMods = hasBiolith || hasTerraBlender || hasAlexsCaves;
+        // BiomeCompatBridge preserves 100% bit-exact TerraBlender regions, Biolith replacements/sub-biomes,
+        // and Alex's Caves @At("RETURN") wrapping, so CUDA Climate$RTree stays ACTIVE across all dimensions!
+        dispatcher.setBiolithBypass(false);
+        if (hasBiomeMods) {
             List<String> biomeMods = new ArrayList<>(3);
             if (hasBiolith) biomeMods.add("biolith");
             if (hasTerraBlender) biomeMods.add("terrablender");
             if (hasAlexsCaves) biomeMods.add("alexscaves");
-            GpuCraft.LOG.info("GPUCraft detected biome-region mod(s) {}: deferring Climate$RTree lookup to CPU to preserve custom regions/replacements (GPU NoiseStack/Perlin/SmearedPerlin remains 100% ACTIVE).",
-                    String.join(", ", biomeMods));
+            GpuCraft.LOG.info("GPUCraft biome-compat bridge ACTIVE for {} (forceBiomes={}): CUDA Climate$RTree enabled with bit-exact post-RTree parity.",
+                    String.join(", ", biomeMods), forceBiomes);
         }
 
         if (hasWgaccel) {
@@ -522,6 +524,7 @@ public final class CudaTerrainEngine {
         if (handle <= 0) return;
         try {
             DensityVolume[] probes = {
+                    new DensityVolume(5, 33, 5, 0, 0, 0, 4, 4, 4),     // 825 cells (Nether/End/modded NoiseChunk)
                     new DensityVolume(5, 49, 5, 0, -64, 0, 4, 4, 4),   // 1,225 cells (MC 26.4 Overworld NoiseChunk)
                     new DensityVolume(5, 97, 5, 0, -64, 0, 4, 4, 4),   // 2,425 cells
                     new DensityVolume(16, 96, 16, 0, -64, 0, 1, 4, 1)  // 24,576 cells

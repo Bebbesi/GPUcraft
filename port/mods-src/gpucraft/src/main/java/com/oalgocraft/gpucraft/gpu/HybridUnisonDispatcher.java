@@ -237,8 +237,8 @@ public final class HybridUnisonDispatcher {
         CachedNoiseEntry lastEntry;
     }
 
-    public static final int DEFAULT_MIN_VOLUME_CELLS = 1024;
-    public static final int DEFAULT_MIN_WORK_UNITS = 10000;
+    public static final int DEFAULT_MIN_VOLUME_CELLS = 512;
+    public static final int DEFAULT_MIN_WORK_UNITS = 4096;
     static final int MAX_CONSECUTIVE_GPU_FAILURES = 3;
 
     private final NativeBackend backend;
@@ -255,7 +255,7 @@ public final class HybridUnisonDispatcher {
     private volatile boolean overflowToCpuImmediately = true;
     private volatile boolean passiveBatchingEnabled = true;
     private volatile boolean enableGpuBiomes = true;
-    private volatile int streamCount = 4;
+    private volatile int streamCount = 16;
     private volatile int vramBudgetMb = 512;
     private volatile int minFreeVramReserveMb = 1536;
     private volatile int pinnedHostCapMb = 128;
@@ -271,6 +271,8 @@ public final class HybridUnisonDispatcher {
     // Weak-keyed caches so reloaded dimensions never leak Noise/ParameterList objects
     private final Map<Noise, CachedNoiseEntry> noiseCache = Collections.synchronizedMap(new WeakHashMap<>());
     private final Map<Climate.ParameterList<Holder<Biome>>, CachedBiomeEntry> biomeCache =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private final Map<Object, CachedBiomeEntry> rtreeBiomeCache =
             Collections.synchronizedMap(new WeakHashMap<>());
     private final ThreadLocal<ThreadMru> threadMru = ThreadLocal.withInitial(ThreadMru::new);
     private final ThreadLocal<Boolean> bypassHook = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -337,7 +339,7 @@ public final class HybridUnisonDispatcher {
     }
 
     public void configureNativeVram(int streams, int budgetMb, int reserveMb, int pinnedMb) {
-        this.streamCount = Math.max(2, Math.min(8, streams));
+        this.streamCount = Math.max(2, Math.min(24, streams));
         this.vramBudgetMb = Math.max(128, Math.min(1536, budgetMb));
         this.minFreeVramReserveMb = Math.max(512, Math.min(4096, reserveMb));
         this.pinnedHostCapMb = Math.max(32, Math.min(512, pinnedMb));
@@ -628,6 +630,41 @@ public final class HybridUnisonDispatcher {
             Optional<BiomeTreeExtractor.FlatBiomeTree<Holder<Biome>>> flat = BiomeTreeExtractor.extractBiomes(list);
             return new CachedBiomeEntry(flat.orElse(null));
         });
+        return resolveBiomeEntry(entry, temp, hum, cont, eros, depth, weird, count);
+    }
+
+    /**
+     * Attempts GPU-accelerated batch lookup directly against a raw {@code Climate$RTree} instance
+     * (e.g. a single TerraBlender region's R-Tree from {@code IExtendedParameterList.getTree(idx)}).
+     */
+    public BiomeBatchResult tryResolveBiomesFromTree(
+            Object rtree,
+            float[] temp, float[] hum, float[] cont,
+            float[] eros, float[] depth, float[] weird,
+            int count
+    ) {
+        if (rtree == null || bypassHook.get() || !isGpuBiomesActiveForCurrentMode()) {
+            return null;
+        }
+        if (!allowGpuOnMainThread && serverMainThread != null && Thread.currentThread() == serverMainThread) {
+            return null;
+        }
+        if (count < 64) {
+            return null;
+        }
+        CachedBiomeEntry entry = rtreeBiomeCache.computeIfAbsent(rtree, t -> {
+            Optional<BiomeTreeExtractor.FlatBiomeTree<Holder<Biome>>> flat = BiomeTreeExtractor.extractBiomesFromTree(t);
+            return new CachedBiomeEntry(flat.orElse(null));
+        });
+        return resolveBiomeEntry(entry, temp, hum, cont, eros, depth, weird, count);
+    }
+
+    private BiomeBatchResult resolveBiomeEntry(
+            CachedBiomeEntry entry,
+            float[] temp, float[] hum, float[] cont,
+            float[] eros, float[] depth, float[] weird,
+            int count
+    ) {
         if (entry.tree == null) {
             return null;
         }
@@ -782,6 +819,7 @@ public final class HybridUnisonDispatcher {
     public void clearLocalCaches() {
         noiseCache.clear();
         biomeCache.clear();
+        rtreeBiomeCache.clear();
         passiveBatcher.clear();
     }
 
