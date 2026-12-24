@@ -351,4 +351,68 @@ public sealed class WatchdogTests
             try { Directory.Delete(dir, true); } catch { }
         }
     }
+
+    [Fact]
+    public void ServerPropertiesSchema_EveryPropertyHasNonEmptyItalianDescription()
+    {
+        Assert.True(ServerPropertiesSchema.All.Count >= 72);
+        foreach (var prop in ServerPropertiesSchema.All)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(prop.Description), $"Missing description for {prop.Key}");
+        }
+
+        var extraGroups = ServerPropertiesSchema.BuildGroups(new Dictionary<string, string> { ["my-custom-prop"] = "1" });
+        var extra = extraGroups.Single(g => g.Category == ServerPropertiesSchema.CatExtra).Properties.Single();
+        Assert.Equal(ServerPropertiesSchema.ExtraPropertyDescription, extra.Description);
+    }
+
+    [Fact]
+    public void DrakeHardwareInfo_FormatsCpuGpuRamAndMotherboardCleanly()
+    {
+        Assert.Equal("AMD Ryzen 7 9700X", DrakeHardwareInfo.FormatCpuName("AMD Ryzen 7 9700X 8-Core Processor"));
+        Assert.Equal("Intel Core i9-14900K", DrakeHardwareInfo.FormatCpuName("Intel(R) Core(TM) i9-14900K CPU @ 3.20GHz"));
+
+        // Discrete NVIDIA GPU preferred over iGPU
+        Assert.Equal("NVIDIA GeForce GTX 1080 Ti",
+            DrakeHardwareInfo.SelectGpuName("NVIDIA GeForce GTX 1080 Ti", new[] { "AMD Radeon(TM) Graphics" }));
+        Assert.Equal("NVIDIA GeForce RTX 4090",
+            DrakeHardwareInfo.SelectGpuName("No NVIDIA GPU detected", new[] { "AMD Radeon(TM) Graphics", "NVIDIA GeForce RTX 4090" }));
+
+        // RAM formatting
+        Assert.Equal("32 GB @ 4800 MHz", DrakeHardwareInfo.FormatRamSpec(31.8, 4800));
+        Assert.Equal("64 GB", DrakeHardwareInfo.FormatRamSpec(63.9, null));
+
+        // Motherboard manufacturer deduplication
+        Assert.Equal("SAPPHIRE PURE B850A WIFI 7",
+            DrakeHardwareInfo.FormatMotherboardName("SAPPHIRE Technology Limited", "SAPPHIRE PURE B850A WIFI 7"));
+        Assert.Equal("ASUS ROG STRIX B650E",
+            DrakeHardwareInfo.FormatMotherboardName("ASUS", "ROG STRIX B650E"));
+
+        var text = DrakeHardwareInfo.FormatInfoDrakeText(
+            new DrakeHardwareSpec("AMD Ryzen 7 9700X", "NVIDIA GeForce GTX 1080 Ti", "32 GB @ 4800 MHz", "SAPPHIRE PURE B850A WIFI 7"));
+        Assert.Contains("CPU: AMD Ryzen 7 9700X", text);
+        Assert.Contains("GPU: NVIDIA GeForce GTX 1080 Ti", text);
+        Assert.Contains("RAM: 32 GB @ 4800 MHz", text);
+        Assert.Contains("MB: SAPPHIRE PURE B850A WIFI 7", text);
+    }
+
+    [Fact]
+    public void SidebarMetricsText_IncludesLiveGpuUtilizationWhenOnlineAndOffline()
+    {
+        var host = new HostSnapshot(
+            "AMD Ryzen 7 9700X", 8, 16, 10.0, 12.0, 32.0,
+            "NVIDIA GeForce GTX 1080 Ti", "12%", "48°C", "1600 MHz", "1024 / 11264 MiB", "45 W", "572.00", "6.1", "55°C", "");
+        var live = new LiveServerMetrics(true, "gpucraft-json", DateTimeOffset.UtcNow, 1, 20.0, 2.4, 1, 20, 0, 80, 0, Array.Empty<PlayerTelemetry>());
+        var srv = new ServerResources(8.0, 7.3, true);
+
+        var onlineText = DrakeHardwareInfo.FormatSidebarMetricsText(true, live, srv, host, null);
+        Assert.Contains("TPS 20.0", onlineText);
+        Assert.Contains("Giocatori: 1 / 20", onlineText);
+        Assert.Contains("CPU 8%", onlineText);
+        Assert.Contains("GPU: 12% · 48°C", onlineText);
+
+        var offlineText = DrakeHardwareInfo.FormatSidebarMetricsText(false, live, srv, host, null);
+        Assert.Contains("Server offline", offlineText);
+        Assert.Contains("GPU: 12% · 48°C", offlineText);
+    }
 }
