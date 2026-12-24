@@ -179,7 +179,9 @@ public sealed class ServerWatchdogService
                 {
                     _restartTriggeredThisSession = true;
                     _lastDetail = "Scheduled restart timer reached — saving world and restarting cleanly…";
-                    sendInGameSay("[OalgoCraft Watchdog] Scheduled server restart starting now — saving world...");
+                    var nowMsg = settings.ResolveOalgoMessage(0);
+                    if (nowMsg is not null)
+                        sendInGameSay(nowMsg);
                     triggerGracefulRestart();
                 }
                 return new WatchdogStatus("RESTARTING", true, true, uptime, _lastHealthyUtc, TimeSpan.Zero, _recentCrashes.Count, _lastDetail);
@@ -191,10 +193,9 @@ public sealed class ServerWatchdogService
                     _configuredIntervalMinutes * 60 > warnSec &&
                     _sentWarnings.Add(warnSec))
                 {
-                    var text = warnSec >= 60
-                        ? $"[OalgoCraft Watchdog] Scheduled server restart in {warnSec / 60} minute(s)!"
-                        : $"[OalgoCraft Watchdog] Scheduled server restart in {warnSec} seconds!";
-                    sendInGameSay(text);
+                    var text = settings.ResolveOalgoMessage(warnSec);
+                    if (text is not null)
+                        sendInGameSay(text);
                 }
             }
         }
