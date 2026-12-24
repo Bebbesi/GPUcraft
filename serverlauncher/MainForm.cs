@@ -136,6 +136,22 @@ public sealed class MainForm : Form
     private Dictionary<string, string> _propsDraft = new(StringComparer.OrdinalIgnoreCase);
     private bool _propsDirty;
     private bool _suppressCategoryRender;
+    // SimpleBackups UI fields
+    private SimpleBackupsConfig _sbConfig = new();
+    private SimpleBackupsInventory? _sbInventory;
+    private bool _sbPaused;
+    private bool _sbDirty;
+    private bool _suppressSbCategoryRender;
+    private Label? _sbStateVal;
+    private Label? _sbChainsVal;
+    private Label? _sbSpaceVal;
+    private Label? _sbLastVal;
+    private Label? _sbStatusLabel;
+    private Button? _sbPauseBtn;
+    private ListView? _sbListView;
+    private ComboBox? _sbCategoryBox;
+    private Panel? _sbConfigPanel;
+    private Label? _sbConfigStatusLabel;
     // Giocatori (Players) tab fields
     private ListBox? _playersList;
     private Label? _playersSummaryLabel;
@@ -412,6 +428,9 @@ public sealed class MainForm : Form
         _wdDrakeMsg300Box = null; _wdDrakeMsg60Box = null; _wdDrakeMsg30Box = null; _wdDrakeMsg10Box = null; _wdDrakeMsg0Box = null;
         _seedBox = null; _seedStatusLabel = null;
         _propsCategoryBox = null; _propsListPanel = null; _propsStatusLabel = null;
+        _sbStateVal = null; _sbChainsVal = null; _sbSpaceVal = null; _sbLastVal = null;
+        _sbStatusLabel = null; _sbPauseBtn = null; _sbListView = null;
+        _sbCategoryBox = null; _sbConfigPanel = null; _sbConfigStatusLabel = null;
         _playersList = null; _playersSummaryLabel = null;
         _sparkPresetBox = null; _sparkStatusLabel = null;
         _sparkTpsVal = null; _sparkMsptVal = null; _sparkHeapVal = null; _sparkCpuVal = null;
@@ -2011,16 +2030,692 @@ public sealed class MainForm : Form
         _seedStatusLabel.AutoSize = true;
         seedBody.Controls.Add(_seedStatusLabel);
 
-        var (_, backups) = AddCard(stack, "Backup and restore", "Backups include the complete server folder except previous backups. Stop the server before backing up or restoring.", 168);
-        var backupActions = new BufferedFlowLayoutPanel { Width = 900, Height = 48, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Surface, Margin = new Padding(0, 4, 0, 0) };
-        var create = MakeButton("Create backup", Accent);
-        create.Margin = new Padding(0, 2, 10, 2);
-        create.Click += async (_, _) => await CreateBackupAsync();
-        var restore = MakeButton("Restore backup…", SurfaceRaised);
-        restore.Margin = new Padding(0, 2, 0, 2);
-        restore.Click += async (_, _) => await RestoreBackupAsync();
-        backupActions.Controls.Add(create); backupActions.Controls.Add(restore);
-        backups.Controls.Add(backupActions);
+        // SimpleBackups Management & Config Suite (replaces legacy 2-button Backup card)
+        BuildSimpleBackupsCards(stack);
+    }
+
+    private void BuildSimpleBackupsCards(FlowLayoutPanel stack)
+    {
+        var serverDir = GetCurrentServerDirectory();
+        _sbConfig = SimpleBackupsService.ReadConfig(serverDir);
+
+        // Card 1: SIMPLEBACKUPS — GESTIONE & RIPRISTINO
+        var (sbCard, sbBody) = AddCard(
+            stack,
+            "SIMPLEBACKUPS — GESTIONE & RIPRISTINO",
+            "Gestione catene incrementali/differenziali/full di SimpleBackups, avvio/pausa/merge live, ripristino sicuro con copia _pre_restore_ e visualizzazione log.",
+            488);
+        sbCard.AccentBarColor = Good;
+
+        var sbMetrics = new TableLayoutPanel
+        {
+            Width = 930,
+            Height = 72,
+            ColumnCount = 4,
+            RowCount = 1,
+            BackColor = Surface,
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        for (var i = 0; i < 4; i++) sbMetrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+        sbMetrics.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _sbStateVal = AddMetricTile(sbMetrics, 0, 0, "STATO", _sbConfig.Enabled ? "ATTIVO" : "DISABILITATO").ValueLabel;
+        _sbChainsVal = AddMetricTile(sbMetrics, 1, 0, "CATENE / SNAPSHOT", "—").ValueLabel;
+        _sbSpaceVal = AddMetricTile(sbMetrics, 2, 0, "SPAZIO OCCUPATO", "—").ValueLabel;
+        _sbLastVal = AddMetricTile(sbMetrics, 3, 0, "ULTIMO BACKUP", "—").ValueLabel;
+        sbBody.Controls.Add(sbMetrics);
+
+        var topActions = new BufferedFlowLayoutPanel
+        {
+            Width = 930,
+            Height = 42,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Surface,
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        var startBackupBtn = MakeButton("Avvia Backup Ora", Accent);
+        startBackupBtn.Margin = new Padding(0, 1, 8, 0);
+        startBackupBtn.Click += async (_, _) => await TriggerSimpleBackupStartAsync();
+
+        _sbPauseBtn = MakeButton(_sbPaused ? "Riprendi" : "Pausa", SurfaceRaised);
+        _sbPauseBtn.Margin = new Padding(0, 1, 8, 0);
+        _sbPauseBtn.Click += async (_, _) => await ToggleSimpleBackupPauseAsync();
+
+        var mergeBtn = MakeButton("Unisci Catena (Merge)", SurfaceRaised);
+        mergeBtn.Margin = new Padding(0, 1, 8, 0);
+        mergeBtn.Click += async (_, _) => await MergeSelectedSimpleBackupChainAsync();
+
+        var openFolderBtn = MakeButton("Apri Cartella", SurfaceRaised);
+        openFolderBtn.Margin = new Padding(0, 1, 8, 0);
+        openFolderBtn.Click += (_, _) =>
+        {
+            var dir = _sbInventory?.OutputDirectory ?? Path.Combine(GetCurrentServerDirectory(), string.IsNullOrWhiteSpace(_sbConfig.OutputPath) ? "simplebackups" : _sbConfig.OutputPath);
+            try
+            {
+                Directory.CreateDirectory(dir);
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+            }
+            catch (Exception ex) { ShowError(ex.Message); }
+        };
+
+        var refreshBtn = MakeButton("Aggiorna", SurfaceRaised);
+        refreshBtn.Margin = new Padding(0, 1, 0, 0);
+        refreshBtn.Click += (_, _) => RefreshSimpleBackupsInventory();
+
+        topActions.Controls.Add(startBackupBtn);
+        topActions.Controls.Add(_sbPauseBtn);
+        topActions.Controls.Add(mergeBtn);
+        topActions.Controls.Add(openFolderBtn);
+        topActions.Controls.Add(refreshBtn);
+        sbBody.Controls.Add(topActions);
+
+        _sbListView = new ListView
+        {
+            Width = 930,
+            Height = 186,
+            View = View.Details,
+            FullRowSelect = true,
+            MultiSelect = false,
+            HideSelection = false,
+            GridLines = false,
+            BackColor = SurfaceRaised,
+            ForeColor = PrimaryText,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Segoe UI", 8.75f),
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        _sbListView.Columns.Add("Mondo", 120);
+        _sbListView.Columns.Add("Catena", 190);
+        _sbListView.Columns.Add("Snapshot", 170);
+        _sbListView.Columns.Add("Tipo", 130);
+        _sbListView.Columns.Add("Dimensione", 110);
+        _sbListView.Columns.Add("Data", 185);
+        sbBody.Controls.Add(_sbListView);
+
+        var bottomActions = new BufferedFlowLayoutPanel
+        {
+            Width = 930,
+            Height = 42,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Surface,
+            Margin = new Padding(0, 0, 0, 4)
+        };
+        var restorePointBtn = MakeButton("Ripristina Punto…", Good);
+        restorePointBtn.Margin = new Padding(0, 1, 8, 0);
+        restorePointBtn.Click += async (_, _) => await RestoreSelectedSimpleBackupPointAsync();
+
+        var viewLogBtn = MakeButton("Vedi Log", SurfaceRaised);
+        viewLogBtn.Margin = new Padding(0, 1, 8, 0);
+        viewLogBtn.Click += (_, _) => ViewSelectedSimpleBackupLog();
+
+        var deleteChainBtn = MakeButton("Elimina Catena…", Danger);
+        deleteChainBtn.Margin = new Padding(0, 1, 8, 0);
+        deleteChainBtn.Click += (_, _) => DeleteSelectedSimpleBackupChain();
+
+        var legacyRestoreBtn = MakeButton("Ripristina ZIP esterno…", SurfaceRaised);
+        legacyRestoreBtn.Margin = new Padding(0, 1, 0, 0);
+        legacyRestoreBtn.Click += async (_, _) => await RestoreBackupAsync();
+
+        bottomActions.Controls.Add(restorePointBtn);
+        bottomActions.Controls.Add(viewLogBtn);
+        bottomActions.Controls.Add(deleteChainBtn);
+        bottomActions.Controls.Add(legacyRestoreBtn);
+        sbBody.Controls.Add(bottomActions);
+
+        _sbStatusLabel = MakeLabel("Pronto.", 8.5f, FontStyle.Regular, MutedText);
+        _sbStatusLabel.AutoSize = true;
+        _sbStatusLabel.MaximumSize = new Size(920, 0);
+        sbBody.Controls.Add(_sbStatusLabel);
+
+        // Card 2: CONFIGURAZIONE SIMPLEBACKUPS (common.toml & server.toml)
+        var (cfgCard, cfgBody) = AddCard(
+            stack,
+            "CONFIGURAZIONE SIMPLEBACKUPS (common.toml & server.toml)",
+            "Modifica tutte le opzioni di SimpleBackups preservando commenti e sezioni TOML (salvataggio atomico).",
+            520);
+        cfgCard.AccentBarColor = Accent;
+
+        var cfgToolbar = new BufferedFlowLayoutPanel
+        {
+            Width = 930,
+            Height = 44,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Surface,
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        var sbCatLbl = MakeLabel("Sezione:", 9.25f, FontStyle.Bold, PrimaryText);
+        sbCatLbl.Margin = new Padding(0, 10, 8, 0);
+        _sbCategoryBox = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = 250,
+            BackColor = SurfaceRaised,
+            ForeColor = PrimaryText,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 9.25f),
+            Margin = new Padding(0, 6, 12, 0)
+        };
+        _sbCategoryBox.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_suppressSbCategoryRender) RenderSelectedSimpleBackupsCategory();
+        };
+
+        var saveCfgBtn = MakeButton("Salva Configurazione", Accent);
+        saveCfgBtn.Margin = new Padding(0, 2, 8, 0);
+        saveCfgBtn.Click += (_, _) => SaveSimpleBackupsConfig();
+
+        var reloadCfgBtn = MakeButton("Ricarica", SurfaceRaised);
+        reloadCfgBtn.Margin = new Padding(0, 2, 12, 0);
+        reloadCfgBtn.Click += (_, _) => ReloadSimpleBackupsConfigEditor();
+
+        _sbConfigStatusLabel = MakeLabel("", 8.75f, FontStyle.Regular, MutedText);
+        _sbConfigStatusLabel.AutoSize = true;
+        _sbConfigStatusLabel.Margin = new Padding(0, 10, 0, 0);
+
+        cfgToolbar.Controls.Add(sbCatLbl);
+        cfgToolbar.Controls.Add(_sbCategoryBox);
+        cfgToolbar.Controls.Add(saveCfgBtn);
+        cfgToolbar.Controls.Add(reloadCfgBtn);
+        cfgToolbar.Controls.Add(_sbConfigStatusLabel);
+        cfgBody.Controls.Add(cfgToolbar);
+
+        _sbConfigPanel = new BufferedPanel
+        {
+            Width = 930,
+            Height = 368,
+            BackColor = SurfaceRaised,
+            AutoScroll = true,
+            Padding = new Padding(10, 8, 10, 8),
+            Margin = Padding.Empty
+        };
+        cfgBody.Controls.Add(_sbConfigPanel);
+
+        ReloadSimpleBackupsConfigEditor();
+        RefreshSimpleBackupsInventory();
+    }
+
+    private void RefreshSimpleBackupsInventory()
+    {
+        var serverDir = GetCurrentServerDirectory();
+        var inv = SimpleBackupsService.ScanChains(serverDir, _sbConfig);
+        _sbInventory = inv;
+
+        if (_sbStateVal is not null && !_sbStateVal.IsDisposed)
+        {
+            _sbStateVal.Text = !_sbConfig.Enabled ? "DISABILITATO" : _sbPaused ? "IN PAUSA" : "ATTIVO";
+            _sbStateVal.ForeColor = !_sbConfig.Enabled ? MutedText : _sbPaused ? Warning : Good;
+        }
+        if (_sbChainsVal is not null && !_sbChainsVal.IsDisposed)
+            _sbChainsVal.Text = $"{inv.Chains.Count} / {inv.RestorePoints.Count}";
+        if (_sbSpaceVal is not null && !_sbSpaceVal.IsDisposed)
+        {
+            var used = SimpleBackupsService.FormatBytes(inv.TotalDiskBytes);
+            var maxLabel = string.IsNullOrWhiteSpace(_sbConfig.MaxDiskSize) ? "∞" : _sbConfig.MaxDiskSize;
+            _sbSpaceVal.Text = $"{used} / {maxLabel}";
+            var ratio = inv.MaxDiskBytes > 0 ? (double)inv.TotalDiskBytes / inv.MaxDiskBytes : 0d;
+            _sbSpaceVal.ForeColor = ratio >= 0.95 ? Danger : ratio >= 0.85 ? Warning : Good;
+        }
+        if (_sbLastVal is not null && !_sbLastVal.IsDisposed)
+            _sbLastVal.Text = inv.NewestBackupUtc is { } ts ? ts.ToLocalTime().ToString("dd/MM HH:mm") : "Nessuno";
+
+        if (_sbListView is not null && !_sbListView.IsDisposed)
+        {
+            _sbListView.BeginUpdate();
+            try
+            {
+                _sbListView.Items.Clear();
+                foreach (var pt in inv.RestorePoints)
+                {
+                    var item = new ListViewItem(pt.WorldName);
+                    item.SubItems.Add(pt.ChainName);
+                    item.SubItems.Add(pt.SnapshotName);
+                    item.SubItems.Add(pt.IsFull ? $"{pt.BackupType} (FULL)" : pt.BackupType);
+                    item.SubItems.Add(SimpleBackupsService.FormatBytes(pt.SizeBytes));
+                    item.SubItems.Add(pt.TimestampUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss"));
+                    item.Tag = pt;
+                    _sbListView.Items.Add(item);
+                }
+            }
+            finally { _sbListView.EndUpdate(); }
+        }
+    }
+
+    private BackupRestorePoint? GetSelectedSimpleBackupPoint()
+    {
+        if (_sbListView is null || _sbListView.SelectedItems.Count == 0) return null;
+        return _sbListView.SelectedItems[0].Tag as BackupRestorePoint;
+    }
+
+    private async Task SendSimpleBackupsLiveCommandAsync(string command)
+    {
+        var serverDir = GetCurrentServerDirectory();
+        if (_server.IsRunning)
+        {
+            _server.SendCommand(command);
+            AppendLog($"[SimpleBackups] Comando inviato: /{command}");
+            return;
+        }
+        var rconCfg = RconClient.ReadConfig(serverDir);
+        if (rconCfg.Enabled)
+        {
+            await RconClient.ExecuteAsync(serverDir, command);
+            AppendLog($"[SimpleBackups] Comando RCON inviato: /{command}");
+            return;
+        }
+        throw new InvalidOperationException("Server non in esecuzione e RCON non attivo.");
+    }
+
+    private async Task TriggerSimpleBackupStartAsync()
+    {
+        try
+        {
+            if (IsSelectedServerBusy)
+            {
+                await SendSimpleBackupsLiveCommandAsync("simplebackups backup start");
+                if (_sbStatusLabel is not null) { _sbStatusLabel.Text = "Backup live avviato (simplebackups backup start)…"; _sbStatusLabel.ForeColor = Warning; }
+            }
+            else
+            {
+                if (_sbStatusLabel is not null) { _sbStatusLabel.Text = "Server offline: creazione backup ZIP manuale…"; _sbStatusLabel.ForeColor = Warning; }
+                await CreateBackupAsync();
+                RefreshSimpleBackupsInventory();
+            }
+        }
+        catch (Exception ex) { ShowError(ex.Message); }
+    }
+
+    private async Task ToggleSimpleBackupPauseAsync()
+    {
+        try
+        {
+            var nextPaused = !_sbPaused;
+            var cmd = nextPaused ? "simplebackups backup pause" : "simplebackups backup unpause";
+            await SendSimpleBackupsLiveCommandAsync(cmd);
+            _sbPaused = nextPaused;
+            if (_sbPauseBtn is not null) _sbPauseBtn.Text = _sbPaused ? "Riprendi" : "Pausa";
+            if (_sbStatusLabel is not null) { _sbStatusLabel.Text = _sbPaused ? "SimpleBackups messo in pausa." : "SimpleBackups ripreso."; _sbStatusLabel.ForeColor = Good; }
+            RefreshSimpleBackupsInventory();
+        }
+        catch (Exception ex) { ShowError(ex.Message); }
+    }
+
+    private async Task MergeSelectedSimpleBackupChainAsync()
+    {
+        var pt = GetSelectedSimpleBackupPoint();
+        if (pt is null) { ShowError("Seleziona prima una riga della catena da unire (Merge)."); return; }
+        try
+        {
+            await SendSimpleBackupsLiveCommandAsync($"simplebackups mergeBackups {pt.ChainName}");
+            if (_sbStatusLabel is not null) { _sbStatusLabel.Text = $"Merge richiesto per catena '{pt.ChainName}'…"; _sbStatusLabel.ForeColor = Warning; }
+        }
+        catch (Exception ex) { ShowError(ex.Message); }
+    }
+
+    private async Task RestoreSelectedSimpleBackupPointAsync()
+    {
+        var pt = GetSelectedSimpleBackupPoint();
+        if (pt is null) { ShowError("Seleziona prima un punto di ripristino nella lista."); return; }
+        if (IsSelectedServerBusy)
+        {
+            ShowError("Ferma prima il server Minecraft prima di ripristinare un backup.");
+            return;
+        }
+        var seqText = string.Join("\n  → ", pt.RestoreSequencePaths.Select(Path.GetFileName));
+        var confirm = MessageBox.Show(
+            this,
+            $"Ripristinare '{pt.WorldName}' allo snapshot {pt.SnapshotName} (catena {pt.ChainName})?\n\n" +
+            $"Sequenza archivi ({pt.RestoreSequencePaths.Count}):\n  → {seqText}\n\n" +
+            $"Il mondo attuale verrà prima spostato al sicuro in _pre_restore_{pt.WorldName}_<timestamp>.",
+            "Conferma Ripristino SimpleBackups",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning);
+        if (confirm != DialogResult.Yes) return;
+
+        try
+        {
+            if (_sbStatusLabel is not null) { _sbStatusLabel.Text = $"Ripristino di {pt.SnapshotName} in corso…"; _sbStatusLabel.ForeColor = Warning; }
+            var safetyDir = await SimpleBackupsService.RestorePointAsync(GetCurrentServerDirectory(), pt, AppendLog);
+            var msg = safetyDir is not null
+                ? $"Ripristino completato! Copia di sicurezza salvata in: {Path.GetFileName(safetyDir)}"
+                : "Ripristino completato!";
+            if (_sbStatusLabel is not null) { _sbStatusLabel.Text = msg; _sbStatusLabel.ForeColor = Good; }
+            MessageBox.Show(this, msg, "Ripristino SimpleBackups", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            RefreshWorlds();
+        }
+        catch (Exception ex)
+        {
+            if (_sbStatusLabel is not null) { _sbStatusLabel.Text = $"Errore ripristino: {ex.Message}"; _sbStatusLabel.ForeColor = Danger; }
+            ShowError(ex.Message);
+        }
+    }
+
+    private void ViewSelectedSimpleBackupLog()
+    {
+        var pt = GetSelectedSimpleBackupPoint();
+        if (pt is null) { ShowError("Seleziona prima uno snapshot nella lista."); return; }
+        if (string.IsNullOrEmpty(pt.LogFilePath) || !File.Exists(pt.LogFilePath))
+        {
+            ShowError("Nessun file .log associato trovato per questo snapshot.");
+            return;
+        }
+        try
+        {
+            var content = File.ReadAllText(pt.LogFilePath);
+            using var dlg = new Form
+            {
+                Text = $"Log Backup — {pt.ChainName} / {Path.GetFileName(pt.LogFilePath)}",
+                Size = new Size(860, 560),
+                StartPosition = FormStartPosition.CenterParent,
+                BackColor = Canvas,
+                ForeColor = PrimaryText,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+            var box = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Both,
+                WordWrap = false,
+                BackColor = SurfaceRaised,
+                ForeColor = PrimaryText,
+                Font = new Font("Cascadia Mono", 8.75f),
+                Text = content
+            };
+            dlg.Controls.Add(box);
+            dlg.ShowDialog(this);
+        }
+        catch (Exception ex) { ShowError(ex.Message); }
+    }
+
+    private void DeleteSelectedSimpleBackupChain()
+    {
+        var pt = GetSelectedSimpleBackupPoint();
+        if (pt is null || _sbInventory is null) { ShowError("Seleziona prima una catena da eliminare."); return; }
+        var chain = _sbInventory.Chains.FirstOrDefault(c => c.ChainDirectory.Equals(pt.ChainDirectory, StringComparison.OrdinalIgnoreCase));
+        if (chain is null) return;
+
+        var confirm = MessageBox.Show(
+            this,
+            $"Eliminare definitivamente l'intera catena '{chain.ChainName}' ({chain.RestorePoints.Count} snapshot, {SimpleBackupsService.FormatBytes(chain.TotalSizeBytes)})?\n\n" +
+            "Viene rimossa l'intera catena per non lasciare archivi incrementali corrotti.",
+            "Elimina Catena SimpleBackups",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning);
+        if (confirm != DialogResult.Yes) return;
+
+        try
+        {
+            SimpleBackupsService.DeleteChain(GetCurrentServerDirectory(), _sbConfig, chain);
+            AppendLog($"[SimpleBackups] Catena eliminata: {chain.ChainName}");
+            if (_sbStatusLabel is not null) { _sbStatusLabel.Text = $"Catena '{chain.ChainName}' eliminata."; _sbStatusLabel.ForeColor = Good; }
+            RefreshSimpleBackupsInventory();
+        }
+        catch (Exception ex) { ShowError(ex.Message); }
+    }
+
+    private void ReloadSimpleBackupsConfigEditor()
+    {
+        if (_sbCategoryBox is null || _sbConfigPanel is null) return;
+        _sbConfig = SimpleBackupsService.ReadConfig(GetCurrentServerDirectory());
+        _sbDirty = false;
+
+        var prev = _sbCategoryBox.SelectedItem as string;
+        _suppressSbCategoryRender = true;
+        _sbCategoryBox.BeginUpdate();
+        try
+        {
+            _sbCategoryBox.Items.Clear();
+            foreach (var cat in SimpleBackupsService.CategoryOrder)
+            {
+                var cnt = SimpleBackupsService.Schema.Count(o => o.Category == cat);
+                _sbCategoryBox.Items.Add($"{cat} ({cnt})");
+            }
+            _sbCategoryBox.Items.Add($"Tutte le categorie ({SimpleBackupsService.Schema.Count})");
+
+            var idx = 0;
+            if (!string.IsNullOrEmpty(prev))
+            {
+                var pref = prev.Contains(" (") ? prev[..prev.LastIndexOf(" (", StringComparison.Ordinal)] : prev;
+                for (var i = 0; i < _sbCategoryBox.Items.Count; i++)
+                {
+                    if (_sbCategoryBox.Items[i]?.ToString()?.StartsWith(pref, StringComparison.OrdinalIgnoreCase) == true)
+                    {
+                        idx = i;
+                        break;
+                    }
+                }
+            }
+            if (_sbCategoryBox.Items.Count > 0) _sbCategoryBox.SelectedIndex = idx;
+        }
+        finally
+        {
+            _sbCategoryBox.EndUpdate();
+            _suppressSbCategoryRender = false;
+        }
+
+        if (_sbConfigStatusLabel is not null)
+        {
+            _sbConfigStatusLabel.Text = _sbConfig.CommonExists
+                ? "Configurazione caricata da config/simplebackups/."
+                : "File TOML non ancora presenti: premendo Salva verranno creati.";
+            _sbConfigStatusLabel.ForeColor = _sbConfig.CommonExists ? MutedText : Warning;
+        }
+        RenderSelectedSimpleBackupsCategory();
+    }
+
+    private void RenderSelectedSimpleBackupsCategory()
+    {
+        if (_sbConfigPanel is null || _sbCategoryBox is null) return;
+        _sbConfigPanel.SuspendLayout();
+        _sbConfigPanel.AutoScroll = false;
+        try
+        {
+            _sbConfigPanel.Controls.Clear();
+            _sbConfigPanel.AutoScrollPosition = Point.Empty;
+            _sbConfigPanel.AutoScrollMinSize = Size.Empty;
+
+            var selected = _sbCategoryBox.SelectedItem?.ToString() ?? "";
+            var showAll = selected.StartsWith("Tutte le categorie", StringComparison.OrdinalIgnoreCase);
+
+            var flow = new BufferedFlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = SurfaceRaised,
+                Width = 886,
+                Location = new Point(_sbConfigPanel.Padding.Left, _sbConfigPanel.Padding.Top),
+                Margin = Padding.Empty,
+                Padding = Padding.Empty
+            };
+
+            foreach (var cat in SimpleBackupsService.CategoryOrder)
+            {
+                if (!showAll && !selected.StartsWith(cat + " (", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var hdr = MakeLabel(cat.ToUpperInvariant(), 8.5f, FontStyle.Bold, OalgoTheme.Tag);
+                hdr.Margin = new Padding(0, flow.Controls.Count == 0 ? 0 : 10, 0, 4);
+                flow.Controls.Add(hdr);
+
+                foreach (var opt in SimpleBackupsService.Schema.Where(o => o.Category == cat))
+                    flow.Controls.Add(CreateSimpleBackupsOptionRow(opt));
+            }
+            _sbConfigPanel.Controls.Add(flow);
+        }
+        finally
+        {
+            _sbConfigPanel.AutoScroll = true;
+            _sbConfigPanel.ResumeLayout(true);
+            _sbConfigPanel.PerformLayout();
+        }
+    }
+
+    private Control CreateSimpleBackupsOptionRow(SimpleBackupsOptionDef opt)
+    {
+        var row = new TableLayoutPanel
+        {
+            Width = 882,
+            Height = 46,
+            ColumnCount = 3,
+            RowCount = 1,
+            BackColor = SurfaceRaised,
+            Margin = Padding.Empty,
+            Padding = new Padding(2, 4, 2, 5)
+        };
+        row.Paint += (_, e) =>
+        {
+            using var pen = new Pen(OalgoTheme.Rule, 1f);
+            e.Graphics.DrawLine(pen, 0, row.Height - 1, row.Width, row.Height - 1);
+        };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 230));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 270));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var keyLabel = new Label
+        {
+            Text = opt.Key,
+            Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
+            ForeColor = PrimaryText,
+            BackColor = Color.Transparent,
+            AutoSize = false,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Margin = new Padding(2, 0, 8, 0)
+        };
+        row.Controls.Add(keyLabel, 0, 0);
+
+        var currentVal = opt.Getter(_sbConfig);
+
+        void MarkSbDirty(string v)
+        {
+            opt.Setter(_sbConfig, v);
+            if (!_sbDirty)
+            {
+                _sbDirty = true;
+                if (_sbConfigStatusLabel is not null)
+                {
+                    _sbConfigStatusLabel.Text = "Modifiche non salvate — premi 'Salva Configurazione'.";
+                    _sbConfigStatusLabel.ForeColor = Warning;
+                }
+            }
+        }
+
+        switch (opt.Kind)
+        {
+            case ServerPropertyKind.Bool:
+            {
+                var chk = new CheckBox
+                {
+                    Text = string.Equals(currentVal, "true", StringComparison.OrdinalIgnoreCase) ? "true" : "false",
+                    Checked = string.Equals(currentVal, "true", StringComparison.OrdinalIgnoreCase),
+                    AutoSize = true,
+                    ForeColor = PrimaryText,
+                    BackColor = SurfaceRaised,
+                    Font = new Font("Segoe UI", 9f),
+                    Anchor = AnchorStyles.Left,
+                    Margin = new Padding(0, 7, 0, 0)
+                };
+                chk.CheckedChanged += (_, _) =>
+                {
+                    var v = chk.Checked ? "true" : "false";
+                    chk.Text = v;
+                    MarkSbDirty(v);
+                };
+                row.Controls.Add(chk, 1, 0);
+                break;
+            }
+            case ServerPropertyKind.Enum when opt.EnumOptions is { Length: > 0 }:
+            {
+                var cmb = new ComboBox
+                {
+                    DropDownStyle = ComboBoxStyle.DropDownList,
+                    Width = 230,
+                    BackColor = Surface,
+                    ForeColor = PrimaryText,
+                    FlatStyle = FlatStyle.Flat,
+                    Font = new Font("Segoe UI", 9f),
+                    Anchor = AnchorStyles.Left,
+                    Margin = new Padding(0, 5, 0, 0)
+                };
+                foreach (var item in opt.EnumOptions) cmb.Items.Add(item);
+                var idx = Array.FindIndex(opt.EnumOptions, x => x.Equals(currentVal, StringComparison.OrdinalIgnoreCase));
+                cmb.SelectedIndex = idx >= 0 ? idx : 0;
+                cmb.SelectedIndexChanged += (_, _) => { if (cmb.SelectedItem is string s) MarkSbDirty(s); };
+                cmb.MouseWheel += (_, e) => { if (!cmb.Focused && e is HandledMouseEventArgs hme) hme.Handled = true; };
+                row.Controls.Add(cmb, 1, 0);
+                break;
+            }
+            case ServerPropertyKind.Int:
+            {
+                var parsed = int.TryParse(currentVal, out var n) ? n : opt.MinValue;
+                var num = new NumericUpDown
+                {
+                    Minimum = opt.MinValue,
+                    Maximum = opt.MaxValue,
+                    Value = Math.Clamp(parsed, opt.MinValue, opt.MaxValue),
+                    Width = 170,
+                    BackColor = Surface,
+                    ForeColor = PrimaryText,
+                    BorderStyle = BorderStyle.FixedSingle,
+                    Font = new Font("Segoe UI", 9f),
+                    Anchor = AnchorStyles.Left,
+                    Margin = new Padding(0, 5, 0, 0)
+                };
+                num.ValueChanged += (_, _) => MarkSbDirty(((int)num.Value).ToString());
+                num.MouseWheel += (_, e) => { if (!num.Focused && e is HandledMouseEventArgs hme) hme.Handled = true; };
+                row.Controls.Add(num, 1, 0);
+                break;
+            }
+            default:
+            {
+                var tb = MakeTextBox(currentVal);
+                tb.Size = new Size(254, 26);
+                tb.BackColor = Surface;
+                tb.Anchor = AnchorStyles.Left;
+                tb.Margin = new Padding(0, 5, 0, 0);
+                tb.TextChanged += (_, _) => MarkSbDirty(tb.Text);
+                row.Controls.Add(tb, 1, 0);
+                break;
+            }
+        }
+
+        var descLabel = new Label
+        {
+            Text = opt.Description,
+            Font = new Font("Segoe UI", 8.25f, FontStyle.Regular),
+            ForeColor = MutedText,
+            BackColor = Color.Transparent,
+            AutoSize = false,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Margin = new Padding(8, 0, 4, 0)
+        };
+        _toolTip.SetToolTip(descLabel, opt.Description);
+        _toolTip.SetToolTip(keyLabel, opt.Description);
+        row.Controls.Add(descLabel, 2, 0);
+        return row;
+    }
+
+    private void SaveSimpleBackupsConfig()
+    {
+        try
+        {
+            SimpleBackupsService.SaveConfig(GetCurrentServerDirectory(), _sbConfig);
+            _sbDirty = false;
+            if (_sbConfigStatusLabel is not null)
+            {
+                _sbConfigStatusLabel.Text = $"Configurazione salvata alle {DateTime.Now:HH:mm:ss} (common.toml & server.toml).";
+                _sbConfigStatusLabel.ForeColor = Good;
+            }
+            AppendLog("[SimpleBackups] Configurazione common.toml & server.toml salvata.");
+            RefreshSimpleBackupsInventory();
+        }
+        catch (Exception ex) { ShowError(ex.Message); }
     }
 
     private void BuildSettingsPage()
@@ -2936,6 +3631,25 @@ public sealed class MainForm : Form
             {
                 var captured = sparkUrl;
                 try { BeginInvoke(() => OnSparkUrlCaptured(captured, "Profiler")); }
+                catch { }
+            }
+
+            if (SimpleBackupsService.TryParseSimpleBackupsLogLine(message, out var sbEvt))
+            {
+                var evtCopy = sbEvt;
+                try
+                {
+                    BeginInvoke(() =>
+                    {
+                        if (_sbStatusLabel is not null && !_sbStatusLabel.IsDisposed)
+                        {
+                            _sbStatusLabel.Text = evtCopy.StatusText;
+                            _sbStatusLabel.ForeColor = evtCopy.IsError ? Danger : evtCopy.IsCompleted ? Good : Warning;
+                        }
+                        if (evtCopy.IsCompleted)
+                            RefreshSimpleBackupsInventory();
+                    });
+                }
                 catch { }
             }
         }

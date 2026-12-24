@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json;
 using NeoForgeServerManager.Services;
 using Xunit;
@@ -542,5 +543,210 @@ public sealed class WatchdogTests
         {
             try { Directory.Delete(dir, true); } catch { }
         }
+    }
+
+    [Fact]
+    public void SimpleBackups_ReadAndSaveConfig_PreservesCommentsAndSectionsAtomically()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "oalgo_sb_cfg_" + Guid.NewGuid().ToString("N"));
+        var sbDir = Path.Combine(dir, "config", "simplebackups");
+        Directory.CreateDirectory(sbDir);
+        try
+        {
+            var commonPath = Path.Combine(sbDir, "common.toml");
+            var serverPath = Path.Combine(sbDir, "server.toml");
+            File.WriteAllText(commonPath,
+                "#Keep this root comment!\r\n" +
+                "enabled = true\r\n" +
+                "backupType = \"INCREMENTAL\"\r\n" +
+                "timer = 120\r\n" +
+                "maxDiskSize = \"5 GB\"\r\n" +
+                "outputPath = \"simplebackups\"\r\n" +
+                "backupFormat = \"ZIP\"\r\n" +
+                "\r\n" +
+                "[error_handling]\r\n" +
+                "\t#Keep error comment\r\n" +
+                "\tcollectErrors = true\r\n" +
+                "\tdeleteUnfinishedBackup = true\r\n" +
+                "\r\n" +
+                "[to_ignore]\r\n" +
+                "\tignore_temp_files = true\r\n" +
+                "\tignored_paths = [\"logs\"]\r\n" +
+                "\tignored_files = []\r\n" +
+                "\tignored_files_regex = \"\"\r\n" +
+                "\r\n" +
+                "[mod_compat]\r\n" +
+                "\tmc2discord = true\r\n" +
+                "\tonlyFavorites = false\r\n");
+            File.WriteAllText(serverPath,
+                "#Server comment\r\n" +
+                "commandsCheatsDisabled = false\r\n" +
+                "messagesForEveryone = true\r\n");
+
+            var cfg = SimpleBackupsService.ReadConfig(dir);
+            Assert.True(cfg.CommonExists);
+            Assert.True(cfg.ServerExists);
+            Assert.Equal("INCREMENTAL", cfg.BackupType);
+            Assert.Equal(120, cfg.Timer);
+            Assert.Equal("5 GB", cfg.MaxDiskSize);
+            Assert.Equal("logs", cfg.IgnoredPaths);
+
+            cfg.Timer = 60;
+            cfg.MaxDiskSize = "12 GB";
+            cfg.IgnoredPaths = "logs, data/cache";
+            cfg.CollectErrors = false;
+            cfg.MessagesForEveryone = false;
+            SimpleBackupsService.SaveConfig(dir, cfg);
+
+            var rawCommon = File.ReadAllText(commonPath);
+            Assert.Contains("#Keep this root comment!", rawCommon);
+            Assert.Contains("#Keep error comment", rawCommon);
+            Assert.Contains("timer = 60", rawCommon);
+            Assert.Contains("maxDiskSize = \"12 GB\"", rawCommon);
+            Assert.Contains("\tcollectErrors = false", rawCommon);
+            Assert.Contains("\tignored_paths = [\"logs\", \"data/cache\"]", rawCommon);
+            Assert.False(File.Exists(commonPath + ".tmp"));
+
+            var reread = SimpleBackupsService.ReadConfig(dir);
+            Assert.Equal(60, reread.Timer);
+            Assert.Equal("12 GB", reread.MaxDiskSize);
+            Assert.Equal("logs, data/cache", reread.IgnoredPaths);
+            Assert.False(reread.CollectErrors);
+            Assert.False(reread.MessagesForEveryone);
+
+            // Invalid maxDiskSize throws
+            reread.MaxDiskSize = "500XB";
+            Assert.Throws<InvalidOperationException>(() => SimpleBackupsService.SaveConfig(dir, reread));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void SimpleBackups_ScanChains_ComputesExactRestoreSequencesForIncrementalDifferentialFull()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "oalgo_sb_scan_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            void MakeChain(string world, string chain, string type, string[] children)
+            {
+                var cdir = Path.Combine(dir, "simplebackups", world, chain);
+                Directory.CreateDirectory(cdir);
+                File.WriteAllBytes(Path.Combine(cdir, "full.zip"), new byte[] { 1, 2, 3 });
+                foreach (var ch in children)
+                    File.WriteAllBytes(Path.Combine(cdir, ch), new byte[] { 4, 5 });
+                var meta = JsonSerializer.Serialize(new
+                {
+                    backupType = type,
+                    fullBackup = "full.zip",
+                    children,
+                    lastUpdated = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    format = "ZIP"
+                });
+                File.WriteAllText(Path.Combine(cdir, "metadata.json"), meta);
+            }
+
+            MakeChain("world", "2026-12-24_10-00-00", "INCREMENTAL", new[] { "child-0001.zip", "child-0002.zip" });
+            MakeChain("world", "2026-12-24_12-00-00", "DIFFERENTIAL", new[] { "child-0001.zip", "child-0002.zip" });
+            MakeChain("world", "2026-12-24_14-00-00", "FULL_BACKUPS", Array.Empty<string>());
+
+            var inv = SimpleBackupsService.ScanChains(dir, new SimpleBackupsConfig());
+            Assert.Equal(3, inv.Chains.Count);
+            Assert.Equal(7, inv.RestorePoints.Count);
+
+            var incChild2 = inv.RestorePoints.Single(p => p.ChainName == "2026-12-24_10-00-00" && p.SnapshotName == "child-0002.zip");
+            Assert.Equal(new[] { "full.zip", "child-0001.zip", "child-0002.zip" }, incChild2.RestoreSequencePaths.Select(Path.GetFileName).ToArray());
+
+            var diffChild2 = inv.RestorePoints.Single(p => p.ChainName == "2026-12-24_12-00-00" && p.SnapshotName == "child-0002.zip");
+            Assert.Equal(new[] { "full.zip", "child-0002.zip" }, diffChild2.RestoreSequencePaths.Select(Path.GetFileName).ToArray());
+
+            var fullOnly = inv.RestorePoints.Single(p => p.ChainName == "2026-12-24_14-00-00" && p.SnapshotName == "full.zip");
+            Assert.Equal(new[] { "full.zip" }, fullOnly.RestoreSequencePaths.Select(Path.GetFileName).ToArray());
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task SimpleBackups_RestorePointAsync_OverlaysIncrementalCreatesPreRestoreAndBlocksZipSlip()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "oalgo_sb_restore_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // Create existing live world
+            var liveWorld = Path.Combine(dir, "world");
+            Directory.CreateDirectory(liveWorld);
+            File.WriteAllText(Path.Combine(liveWorld, "level.dat"), "OLD_LIVE_WORLD");
+
+            // Create incremental chain: full.zip + child-0001.zip
+            var chainDir = Path.Combine(dir, "simplebackups", "world", "2026-12-24_20-00-00");
+            Directory.CreateDirectory(chainDir);
+            var fullZip = Path.Combine(chainDir, "full.zip");
+            var childZip = Path.Combine(chainDir, "child-0001.zip");
+
+            using (var z = ZipFile.Open(fullZip, ZipArchiveMode.Create))
+            {
+                using (var w = new StreamWriter(z.CreateEntry("world/level.dat").Open())) w.Write("FULL_V1");
+                using (var w = new StreamWriter(z.CreateEntry("world/base.txt").Open())) w.Write("BASE_ONLY");
+            }
+            using (var z = ZipFile.Open(childZip, ZipArchiveMode.Create))
+            {
+                using (var w = new StreamWriter(z.CreateEntry("world/level.dat").Open())) w.Write("CHILD_V2");
+            }
+
+            var pt = new BackupRestorePoint(
+                "world", "2026-12-24_20-00-00", chainDir, "child-0001.zip", childZip,
+                "INCREMENTAL", "ZIP", false, 100, DateTimeOffset.UtcNow,
+                new[] { fullZip, childZip }, null);
+
+            var safetyDir = await SimpleBackupsService.RestorePointAsync(dir, pt);
+            Assert.NotNull(safetyDir);
+            Assert.True(Directory.Exists(safetyDir));
+            Assert.Equal("OLD_LIVE_WORLD", File.ReadAllText(Path.Combine(safetyDir!, "level.dat")));
+            Assert.Equal("CHILD_V2", File.ReadAllText(Path.Combine(liveWorld, "level.dat")));
+            Assert.Equal("BASE_ONLY", File.ReadAllText(Path.Combine(liveWorld, "base.txt")));
+
+            // Zip-slip rejection
+            var evilZip = Path.Combine(chainDir, "evil.zip");
+            using (var z = ZipFile.Open(evilZip, ZipArchiveMode.Create))
+            {
+                using var w = new StreamWriter(z.CreateEntry("world/../../escaped.txt").Open());
+                w.Write("PWN");
+            }
+            var evilPt = pt with { RestoreSequencePaths = new[] { evilZip } };
+            await Assert.ThrowsAsync<InvalidDataException>(() => SimpleBackupsService.RestorePointAsync(dir, evilPt));
+
+            // Non-ZIP rejection
+            var zstdPt = pt with { Format = "ZSTD" };
+            await Assert.ThrowsAsync<NotSupportedException>(() => SimpleBackupsService.RestorePointAsync(dir, zstdPt));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void SimpleBackups_LogParserAndStorageSizeParser_WorkCleanly()
+    {
+        Assert.True(SimpleBackupsService.TryParseStorageSize("5 GB", out var gb5));
+        Assert.Equal(5L * 1024 * 1024 * 1024, gb5);
+        Assert.True(SimpleBackupsService.TryParseStorageSize("512 MB", out var mb512));
+        Assert.Equal(512L * 1024 * 1024, mb512);
+        Assert.False(SimpleBackupsService.TryParseStorageSize("invalid", out _));
+
+        Assert.True(SimpleBackupsService.TryParseSimpleBackupsLogLine(
+            "[24dic2026 21:00:00.000] [SimpleBackups/INFO] [de.melanx.simplebackups.SimpleBackups/]: Backup started...", out var e1));
+        Assert.True(e1.IsRunning);
+        Assert.False(e1.IsCompleted);
+
+        Assert.True(SimpleBackupsService.TryParseSimpleBackupsLogLine(
+            "[24dic2026 21:00:05.000] [SimpleBackups/INFO] [de.melanx.simplebackups.SimpleBackups/]: Backup completed in 5.2s", out var e2));
+        Assert.True(e2.IsCompleted);
+        Assert.False(e2.IsError);
     }
 }
