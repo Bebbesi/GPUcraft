@@ -503,4 +503,44 @@ public sealed class WatchdogTests
             try { Directory.Delete(dir, true); } catch { }
         }
     }
+
+    [Fact]
+    public void SparkService_StripLogPrefixIsSparkLineAndReadLogDelta_CaptureAsyncWorkerOutput()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "oalgo_spark_delta_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, "logs"));
+        try
+        {
+            var logPath = Path.Combine(dir, "logs", "latest.log");
+            File.WriteAllText(logPath, "[24dic2026 21:00:00.000] [Server thread/INFO] [minecraft/DedicatedServer]: Done (6.0s)!\r\n");
+            var offset = SparkService.GetLatestLogLength(dir);
+            Assert.True(offset > 0);
+
+            // Simulate async spark-worker-pool output arriving after command
+            var asyncLines =
+                "[24dic2026 21:00:01.100] [spark-worker-pool-1-thread-1/INFO] [net.minecraft.server.MinecraftServer/]: [⚡] TPS from last 5s, 10s, 1m, 5m, 15m:\r\n" +
+                "[24dic2026 21:00:01.101] [spark-worker-pool-1-thread-1/INFO] [net.minecraft.server.MinecraftServer/]: > 20.0, 20.0, 20.0, 20.0, 20.0\r\n" +
+                "[24dic2026 21:00:01.102] [spark-worker-pool-1-thread-1/INFO] [net.minecraft.server.MinecraftServer/]: Memory usage:\r\n" +
+                "[24dic2026 21:00:01.103] [spark-worker-pool-1-thread-1/INFO] [net.minecraft.server.MinecraftServer/]: > 5.4 GB / 12.0 GB (45%)\r\n" +
+                "[24dic2026 21:00:01.104] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Unrelated chat message\r\n" +
+                "[24dic2026 21:00:01.200] [spark-worker-pool-1-thread-1/INFO] [net.minecraft.server.MinecraftServer/]: [⚡] Profiler results: https://spark.lucko.me/LiveAsync99\r\n";
+            File.AppendAllText(logPath, asyncLines);
+
+            var delta = SparkService.ReadLogDelta(dir, offset);
+            var sparkOnly = delta.Where(SparkService.IsSparkConsoleLine).Select(SparkService.StripLogPrefix).ToArray();
+            Assert.Equal(5, sparkOnly.Length);
+            Assert.DoesNotContain(sparkOnly, l => l.Contains("Unrelated chat"));
+
+            var combined = string.Join("\n", sparkOnly);
+            var health = SparkService.ParseHealthOutput(combined);
+            Assert.Equal("20.0, 20.0, 20.0, 20.0, 20.0", health.TpsSummary);
+            Assert.Equal("5.4 GB / 12.0 GB (45%)", health.MemorySummary);
+            Assert.True(SparkService.TryExtractSparkUrl(combined, out var url));
+            Assert.Equal("https://spark.lucko.me/LiveAsync99", url);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
 }
