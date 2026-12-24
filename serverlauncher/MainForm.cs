@@ -132,6 +132,7 @@ public sealed class MainForm : Form
     private Label? _propsStatusLabel;
     private Dictionary<string, string> _propsDraft = new(StringComparer.OrdinalIgnoreCase);
     private bool _propsDirty;
+    private bool _suppressCategoryRender;
     // Giocatori (Players) tab fields
     private ListBox? _playersList;
     private Label? _playersSummaryLabel;
@@ -2283,7 +2284,10 @@ public sealed class MainForm : Form
             Font = new Font("Segoe UI", 9.25f),
             Margin = new Padding(0, 6, 12, 0)
         };
-        _propsCategoryBox.SelectedIndexChanged += (_, _) => RenderSelectedPropertiesCategory();
+        _propsCategoryBox.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_suppressCategoryRender) RenderSelectedPropertiesCategory();
+        };
 
         var savePropsBtn = MakeButton("Salva impostazioni", Accent);
         savePropsBtn.Margin = new Padding(0, 2, 8, 0);
@@ -2330,6 +2334,7 @@ public sealed class MainForm : Form
 
         var groups = ServerPropertiesSchema.BuildGroups(_propsDraft);
         var prevCategory = _propsCategoryBox.SelectedItem as string;
+        _suppressCategoryRender = true;
         _propsCategoryBox.BeginUpdate();
         try
         {
@@ -2353,7 +2358,11 @@ public sealed class MainForm : Form
             }
             if (_propsCategoryBox.Items.Count > 0) _propsCategoryBox.SelectedIndex = selectIdx;
         }
-        finally { _propsCategoryBox.EndUpdate(); }
+        finally
+        {
+            _propsCategoryBox.EndUpdate();
+            _suppressCategoryRender = false;
+        }
 
         if (_propsStatusLabel is not null)
         {
@@ -2375,9 +2384,12 @@ public sealed class MainForm : Form
     {
         if (_propsListPanel is null || _propsCategoryBox is null) return;
         _propsListPanel.SuspendLayout();
+        _propsListPanel.AutoScroll = false;
         try
         {
             _propsListPanel.Controls.Clear();
+            _propsListPanel.AutoScrollPosition = Point.Empty;
+            _propsListPanel.AutoScrollMinSize = Size.Empty;
             var serverDir = GetCurrentServerDirectory();
             var propsPath = Path.Combine(serverDir, "server.properties");
             if (!File.Exists(propsPath))
@@ -2385,7 +2397,7 @@ public sealed class MainForm : Form
                 var emptyLbl = MakeLabel("server.properties non esiste ancora nella cartella del server. Avvia il server una volta per generarlo, poi premi Ricarica.", 9.25f, FontStyle.Regular, Warning);
                 emptyLbl.AutoSize = true;
                 emptyLbl.MaximumSize = new Size(880, 0);
-                emptyLbl.Location = new Point(10, 12);
+                emptyLbl.Location = new Point(_propsListPanel.Padding.Left, _propsListPanel.Padding.Top + 4);
                 _propsListPanel.Controls.Add(emptyLbl);
                 return;
             }
@@ -2402,6 +2414,7 @@ public sealed class MainForm : Form
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 BackColor = SurfaceRaised,
                 Width = 886,
+                Location = new Point(_propsListPanel.Padding.Left, _propsListPanel.Padding.Top),
                 Margin = Padding.Empty,
                 Padding = Padding.Empty
             };
@@ -2424,7 +2437,9 @@ public sealed class MainForm : Form
         }
         finally
         {
+            _propsListPanel.AutoScroll = true;
             _propsListPanel.ResumeLayout(true);
+            _propsListPanel.PerformLayout();
         }
     }
 
@@ -2529,6 +2544,10 @@ public sealed class MainForm : Form
                 {
                     if (cmb.SelectedItem is string s) MarkDirty(s);
                 };
+                cmb.MouseWheel += (_, e) =>
+                {
+                    if (!cmb.Focused && e is HandledMouseEventArgs hme) hme.Handled = true;
+                };
                 row.Controls.Add(cmb, 1, 0);
                 break;
             }
@@ -2552,6 +2571,10 @@ public sealed class MainForm : Form
                     Margin = new Padding(0, 5, 0, 0)
                 };
                 num.ValueChanged += (_, _) => MarkDirty(((int)num.Value).ToString());
+                num.MouseWheel += (_, e) =>
+                {
+                    if (!num.Focused && e is HandledMouseEventArgs hme) hme.Handled = true;
+                };
                 row.Controls.Add(num, 1, 0);
                 break;
             }
