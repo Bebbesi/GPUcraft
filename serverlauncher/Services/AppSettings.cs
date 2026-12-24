@@ -9,11 +9,17 @@ public sealed class AppSettings
     public string NeoForgeVersion { get; set; } = "";
     public int HeapGigabytes { get; set; } = 8;   // OalgoCraft: 8 GB is the tested minimum (documentation/SERVER.md)
 
-    // Watchdog settings
+    // Watchdog OalgoCraft settings
     public bool WatchdogEnabled { get; set; } = true;
     public bool WatchdogAutoRestartOnCrash { get; set; } = true;
     public int WatchdogFreezeTimeoutSeconds { get; set; } = 120;
     public int WatchdogScheduledRestartMinutes { get; set; } = 0; // 0 = disabled, 1..10080 minutes
+
+    // Watchdog Drake (Windows system reboot) settings — default DISABLED so Drake never reboots unexpectedly on first launch
+    public bool WatchdogDrakeEnabled { get; set; } = false;
+    public int WatchdogDrakeRestartMinutes { get; set; } = 0; // 0 = disabled, 1..43200 minutes
+    public bool WatchdogDrakeRconWarnings { get; set; } = true;
+    public bool WatchdogDrakeWindowsAutostart { get; set; } = true;
 }
 
 public static class SettingsStore

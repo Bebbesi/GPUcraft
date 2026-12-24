@@ -27,6 +27,8 @@ public sealed class MainForm : Form
     private readonly HostMonitorService _hostMonitor = new();
     private readonly ServerResourceSampler _serverSampler = new();
     private readonly ServerWatchdogService _watchdog = new();
+    private readonly DrakeWatchdogService _drakeWatchdog = new();
+    private readonly bool _autostartServer;
     private readonly ToolTip _toolTip = new() { AutoPopDelay = 10000, InitialDelay = 250, ReshowDelay = 100, ShowAlways = true };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1800 };
     private readonly Queue<string> _logLines = new();
@@ -88,14 +90,28 @@ public sealed class MainForm : Form
     private Label? _cudaToolkitStatus;
     private Button? _installGpuCraftButton;
     private Label? _cudaTestResult;
-    // Watchdog UI fields
+    // Watchdog OalgoCraft UI fields
     private Label? _wdState;
     private Label? _wdUptime;
     private Label? _wdLastCheck;
     private Label? _wdCountdown;
     private Label? _wdDetail;
+    private CheckBox? _wdEnabledCheck;
     private CheckBox? _wdAutoRestartCheck;
+    private NumericUpDown? _wdFreezeTimeoutBox;
     private NumericUpDown? _wdRestartMinutesBox;
+    // Watchdog Drake UI fields
+    private Label? _wdDrakeState;
+    private Label? _wdDrakeUptime;
+    private Label? _wdDrakeLastCheck;
+    private Label? _wdDrakeCountdown;
+    private Label? _wdDrakeDetail;
+    private CheckBox? _wdDrakeEnabledCheck;
+    private CheckBox? _wdDrakeWarningsCheck;
+    private CheckBox? _wdDrakeAutostartCheck;
+    private Label? _wdDrakeAutostartStatus;
+    private NumericUpDown? _wdDrakeRestartMinutesBox;
+    private Button? _wdDrakeCancelRebootBtn;
     // Giocatori (Players) tab fields
     private ListBox? _playersList;
     private Label? _playersSummaryLabel;
@@ -126,8 +142,9 @@ public sealed class MainForm : Form
     private DateTime _lastRconMetricsQuery = DateTime.MinValue;
     private int _heapGigabytes;
 
-    public MainForm()
+    public MainForm(bool autostartServer = false)
     {
+        _autostartServer = autostartServer;
         Text = "OalgoCraft Server";
         MinimumSize = new Size(1120, 740);
         Size = new Size(1440, 920);
@@ -138,6 +155,7 @@ public sealed class MainForm : Form
         FormBorderStyle = FormBorderStyle.Sizable;
         DoubleBuffered = true;
         if (OalgoBackdrop.GetIcon() is { } icon) Icon = icon;
+        _drakeWatchdog.UpdateSchedule(_settings.WatchdogDrakeEnabled, _settings.WatchdogDrakeRestartMinutes);
         _server.OutputReceived += AppendLog;
         _server.RunningChanged += OnRunningChanged;
         BuildShell();
@@ -148,6 +166,14 @@ public sealed class MainForm : Form
         _logTimer.Tick += (_, _) => FlushLog();
         _logTimer.Start();
         FormClosing += MainForm_FormClosing;
+        Shown += async (_, _) =>
+        {
+            if (_autostartServer)
+            {
+                AppendLog("[Watchdog Drake] Flag --autostart-server rilevato: avvio automatico OalgoCraft Server…");
+                await StartServerAsync();
+            }
+        };
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -295,7 +321,10 @@ public sealed class MainForm : Form
         _cudaServerStatus = null;
         _cudaToolkitStatus = null; _installGpuCraftButton = null;
         _wdState = null; _wdUptime = null; _wdLastCheck = null; _wdCountdown = null; _wdDetail = null;
-        _wdAutoRestartCheck = null; _wdRestartMinutesBox = null;
+        _wdEnabledCheck = null; _wdAutoRestartCheck = null; _wdFreezeTimeoutBox = null; _wdRestartMinutesBox = null;
+        _wdDrakeState = null; _wdDrakeUptime = null; _wdDrakeLastCheck = null; _wdDrakeCountdown = null; _wdDrakeDetail = null;
+        _wdDrakeEnabledCheck = null; _wdDrakeWarningsCheck = null; _wdDrakeAutostartCheck = null; _wdDrakeAutostartStatus = null;
+        _wdDrakeRestartMinutesBox = null; _wdDrakeCancelRebootBtn = null;
         _playersList = null; _playersSummaryLabel = null;
         _consoleBox = null;
         _commandBox = null;
@@ -417,61 +446,37 @@ public sealed class MainForm : Form
         _dashMspt = AddMetricTile(metricRow, 3, 0, "MSPT", "—").ValueLabel;
         serverMetrics.Controls.Add(metricRow);
 
-        var (watchdogCard, watchdogBody) = AddCard(stack, "Watchdog", "Monitors server health, auto-restarts on crash/freeze, and schedules enforced graceful restarts with in-game /say warnings.", 244);
+        var (watchdogCard, watchdogBody) = AddCard(stack, "WATCHDOG OALGOCRAFT", "Stato live del server Minecraft, uptime, ultimo controllo e prossimo riavvio programmato. Configurazione in Server → WATCHDOG GENERALE.", 184);
         watchdogCard.AccentBarColor = Good;
-        var wdMetrics = new TableLayoutPanel { Width = 930, Height = 74, ColumnCount = 4, RowCount = 1, BackColor = Surface, Margin = new Padding(0, 0, 0, 10) };
+        var wdMetrics = new TableLayoutPanel { Width = 930, Height = 74, ColumnCount = 4, RowCount = 1, BackColor = Surface, Margin = new Padding(0, 0, 0, 8) };
         for (var i = 0; i < 4; i++) wdMetrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
         wdMetrics.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        _wdState = AddMetricTile(wdMetrics, 0, 0, "WATCHDOG STATUS", _settings.WatchdogEnabled ? "ARMED · IDLE" : "DISABLED").ValueLabel;
+        _wdState = AddMetricTile(wdMetrics, 0, 0, "STATO DI FUNZIONAMENTO", _settings.WatchdogEnabled ? "ARMED · IDLE" : "DISABLED").ValueLabel;
         _wdUptime = AddMetricTile(wdMetrics, 1, 0, "UPTIME", "—").ValueLabel;
         _wdLastCheck = AddMetricTile(wdMetrics, 2, 0, "LAST CHECK", "—").ValueLabel;
         _wdCountdown = AddMetricTile(wdMetrics, 3, 0, "NEXT RESTART", _settings.WatchdogScheduledRestartMinutes > 0 ? $"{_settings.WatchdogScheduledRestartMinutes}m armed" : "Disabled").ValueLabel;
         watchdogBody.Controls.Add(wdMetrics);
 
-        var wdControls = new BufferedFlowLayoutPanel { Width = 930, Height = 46, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Surface, Margin = new Padding(0, 0, 0, 6) };
-        _wdAutoRestartCheck = new CheckBox
-        {
-            Text = "Auto-restart on crash / freeze",
-            Checked = _settings.WatchdogAutoRestartOnCrash,
-            AutoSize = true,
-            ForeColor = PrimaryText,
-            BackColor = Surface,
-            Font = new Font("Segoe UI", 9.5f),
-            Margin = new Padding(0, 10, 18, 0)
-        };
-        _wdAutoRestartCheck.CheckedChanged += (_, _) =>
-        {
-            _settings.WatchdogAutoRestartOnCrash = _wdAutoRestartCheck.Checked;
-            SettingsStore.Save(_settings);
-        };
-        var wdIntervalLbl = MakeLabel("Scheduled restart (minutes, 0 = off):", 9.5f, FontStyle.Regular, PrimaryText);
-        wdIntervalLbl.Margin = new Padding(0, 11, 8, 0);
-        _wdRestartMinutesBox = new NumericUpDown
-        {
-            Minimum = 0,
-            Maximum = 10080,
-            Value = Math.Clamp(_settings.WatchdogScheduledRestartMinutes, 0, 10080),
-            Width = 96,
-            BackColor = SurfaceRaised,
-            ForeColor = PrimaryText,
-            BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Segoe UI", 9.5f),
-            Margin = new Padding(0, 7, 10, 0)
-        };
-        _toolTip.SetToolTip(_wdRestartMinutesBox, "Enforced scheduled restart interval in minutes (0 = disabled). Sends /say warnings at 5m, 1m, 30s, and 10s before graceful /stop + restart.");
-        var saveWdBtn = MakeButton("Save interval", Accent);
-        saveWdBtn.Margin = new Padding(0, 2, 0, 0);
-        saveWdBtn.Click += (_, _) => SaveWatchdogSettings();
-        wdControls.Controls.Add(_wdAutoRestartCheck);
-        wdControls.Controls.Add(wdIntervalLbl);
-        wdControls.Controls.Add(_wdRestartMinutesBox);
-        wdControls.Controls.Add(saveWdBtn);
-        watchdogBody.Controls.Add(wdControls);
-
-        _wdDetail = MakeLabel("Watchdog standing by.", 8.75f, FontStyle.Regular, MutedText);
+        _wdDetail = MakeLabel("Watchdog OalgoCraft standing by.", 8.75f, FontStyle.Regular, MutedText);
         _wdDetail.AutoSize = true;
         _wdDetail.MaximumSize = new Size(900, 0);
         watchdogBody.Controls.Add(_wdDetail);
+
+        var (drakeCard, drakeBody) = AddCard(stack, "WATCHDOG DRAKE", "Stato live del sistema Windows (Drake), uptime sistema, ultimo controllo e prossimo riavvio programmato. Configurazione in Server → WATCHDOG GENERALE.", 184);
+        drakeCard.AccentBarColor = Accent;
+        var drakeMetrics = new TableLayoutPanel { Width = 930, Height = 74, ColumnCount = 4, RowCount = 1, BackColor = Surface, Margin = new Padding(0, 0, 0, 8) };
+        for (var i = 0; i < 4; i++) drakeMetrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+        drakeMetrics.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _wdDrakeState = AddMetricTile(drakeMetrics, 0, 0, "STATO DI FUNZIONAMENTO", _settings.WatchdogDrakeEnabled ? "ARMED · IDLE" : "DISABLED").ValueLabel;
+        _wdDrakeUptime = AddMetricTile(drakeMetrics, 1, 0, "UPTIME", ServerWatchdogService.FormatDuration(_drakeWatchdog.PowerController.GetSystemUptime())).ValueLabel;
+        _wdDrakeLastCheck = AddMetricTile(drakeMetrics, 2, 0, "LAST CHECK", "—").ValueLabel;
+        _wdDrakeCountdown = AddMetricTile(drakeMetrics, 3, 0, "NEXT RESTART", _settings.WatchdogDrakeEnabled && _settings.WatchdogDrakeRestartMinutes > 0 ? $"{_settings.WatchdogDrakeRestartMinutes}m armed" : "Disabled").ValueLabel;
+        drakeBody.Controls.Add(drakeMetrics);
+
+        _wdDrakeDetail = MakeLabel("Watchdog Drake standing by.", 8.75f, FontStyle.Regular, MutedText);
+        _wdDrakeDetail.AutoSize = true;
+        _wdDrakeDetail.MaximumSize = new Size(900, 0);
+        drakeBody.Controls.Add(_wdDrakeDetail);
 
         var (_, resources) = AddCard(stack, "Hardware", "Live host CPU, RAM, NVIDIA GPU telemetry, and CPU thermal sensor reading (LibreHardwareMonitor / HWiNFO / AMD ADL2 / ACPI).", 332);
         _hardwareSummary = MakeLabel("Detecting CPU and GPU…", 8.5f, FontStyle.Regular, MutedText);
@@ -530,22 +535,276 @@ public sealed class MainForm : Form
 
     private void SaveWatchdogSettings()
     {
-        if (_wdRestartMinutesBox is not null)
-            _settings.WatchdogScheduledRestartMinutes = (int)_wdRestartMinutesBox.Value;
+        if (_wdEnabledCheck is not null)
+            _settings.WatchdogEnabled = _wdEnabledCheck.Checked;
         if (_wdAutoRestartCheck is not null)
             _settings.WatchdogAutoRestartOnCrash = _wdAutoRestartCheck.Checked;
+        if (_wdFreezeTimeoutBox is not null)
+            _settings.WatchdogFreezeTimeoutSeconds = (int)_wdFreezeTimeoutBox.Value;
+        if (_wdRestartMinutesBox is not null)
+            _settings.WatchdogScheduledRestartMinutes = (int)_wdRestartMinutesBox.Value;
         SettingsStore.Save(_settings);
         _watchdog.UpdateScheduledRestartMinutes(_settings.WatchdogScheduledRestartMinutes, _server.IsRunning);
-        var msg = _settings.WatchdogScheduledRestartMinutes > 0
-            ? $"Watchdog scheduled restart saved: every {_settings.WatchdogScheduledRestartMinutes} minute(s)."
-            : "Watchdog scheduled restart disabled (0 minutes).";
+        var msg = _settings.WatchdogEnabled
+            ? (_settings.WatchdogScheduledRestartMinutes > 0
+                ? $"Watchdog OalgoCraft salvato: riavvio programmato ogni {_settings.WatchdogScheduledRestartMinutes} min."
+                : "Watchdog OalgoCraft salvato: monitoraggio attivo, riavvio programmato disabilitato (0 min).")
+            : "Watchdog OalgoCraft disabilitato.";
         if (_wdDetail is not null) { _wdDetail.Text = msg; _wdDetail.ForeColor = Good; }
-        AppendLog(msg);
+        AppendLog($"[Watchdog OalgoCraft] {msg}");
+    }
+
+    private void SaveDrakeWatchdogSettings()
+    {
+        if (_wdDrakeEnabledCheck is not null)
+            _settings.WatchdogDrakeEnabled = _wdDrakeEnabledCheck.Checked;
+        if (_wdDrakeWarningsCheck is not null)
+            _settings.WatchdogDrakeRconWarnings = _wdDrakeWarningsCheck.Checked;
+        if (_wdDrakeAutostartCheck is not null)
+            _settings.WatchdogDrakeWindowsAutostart = _wdDrakeAutostartCheck.Checked;
+        if (_wdDrakeRestartMinutesBox is not null)
+            _settings.WatchdogDrakeRestartMinutes = (int)_wdDrakeRestartMinutesBox.Value;
+
+        SettingsStore.Save(_settings);
+        _drakeWatchdog.UpdateSchedule(_settings.WatchdogDrakeEnabled, _settings.WatchdogDrakeRestartMinutes);
+
+        try
+        {
+            var exePath = Environment.ProcessPath ?? Application.ExecutablePath;
+            _drakeWatchdog.PowerController.SetAutostartRegistered(_settings.WatchdogDrakeWindowsAutostart, exePath);
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[Watchdog Drake] Impossibile aggiornare autostart Windows: {ex.Message}");
+        }
+
+        UpdateDrakeAutostartStatusLabel();
+
+        var msg = _settings.WatchdogDrakeEnabled
+            ? (_settings.WatchdogDrakeRestartMinutes > 0
+                ? $"Watchdog Drake salvato: riavvio sistema programmato ogni {_settings.WatchdogDrakeRestartMinutes} min."
+                : "Watchdog Drake attivo: timer riavvio sistema disabilitato (0 min).")
+            : "Watchdog Drake disabilitato.";
+        if (_wdDrakeDetail is not null) { _wdDrakeDetail.Text = msg; _wdDrakeDetail.ForeColor = Good; }
+        AppendLog($"[Watchdog Drake] {msg}");
+    }
+
+    private void UpdateDrakeAutostartStatusLabel()
+    {
+        if (_wdDrakeAutostartStatus is null) return;
+        var registered = _drakeWatchdog.PowerController.IsAutostartRegistered();
+        _wdDrakeAutostartStatus.Text = registered ? "Autostart Windows: ATTIVO (HKCU Run)" : "Autostart Windows: NON ATTIVO";
+        _wdDrakeAutostartStatus.ForeColor = registered ? Good : MutedText;
+    }
+
+    private async Task TriggerDrakeGracefulStopAndRebootAsync()
+    {
+        var serverDir = GetCurrentServerDirectory();
+        var exePath = Environment.ProcessPath ?? Application.ExecutablePath;
+        await _drakeWatchdog.ExecuteGracefulStopAndRebootAsync(
+            isServerRunning: () => _server.IsRunning || ServerFilesService.IsServerSessionActive(serverDir),
+            sendServerCommandAsync: async cmd =>
+            {
+                if (_server.IsRunning)
+                {
+                    if (string.Equals(cmd, "stop", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (InvokeRequired) BeginInvoke(() => { _userRequestedStop = true; _restartAfterExit = false; _watchdogAutoRestart = false; StopServer(); });
+                        else { _userRequestedStop = true; _restartAfterExit = false; _watchdogAutoRestart = false; StopServer(); }
+                    }
+                    else
+                    {
+                        _server.SendCommand(cmd);
+                    }
+                }
+                else
+                {
+                    try { await RconClient.ExecuteAsync(serverDir, cmd); }
+                    catch { }
+                }
+            },
+            exePath: exePath,
+            log: AppendLog);
     }
 
     private void BuildServerPage()
     {
-        var stack = BeginPage("Server", "Install or update OalgoCraft, review the EULA, and use the live server console.");
+        var stack = BeginPage("Server", "Watchdog Generale, installazione/aggiornamento OalgoCraft, EULA e console server live.");
+
+        // 1. WATCHDOG GENERALE at the very TOP of the SERVER tab
+        var (wdGenCard, wdGenBody) = AddCard(stack, "WATCHDOG GENERALE", "Gestione completa di Watchdog OalgoCraft (server Minecraft) e Watchdog Drake (riavvio programmato sistema Windows con salvataggio e autostart).", 368);
+        wdGenCard.AccentBarColor = Good;
+
+        // 1a. WATCHDOG OALGOCRAFT group
+        var wdOalgoGroup = new BufferedPanel
+        {
+            Width = 930,
+            Height = 122,
+            BackColor = SurfaceRaised,
+            Padding = new Padding(12, 8, 12, 8),
+            Margin = new Padding(0, 0, 0, 10)
+        };
+        var wdOalgoFlow = new BufferedFlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = SurfaceRaised };
+        var wdOalgoHdr = MakeLabel("WATCHDOG OALGOCRAFT", 9.5f, FontStyle.Bold, Good);
+        wdOalgoHdr.Margin = new Padding(0, 0, 0, 4);
+        wdOalgoFlow.Controls.Add(wdOalgoHdr);
+
+        var wdOalgoRow1 = new BufferedFlowLayoutPanel { Width = 900, Height = 34, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = SurfaceRaised, Margin = Padding.Empty };
+        _wdEnabledCheck = new CheckBox
+        {
+            Text = "Abilita Watchdog OalgoCraft",
+            Checked = _settings.WatchdogEnabled,
+            AutoSize = true,
+            ForeColor = PrimaryText,
+            BackColor = SurfaceRaised,
+            Font = new Font("Segoe UI", 9.5f),
+            Margin = new Padding(0, 6, 18, 0)
+        };
+        _wdAutoRestartCheck = new CheckBox
+        {
+            Text = "Auto-restart su crash / freeze",
+            Checked = _settings.WatchdogAutoRestartOnCrash,
+            AutoSize = true,
+            ForeColor = PrimaryText,
+            BackColor = SurfaceRaised,
+            Font = new Font("Segoe UI", 9.5f),
+            Margin = new Padding(0, 6, 18, 0)
+        };
+        var wdFreezeLbl = MakeLabel("Freeze timeout (sec):", 9f, FontStyle.Regular, MutedText);
+        wdFreezeLbl.Margin = new Padding(0, 7, 6, 0);
+        _wdFreezeTimeoutBox = new NumericUpDown
+        {
+            Minimum = 30,
+            Maximum = 1800,
+            Value = Math.Clamp(_settings.WatchdogFreezeTimeoutSeconds, 30, 1800),
+            Width = 78,
+            BackColor = Surface,
+            ForeColor = PrimaryText,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Segoe UI", 9f),
+            Margin = new Padding(0, 4, 0, 0)
+        };
+        wdOalgoRow1.Controls.Add(_wdEnabledCheck);
+        wdOalgoRow1.Controls.Add(_wdAutoRestartCheck);
+        wdOalgoRow1.Controls.Add(wdFreezeLbl);
+        wdOalgoRow1.Controls.Add(_wdFreezeTimeoutBox);
+        wdOalgoFlow.Controls.Add(wdOalgoRow1);
+
+        var wdOalgoRow2 = new BufferedFlowLayoutPanel { Width = 900, Height = 44, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = SurfaceRaised, Margin = new Padding(0, 4, 0, 0) };
+        var wdIntervalLbl = MakeLabel("Riavvio programmato (minuti, 0 = off):", 9.5f, FontStyle.Regular, PrimaryText);
+        wdIntervalLbl.Margin = new Padding(0, 10, 8, 0);
+        _wdRestartMinutesBox = new NumericUpDown
+        {
+            Minimum = 0,
+            Maximum = 10080,
+            Value = Math.Clamp(_settings.WatchdogScheduledRestartMinutes, 0, 10080),
+            Width = 96,
+            BackColor = Surface,
+            ForeColor = PrimaryText,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Segoe UI", 9.5f),
+            Margin = new Padding(0, 7, 10, 0)
+        };
+        _toolTip.SetToolTip(_wdRestartMinutesBox, "Intervallo di riavvio programmato del server Minecraft in minuti (0 = disabilitato). Invia avvisi /say a 5m, 1m, 30s e 10s prima dello stop pulito.");
+        var saveWdBtn = MakeButton("Salva Watchdog OalgoCraft", Accent);
+        saveWdBtn.Margin = new Padding(0, 2, 0, 0);
+        saveWdBtn.Click += (_, _) => SaveWatchdogSettings();
+        wdOalgoRow2.Controls.Add(wdIntervalLbl);
+        wdOalgoRow2.Controls.Add(_wdRestartMinutesBox);
+        wdOalgoRow2.Controls.Add(saveWdBtn);
+        wdOalgoFlow.Controls.Add(wdOalgoRow2);
+        wdOalgoGroup.Controls.Add(wdOalgoFlow);
+        wdGenBody.Controls.Add(wdOalgoGroup);
+
+        // 1b. WATCHDOG DRAKE companion group (identical layout)
+        var wdDrakeGroup = new BufferedPanel
+        {
+            Width = 930,
+            Height = 132,
+            BackColor = SurfaceRaised,
+            Padding = new Padding(12, 8, 12, 8),
+            Margin = Padding.Empty
+        };
+        var wdDrakeFlow = new BufferedFlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = SurfaceRaised };
+        var wdDrakeHdr = MakeLabel("WATCHDOG DRAKE", 9.5f, FontStyle.Bold, Accent);
+        wdDrakeHdr.Margin = new Padding(0, 0, 0, 4);
+        wdDrakeFlow.Controls.Add(wdDrakeHdr);
+
+        var wdDrakeRow1 = new BufferedFlowLayoutPanel { Width = 900, Height = 34, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = SurfaceRaised, Margin = Padding.Empty };
+        _wdDrakeEnabledCheck = new CheckBox
+        {
+            Text = "Abilita Watchdog Drake (riavvio Windows)",
+            Checked = _settings.WatchdogDrakeEnabled,
+            AutoSize = true,
+            ForeColor = PrimaryText,
+            BackColor = SurfaceRaised,
+            Font = new Font("Segoe UI", 9.5f),
+            Margin = new Padding(0, 6, 16, 0)
+        };
+        _wdDrakeWarningsCheck = new CheckBox
+        {
+            Text = "Avvisi RCON pre-riavvio",
+            Checked = _settings.WatchdogDrakeRconWarnings,
+            AutoSize = true,
+            ForeColor = PrimaryText,
+            BackColor = SurfaceRaised,
+            Font = new Font("Segoe UI", 9.5f),
+            Margin = new Padding(0, 6, 16, 0)
+        };
+        _wdDrakeAutostartCheck = new CheckBox
+        {
+            Text = "Autostart Windows (--autostart-server)",
+            Checked = _settings.WatchdogDrakeWindowsAutostart,
+            AutoSize = true,
+            ForeColor = PrimaryText,
+            BackColor = SurfaceRaised,
+            Font = new Font("Segoe UI", 9.5f),
+            Margin = new Padding(0, 6, 0, 0)
+        };
+        wdDrakeRow1.Controls.Add(_wdDrakeEnabledCheck);
+        wdDrakeRow1.Controls.Add(_wdDrakeWarningsCheck);
+        wdDrakeRow1.Controls.Add(_wdDrakeAutostartCheck);
+        wdDrakeFlow.Controls.Add(wdDrakeRow1);
+
+        var wdDrakeRow2 = new BufferedFlowLayoutPanel { Width = 900, Height = 44, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = SurfaceRaised, Margin = new Padding(0, 4, 0, 0) };
+        var wdDrakeIntervalLbl = MakeLabel("Riavvio Drake (minuti, 0 = off):", 9.5f, FontStyle.Regular, PrimaryText);
+        wdDrakeIntervalLbl.Margin = new Padding(0, 10, 8, 0);
+        _wdDrakeRestartMinutesBox = new NumericUpDown
+        {
+            Minimum = 0,
+            Maximum = DrakeWatchdogService.MaxRestartMinutes,
+            Value = Math.Clamp(_settings.WatchdogDrakeRestartMinutes, 0, DrakeWatchdogService.MaxRestartMinutes),
+            Width = 96,
+            BackColor = Surface,
+            ForeColor = PrimaryText,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Segoe UI", 9.5f),
+            Margin = new Padding(0, 7, 10, 0)
+        };
+        _toolTip.SetToolTip(_wdDrakeRestartMinutesBox, "Intervallo di riavvio programmato del PC Drake in minuti (0 = disabilitato). Salva il mondo (save-all -> stop), registra l'autostart e riavvia Windows.");
+        var saveDrakeBtn = MakeButton("Salva Watchdog Drake", Accent);
+        saveDrakeBtn.Margin = new Padding(0, 2, 10, 0);
+        saveDrakeBtn.Click += (_, _) => SaveDrakeWatchdogSettings();
+        _wdDrakeCancelRebootBtn = MakeButton("Annulla riavvio", Danger);
+        _wdDrakeCancelRebootBtn.Margin = new Padding(0, 2, 12, 0);
+        _wdDrakeCancelRebootBtn.Enabled = _drakeWatchdog.IsRebootInProgress;
+        _wdDrakeCancelRebootBtn.Click += (_, _) =>
+        {
+            _drakeWatchdog.CancelPendingReboot(_settings, AppendLog);
+            if (_wdDrakeCancelRebootBtn is not null) _wdDrakeCancelRebootBtn.Enabled = false;
+        };
+        _wdDrakeAutostartStatus = MakeLabel("", 8.5f, FontStyle.Regular, MutedText);
+        _wdDrakeAutostartStatus.Margin = new Padding(0, 11, 0, 0);
+        UpdateDrakeAutostartStatusLabel();
+        wdDrakeRow2.Controls.Add(wdDrakeIntervalLbl);
+        wdDrakeRow2.Controls.Add(_wdDrakeRestartMinutesBox);
+        wdDrakeRow2.Controls.Add(saveDrakeBtn);
+        wdDrakeRow2.Controls.Add(_wdDrakeCancelRebootBtn);
+        wdDrakeRow2.Controls.Add(_wdDrakeAutostartStatus);
+        wdDrakeFlow.Controls.Add(wdDrakeRow2);
+        wdDrakeGroup.Controls.Add(wdDrakeFlow);
+        wdGenBody.Controls.Add(wdDrakeGroup);
+
         var (_, install) = AddCard(stack, "OalgoCraft installation", "Installs NeoForge, the pack's server-side mods, oalgocraft-core and the pack's configs from this clone. The world, server.properties and your own mods are never touched.", 246);
         _serverPathBox = MakeTextBox(_settings.ServerDirectory);
         var browse = MakeButton("Browse…", SurfaceRaised);
@@ -1111,9 +1370,52 @@ public sealed class MainForm : Form
                     try { _server.ForceStop(); } catch { }
                 });
             UpdateWatchdogUi(wdStatus);
+
+            var drakeStatus = _drakeWatchdog.Evaluate(
+                _settings,
+                sayMsg =>
+                {
+                    try
+                    {
+                        if (_server.IsRunning) _server.SendCommand($"say {sayMsg}");
+                        else _ = RconClient.ExecuteAsync(serverDir, $"say {sayMsg}");
+                    }
+                    catch { }
+                    AppendLog($"[Watchdog Drake] {sayMsg}");
+                },
+                TriggerDrakeGracefulStopAndRebootAsync);
+            UpdateDrakeWatchdogUi(drakeStatus);
         }
         catch { }
         finally { _pollInProgress = false; }
+    }
+
+    private void UpdateDrakeWatchdogUi(DrakeWatchdogStatus drake)
+    {
+        if (_wdDrakeState is not null)
+        {
+            _wdDrakeState.Text = drake.StateText;
+            _wdDrakeState.ForeColor = drake.IsWarning ? Warning : drake.StateText == "DISABLED" ? MutedText : Good;
+        }
+        if (_wdDrakeUptime is not null)
+            _wdDrakeUptime.Text = ServerWatchdogService.FormatDuration(drake.SystemUptime);
+        if (_wdDrakeLastCheck is not null)
+            _wdDrakeLastCheck.Text = drake.LastCheckUtc.ToLocalTime().ToString("HH:mm:ss");
+        if (_wdDrakeCountdown is not null)
+        {
+            _wdDrakeCountdown.Text = drake.NextScheduledRestartIn is { } rem
+                ? ServerWatchdogService.FormatDuration(rem)
+                : _settings.WatchdogDrakeEnabled && _settings.WatchdogDrakeRestartMinutes > 0
+                    ? $"{_settings.WatchdogDrakeRestartMinutes}m armed"
+                    : "Disabled";
+        }
+        if (_wdDrakeDetail is not null)
+        {
+            _wdDrakeDetail.Text = drake.Detail;
+            _wdDrakeDetail.ForeColor = drake.IsWarning ? Warning : MutedText;
+        }
+        if (_wdDrakeCancelRebootBtn is not null)
+            _wdDrakeCancelRebootBtn.Enabled = drake.IsRebootActive;
     }
 
     private void UpdateWatchdogUi(WatchdogStatus wd)
@@ -1780,11 +2082,21 @@ public sealed class MainForm : Form
         if (_versionBox is not null) _settings.NeoForgeVersion = _versionBox.Text.Trim();
         if (_javaPathBox is not null && !string.IsNullOrWhiteSpace(_javaPathBox.Text)) _settings.JavaPath = _javaPathBox.Text.Trim();
         if (_heapBox is not null) _settings.HeapGigabytes = (int)_heapBox.Value;
+        if (_wdEnabledCheck is not null) _settings.WatchdogEnabled = _wdEnabledCheck.Checked;
         if (_wdAutoRestartCheck is not null) _settings.WatchdogAutoRestartOnCrash = _wdAutoRestartCheck.Checked;
+        if (_wdFreezeTimeoutBox is not null) _settings.WatchdogFreezeTimeoutSeconds = (int)_wdFreezeTimeoutBox.Value;
         if (_wdRestartMinutesBox is not null)
         {
             _settings.WatchdogScheduledRestartMinutes = (int)_wdRestartMinutesBox.Value;
             _watchdog.UpdateScheduledRestartMinutes(_settings.WatchdogScheduledRestartMinutes, _server.IsRunning);
+        }
+        if (_wdDrakeEnabledCheck is not null) _settings.WatchdogDrakeEnabled = _wdDrakeEnabledCheck.Checked;
+        if (_wdDrakeWarningsCheck is not null) _settings.WatchdogDrakeRconWarnings = _wdDrakeWarningsCheck.Checked;
+        if (_wdDrakeAutostartCheck is not null) _settings.WatchdogDrakeWindowsAutostart = _wdDrakeAutostartCheck.Checked;
+        if (_wdDrakeRestartMinutesBox is not null)
+        {
+            _settings.WatchdogDrakeRestartMinutes = (int)_wdDrakeRestartMinutesBox.Value;
+            _drakeWatchdog.UpdateSchedule(_settings.WatchdogDrakeEnabled, _settings.WatchdogDrakeRestartMinutes);
         }
         SettingsStore.Save(_settings);
     }
