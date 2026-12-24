@@ -41,6 +41,8 @@ public sealed class MainForm : Form
     private readonly NavButton[] _navigationButtons = new NavButton[5];
     private Panel _pageHost = null!;
     private StatusPill _headerState = null!;
+    private OalgoCard? _sidebarMetricsCard;
+    private Label _sidebarMetrics = null!;
     private Label _sidebarGpu = null!;
     private Label _installStatus = null!;
     private Label _eulaStatus = null!;
@@ -100,6 +102,11 @@ public sealed class MainForm : Form
     private CheckBox? _wdAutoRestartCheck;
     private NumericUpDown? _wdFreezeTimeoutBox;
     private NumericUpDown? _wdRestartMinutesBox;
+    private TextBox? _wdMsg300Box;
+    private TextBox? _wdMsg60Box;
+    private TextBox? _wdMsg30Box;
+    private TextBox? _wdMsg10Box;
+    private TextBox? _wdMsg0Box;
     // Watchdog Drake UI fields
     private Label? _wdDrakeState;
     private Label? _wdDrakeUptime;
@@ -112,6 +119,19 @@ public sealed class MainForm : Form
     private Label? _wdDrakeAutostartStatus;
     private NumericUpDown? _wdDrakeRestartMinutesBox;
     private Button? _wdDrakeCancelRebootBtn;
+    private TextBox? _wdDrakeMsg300Box;
+    private TextBox? _wdDrakeMsg60Box;
+    private TextBox? _wdDrakeMsg30Box;
+    private TextBox? _wdDrakeMsg10Box;
+    private TextBox? _wdDrakeMsg0Box;
+    // SEED & server.properties editor UI fields
+    private TextBox? _seedBox;
+    private Label? _seedStatusLabel;
+    private ComboBox? _propsCategoryBox;
+    private Panel? _propsListPanel;
+    private Label? _propsStatusLabel;
+    private Dictionary<string, string> _propsDraft = new(StringComparer.OrdinalIgnoreCase);
+    private bool _propsDirty;
     // Giocatori (Players) tab fields
     private ListBox? _playersList;
     private Label? _playersSummaryLabel;
@@ -220,6 +240,27 @@ public sealed class MainForm : Form
             side.Controls.Add(button);
         }
 
+        var metricsCard = new OalgoCard
+        {
+            FillColor = Surface,
+            BorderColor = OalgoTheme.EdgeSubtle,
+            TopHighlightColor = OalgoTheme.InsetLine,
+            AccentBarColor = MutedText,
+            Size = new Size(216, 108),
+            Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom
+        };
+        _sidebarMetricsCard = metricsCard;
+        side.Controls.Add(metricsCard);
+        var metricsTitle = MakeLabel("SERVER METRICS", 8f, FontStyle.Bold, OalgoTheme.Tag);
+        metricsTitle.Location = new Point(16, 12);
+        metricsCard.Controls.Add(metricsTitle);
+        _sidebarMetrics = MakeLabel("Server offline\nGiocatori: 0 / 20", 8.75f, FontStyle.Regular, MutedText);
+        _sidebarMetrics.AutoSize = false;
+        _sidebarMetrics.Location = new Point(16, 32);
+        _sidebarMetrics.Size = new Size(186, 68);
+        _sidebarMetrics.AutoEllipsis = true;
+        metricsCard.Controls.Add(_sidebarMetrics);
+
         var gpuCard = new OalgoCard
         {
             FillColor = Surface,
@@ -229,7 +270,13 @@ public sealed class MainForm : Form
             Size = new Size(216, 114),
             Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom
         };
-        gpuCard.Location = new Point(14, Math.Max(420, ClientSize.Height - 156));
+        void PositionSidebarCards()
+        {
+            var gpuTop = Math.Max(464, side.ClientSize.Height - gpuCard.Height - 14);
+            gpuCard.Location = new Point(14, gpuTop);
+            metricsCard.Location = new Point(14, Math.Max(346, gpuTop - metricsCard.Height - 10));
+        }
+        PositionSidebarCards();
         side.Controls.Add(gpuCard);
         var gpuTitle = MakeLabel("NVIDIA GPU", 8f, FontStyle.Bold, OalgoTheme.Tag);
         gpuTitle.Location = new Point(16, 14);
@@ -240,7 +287,7 @@ public sealed class MainForm : Form
         _sidebarGpu.Size = new Size(186, 66);
         _sidebarGpu.AutoEllipsis = true;
         gpuCard.Controls.Add(_sidebarGpu);
-        side.Resize += (_, _) => gpuCard.Top = side.ClientSize.Height - gpuCard.Height - 14;
+        side.Resize += (_, _) => PositionSidebarCards();
 
         var main = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Canvas, Margin = Padding.Empty };
         main.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
@@ -322,9 +369,13 @@ public sealed class MainForm : Form
         _cudaToolkitStatus = null; _installGpuCraftButton = null;
         _wdState = null; _wdUptime = null; _wdLastCheck = null; _wdCountdown = null; _wdDetail = null;
         _wdEnabledCheck = null; _wdAutoRestartCheck = null; _wdFreezeTimeoutBox = null; _wdRestartMinutesBox = null;
+        _wdMsg300Box = null; _wdMsg60Box = null; _wdMsg30Box = null; _wdMsg10Box = null; _wdMsg0Box = null;
         _wdDrakeState = null; _wdDrakeUptime = null; _wdDrakeLastCheck = null; _wdDrakeCountdown = null; _wdDrakeDetail = null;
         _wdDrakeEnabledCheck = null; _wdDrakeWarningsCheck = null; _wdDrakeAutostartCheck = null; _wdDrakeAutostartStatus = null;
         _wdDrakeRestartMinutesBox = null; _wdDrakeCancelRebootBtn = null;
+        _wdDrakeMsg300Box = null; _wdDrakeMsg60Box = null; _wdDrakeMsg30Box = null; _wdDrakeMsg10Box = null; _wdDrakeMsg0Box = null;
+        _seedBox = null; _seedStatusLabel = null;
+        _propsCategoryBox = null; _propsListPanel = null; _propsStatusLabel = null;
         _playersList = null; _playersSummaryLabel = null;
         _consoleBox = null;
         _commandBox = null;
@@ -543,6 +594,11 @@ public sealed class MainForm : Form
             _settings.WatchdogFreezeTimeoutSeconds = (int)_wdFreezeTimeoutBox.Value;
         if (_wdRestartMinutesBox is not null)
             _settings.WatchdogScheduledRestartMinutes = (int)_wdRestartMinutesBox.Value;
+        if (_wdMsg300Box is not null) _settings.WatchdogMsg300s = _wdMsg300Box.Text;
+        if (_wdMsg60Box is not null) _settings.WatchdogMsg60s = _wdMsg60Box.Text;
+        if (_wdMsg30Box is not null) _settings.WatchdogMsg30s = _wdMsg30Box.Text;
+        if (_wdMsg10Box is not null) _settings.WatchdogMsg10s = _wdMsg10Box.Text;
+        if (_wdMsg0Box is not null) _settings.WatchdogMsg0s = _wdMsg0Box.Text;
         SettingsStore.Save(_settings);
         _watchdog.UpdateScheduledRestartMinutes(_settings.WatchdogScheduledRestartMinutes, _server.IsRunning);
         var msg = _settings.WatchdogEnabled
@@ -564,6 +620,11 @@ public sealed class MainForm : Form
             _settings.WatchdogDrakeWindowsAutostart = _wdDrakeAutostartCheck.Checked;
         if (_wdDrakeRestartMinutesBox is not null)
             _settings.WatchdogDrakeRestartMinutes = (int)_wdDrakeRestartMinutesBox.Value;
+        if (_wdDrakeMsg300Box is not null) _settings.WatchdogDrakeMsg300s = _wdDrakeMsg300Box.Text;
+        if (_wdDrakeMsg60Box is not null) _settings.WatchdogDrakeMsg60s = _wdDrakeMsg60Box.Text;
+        if (_wdDrakeMsg30Box is not null) _settings.WatchdogDrakeMsg30s = _wdDrakeMsg30Box.Text;
+        if (_wdDrakeMsg10Box is not null) _settings.WatchdogDrakeMsg10s = _wdDrakeMsg10Box.Text;
+        if (_wdDrakeMsg0Box is not null) _settings.WatchdogDrakeMsg0s = _wdDrakeMsg0Box.Text;
 
         SettingsStore.Save(_settings);
         _drakeWatchdog.UpdateSchedule(_settings.WatchdogDrakeEnabled, _settings.WatchdogDrakeRestartMinutes);
@@ -627,19 +688,47 @@ public sealed class MainForm : Form
             log: AppendLog);
     }
 
+    private TextBox AddWatchdogMessageRow(FlowLayoutPanel parent, string labelText, string? value)
+    {
+        var row = new TableLayoutPanel
+        {
+            Width = 900,
+            Height = 30,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = SurfaceRaised,
+            Margin = new Padding(0, 2, 0, 2),
+            Padding = Padding.Empty
+        };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 126));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var lbl = MakeLabel(labelText, 8.75f, FontStyle.Regular, MutedText);
+        lbl.Margin = new Padding(0, 5, 6, 0);
+        var box = MakeTextBox(value ?? "");
+        box.Dock = DockStyle.Fill;
+        box.BackColor = Surface;
+        box.Margin = new Padding(0, 1, 0, 1);
+        box.PlaceholderText = "(Vuoto = non inviare questo avviso)";
+        row.Controls.Add(lbl, 0, 0);
+        row.Controls.Add(box, 1, 0);
+        parent.Controls.Add(row);
+        return box;
+    }
+
     private void BuildServerPage()
     {
-        var stack = BeginPage("Server", "Watchdog Generale, installazione/aggiornamento OalgoCraft, EULA e console server live.");
+        var stack = BeginPage("Server", "Watchdog Generale, editor server.properties, installazione/aggiornamento OalgoCraft, EULA e console server live.");
 
         // 1. WATCHDOG GENERALE at the very TOP of the SERVER tab
-        var (wdGenCard, wdGenBody) = AddCard(stack, "WATCHDOG GENERALE", "Gestione completa di Watchdog OalgoCraft (server Minecraft) e Watchdog Drake (riavvio programmato sistema Windows con salvataggio e autostart).", 368);
+        var (wdGenCard, wdGenBody) = AddCard(stack, "WATCHDOG GENERALE", "Gestione completa di Watchdog OalgoCraft (server Minecraft) e Watchdog Drake (riavvio programmato sistema Windows con salvataggio, autostart e messaggi countdown personalizzabili).", 742);
         wdGenCard.AccentBarColor = Good;
 
         // 1a. WATCHDOG OALGOCRAFT group
         var wdOalgoGroup = new BufferedPanel
         {
             Width = 930,
-            Height = 122,
+            Height = 312,
             BackColor = SurfaceRaised,
             Padding = new Padding(12, 8, 12, 8),
             Margin = new Padding(0, 0, 0, 10)
@@ -649,7 +738,7 @@ public sealed class MainForm : Form
         wdOalgoHdr.Margin = new Padding(0, 0, 0, 4);
         wdOalgoFlow.Controls.Add(wdOalgoHdr);
 
-        var wdOalgoRow1 = new BufferedFlowLayoutPanel { Width = 900, Height = 34, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = SurfaceRaised, Margin = Padding.Empty };
+        var wdOalgoRow1 = new BufferedFlowLayoutPanel { Width = 900, Height = 32, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = SurfaceRaised, Margin = Padding.Empty };
         _wdEnabledCheck = new CheckBox
         {
             Text = "Abilita Watchdog OalgoCraft",
@@ -658,7 +747,7 @@ public sealed class MainForm : Form
             ForeColor = PrimaryText,
             BackColor = SurfaceRaised,
             Font = new Font("Segoe UI", 9.5f),
-            Margin = new Padding(0, 6, 18, 0)
+            Margin = new Padding(0, 5, 18, 0)
         };
         _wdAutoRestartCheck = new CheckBox
         {
@@ -668,10 +757,10 @@ public sealed class MainForm : Form
             ForeColor = PrimaryText,
             BackColor = SurfaceRaised,
             Font = new Font("Segoe UI", 9.5f),
-            Margin = new Padding(0, 6, 18, 0)
+            Margin = new Padding(0, 5, 18, 0)
         };
         var wdFreezeLbl = MakeLabel("Freeze timeout (sec):", 9f, FontStyle.Regular, MutedText);
-        wdFreezeLbl.Margin = new Padding(0, 7, 6, 0);
+        wdFreezeLbl.Margin = new Padding(0, 6, 6, 0);
         _wdFreezeTimeoutBox = new NumericUpDown
         {
             Minimum = 30,
@@ -682,7 +771,7 @@ public sealed class MainForm : Form
             ForeColor = PrimaryText,
             BorderStyle = BorderStyle.FixedSingle,
             Font = new Font("Segoe UI", 9f),
-            Margin = new Padding(0, 4, 0, 0)
+            Margin = new Padding(0, 3, 0, 0)
         };
         wdOalgoRow1.Controls.Add(_wdEnabledCheck);
         wdOalgoRow1.Controls.Add(_wdAutoRestartCheck);
@@ -690,9 +779,9 @@ public sealed class MainForm : Form
         wdOalgoRow1.Controls.Add(_wdFreezeTimeoutBox);
         wdOalgoFlow.Controls.Add(wdOalgoRow1);
 
-        var wdOalgoRow2 = new BufferedFlowLayoutPanel { Width = 900, Height = 44, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = SurfaceRaised, Margin = new Padding(0, 4, 0, 0) };
+        var wdOalgoRow2 = new BufferedFlowLayoutPanel { Width = 900, Height = 40, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = SurfaceRaised, Margin = new Padding(0, 4, 0, 4) };
         var wdIntervalLbl = MakeLabel("Riavvio programmato (minuti, 0 = off):", 9.5f, FontStyle.Regular, PrimaryText);
-        wdIntervalLbl.Margin = new Padding(0, 10, 8, 0);
+        wdIntervalLbl.Margin = new Padding(0, 9, 8, 0);
         _wdRestartMinutesBox = new NumericUpDown
         {
             Minimum = 0,
@@ -703,16 +792,40 @@ public sealed class MainForm : Form
             ForeColor = PrimaryText,
             BorderStyle = BorderStyle.FixedSingle,
             Font = new Font("Segoe UI", 9.5f),
-            Margin = new Padding(0, 7, 10, 0)
+            Margin = new Padding(0, 6, 10, 0)
         };
-        _toolTip.SetToolTip(_wdRestartMinutesBox, "Intervallo di riavvio programmato del server Minecraft in minuti (0 = disabilitato). Invia avvisi /say a 5m, 1m, 30s e 10s prima dello stop pulito.");
+        _toolTip.SetToolTip(_wdRestartMinutesBox, "Intervallo di riavvio programmato del server Minecraft in minuti (0 = disabilitato). Invia i 5 avvisi configurati qui sotto prima dello stop pulito.");
         var saveWdBtn = MakeButton("Salva Watchdog OalgoCraft", Accent);
-        saveWdBtn.Margin = new Padding(0, 2, 0, 0);
+        saveWdBtn.Margin = new Padding(0, 1, 10, 0);
         saveWdBtn.Click += (_, _) => SaveWatchdogSettings();
+        var resetWdMsgsBtn = MakeButton("Ripristina messaggi default", Surface);
+        resetWdMsgsBtn.Margin = new Padding(0, 1, 0, 0);
+        resetWdMsgsBtn.Click += (_, _) =>
+        {
+            _settings.ResetOalgoMessagesToDefaults();
+            if (_wdMsg300Box is not null) _wdMsg300Box.Text = _settings.WatchdogMsg300s ?? "";
+            if (_wdMsg60Box is not null) _wdMsg60Box.Text = _settings.WatchdogMsg60s ?? "";
+            if (_wdMsg30Box is not null) _wdMsg30Box.Text = _settings.WatchdogMsg30s ?? "";
+            if (_wdMsg10Box is not null) _wdMsg10Box.Text = _settings.WatchdogMsg10s ?? "";
+            if (_wdMsg0Box is not null) _wdMsg0Box.Text = _settings.WatchdogMsg0s ?? "";
+            SettingsStore.Save(_settings);
+            AppendLog("[Watchdog OalgoCraft] Messaggi countdown ripristinati ai valori predefiniti.");
+        };
         wdOalgoRow2.Controls.Add(wdIntervalLbl);
         wdOalgoRow2.Controls.Add(_wdRestartMinutesBox);
         wdOalgoRow2.Controls.Add(saveWdBtn);
+        wdOalgoRow2.Controls.Add(resetWdMsgsBtn);
         wdOalgoFlow.Controls.Add(wdOalgoRow2);
+
+        var wdOalgoMsgsHdr = MakeLabel("Messaggi avviso countdown (in-game /say · svuota un campo per saltare quel timer):", 8.5f, FontStyle.Bold, OalgoTheme.Tag);
+        wdOalgoMsgsHdr.Margin = new Padding(0, 2, 0, 2);
+        wdOalgoFlow.Controls.Add(wdOalgoMsgsHdr);
+        _wdMsg300Box = AddWatchdogMessageRow(wdOalgoFlow, "5 min (300s):", _settings.WatchdogMsg300s ?? AppSettings.DefaultOalgoMsg300s);
+        _wdMsg60Box = AddWatchdogMessageRow(wdOalgoFlow, "1 min (60s):", _settings.WatchdogMsg60s ?? AppSettings.DefaultOalgoMsg60s);
+        _wdMsg30Box = AddWatchdogMessageRow(wdOalgoFlow, "30 sec:", _settings.WatchdogMsg30s ?? AppSettings.DefaultOalgoMsg30s);
+        _wdMsg10Box = AddWatchdogMessageRow(wdOalgoFlow, "10 sec:", _settings.WatchdogMsg10s ?? AppSettings.DefaultOalgoMsg10s);
+        _wdMsg0Box = AddWatchdogMessageRow(wdOalgoFlow, "Riavvio (0s):", _settings.WatchdogMsg0s ?? AppSettings.DefaultOalgoMsg0s);
+
         wdOalgoGroup.Controls.Add(wdOalgoFlow);
         wdGenBody.Controls.Add(wdOalgoGroup);
 
@@ -720,7 +833,7 @@ public sealed class MainForm : Form
         var wdDrakeGroup = new BufferedPanel
         {
             Width = 930,
-            Height = 132,
+            Height = 322,
             BackColor = SurfaceRaised,
             Padding = new Padding(12, 8, 12, 8),
             Margin = Padding.Empty
@@ -730,7 +843,7 @@ public sealed class MainForm : Form
         wdDrakeHdr.Margin = new Padding(0, 0, 0, 4);
         wdDrakeFlow.Controls.Add(wdDrakeHdr);
 
-        var wdDrakeRow1 = new BufferedFlowLayoutPanel { Width = 900, Height = 34, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = SurfaceRaised, Margin = Padding.Empty };
+        var wdDrakeRow1 = new BufferedFlowLayoutPanel { Width = 900, Height = 32, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = SurfaceRaised, Margin = Padding.Empty };
         _wdDrakeEnabledCheck = new CheckBox
         {
             Text = "Abilita Watchdog Drake (riavvio Windows)",
@@ -739,7 +852,7 @@ public sealed class MainForm : Form
             ForeColor = PrimaryText,
             BackColor = SurfaceRaised,
             Font = new Font("Segoe UI", 9.5f),
-            Margin = new Padding(0, 6, 16, 0)
+            Margin = new Padding(0, 5, 16, 0)
         };
         _wdDrakeWarningsCheck = new CheckBox
         {
@@ -749,7 +862,7 @@ public sealed class MainForm : Form
             ForeColor = PrimaryText,
             BackColor = SurfaceRaised,
             Font = new Font("Segoe UI", 9.5f),
-            Margin = new Padding(0, 6, 16, 0)
+            Margin = new Padding(0, 5, 16, 0)
         };
         _wdDrakeAutostartCheck = new CheckBox
         {
@@ -759,16 +872,16 @@ public sealed class MainForm : Form
             ForeColor = PrimaryText,
             BackColor = SurfaceRaised,
             Font = new Font("Segoe UI", 9.5f),
-            Margin = new Padding(0, 6, 0, 0)
+            Margin = new Padding(0, 5, 0, 0)
         };
         wdDrakeRow1.Controls.Add(_wdDrakeEnabledCheck);
         wdDrakeRow1.Controls.Add(_wdDrakeWarningsCheck);
         wdDrakeRow1.Controls.Add(_wdDrakeAutostartCheck);
         wdDrakeFlow.Controls.Add(wdDrakeRow1);
 
-        var wdDrakeRow2 = new BufferedFlowLayoutPanel { Width = 900, Height = 44, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = SurfaceRaised, Margin = new Padding(0, 4, 0, 0) };
+        var wdDrakeRow2 = new BufferedFlowLayoutPanel { Width = 900, Height = 40, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = SurfaceRaised, Margin = new Padding(0, 4, 0, 4) };
         var wdDrakeIntervalLbl = MakeLabel("Riavvio Drake (minuti, 0 = off):", 9.5f, FontStyle.Regular, PrimaryText);
-        wdDrakeIntervalLbl.Margin = new Padding(0, 10, 8, 0);
+        wdDrakeIntervalLbl.Margin = new Padding(0, 9, 8, 0);
         _wdDrakeRestartMinutesBox = new NumericUpDown
         {
             Minimum = 0,
@@ -779,31 +892,58 @@ public sealed class MainForm : Form
             ForeColor = PrimaryText,
             BorderStyle = BorderStyle.FixedSingle,
             Font = new Font("Segoe UI", 9.5f),
-            Margin = new Padding(0, 7, 10, 0)
+            Margin = new Padding(0, 6, 10, 0)
         };
         _toolTip.SetToolTip(_wdDrakeRestartMinutesBox, "Intervallo di riavvio programmato del PC Drake in minuti (0 = disabilitato). Salva il mondo (save-all -> stop), registra l'autostart e riavvia Windows.");
         var saveDrakeBtn = MakeButton("Salva Watchdog Drake", Accent);
-        saveDrakeBtn.Margin = new Padding(0, 2, 10, 0);
+        saveDrakeBtn.Margin = new Padding(0, 1, 8, 0);
         saveDrakeBtn.Click += (_, _) => SaveDrakeWatchdogSettings();
+        var resetDrakeMsgsBtn = MakeButton("Ripristina default", Surface);
+        resetDrakeMsgsBtn.Margin = new Padding(0, 1, 8, 0);
+        resetDrakeMsgsBtn.Click += (_, _) =>
+        {
+            _settings.ResetDrakeMessagesToDefaults();
+            if (_wdDrakeMsg300Box is not null) _wdDrakeMsg300Box.Text = _settings.WatchdogDrakeMsg300s ?? "";
+            if (_wdDrakeMsg60Box is not null) _wdDrakeMsg60Box.Text = _settings.WatchdogDrakeMsg60s ?? "";
+            if (_wdDrakeMsg30Box is not null) _wdDrakeMsg30Box.Text = _settings.WatchdogDrakeMsg30s ?? "";
+            if (_wdDrakeMsg10Box is not null) _wdDrakeMsg10Box.Text = _settings.WatchdogDrakeMsg10s ?? "";
+            if (_wdDrakeMsg0Box is not null) _wdDrakeMsg0Box.Text = _settings.WatchdogDrakeMsg0s ?? "";
+            SettingsStore.Save(_settings);
+            AppendLog("[Watchdog Drake] Messaggi countdown ripristinati ai valori predefiniti.");
+        };
         _wdDrakeCancelRebootBtn = MakeButton("Annulla riavvio", Danger);
-        _wdDrakeCancelRebootBtn.Margin = new Padding(0, 2, 12, 0);
+        _wdDrakeCancelRebootBtn.Margin = new Padding(0, 1, 10, 0);
         _wdDrakeCancelRebootBtn.Enabled = _drakeWatchdog.IsRebootInProgress;
         _wdDrakeCancelRebootBtn.Click += (_, _) =>
         {
             _drakeWatchdog.CancelPendingReboot(_settings, AppendLog);
             if (_wdDrakeCancelRebootBtn is not null) _wdDrakeCancelRebootBtn.Enabled = false;
         };
-        _wdDrakeAutostartStatus = MakeLabel("", 8.5f, FontStyle.Regular, MutedText);
-        _wdDrakeAutostartStatus.Margin = new Padding(0, 11, 0, 0);
+        _wdDrakeAutostartStatus = MakeLabel("", 8.25f, FontStyle.Regular, MutedText);
+        _wdDrakeAutostartStatus.Margin = new Padding(0, 10, 0, 0);
         UpdateDrakeAutostartStatusLabel();
         wdDrakeRow2.Controls.Add(wdDrakeIntervalLbl);
         wdDrakeRow2.Controls.Add(_wdDrakeRestartMinutesBox);
         wdDrakeRow2.Controls.Add(saveDrakeBtn);
+        wdDrakeRow2.Controls.Add(resetDrakeMsgsBtn);
         wdDrakeRow2.Controls.Add(_wdDrakeCancelRebootBtn);
         wdDrakeRow2.Controls.Add(_wdDrakeAutostartStatus);
         wdDrakeFlow.Controls.Add(wdDrakeRow2);
+
+        var wdDrakeMsgsHdr = MakeLabel("Messaggi avviso countdown Drake (RCON /say · svuota un campo per saltare quel timer):", 8.5f, FontStyle.Bold, OalgoTheme.Tag);
+        wdDrakeMsgsHdr.Margin = new Padding(0, 2, 0, 2);
+        wdDrakeFlow.Controls.Add(wdDrakeMsgsHdr);
+        _wdDrakeMsg300Box = AddWatchdogMessageRow(wdDrakeFlow, "5 min (300s):", _settings.WatchdogDrakeMsg300s ?? AppSettings.DefaultDrakeMsg300s);
+        _wdDrakeMsg60Box = AddWatchdogMessageRow(wdDrakeFlow, "1 min (60s):", _settings.WatchdogDrakeMsg60s ?? AppSettings.DefaultDrakeMsg60s);
+        _wdDrakeMsg30Box = AddWatchdogMessageRow(wdDrakeFlow, "30 sec:", _settings.WatchdogDrakeMsg30s ?? AppSettings.DefaultDrakeMsg30s);
+        _wdDrakeMsg10Box = AddWatchdogMessageRow(wdDrakeFlow, "10 sec:", _settings.WatchdogDrakeMsg10s ?? AppSettings.DefaultDrakeMsg10s);
+        _wdDrakeMsg0Box = AddWatchdogMessageRow(wdDrakeFlow, "Riavvio (0s):", _settings.WatchdogDrakeMsg0s ?? AppSettings.DefaultDrakeMsg0s);
+
         wdDrakeGroup.Controls.Add(wdDrakeFlow);
         wdGenBody.Controls.Add(wdDrakeGroup);
+
+        // 2. Full Categorized server.properties Editor
+        BuildServerPropertiesCard(stack);
 
         var (_, install) = AddCard(stack, "OalgoCraft installation", "Installs NeoForge, the pack's server-side mods, oalgocraft-core and the pack's configs from this clone. The world, server.properties and your own mods are never touched.", 246);
         _serverPathBox = MakeTextBox(_settings.ServerDirectory);
@@ -1125,6 +1265,35 @@ public sealed class MainForm : Form
         world.Controls.Add(fields);
         RefreshWorlds();
 
+        // Dedicated SEED section in Mods & Worlds
+        var (seedCard, seedBody) = AddCard(stack, "SEED", "Seed di generazione mondo (level-seed in server.properties). Vuoto = seed casuale; si applica alla generazione di un nuovo mondo o cambiando level-name.", 174);
+        seedCard.AccentBarColor = Accent;
+        var seedRow = new BufferedFlowLayoutPanel { Width = 900, Height = 44, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Surface, Margin = new Padding(0, 2, 0, 4) };
+        var currentSeed = ServerFilesService.ReadProperties(GetCurrentServerDirectory()).GetValueOrDefault("level-seed", "");
+        _seedBox = MakeTextBox(currentSeed);
+        _seedBox.Width = 420;
+        _seedBox.Margin = new Padding(0, 5, 10, 0);
+        _seedBox.PlaceholderText = "Lascia vuoto per seed casuale (es. -884682964410704425)";
+        var saveSeedBtn = MakeButton("Salva Seed", Accent);
+        saveSeedBtn.Margin = new Padding(0, 1, 10, 0);
+        saveSeedBtn.Click += (_, _) => SaveWorldSeed();
+        var clearSeedBtn = MakeButton("Svuota (Casuale)", SurfaceRaised);
+        clearSeedBtn.Margin = new Padding(0, 1, 0, 0);
+        clearSeedBtn.Click += (_, _) =>
+        {
+            if (_seedBox is not null) _seedBox.Text = "";
+            SaveWorldSeed();
+        };
+        seedRow.Controls.Add(_seedBox);
+        seedRow.Controls.Add(saveSeedBtn);
+        seedRow.Controls.Add(clearSeedBtn);
+        seedBody.Controls.Add(seedRow);
+        _seedStatusLabel = MakeLabel(
+            string.IsNullOrWhiteSpace(currentSeed) ? "Seed attuale: casuale (vuoto)." : $"Seed attuale: {currentSeed}",
+            8.75f, FontStyle.Regular, MutedText);
+        _seedStatusLabel.AutoSize = true;
+        seedBody.Controls.Add(_seedStatusLabel);
+
         var (_, backups) = AddCard(stack, "Backup and restore", "Backups include the complete server folder except previous backups. Stop the server before backing up or restoring.", 168);
         var backupActions = new BufferedFlowLayoutPanel { Width = 900, Height = 48, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, BackColor = Surface, Margin = new Padding(0, 4, 0, 0) };
         var create = MakeButton("Create backup", Accent);
@@ -1293,6 +1462,9 @@ public sealed class MainForm : Form
 
             // Update Giocatori tab list if visible
             RenderPlayersList(liveMetrics);
+
+            // Update bottom-left sidebar SERVER METRICS card live
+            UpdateSidebarServerMetrics(busy, liveMetrics, resources, integration);
 
             // Guard against wedged JVM exit (e.g. non-daemon Distant Horizons worker threads stuck in DestroyJavaVM).
             // Defense-in-depth: strictly requires !statusResponsive (confirmed server is no longer ticking/responding)
@@ -2076,6 +2248,423 @@ public sealed class MainForm : Form
         return false;
     }
 
+    private void BuildServerPropertiesCard(FlowLayoutPanel stack)
+    {
+        var (propsCard, propsBody) = AddCard(
+            stack,
+            "server.properties",
+            "Editor completo e categorizzato di tutte le proprietà MC 26.4 di server.properties (salvataggio atomico, preserva escaping Java come minecraft\\:normal).",
+            520);
+        propsCard.AccentBarColor = Accent;
+
+        var toolbar = new BufferedFlowLayoutPanel
+        {
+            Width = 930,
+            Height = 44,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Surface,
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        var catLbl = MakeLabel("Categoria:", 9.25f, FontStyle.Bold, PrimaryText);
+        catLbl.Margin = new Padding(0, 10, 8, 0);
+        _propsCategoryBox = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = 260,
+            BackColor = SurfaceRaised,
+            ForeColor = PrimaryText,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 9.25f),
+            Margin = new Padding(0, 6, 12, 0)
+        };
+        _propsCategoryBox.SelectedIndexChanged += (_, _) => RenderSelectedPropertiesCategory();
+
+        var savePropsBtn = MakeButton("Salva server.properties", Accent);
+        savePropsBtn.Margin = new Padding(0, 2, 8, 0);
+        savePropsBtn.Click += (_, _) => SaveServerPropertiesEditor();
+
+        var reloadPropsBtn = MakeButton("Ricarica", SurfaceRaised);
+        reloadPropsBtn.Margin = new Padding(0, 2, 12, 0);
+        reloadPropsBtn.Click += (_, _) => ReloadServerPropertiesEditor();
+
+        _propsStatusLabel = MakeLabel("", 8.75f, FontStyle.Regular, MutedText);
+        _propsStatusLabel.AutoSize = true;
+        _propsStatusLabel.Margin = new Padding(0, 10, 0, 0);
+
+        toolbar.Controls.Add(catLbl);
+        toolbar.Controls.Add(_propsCategoryBox);
+        toolbar.Controls.Add(savePropsBtn);
+        toolbar.Controls.Add(reloadPropsBtn);
+        toolbar.Controls.Add(_propsStatusLabel);
+        propsBody.Controls.Add(toolbar);
+
+        _propsListPanel = new BufferedPanel
+        {
+            Width = 930,
+            Height = 368,
+            BackColor = SurfaceRaised,
+            AutoScroll = true,
+            Padding = new Padding(10, 8, 10, 8),
+            Margin = Padding.Empty
+        };
+        propsBody.Controls.Add(_propsListPanel);
+
+        ReloadServerPropertiesEditor();
+    }
+
+    private void ReloadServerPropertiesEditor()
+    {
+        if (_propsListPanel is null || _propsCategoryBox is null) return;
+        var serverDir = GetCurrentServerDirectory();
+        var propsPath = Path.Combine(serverDir, "server.properties");
+        _propsDirty = false;
+        _propsDraft = File.Exists(propsPath)
+            ? ServerFilesService.ReadProperties(serverDir)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        var groups = ServerPropertiesSchema.BuildGroups(_propsDraft);
+        var prevCategory = _propsCategoryBox.SelectedItem as string;
+        _propsCategoryBox.BeginUpdate();
+        try
+        {
+            _propsCategoryBox.Items.Clear();
+            foreach (var (category, defs) in groups)
+                _propsCategoryBox.Items.Add($"{category} ({defs.Count})");
+            _propsCategoryBox.Items.Add($"Tutte le categorie ({groups.Sum(g => g.Properties.Count)})");
+
+            var selectIdx = 0;
+            if (!string.IsNullOrEmpty(prevCategory))
+            {
+                var prefix = prevCategory.Contains(" (") ? prevCategory[..prevCategory.LastIndexOf(" (", StringComparison.Ordinal)] : prevCategory;
+                for (var i = 0; i < _propsCategoryBox.Items.Count; i++)
+                {
+                    if (_propsCategoryBox.Items[i]?.ToString()?.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) == true)
+                    {
+                        selectIdx = i;
+                        break;
+                    }
+                }
+            }
+            if (_propsCategoryBox.Items.Count > 0) _propsCategoryBox.SelectedIndex = selectIdx;
+        }
+        finally { _propsCategoryBox.EndUpdate(); }
+
+        if (_propsStatusLabel is not null)
+        {
+            if (!File.Exists(propsPath))
+            {
+                _propsStatusLabel.Text = "server.properties non ancora generato (avvia il server una volta).";
+                _propsStatusLabel.ForeColor = Warning;
+            }
+            else
+            {
+                _propsStatusLabel.Text = $"Caricate {_propsDraft.Count} proprietà.";
+                _propsStatusLabel.ForeColor = MutedText;
+            }
+        }
+        RenderSelectedPropertiesCategory();
+    }
+
+    private void RenderSelectedPropertiesCategory()
+    {
+        if (_propsListPanel is null || _propsCategoryBox is null) return;
+        _propsListPanel.SuspendLayout();
+        try
+        {
+            _propsListPanel.Controls.Clear();
+            var serverDir = GetCurrentServerDirectory();
+            var propsPath = Path.Combine(serverDir, "server.properties");
+            if (!File.Exists(propsPath))
+            {
+                var emptyLbl = MakeLabel("server.properties non esiste ancora nella cartella del server. Avvia il server una volta per generarlo, poi premi Ricarica.", 9.25f, FontStyle.Regular, Warning);
+                emptyLbl.AutoSize = true;
+                emptyLbl.MaximumSize = new Size(880, 0);
+                emptyLbl.Location = new Point(10, 12);
+                _propsListPanel.Controls.Add(emptyLbl);
+                return;
+            }
+
+            var groups = ServerPropertiesSchema.BuildGroups(_propsDraft);
+            var selectedText = _propsCategoryBox.SelectedItem?.ToString() ?? "";
+            var showAll = selectedText.StartsWith("Tutte le categorie", StringComparison.OrdinalIgnoreCase);
+
+            var flow = new BufferedFlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = SurfaceRaised,
+                Width = 886,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty
+            };
+
+            foreach (var (category, defs) in groups)
+            {
+                if (!showAll && !selectedText.StartsWith(category + " (", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var header = MakeLabel(category.ToUpperInvariant(), 8.5f, FontStyle.Bold, OalgoTheme.Tag);
+                header.Margin = new Padding(0, flow.Controls.Count == 0 ? 0 : 10, 0, 4);
+                flow.Controls.Add(header);
+
+                foreach (var def in defs)
+                {
+                    flow.Controls.Add(CreatePropertyRow(def));
+                }
+            }
+            _propsListPanel.Controls.Add(flow);
+        }
+        finally
+        {
+            _propsListPanel.ResumeLayout(true);
+        }
+    }
+
+    private Control CreatePropertyRow(ServerPropertyDef def)
+    {
+        var row = new TableLayoutPanel
+        {
+            Width = 882,
+            Height = 32,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = SurfaceRaised,
+            Margin = new Padding(0, 1, 0, 1),
+            Padding = Padding.Empty
+        };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 310));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var keyLabel = MakeLabel(def.Key, 9f, FontStyle.Regular, PrimaryText);
+        keyLabel.Margin = new Padding(2, 6, 8, 0);
+        row.Controls.Add(keyLabel, 0, 0);
+
+        var currentVal = _propsDraft.TryGetValue(def.Key, out var live) ? live : def.DefaultValue;
+
+        void MarkDirty(string newVal)
+        {
+            _propsDraft[def.Key] = newVal;
+            if (!_propsDirty)
+            {
+                _propsDirty = true;
+                if (_propsStatusLabel is not null)
+                {
+                    _propsStatusLabel.Text = "Modifiche non salvate — premi 'Salva server.properties'.";
+                    _propsStatusLabel.ForeColor = Warning;
+                }
+            }
+        }
+
+        switch (def.Kind)
+        {
+            case ServerPropertyKind.Bool:
+            {
+                var chk = new CheckBox
+                {
+                    Text = string.Equals(currentVal, "true", StringComparison.OrdinalIgnoreCase) ? "true" : "false",
+                    Checked = string.Equals(currentVal, "true", StringComparison.OrdinalIgnoreCase),
+                    AutoSize = true,
+                    ForeColor = PrimaryText,
+                    BackColor = SurfaceRaised,
+                    Font = new Font("Segoe UI", 9f),
+                    Margin = new Padding(0, 5, 0, 0)
+                };
+                chk.CheckedChanged += (_, _) =>
+                {
+                    var v = chk.Checked ? "true" : "false";
+                    chk.Text = v;
+                    MarkDirty(v);
+                };
+                row.Controls.Add(chk, 1, 0);
+                break;
+            }
+            case ServerPropertyKind.Enum when def.EnumOptions is { Length: > 0 }:
+            {
+                var cmb = new ComboBox
+                {
+                    DropDownStyle = ComboBoxStyle.DropDownList,
+                    Width = 220,
+                    BackColor = Surface,
+                    ForeColor = PrimaryText,
+                    FlatStyle = FlatStyle.Flat,
+                    Font = new Font("Segoe UI", 9f),
+                    Margin = new Padding(0, 3, 0, 0)
+                };
+                foreach (var opt in def.EnumOptions) cmb.Items.Add(opt);
+                var matched = Array.FindIndex(def.EnumOptions, o => o.Equals(currentVal, StringComparison.OrdinalIgnoreCase));
+                if (matched >= 0) cmb.SelectedIndex = matched;
+                else if (!string.IsNullOrWhiteSpace(currentVal))
+                {
+                    cmb.Items.Add(currentVal);
+                    cmb.SelectedIndex = cmb.Items.Count - 1;
+                }
+                else cmb.SelectedIndex = 0;
+                cmb.SelectedIndexChanged += (_, _) =>
+                {
+                    if (cmb.SelectedItem is string s) MarkDirty(s);
+                };
+                row.Controls.Add(cmb, 1, 0);
+                break;
+            }
+            case ServerPropertyKind.Int:
+            {
+                var parsed = int.TryParse(currentVal, out var iv)
+                    ? iv
+                    : (int.TryParse(def.DefaultValue, out var dv) ? dv : 0);
+                var clamped = Math.Clamp(parsed, def.MinValue, def.MaxValue);
+                var num = new NumericUpDown
+                {
+                    Minimum = def.MinValue,
+                    Maximum = def.MaxValue,
+                    Value = clamped,
+                    Width = 160,
+                    BackColor = Surface,
+                    ForeColor = PrimaryText,
+                    BorderStyle = BorderStyle.FixedSingle,
+                    Font = new Font("Segoe UI", 9f),
+                    Margin = new Padding(0, 3, 0, 0)
+                };
+                num.ValueChanged += (_, _) => MarkDirty(((int)num.Value).ToString());
+                row.Controls.Add(num, 1, 0);
+                break;
+            }
+            case ServerPropertyKind.Secret:
+            {
+                var secretPanel = new TableLayoutPanel
+                {
+                    Dock = DockStyle.Fill,
+                    ColumnCount = 2,
+                    RowCount = 1,
+                    BackColor = SurfaceRaised,
+                    Margin = Padding.Empty,
+                    Padding = Padding.Empty
+                };
+                secretPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                secretPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 84));
+                var tb = MakeTextBox(currentVal);
+                tb.Dock = DockStyle.Fill;
+                tb.BackColor = Surface;
+                tb.UseSystemPasswordChar = true;
+                tb.Margin = new Padding(0, 2, 6, 2);
+                tb.TextChanged += (_, _) => MarkDirty(tb.Text);
+                var revealBtn = MakeButton("Mostra", Surface);
+                revealBtn.Dock = DockStyle.Fill;
+                revealBtn.Margin = new Padding(0, 1, 0, 1);
+                revealBtn.Click += (_, _) =>
+                {
+                    tb.UseSystemPasswordChar = !tb.UseSystemPasswordChar;
+                    revealBtn.Text = tb.UseSystemPasswordChar ? "Mostra" : "Nascondi";
+                };
+                secretPanel.Controls.Add(tb, 0, 0);
+                secretPanel.Controls.Add(revealBtn, 1, 0);
+                row.Controls.Add(secretPanel, 1, 0);
+                break;
+            }
+            default:
+            {
+                var tb = MakeTextBox(currentVal);
+                tb.Dock = DockStyle.Fill;
+                tb.BackColor = Surface;
+                tb.Margin = new Padding(0, 2, 0, 2);
+                tb.TextChanged += (_, _) => MarkDirty(tb.Text);
+                row.Controls.Add(tb, 1, 0);
+                break;
+            }
+        }
+
+        return row;
+    }
+
+    private void SaveServerPropertiesEditor()
+    {
+        try
+        {
+            var serverDir = GetCurrentServerDirectory();
+            ServerFilesService.UpdateProperties(serverDir, _propsDraft);
+            _propsDirty = false;
+            if (_propsStatusLabel is not null)
+            {
+                _propsStatusLabel.Text = $"Salvato ({_propsDraft.Count} proprietà) alle {DateTime.Now:HH:mm:ss}. Riavvia il server per applicare.";
+                _propsStatusLabel.ForeColor = Good;
+            }
+            AppendLog($"[server.properties] Salvate {_propsDraft.Count} proprietà in {Path.Combine(serverDir, "server.properties")}.");
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
+    }
+
+    private void SaveWorldSeed()
+    {
+        try
+        {
+            var serverDir = GetCurrentServerDirectory();
+            var seed = (_seedBox?.Text ?? "").Trim();
+            ServerFilesService.UpdateProperties(serverDir, new Dictionary<string, string> { ["level-seed"] = seed });
+            if (_seedStatusLabel is not null)
+            {
+                _seedStatusLabel.Text = string.IsNullOrEmpty(seed)
+                    ? "Seed salvato: casuale (vuoto). Si applica alla generazione di un nuovo mondo."
+                    : $"Seed salvato: {seed}. Si applica alla generazione di un nuovo mondo.";
+                _seedStatusLabel.ForeColor = Good;
+            }
+            AppendLog(string.IsNullOrEmpty(seed)
+                ? "[SEED] level-seed svuotato (casuale) in server.properties."
+                : $"[SEED] level-seed impostato a '{seed}' in server.properties.");
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
+    }
+
+    private void UpdateSidebarServerMetrics(bool busy, LiveServerMetrics liveMetrics, ServerResources server, WorldgenIntegrationStatus? integration)
+    {
+        if (_sidebarMetrics is null || _sidebarMetrics.IsDisposed) return;
+
+        if (!busy)
+        {
+            _sidebarMetrics.Text = "Server offline\nGiocatori: 0 / 20\nCPU — · RAM —";
+            _sidebarMetrics.ForeColor = MutedText;
+            if (_sidebarMetricsCard is not null) _sidebarMetricsCard.AccentBarColor = MutedText;
+            return;
+        }
+
+        string line1;
+        Color accent = Good;
+        if (liveMetrics.Tps is { } tps && liveMetrics.Mspt is { } mspt)
+        {
+            line1 = $"TPS {tps:F1} · {mspt:F1} ms";
+            accent = (tps >= 19.0 && mspt < 35.0) ? Good : (tps >= 15.0 && mspt < 50.0) ? Warning : Danger;
+        }
+        else if (integration?.ObservedTps is { } obsTps)
+        {
+            line1 = $"TPS {obsTps}";
+            accent = Good;
+        }
+        else
+        {
+            line1 = "Avvio server…";
+            accent = Warning;
+        }
+
+        var line2 = liveMetrics.Available && liveMetrics.MaxPlayers > 0
+            ? $"Giocatori: {liveMetrics.OnlinePlayers} / {liveMetrics.MaxPlayers}"
+            : "Giocatori: …";
+        var line3 = server.Available
+            ? $"CPU {server.CpuPercent:F0}% · RAM {server.MemoryGb:F1} GB"
+            : "CPU — · RAM —";
+
+        _sidebarMetrics.Text = $"{line1}\n{line2}\n{line3}";
+        _sidebarMetrics.ForeColor = PrimaryText;
+        if (_sidebarMetricsCard is not null) _sidebarMetricsCard.AccentBarColor = accent;
+    }
+
     private void SaveCurrentSettings()
     {
         if (_serverPathBox is not null) _settings.ServerDirectory = _serverPathBox.Text.Trim();
@@ -2090,6 +2679,11 @@ public sealed class MainForm : Form
             _settings.WatchdogScheduledRestartMinutes = (int)_wdRestartMinutesBox.Value;
             _watchdog.UpdateScheduledRestartMinutes(_settings.WatchdogScheduledRestartMinutes, _server.IsRunning);
         }
+        if (_wdMsg300Box is not null) _settings.WatchdogMsg300s = _wdMsg300Box.Text;
+        if (_wdMsg60Box is not null) _settings.WatchdogMsg60s = _wdMsg60Box.Text;
+        if (_wdMsg30Box is not null) _settings.WatchdogMsg30s = _wdMsg30Box.Text;
+        if (_wdMsg10Box is not null) _settings.WatchdogMsg10s = _wdMsg10Box.Text;
+        if (_wdMsg0Box is not null) _settings.WatchdogMsg0s = _wdMsg0Box.Text;
         if (_wdDrakeEnabledCheck is not null) _settings.WatchdogDrakeEnabled = _wdDrakeEnabledCheck.Checked;
         if (_wdDrakeWarningsCheck is not null) _settings.WatchdogDrakeRconWarnings = _wdDrakeWarningsCheck.Checked;
         if (_wdDrakeAutostartCheck is not null) _settings.WatchdogDrakeWindowsAutostart = _wdDrakeAutostartCheck.Checked;
@@ -2098,6 +2692,11 @@ public sealed class MainForm : Form
             _settings.WatchdogDrakeRestartMinutes = (int)_wdDrakeRestartMinutesBox.Value;
             _drakeWatchdog.UpdateSchedule(_settings.WatchdogDrakeEnabled, _settings.WatchdogDrakeRestartMinutes);
         }
+        if (_wdDrakeMsg300Box is not null) _settings.WatchdogDrakeMsg300s = _wdDrakeMsg300Box.Text;
+        if (_wdDrakeMsg60Box is not null) _settings.WatchdogDrakeMsg60s = _wdDrakeMsg60Box.Text;
+        if (_wdDrakeMsg30Box is not null) _settings.WatchdogDrakeMsg30s = _wdDrakeMsg30Box.Text;
+        if (_wdDrakeMsg10Box is not null) _settings.WatchdogDrakeMsg10s = _wdDrakeMsg10Box.Text;
+        if (_wdDrakeMsg0Box is not null) _settings.WatchdogDrakeMsg0s = _wdDrakeMsg0Box.Text;
         SettingsStore.Save(_settings);
     }
 

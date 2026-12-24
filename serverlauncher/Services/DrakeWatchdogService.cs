@@ -155,7 +155,9 @@ public sealed class DrakeWatchdogService
             _lastDetail = "Timer Watchdog Drake scaduto — salvataggio mondo, stop server e riavvio Windows…";
             if (settings.WatchdogDrakeRconWarnings)
             {
-                sendInGameSay("[Watchdog Drake] Riavvio programmato del sistema ora — salvataggio del mondo in corso...");
+                var nowMsg = settings.ResolveDrakeMessage(0);
+                if (nowMsg is not null)
+                    sendInGameSay(nowMsg);
             }
             _ = triggerGracefulStopAndReboot();
             return new DrakeWatchdogStatus(
@@ -177,10 +179,9 @@ public sealed class DrakeWatchdogService
                     intervalMin * 60 > warnSec &&
                     _sentWarnings.Add(warnSec))
                 {
-                    var text = warnSec >= 60
-                        ? $"[Watchdog Drake] Riavvio programmato del sistema tra {warnSec / 60} minuto/i!"
-                        : $"[Watchdog Drake] Riavvio programmato del sistema tra {warnSec} secondi!";
-                    sendInGameSay(text);
+                    var text = settings.ResolveDrakeMessage(warnSec);
+                    if (text is not null)
+                        sendInGameSay(text);
                 }
             }
         }

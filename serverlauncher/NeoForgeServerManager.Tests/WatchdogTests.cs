@@ -218,4 +218,137 @@ public sealed class WatchdogTests
         Assert.True(wd.ShouldAutoRestartAfterUnexpectedExit(settings));
         Assert.False(wd.ShouldAutoRestartAfterUnexpectedExit(settings)); // 3rd crash trips breaker
     }
+
+    [Fact]
+    public void AppSettings_Custom5TimerMessages_RoundTripAndNullFallbackAndEmptySkip()
+    {
+        var settings = new AppSettings
+        {
+            WatchdogMsg300s = "Custom 5m",
+            WatchdogMsg60s = "   ", // explicitly cleared -> skip
+            WatchdogMsg30s = null, // missing in old settings.json -> default
+            WatchdogMsg10s = "Custom 10s",
+            WatchdogMsg0s = "Custom 0s",
+            WatchdogDrakeMsg300s = "Drake 5m",
+            WatchdogDrakeMsg60s = "",
+            WatchdogDrakeMsg30s = null,
+            WatchdogDrakeMsg10s = "Drake 10s",
+            WatchdogDrakeMsg0s = "Drake 0s"
+        };
+
+        var json = JsonSerializer.Serialize(settings);
+        var restored = JsonSerializer.Deserialize<AppSettings>(json)!;
+
+        Assert.False(restored.WatchdogDrakeEnabled);
+        Assert.Equal("Custom 5m", restored.ResolveOalgoMessage(300));
+        Assert.Null(restored.ResolveOalgoMessage(60));
+        Assert.Equal(AppSettings.DefaultOalgoMsg30s, restored.ResolveOalgoMessage(30));
+        Assert.Equal("Custom 10s", restored.ResolveOalgoMessage(10));
+        Assert.Equal("Custom 0s", restored.ResolveOalgoMessage(0));
+
+        Assert.Equal("Drake 5m", restored.ResolveDrakeMessage(300));
+        Assert.Null(restored.ResolveDrakeMessage(60));
+        Assert.Equal(AppSettings.DefaultDrakeMsg30s, restored.ResolveDrakeMessage(30));
+        Assert.Equal("Drake 10s", restored.ResolveDrakeMessage(10));
+        Assert.Equal("Drake 0s", restored.ResolveDrakeMessage(0));
+    }
+
+    [Fact]
+    public void DrakeWatchdog_UsesCustom5TimerMessages_AndSkipsClearedTimers()
+    {
+        var power = new FakePowerController();
+        var now = new DateTimeOffset(2026, 12, 24, 20, 0, 0, TimeSpan.Zero);
+        var drake = new DrakeWatchdogService(power, () => now);
+        var settings = new AppSettings
+        {
+            WatchdogDrakeEnabled = true,
+            WatchdogDrakeRestartMinutes = 10,
+            WatchdogDrakeRconWarnings = true,
+            WatchdogDrakeMsg300s = "CUSTOM_DRAKE_5M",
+            WatchdogDrakeMsg60s = "", // skip
+            WatchdogDrakeMsg30s = "CUSTOM_DRAKE_30S",
+            WatchdogDrakeMsg10s = "CUSTOM_DRAKE_10S",
+            WatchdogDrakeMsg0s = "CUSTOM_DRAKE_NOW"
+        };
+
+        var sent = new List<string>();
+        drake.Evaluate(settings, sent.Add, () => Task.CompletedTask);
+        now = now.AddMinutes(9).AddSeconds(50); // triggers 300s, skips 60s, triggers 30s & 10s
+        drake.Evaluate(settings, sent.Add, () => Task.CompletedTask);
+        now = now.AddSeconds(11); // triggers 0s
+        drake.Evaluate(settings, sent.Add, () => Task.CompletedTask);
+
+        Assert.Equal(new[] { "CUSTOM_DRAKE_5M", "CUSTOM_DRAKE_30S", "CUSTOM_DRAKE_10S", "CUSTOM_DRAKE_NOW" }, sent);
+    }
+
+    [Fact]
+    public void ServerPropertiesSchema_CoversAllMc264KeysAndDynamicExtras()
+    {
+        Assert.True(ServerPropertiesSchema.KnownProperties.Count >= 68);
+        var required = new[]
+        {
+            "motd", "server-port", "max-players", "online-mode", "white-list", "status-heartbeat-interval",
+            "level-name", "level-seed", "level-type", "difficulty", "gamemode", "pause-when-empty-seconds",
+            "view-distance", "simulation-distance", "region-file-compression", "sync-chunk-writes",
+            "op-permission-level", "function-permission-level", "enforce-secure-profile", "bug-report-link",
+            "enable-rcon", "rcon.port", "rcon.password", "management-server-enabled", "management-server-secret",
+            "require-resource-pack", "resource-pack", "resource-pack-sha1"
+        };
+        foreach (var k in required)
+            Assert.True(ServerPropertiesSchema.IsKnownKey(k), $"Missing key in schema: {k}");
+
+        var live = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["server-port"] = "25565",
+            ["custom-mod-flag"] = "hello"
+        };
+        var groups = ServerPropertiesSchema.BuildGroups(live);
+        var extraGroup = groups.Single(g => g.Category == ServerPropertiesSchema.CatExtra);
+        Assert.Single(extraGroup.Properties);
+        Assert.Equal("custom-mod-flag", extraGroup.Properties[0].Key);
+    }
+
+    [Fact]
+    public void ServerFilesService_ReadAndUpdateProperties_AtomicPreservesEscapingAndSeed()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "oalgo_props_test_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "server.properties");
+            File.WriteAllText(path,
+                "#Minecraft server properties\r\n" +
+                "level-name=world\r\n" +
+                "level-seed=\r\n" +
+                "level-type=minecraft\\:normal\r\n" +
+                "server-port=25565\r\n");
+
+            var props = ServerFilesService.ReadProperties(dir);
+            Assert.Equal(@"minecraft\:normal", props["level-type"]);
+            Assert.Equal("", props["level-seed"]);
+
+            ServerFilesService.UpdateProperties(dir, new Dictionary<string, string>
+            {
+                ["level-seed"] = "-884682964410704425",
+                ["motd"] = "OalgoCraft Live",
+                ["view-distance"] = "12"
+            });
+
+            var raw = File.ReadAllText(path);
+            Assert.Contains("#Minecraft server properties", raw);
+            Assert.Contains(@"level-type=minecraft\:normal", raw);
+            Assert.Contains("server-port=25565", raw);
+            Assert.False(File.Exists(path + ".tmp"));
+
+            var reread = ServerFilesService.ReadProperties(dir);
+            Assert.Equal("-884682964410704425", reread["level-seed"]);
+            Assert.Equal(@"minecraft\:normal", reread["level-type"]);
+            Assert.Equal("OalgoCraft Live", reread["motd"]);
+            Assert.Equal("12", reread["view-distance"]);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
 }

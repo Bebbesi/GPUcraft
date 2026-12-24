@@ -187,13 +187,17 @@ public static class ServerFilesService
         var path = Path.Combine(directory, "server.properties");
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (!File.Exists(path)) return values;
-        foreach (var line in File.ReadLines(path))
+        foreach (var rawLine in File.ReadLines(path))
         {
-            var trimmed = line.Trim();
-            if (trimmed.Length == 0 || trimmed.StartsWith('#')) continue;
-            var separator = trimmed.IndexOf('=');
+            var trimmedStart = rawLine.TrimStart();
+            if (trimmedStart.Length == 0 || trimmedStart.StartsWith('#') || trimmedStart.StartsWith('!')) continue;
+            var separator = trimmedStart.IndexOf('=');
             if (separator <= 0) continue;
-            values[trimmed[..separator].Trim()] = trimmed[(separator + 1)..].Trim();
+            var key = trimmedStart[..separator].Trim();
+            if (key.Length == 0) continue;
+            // Preserve Java .properties escaping verbatim (e.g. level-type=minecraft\:normal).
+            var value = trimmedStart[(separator + 1)..].TrimEnd('\r', '\n');
+            values[key] = value;
         }
         return values;
     }
@@ -201,16 +205,29 @@ public static class ServerFilesService
     public static void UpdateProperties(string directory, IReadOnlyDictionary<string, string> updates)
     {
         var path = Path.Combine(directory, "server.properties");
-        if (!File.Exists(path)) throw new FileNotFoundException("server.properties has not been generated. Start the server once, then edit settings.", path);
+        if (!File.Exists(path))
+            throw new FileNotFoundException("server.properties non è ancora stato generato. Avvia il server una volta, poi modifica le impostazioni.", path);
+
         var lines = File.ReadAllLines(path).ToList();
         foreach (var (key, value) in updates)
         {
-            var index = lines.FindIndex(line => line.TrimStart().StartsWith(key + "=", StringComparison.OrdinalIgnoreCase));
-            var safeValue = value.Replace("\r", " ").Replace("\n", " ");
+            if (string.IsNullOrWhiteSpace(key)) continue;
+            var safeValue = (value ?? "").Replace("\r", " ").Replace("\n", " ");
+            var index = lines.FindIndex(line =>
+            {
+                var t = line.TrimStart();
+                if (t.Length == 0 || t.StartsWith('#') || t.StartsWith('!')) return false;
+                var sep = t.IndexOf('=');
+                return sep > 0 && t[..sep].Trim().Equals(key, StringComparison.OrdinalIgnoreCase);
+            });
             if (index >= 0) lines[index] = key + "=" + safeValue;
             else lines.Add(key + "=" + safeValue);
         }
-        File.WriteAllLines(path, lines, new UTF8Encoding(false));
+
+        // Atomic write so a crash/power loss never leaves a truncated server.properties.
+        var tempPath = path + ".tmp";
+        File.WriteAllLines(tempPath, lines, new UTF8Encoding(false));
+        File.Move(tempPath, path, overwrite: true);
     }
 
     public static IReadOnlyList<string> ListMods(string directory)
