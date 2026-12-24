@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Drawing.Drawing2D;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
 using NeoForgeServerManager.Services;
 
 namespace NeoForgeServerManager;
@@ -28,6 +30,7 @@ public sealed class MainForm : Form
     private readonly ServerResourceSampler _serverSampler = new();
     private readonly ServerWatchdogService _watchdog = new();
     private readonly DrakeWatchdogService _drakeWatchdog = new();
+    private readonly SparkReportHistory _sparkHistory = new();
     private readonly bool _autostartServer;
     private readonly ToolTip _toolTip = new() { AutoPopDelay = 10000, InitialDelay = 250, ReshowDelay = 100, ShowAlways = true };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1800 };
@@ -38,7 +41,7 @@ public sealed class MainForm : Form
     private readonly ConcurrentQueue<string> _pendingLog = new();
     private readonly System.Windows.Forms.Timer _logTimer = new() { Interval = 250 };
     private const int ConsoleLines = 700;
-    private readonly NavButton[] _navigationButtons = new NavButton[5];
+    private readonly NavButton[] _navigationButtons = new NavButton[6];
     private Panel _pageHost = null!;
     private StatusPill _headerState = null!;
     private OalgoCard? _sidebarMetricsCard;
@@ -136,6 +139,27 @@ public sealed class MainForm : Form
     // Giocatori (Players) tab fields
     private ListBox? _playersList;
     private Label? _playersSummaryLabel;
+    // Spark tab & persistent WebView2 fields
+    private WebView2? _sparkWebView;
+    private bool _sparkWebViewInitialized;
+    private bool _sparkWebViewInitializing;
+    private string? _sparkWebViewError;
+    private string? _sparkCurrentUrl;
+    private string _sparkLastOutput = "";
+    private bool _sparkTickMonitorActive;
+    private bool _suppressSparkHistoryNav;
+    private ComboBox? _sparkPresetBox;
+    private Label? _sparkStatusLabel;
+    private Label? _sparkTpsVal;
+    private Label? _sparkMsptVal;
+    private Label? _sparkHeapVal;
+    private Label? _sparkCpuVal;
+    private TextBox? _sparkOutputBox;
+    private ComboBox? _sparkHistoryBox;
+    private TextBox? _sparkUrlBox;
+    private Panel? _sparkViewerHost;
+    private Label? _sparkFallbackBanner;
+    private Button? _sparkTickMonitorBtn;
     private LiveServerMetrics _latestMetrics = new(false, "none", DateTimeOffset.MinValue, 0, null, null, 0, 0, 0, 80, 0, Array.Empty<PlayerTelemetry>());
     private string _lastCpuTempTooltip = "";
     private bool _pollInProgress;
@@ -227,15 +251,17 @@ public sealed class MainForm : Form
             ("Overview", "◉"),
             ("Server", "▶"),
             ("Giocatori", "♟"),
+            ("Spark", "⚡"),
             ("Mods & Worlds", "◈"),
             ("Settings", "⚙")
         };
-        var navY = 98;
+        var navY = 90;
         for (var i = 0; i < navItems.Length; i++)
         {
             var index = i;
             var button = MakeNavButton(navItems[i].Label, navItems[i].Glyph);
-            button.Location = new Point(10, navY + i * 48);
+            button.Height = 40;
+            button.Location = new Point(10, navY + i * 44);
             button.Click += (_, _) => SelectPage(index);
             _navigationButtons[i] = button;
             side.Controls.Add(button);
@@ -273,9 +299,9 @@ public sealed class MainForm : Form
         };
         void PositionSidebarCards()
         {
-            var infoTop = Math.Max(476, side.ClientSize.Height - infoDrakeCard.Height - 12);
+            var infoTop = Math.Max(492, side.ClientSize.Height - infoDrakeCard.Height - 12);
             infoDrakeCard.Location = new Point(14, infoTop);
-            metricsCard.Location = new Point(14, Math.Max(346, infoTop - metricsCard.Height - 8));
+            metricsCard.Location = new Point(14, Math.Max(362, infoTop - metricsCard.Height - 8));
         }
         PositionSidebarCards();
         side.Controls.Add(infoDrakeCard);
@@ -347,13 +373,18 @@ public sealed class MainForm : Form
             case 0: BuildDashboardPage(); break;
             case 1: BuildServerPage(); break;
             case 2: BuildPlayersPage(); break;
-            case 3: BuildModsPage(); break;
-            case 4: BuildSettingsPage(); break;
+            case 3: BuildSparkPage(); break;
+            case 4: BuildModsPage(); break;
+            case 5: BuildSettingsPage(); break;
         }
     }
 
     private FlowLayoutPanel BeginPage(string title, string subtitle)
     {
+        // Detach persistent Spark WebView2 BEFORE clearing page controls so switching tabs never disposes it!
+        if (_sparkWebView is not null && !_sparkWebView.IsDisposed)
+            _sparkWebView.Parent?.Controls.Remove(_sparkWebView);
+
         _pageHost.Controls.Clear();
         _serverPathBox = null!; _versionBox = null!; _installButton = null!; _installStatus = null!; _gitPullCheck = null;
         _eulaStatus = null!; _eulaCheck = null!; _acceptEulaButton = null!; _prepareEulaButton = null!;
@@ -378,6 +409,10 @@ public sealed class MainForm : Form
         _seedBox = null; _seedStatusLabel = null;
         _propsCategoryBox = null; _propsListPanel = null; _propsStatusLabel = null;
         _playersList = null; _playersSummaryLabel = null;
+        _sparkPresetBox = null; _sparkStatusLabel = null;
+        _sparkTpsVal = null; _sparkMsptVal = null; _sparkHeapVal = null; _sparkCpuVal = null;
+        _sparkOutputBox = null; _sparkHistoryBox = null; _sparkUrlBox = null;
+        _sparkViewerHost = null; _sparkFallbackBanner = null; _sparkTickMonitorBtn = null;
         _consoleBox = null;
         _commandBox = null;
         var page = new TableLayoutPanel
@@ -1215,6 +1250,595 @@ public sealed class MainForm : Form
         var pingRect = new Rectangle(pingIconX + 32, e.Bounds.Y, 80, e.Bounds.Height);
         TextRenderer.DrawText(e.Graphics, pingText, pingFont, pingRect, pingColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
     }
+
+    private static Button MakeCompactFlatButton(string text, int width, Color backColor)
+    {
+        var btn = new Button
+        {
+            Text = text,
+            Size = new Size(width, 26),
+            FlatStyle = FlatStyle.Flat,
+            Padding = Padding.Empty,
+            TextAlign = ContentAlignment.MiddleCenter,
+            BackColor = backColor,
+            ForeColor = PrimaryText,
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            Cursor = Cursors.Hand,
+            UseVisualStyleBackColor = false,
+            Margin = new Padding(0, 3, 6, 0)
+        };
+        btn.FlatAppearance.BorderColor = OalgoTheme.EdgeSubtle;
+        btn.FlatAppearance.BorderSize = 1;
+        return btn;
+    }
+
+    private void BuildSparkPage()
+    {
+        var stack = BeginPage("Spark", "Profiler CPU/Tick, diagnostica live e viewer integrato spark.lucko.me direttamente in questa finestra.");
+
+        // Card 1: SPARK PROFILER & DIAGNOSTICA
+        var (profCard, profBody) = AddCard(
+            stack,
+            "SPARK PROFILER & DIAGNOSTICA",
+            "Avvia/ferma il profiler Spark, ispeziona TPS/MSPT/Heap/GC e cattura automaticamente i link https://spark.lucko.me/...",
+            378);
+        profCard.AccentBarColor = Accent;
+
+        var profilerRow = new BufferedFlowLayoutPanel
+        {
+            Width = 930,
+            Height = 44,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Surface,
+            Margin = new Padding(0, 0, 0, 6)
+        };
+        _sparkPresetBox = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = 156,
+            BackColor = SurfaceRaised,
+            ForeColor = PrimaryText,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 9f),
+            Margin = new Padding(0, 6, 8, 0)
+        };
+        _sparkPresetBox.Items.AddRange(new object[]
+        {
+            "Manuale",
+            "30s",
+            "1 min",
+            "5 min",
+            "Tick > 50 ms",
+            "Tick > 100 ms"
+        });
+        _sparkPresetBox.SelectedIndex = 1; // 30s default
+
+        var startProfBtn = MakeButton("Avvia Profiler", Good);
+        startProfBtn.Margin = new Padding(0, 2, 8, 0);
+        startProfBtn.Click += async (_, _) =>
+        {
+            var preset = _sparkPresetBox?.SelectedIndex switch
+            {
+                0 => SparkProfilerPreset.Manual,
+                1 => SparkProfilerPreset.Seconds30,
+                2 => SparkProfilerPreset.Minutes1,
+                3 => SparkProfilerPreset.Minutes5,
+                4 => SparkProfilerPreset.TicksOver50Ms,
+                5 => SparkProfilerPreset.TicksOver100Ms,
+                _ => SparkProfilerPreset.Manual
+            };
+            var cmd = SparkService.BuildProfilerStartCommand(preset);
+            await RunSparkCommandAsync(cmd, "Profiler", pollLogForUrl: false);
+        };
+
+        var stopProfBtn = MakeButton("Ferma & Apri Report", Accent);
+        stopProfBtn.Margin = new Padding(0, 2, 8, 0);
+        stopProfBtn.Click += async (_, _) => await RunSparkCommandAsync("spark profiler stop", "Profiler", pollLogForUrl: true);
+
+        var cancelProfBtn = MakeButton("Annulla", SurfaceRaised);
+        cancelProfBtn.Margin = new Padding(0, 2, 8, 0);
+        cancelProfBtn.Click += async (_, _) => await RunSparkCommandAsync("spark profiler cancel", "Profiler", pollLogForUrl: false);
+
+        var infoProfBtn = MakeButton("Stato", SurfaceRaised);
+        infoProfBtn.Margin = new Padding(0, 2, 10, 0);
+        infoProfBtn.Click += async (_, _) => await RunSparkCommandAsync("spark profiler info", "Profiler", pollLogForUrl: false);
+
+        _sparkStatusLabel = MakeLabel("Pronto.", 8.75f, FontStyle.Regular, MutedText);
+        _sparkStatusLabel.AutoSize = true;
+        _sparkStatusLabel.Margin = new Padding(0, 10, 0, 0);
+
+        profilerRow.Controls.Add(_sparkPresetBox);
+        profilerRow.Controls.Add(startProfBtn);
+        profilerRow.Controls.Add(stopProfBtn);
+        profilerRow.Controls.Add(cancelProfBtn);
+        profilerRow.Controls.Add(infoProfBtn);
+        profilerRow.Controls.Add(_sparkStatusLabel);
+        profBody.Controls.Add(profilerRow);
+
+        var diagRow = new BufferedFlowLayoutPanel
+        {
+            Width = 930,
+            Height = 42,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Surface,
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        var tpsBtn = MakeButton("TPS", SurfaceRaised);
+        tpsBtn.Margin = new Padding(0, 1, 8, 0);
+        tpsBtn.Click += async (_, _) => await RunSparkCommandAsync("spark tps", "TPS", pollLogForUrl: false);
+
+        var healthBtn = MakeButton("Health", SurfaceRaised);
+        healthBtn.Margin = new Padding(0, 1, 8, 0);
+        healthBtn.Click += async (_, _) => await RunSparkCommandAsync("spark health --memory --network", "Health", pollLogForUrl: false);
+
+        var gcBtn = MakeButton("GC", SurfaceRaised);
+        gcBtn.Margin = new Padding(0, 1, 8, 0);
+        gcBtn.Click += async (_, _) => await RunSparkCommandAsync("spark gc", "GC", pollLogForUrl: false);
+
+        var heapBtn = MakeButton("Heap Summary", SurfaceRaised);
+        heapBtn.Margin = new Padding(0, 1, 8, 0);
+        heapBtn.Click += async (_, _) => await RunSparkCommandAsync("spark heapsummary", "Heap", pollLogForUrl: true);
+
+        _sparkTickMonitorBtn = MakeButton(_sparkTickMonitorActive ? "Tick Monitor: ON" : "Tick Monitor >50ms", _sparkTickMonitorActive ? Warning : SurfaceRaised);
+        _sparkTickMonitorBtn.Margin = new Padding(0, 1, 0, 0);
+        _sparkTickMonitorBtn.Click += async (_, _) =>
+        {
+            _sparkTickMonitorActive = !_sparkTickMonitorActive;
+            if (_sparkTickMonitorBtn is not null)
+            {
+                _sparkTickMonitorBtn.Text = _sparkTickMonitorActive ? "Tick Monitor: ON" : "Tick Monitor >50ms";
+                _sparkTickMonitorBtn.BackColor = _sparkTickMonitorActive ? Warning : SurfaceRaised;
+            }
+            await RunSparkCommandAsync("spark tickmonitor --threshold-tick 50", "TickMonitor", pollLogForUrl: false);
+        };
+
+        diagRow.Controls.Add(tpsBtn);
+        diagRow.Controls.Add(healthBtn);
+        diagRow.Controls.Add(gcBtn);
+        diagRow.Controls.Add(heapBtn);
+        diagRow.Controls.Add(_sparkTickMonitorBtn);
+        profBody.Controls.Add(diagRow);
+
+        var summaryRow = new TableLayoutPanel
+        {
+            Width = 930,
+            Height = 72,
+            ColumnCount = 4,
+            RowCount = 1,
+            BackColor = Surface,
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        for (var i = 0; i < 4; i++) summaryRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+        summaryRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _sparkTpsVal = AddMetricTile(summaryRow, 0, 0, "TPS", "—").ValueLabel;
+        _sparkMsptVal = AddMetricTile(summaryRow, 1, 0, "TICK MSPT", "—").ValueLabel;
+        _sparkHeapVal = AddMetricTile(summaryRow, 2, 0, "HEAP / RAM", "—").ValueLabel;
+        _sparkCpuVal = AddMetricTile(summaryRow, 3, 0, "CPU PROC / SYS", "—").ValueLabel;
+        profBody.Controls.Add(summaryRow);
+
+        _sparkOutputBox = new TextBox
+        {
+            Width = 930,
+            Height = 114,
+            Multiline = true,
+            ReadOnly = true,
+            ScrollBars = ScrollBars.Vertical,
+            WordWrap = true,
+            BackColor = SurfaceRaised,
+            ForeColor = PrimaryText,
+            BorderStyle = BorderStyle.FixedSingle,
+            Font = new Font("Cascadia Mono", 8.5f),
+            Text = string.IsNullOrEmpty(_sparkLastOutput)
+                ? "Output Spark: premi TPS, Health o Avvia Profiler per interrogare il server."
+                : _sparkLastOutput,
+            Margin = Padding.Empty
+        };
+        profBody.Controls.Add(_sparkOutputBox);
+
+        // Card 2: VIEWER SPARK INTEGRATO (spark.lucko.me)
+        var (viewerCard, viewerBody) = AddCard(
+            stack,
+            "VIEWER SPARK INTEGRATO (spark.lucko.me)",
+            "Visualizzatore WebView2 persistente: cambiare scheda NON chiude né resetta il flamegraph aperto.",
+            584);
+        viewerCard.AccentBarColor = Good;
+
+        var viewerToolbar = new BufferedFlowLayoutPanel
+        {
+            Width = 930,
+            Height = 36,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Surface,
+            Margin = new Padding(0, 0, 0, 6)
+        };
+        _sparkHistoryBox = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = 210,
+            BackColor = SurfaceRaised,
+            ForeColor = PrimaryText,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 8.5f),
+            Margin = new Padding(0, 4, 6, 0)
+        };
+        _sparkHistoryBox.SelectedIndexChanged += (_, _) =>
+        {
+            if (_suppressSparkHistoryNav) return;
+            var entries = _sparkHistory.Entries;
+            var idx = _sparkHistoryBox.SelectedIndex;
+            if (idx >= 0 && idx < entries.Count)
+                _ = NavigateSparkViewerAsync(entries[idx].Url);
+        };
+
+        _sparkUrlBox = MakeTextBox(_sparkCurrentUrl ?? "");
+        _sparkUrlBox.Size = new Size(340, 26);
+        _sparkUrlBox.BackColor = SurfaceRaised;
+        _sparkUrlBox.Margin = new Padding(0, 3, 6, 0);
+        _sparkUrlBox.PlaceholderText = "https://spark.lucko.me/...";
+        _sparkUrlBox.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                _ = NavigateSparkViewerAsync(_sparkUrlBox.Text);
+            }
+        };
+
+        var goBtn = MakeCompactFlatButton("Vai", 48, Accent);
+        goBtn.Click += (_, _) => _ = NavigateSparkViewerAsync(_sparkUrlBox?.Text ?? "");
+
+        var backBtn = MakeCompactFlatButton("◀", 34, SurfaceRaised);
+        backBtn.Click += (_, _) => { if (_sparkWebView?.CoreWebView2?.CanGoBack == true) _sparkWebView.CoreWebView2.GoBack(); };
+
+        var fwdBtn = MakeCompactFlatButton("▶", 34, SurfaceRaised);
+        fwdBtn.Click += (_, _) => { if (_sparkWebView?.CoreWebView2?.CanGoForward == true) _sparkWebView.CoreWebView2.GoForward(); };
+
+        var reloadBtn = MakeCompactFlatButton("↻", 34, SurfaceRaised);
+        reloadBtn.Click += (_, _) => { _sparkWebView?.CoreWebView2?.Reload(); };
+
+        var copyBtn = MakeCompactFlatButton("Copia", 60, SurfaceRaised);
+        copyBtn.Click += (_, _) =>
+        {
+            var u = (_sparkUrlBox?.Text ?? _sparkCurrentUrl ?? "").Trim();
+            if (!string.IsNullOrEmpty(u))
+            {
+                try { Clipboard.SetText(u); SetSparkStatus("URL copiato negli appunti.", Good); }
+                catch { }
+            }
+        };
+
+        var browserBtn = MakeCompactFlatButton("Browser", 72, SurfaceRaised);
+        browserBtn.Margin = new Padding(0, 3, 0, 0);
+        browserBtn.Click += (_, _) =>
+        {
+            var u = (_sparkUrlBox?.Text ?? _sparkCurrentUrl ?? "").Trim();
+            if (Uri.TryCreate(u, UriKind.Absolute, out _)) OpenUrl(u);
+        };
+
+        viewerToolbar.Controls.Add(_sparkHistoryBox);
+        viewerToolbar.Controls.Add(_sparkUrlBox);
+        viewerToolbar.Controls.Add(goBtn);
+        viewerToolbar.Controls.Add(backBtn);
+        viewerToolbar.Controls.Add(fwdBtn);
+        viewerToolbar.Controls.Add(reloadBtn);
+        viewerToolbar.Controls.Add(copyBtn);
+        viewerToolbar.Controls.Add(browserBtn);
+        viewerBody.Controls.Add(viewerToolbar);
+
+        _sparkViewerHost = new Panel
+        {
+            Width = 930,
+            Height = 460,
+            BackColor = Canvas,
+            BorderStyle = BorderStyle.FixedSingle,
+            Margin = Padding.Empty
+        };
+        viewerBody.Controls.Add(_sparkViewerHost);
+
+        RefreshSparkHistoryCombo();
+        AttachOrInitializeSparkWebView();
+    }
+
+    private void SetSparkStatus(string text, Color color)
+    {
+        if (_sparkStatusLabel is null || _sparkStatusLabel.IsDisposed) return;
+        _sparkStatusLabel.Text = text;
+        _sparkStatusLabel.ForeColor = color;
+    }
+
+    private void RefreshSparkHistoryCombo()
+    {
+        if (_sparkHistoryBox is null || _sparkHistoryBox.IsDisposed) return;
+        _suppressSparkHistoryNav = true;
+        _sparkHistoryBox.BeginUpdate();
+        try
+        {
+            _sparkHistoryBox.Items.Clear();
+            var entries = _sparkHistory.Entries;
+            if (entries.Count == 0)
+            {
+                _sparkHistoryBox.Items.Add("Nessun report recente");
+                _sparkHistoryBox.SelectedIndex = 0;
+            }
+            else
+            {
+                var selected = 0;
+                for (var i = 0; i < entries.Count; i++)
+                {
+                    var e = entries[i];
+                    var slug = e.Url.Contains('/') ? e.Url[(e.Url.LastIndexOf('/') + 1)..] : e.Url;
+                    _sparkHistoryBox.Items.Add($"{e.CreatedAt.ToLocalTime():HH:mm} · {e.Kind} · {slug}");
+                    if (!string.IsNullOrEmpty(_sparkCurrentUrl) && e.Url.Equals(_sparkCurrentUrl, StringComparison.OrdinalIgnoreCase))
+                        selected = i;
+                }
+                _sparkHistoryBox.SelectedIndex = selected;
+            }
+        }
+        finally
+        {
+            _sparkHistoryBox.EndUpdate();
+            _suppressSparkHistoryNav = false;
+        }
+    }
+
+    private void AttachOrInitializeSparkWebView()
+    {
+        if (_sparkViewerHost is null || _sparkViewerHost.IsDisposed) return;
+
+        if (_sparkWebViewError is not null)
+        {
+            ShowSparkFallbackBanner(_sparkWebViewError);
+            return;
+        }
+
+        if (_sparkWebView is null || _sparkWebView.IsDisposed)
+        {
+            _sparkWebView = new WebView2
+            {
+                Dock = DockStyle.Fill,
+                DefaultBackgroundColor = Canvas
+            };
+        }
+
+        _sparkViewerHost.Controls.Clear();
+        _sparkViewerHost.Controls.Add(_sparkWebView);
+
+        if (!_sparkWebViewInitialized && !_sparkWebViewInitializing)
+        {
+            _ = EnsureSparkWebViewInitializedAsync();
+        }
+    }
+
+    private async Task EnsureSparkWebViewInitializedAsync()
+    {
+        if (_sparkWebView is null || _sparkWebView.IsDisposed || _sparkWebViewInitialized || _sparkWebViewInitializing)
+            return;
+        _sparkWebViewInitializing = true;
+        try
+        {
+            var userDataDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "OalgoCraftServer",
+                "WebView2");
+            Directory.CreateDirectory(userDataDir);
+            var env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
+            if (_sparkWebView.IsDisposed) return;
+            await _sparkWebView.EnsureCoreWebView2Async(env);
+            if (_sparkWebView.IsDisposed || _sparkWebView.CoreWebView2 is null) return;
+
+            _sparkWebView.CoreWebView2.SourceChanged += (_, _) =>
+            {
+                var src = _sparkWebView.CoreWebView2?.Source;
+                if (!string.IsNullOrWhiteSpace(src) && src.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                {
+                    _sparkCurrentUrl = src;
+                    if (_sparkUrlBox is not null && !_sparkUrlBox.IsDisposed && !_sparkUrlBox.Focused)
+                        _sparkUrlBox.Text = src;
+                }
+            };
+            _sparkWebViewInitialized = true;
+
+            if (!string.IsNullOrWhiteSpace(_sparkCurrentUrl))
+                _sparkWebView.CoreWebView2.Navigate(_sparkCurrentUrl);
+            else
+                _sparkWebView.CoreWebView2.NavigateToString(BuildSparkSplashHtml());
+        }
+        catch (Exception ex)
+        {
+            _sparkWebViewError = $"WebView2 non disponibile ({ex.Message}). Usa i pulsanti Copia / Browser per aprire i report spark.lucko.me.";
+            ShowSparkFallbackBanner(_sparkWebViewError);
+        }
+        finally
+        {
+            _sparkWebViewInitializing = false;
+        }
+    }
+
+    private void ShowSparkFallbackBanner(string message)
+    {
+        if (_sparkViewerHost is null || _sparkViewerHost.IsDisposed) return;
+        _sparkViewerHost.Controls.Clear();
+        _sparkFallbackBanner = new Label
+        {
+            Text = message,
+            Dock = DockStyle.Fill,
+            BackColor = SurfaceRaised,
+            ForeColor = Warning,
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Padding = new Padding(24)
+        };
+        _sparkViewerHost.Controls.Add(_sparkFallbackBanner);
+    }
+
+    private async Task NavigateSparkViewerAsync(string rawUrl)
+    {
+        var url = (rawUrl ?? "").Trim();
+        if (string.IsNullOrEmpty(url)) return;
+        if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+            !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            url = "https://" + url;
+        }
+        if (!Uri.TryCreate(url, UriKind.Absolute, out _))
+        {
+            SetSparkStatus("URL non valido.", Warning);
+            return;
+        }
+
+        _sparkCurrentUrl = url;
+        if (_sparkUrlBox is not null && !_sparkUrlBox.IsDisposed) _sparkUrlBox.Text = url;
+
+        if (_sparkWebViewError is not null)
+        {
+            SetSparkStatus("WebView2 non disponibile: usa Browser o Copia.", Warning);
+            return;
+        }
+        if (_sparkWebView is not null && !_sparkWebView.IsDisposed)
+        {
+            if (!_sparkWebViewInitialized) await EnsureSparkWebViewInitializedAsync();
+            if (_sparkWebViewInitialized && _sparkWebView.CoreWebView2 is not null)
+            {
+                _sparkWebView.CoreWebView2.Navigate(url);
+                SetSparkStatus($"Aperto {url}", Good);
+            }
+        }
+    }
+
+    private void OnSparkUrlCaptured(string url, string kind)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        var alreadySame = string.Equals(_sparkCurrentUrl, url, StringComparison.OrdinalIgnoreCase);
+        _sparkHistory.AddOrPromote(kind, url);
+        _sparkCurrentUrl = url;
+        RefreshSparkHistoryCombo();
+        if (_sparkUrlBox is not null && !_sparkUrlBox.IsDisposed) _sparkUrlBox.Text = url;
+        if (!alreadySame && _sparkWebViewInitialized && _sparkWebView is not null && !_sparkWebView.IsDisposed && _sparkWebView.CoreWebView2 is not null)
+        {
+            _sparkWebView.CoreWebView2.Navigate(url);
+        }
+        SetSparkStatus($"Report catturato: {url}", Good);
+    }
+
+    private async Task RunSparkCommandAsync(string command, string kind, bool pollLogForUrl)
+    {
+        var serverDir = GetCurrentServerDirectory();
+        var prevLogUrl = pollLogForUrl ? SparkService.TryFindLatestSparkUrlInLog(serverDir) : null;
+        SetSparkStatus($"Invio /{command}…", Warning);
+        try
+        {
+            string? reply = null;
+            var rconCfg = RconClient.ReadConfig(serverDir);
+            if (rconCfg.Enabled)
+            {
+                try { reply = await RconClient.ExecuteAsync(serverDir, command); }
+                catch { reply = null; }
+            }
+
+            if (reply is null)
+            {
+                if (_server.IsRunning)
+                {
+                    _server.SendCommand(command);
+                    reply = $"Comando inviato su console gestita: /{command} (attendi output nella console / log).";
+                }
+                else
+                {
+                    throw new InvalidOperationException("Server non attivo o RCON non raggiungibile. Avvia il server o abilita RCON in IMPOSTAZIONI AVANZATE.");
+                }
+            }
+
+            var clean = SparkService.StripFormatting(reply).Trim();
+            if (string.IsNullOrEmpty(clean)) clean = $"/{command} eseguito.";
+            _sparkLastOutput = $"[{DateTime.Now:HH:mm:ss}] /{command}\r\n{clean}";
+            if (_sparkOutputBox is not null && !_sparkOutputBox.IsDisposed)
+                _sparkOutputBox.Text = _sparkLastOutput;
+
+            // Update 4-tile summary when TPS/Health output is returned
+            if (kind == "TPS")
+            {
+                var snap = SparkService.ParseTpsOutput(clean);
+                if (snap.TpsSummary is not null && _sparkTpsVal is not null) _sparkTpsVal.Text = snap.TpsSummary;
+                if (snap.TickDurationSummary is not null && _sparkMsptVal is not null) _sparkMsptVal.Text = snap.TickDurationSummary;
+                if (snap.CpuSummary is not null && _sparkCpuVal is not null) _sparkCpuVal.Text = snap.CpuSummary;
+            }
+            else if (kind == "Health")
+            {
+                var snap = SparkService.ParseHealthOutput(clean);
+                if (snap.TpsSummary is not null && _sparkTpsVal is not null) _sparkTpsVal.Text = snap.TpsSummary;
+                if (snap.TickDurationSummary is not null && _sparkMsptVal is not null) _sparkMsptVal.Text = snap.TickDurationSummary;
+                if (snap.MemorySummary is not null && _sparkHeapVal is not null) _sparkHeapVal.Text = snap.MemorySummary;
+                if (snap.CpuSummary is not null && _sparkCpuVal is not null) _sparkCpuVal.Text = snap.CpuSummary;
+            }
+
+            if (SparkService.TryExtractSparkUrl(clean, out var url))
+            {
+                OnSparkUrlCaptured(url, kind);
+                await NavigateSparkViewerAsync(url);
+                return;
+            }
+
+            if (pollLogForUrl)
+            {
+                SetSparkStatus("Attesa upload report spark.lucko.me…", Warning);
+                for (var attempt = 0; attempt < 8; attempt++)
+                {
+                    await Task.Delay(500);
+                    var latest = SparkService.TryFindLatestSparkUrlInLog(serverDir);
+                    if (!string.IsNullOrEmpty(latest) && !string.Equals(latest, prevLogUrl, StringComparison.OrdinalIgnoreCase))
+                    {
+                        OnSparkUrlCaptured(latest, kind);
+                        await NavigateSparkViewerAsync(latest);
+                        return;
+                    }
+                }
+            }
+
+            SetSparkStatus($"/{command} completato.", Good);
+        }
+        catch (Exception ex)
+        {
+            SetSparkStatus(ex.Message, Danger);
+            _sparkLastOutput = $"[{DateTime.Now:HH:mm:ss}] ERRORE /{command}: {ex.Message}";
+            if (_sparkOutputBox is not null && !_sparkOutputBox.IsDisposed)
+                _sparkOutputBox.Text = _sparkLastOutput;
+        }
+    }
+
+    private static string BuildSparkSplashHtml() => """
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #14171c; color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .box {
+    max-width: 520px; text-align: center;
+    padding: 28px 32px; border-radius: 10px;
+    background: #1b2028; border: 1px solid #2b3442;
+  }
+  h2 { margin: 0 0 10px 0; color: #6ee7b7; font-size: 18px; letter-spacing: 0.5px; }
+  p { margin: 6px 0; color: #94a3b8; font-size: 13px; line-height: 1.5; }
+  code { background: #11151b; color: #93c5fd; padding: 2px 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <h2>⚡ Viewer Spark Integrato — OalgoCraft</h2>
+    <p>Premi <strong>Avvia Profiler</strong> e poi <strong>Ferma &amp; Apri Report</strong> (oppure <strong>Heap Summary</strong>) per catturare e aprire automaticamente il flamegraph <code>spark.lucko.me</code> qui dentro.</p>
+    <p>Puoi anche incollare qualsiasi URL <code>https://spark.lucko.me/...</code> nella barra in alto o selezionarlo dalla cronologia.</p>
+  </div>
+</body>
+</html>
+""";
 
     private void BuildModsPage()
     {
@@ -2199,6 +2823,13 @@ public sealed class MainForm : Form
                 Interlocked.CompareExchange(ref _clearingModLoaderSeenUtcTicks, DateTime.UtcNow.Ticks, 0);
             else if (AotAssemblyLogRegex.IsMatch(message))
                 Interlocked.CompareExchange(ref _aotAssemblySeenUtcTicks, DateTime.UtcNow.Ticks, 0);
+
+            if (SparkService.TryExtractSparkUrl(message, out var sparkUrl))
+            {
+                var captured = sparkUrl;
+                try { BeginInvoke(() => OnSparkUrlCaptured(captured, "Profiler")); }
+                catch { }
+            }
         }
         _pendingLog.Enqueue($"[{DateTime.Now:HH:mm:ss}] {message}");
     }
@@ -2777,6 +3408,14 @@ public sealed class MainForm : Form
         _hostMonitor.Dispose();
         _toolTip.Dispose();
         _server.Dispose();
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        try { _sparkWebView?.Dispose(); }
+        catch { }
+        _sparkWebView = null;
+        base.OnFormClosed(e);
     }
 
     private static void OpenUrl(string url)

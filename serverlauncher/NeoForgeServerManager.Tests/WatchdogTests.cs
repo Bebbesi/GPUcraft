@@ -415,4 +415,92 @@ public sealed class WatchdogTests
         Assert.Contains("Server offline", offlineText);
         Assert.Contains("GPU: 12% · 48°C", offlineText);
     }
+
+    [Fact]
+    public void SparkService_StripFormattingAndExtractUrl_WorkOnMinecraftAndAnsiLines()
+    {
+        var mcLine = "§8[§e⚡§8] §7Profiler results: §bhttps://spark.lucko.me/AbCd1234_-x §r";
+        Assert.Equal("[⚡] Profiler results: https://spark.lucko.me/AbCd1234_-x ", SparkService.StripFormatting(mcLine));
+        Assert.True(SparkService.TryExtractSparkUrl(mcLine, out var url1));
+        Assert.Equal("https://spark.lucko.me/AbCd1234_-x", url1);
+
+        var ansiLine = "\x1b[32m[spark]\x1b[0m Uploaded to https://spark.lucko.me/Zz99Test";
+        Assert.True(SparkService.TryExtractSparkUrl(ansiLine, out var url2));
+        Assert.Equal("https://spark.lucko.me/Zz99Test", url2);
+
+        Assert.False(SparkService.TryExtractSparkUrl("No link here https://example.com/foo", out _));
+    }
+
+    [Theory]
+    [InlineData(SparkProfilerPreset.Manual, "spark profiler start")]
+    [InlineData(SparkProfilerPreset.Seconds30, "spark profiler start --timeout 30")]
+    [InlineData(SparkProfilerPreset.Minutes1, "spark profiler start --timeout 60")]
+    [InlineData(SparkProfilerPreset.Minutes5, "spark profiler start --timeout 300")]
+    [InlineData(SparkProfilerPreset.TicksOver50Ms, "spark profiler start --only-ticks-over 50")]
+    [InlineData(SparkProfilerPreset.TicksOver100Ms, "spark profiler start --only-ticks-over 100")]
+    public void SparkService_BuildProfilerStartCommand_MatchesAll6Presets(SparkProfilerPreset preset, string expected)
+    {
+        Assert.Equal(expected, SparkService.BuildProfilerStartCommand(preset));
+    }
+
+    [Fact]
+    public void SparkService_ParseTpsAndHealthOutput_HandlesStandardAndEmptyFormats()
+    {
+        var tpsRaw = """
+            §8[§e⚡§8] §7TPS from last 5s, 10s, 1m, 5m, 15m:
+            §8> §a20.0, 20.0, 20.0, 20.0, 20.0
+            §8[§e⚡§8] §7Tick durations (min/med/95%ile/max ms) from last 10s, 1m:
+            §8> §a1.2/2.1/3.4/8.1; 1.1/2.0/3.2/9.5
+            §8[§e⚡§8] §7CPU usage from last 10s, 1m, 15m:
+            §8> §a4%, 3%, 3% (system)
+            §8> §a2%, 2%, 2% (process)
+            """;
+        var tps = SparkService.ParseTpsOutput(tpsRaw);
+        Assert.Equal("20.0, 20.0, 20.0, 20.0, 20.0", tps.TpsSummary);
+        Assert.Contains("1.2/2.1/3.4/8.1", tps.TickDurationSummary);
+        Assert.Contains("(system)", tps.CpuSummary);
+        Assert.Contains("(process)", tps.CpuSummary);
+
+        var healthRaw = tpsRaw + "\nMemory usage:\n> 4.2 GB / 8.0 GB (52%)";
+        var health = SparkService.ParseHealthOutput(healthRaw);
+        Assert.Equal("4.2 GB / 8.0 GB (52%)", health.MemorySummary);
+        Assert.Equal("20.0, 20.0, 20.0, 20.0, 20.0", health.TpsSummary);
+
+        // Malformed/empty never throws
+        var empty = SparkService.ParseHealthOutput("unexpected text");
+        Assert.Null(empty.TpsSummary);
+        Assert.Null(empty.MemorySummary);
+    }
+
+    [Fact]
+    public void SparkReportHistory_PersistsAtomicallyDeduplicatesAndCapsAt30()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "oalgo_spark_hist_" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "spark-history.json");
+        try
+        {
+            var hist = new SparkReportHistory(path);
+            for (var i = 1; i <= 35; i++)
+                hist.AddOrPromote("Profiler", $"https://spark.lucko.me/rep{i}", DateTimeOffset.UtcNow.AddMinutes(i));
+
+            Assert.Equal(SparkReportHistory.MaxEntries, hist.Entries.Count);
+            Assert.Equal("https://spark.lucko.me/rep35", hist.Entries[0].Url);
+
+            // Promote an existing URL to top without duplicating
+            hist.AddOrPromote("Heap", "https://spark.lucko.me/rep20");
+            Assert.Equal(SparkReportHistory.MaxEntries, hist.Entries.Count);
+            Assert.Equal("https://spark.lucko.me/rep20", hist.Entries[0].Url);
+            Assert.Equal("Heap", hist.Entries[0].Kind);
+            Assert.False(File.Exists(path + ".tmp"));
+
+            // Reload from disk
+            var reloaded = new SparkReportHistory(path);
+            Assert.Equal(SparkReportHistory.MaxEntries, reloaded.Entries.Count);
+            Assert.Equal("https://spark.lucko.me/rep20", reloaded.Entries[0].Url);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
 }
