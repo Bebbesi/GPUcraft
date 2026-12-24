@@ -89,8 +89,8 @@ public final class GpuCraftConfig {
                 .comment("Compute dispatch mode: AUTO (Mode 1 Hybrid CPU+GPU Unison), GPU_PREFERRED, CPU_ONLY")
                 .define("mode", "AUTO");
         STREAM_COUNT = b
-                .comment("Concurrent non-blocking CUDA streams (2..8)")
-                .defineInRange("streamCount", 4, 2, 8);
+                .comment("Concurrent non-blocking CUDA streams (2..24)")
+                .defineInRange("streamCount", 16, 2, 24);
         VRAM_BUDGET_MB = b
                 .comment("Strict hard cap on GPUCraft VRAM allocations in MiB (128..1536)")
                 .defineInRange("vramBudgetMb", 512, 128, 1536);
@@ -101,11 +101,11 @@ public final class GpuCraftConfig {
                 .comment("Maximum page-locked host staging RAM in MiB (32..512)")
                 .defineInRange("pinnedHostCapMb", 128, 32, 512);
         MIN_VOLUME_CELLS = b
-                .comment("Minimum DensityVolume cell count for active Mode 1 GPU dispatch (1024 admits MC 26.4 Overworld 5x49x5 = 1225 NoiseChunks)")
-                .defineInRange("minVolumeCells", 1024, 256, 65536);
+                .comment("Minimum DensityVolume cell count for active Mode 1 GPU dispatch (512 admits Nether/modded 5x33x5 = 825 and Overworld 5x49x5 = 1225 NoiseChunks)")
+                .defineInRange("minVolumeCells", 512, 256, 65536);
         MIN_WORK_UNITS = b
-                .comment("Minimum work units (cells * noiseLayers) for active Mode 1 GPU dispatch (keeps 1225x1 on CPU, routes 1225x9+ stacks to GPU)")
-                .defineInRange("minWorkUnits", 10000, 512, 262144);
+                .comment("Minimum work units (cells * noiseLayers) for active Mode 1 GPU dispatch (keeps 1225x1 on CPU, routes 4+ octave chunk stacks to GPU)")
+                .defineInRange("minWorkUnits", 4096, 512, 262144);
         ADAPTIVE_TUNER_ENABLED = b
                 .comment("Enable startup calibration + EWMA CPU-vs-GPU cost model")
                 .define("adaptiveTunerEnabled", true);
@@ -230,7 +230,7 @@ public final class GpuCraftConfig {
     }
 
     public static int streamCount() {
-        return isLoaded() ? STREAM_COUNT.get() : 4;
+        return isLoaded() ? STREAM_COUNT.get() : 16;
     }
 
     public static int vramBudgetMb() {
@@ -246,11 +246,11 @@ public final class GpuCraftConfig {
     }
 
     public static int minVolumeCells() {
-        return isLoaded() ? MIN_VOLUME_CELLS.get() : 1024;
+        return isLoaded() ? MIN_VOLUME_CELLS.get() : 512;
     }
 
     public static int minWorkUnits() {
-        return isLoaded() ? MIN_WORK_UNITS.get() : 10000;
+        return isLoaded() ? MIN_WORK_UNITS.get() : 4096;
     }
 
     public static boolean adaptiveTunerEnabled() {
