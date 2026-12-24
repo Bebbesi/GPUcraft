@@ -43,7 +43,7 @@ public sealed class MainForm : Form
     private StatusPill _headerState = null!;
     private OalgoCard? _sidebarMetricsCard;
     private Label _sidebarMetrics = null!;
-    private Label _sidebarGpu = null!;
+    private Label _sidebarInfoDrake = null!;
     private Label _installStatus = null!;
     private Label _eulaStatus = null!;
     private TextBox _serverPathBox = null!;
@@ -246,47 +246,47 @@ public sealed class MainForm : Form
             BorderColor = OalgoTheme.EdgeSubtle,
             TopHighlightColor = OalgoTheme.InsetLine,
             AccentBarColor = MutedText,
-            Size = new Size(216, 108),
+            Size = new Size(216, 122),
             Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom
         };
         _sidebarMetricsCard = metricsCard;
         side.Controls.Add(metricsCard);
         var metricsTitle = MakeLabel("SERVER METRICS", 8f, FontStyle.Bold, OalgoTheme.Tag);
-        metricsTitle.Location = new Point(16, 12);
+        metricsTitle.Location = new Point(16, 10);
         metricsCard.Controls.Add(metricsTitle);
-        _sidebarMetrics = MakeLabel("Server offline\nGiocatori: 0 / 20", 8.75f, FontStyle.Regular, MutedText);
+        _sidebarMetrics = MakeLabel("Server offline\nGiocatori: 0 / 20\nGPU: —", 8.5f, FontStyle.Regular, MutedText);
         _sidebarMetrics.AutoSize = false;
-        _sidebarMetrics.Location = new Point(16, 32);
-        _sidebarMetrics.Size = new Size(186, 68);
+        _sidebarMetrics.Location = new Point(16, 28);
+        _sidebarMetrics.Size = new Size(186, 84);
         _sidebarMetrics.AutoEllipsis = true;
         metricsCard.Controls.Add(_sidebarMetrics);
 
-        var gpuCard = new OalgoCard
+        var infoDrakeCard = new OalgoCard
         {
             FillColor = Surface,
             BorderColor = OalgoTheme.EdgeSubtle,
             TopHighlightColor = OalgoTheme.InsetLine,
-            AccentBarColor = Good,
-            Size = new Size(216, 114),
+            AccentBarColor = Accent,
+            Size = new Size(216, 122),
             Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom
         };
         void PositionSidebarCards()
         {
-            var gpuTop = Math.Max(464, side.ClientSize.Height - gpuCard.Height - 14);
-            gpuCard.Location = new Point(14, gpuTop);
-            metricsCard.Location = new Point(14, Math.Max(346, gpuTop - metricsCard.Height - 10));
+            var infoTop = Math.Max(476, side.ClientSize.Height - infoDrakeCard.Height - 12);
+            infoDrakeCard.Location = new Point(14, infoTop);
+            metricsCard.Location = new Point(14, Math.Max(346, infoTop - metricsCard.Height - 8));
         }
         PositionSidebarCards();
-        side.Controls.Add(gpuCard);
-        var gpuTitle = MakeLabel("NVIDIA GPU", 8f, FontStyle.Bold, OalgoTheme.Tag);
-        gpuTitle.Location = new Point(16, 14);
-        gpuCard.Controls.Add(gpuTitle);
-        _sidebarGpu = MakeLabel("Checking driver…", 9f, FontStyle.Regular, PrimaryText);
-        _sidebarGpu.AutoSize = false;
-        _sidebarGpu.Location = new Point(16, 36);
-        _sidebarGpu.Size = new Size(186, 66);
-        _sidebarGpu.AutoEllipsis = true;
-        gpuCard.Controls.Add(_sidebarGpu);
+        side.Controls.Add(infoDrakeCard);
+        var infoDrakeTitle = MakeLabel("INFO DRAKE", 8f, FontStyle.Bold, OalgoTheme.Tag);
+        infoDrakeTitle.Location = new Point(16, 10);
+        infoDrakeCard.Controls.Add(infoDrakeTitle);
+        _sidebarInfoDrake = MakeLabel("CPU: …\nGPU: …\nRAM: …\nMB: …", 8.25f, FontStyle.Regular, PrimaryText);
+        _sidebarInfoDrake.AutoSize = false;
+        _sidebarInfoDrake.Location = new Point(16, 28);
+        _sidebarInfoDrake.Size = new Size(186, 84);
+        _sidebarInfoDrake.AutoEllipsis = true;
+        infoDrakeCard.Controls.Add(_sidebarInfoDrake);
         side.Resize += (_, _) => PositionSidebarCards();
 
         var main = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Canvas, Margin = Padding.Empty };
@@ -1464,7 +1464,7 @@ public sealed class MainForm : Form
             RenderPlayersList(liveMetrics);
 
             // Update bottom-left sidebar SERVER METRICS card live
-            UpdateSidebarServerMetrics(busy, liveMetrics, resources, integration);
+            UpdateSidebarServerMetrics(busy, liveMetrics, resources, snapshot, integration);
 
             // Guard against wedged JVM exit (e.g. non-daemon Distant Horizons worker threads stuck in DestroyJavaVM).
             // Defense-in-depth: strictly requires !statusResponsive (confirmed server is no longer ticking/responding)
@@ -1648,11 +1648,16 @@ public sealed class MainForm : Form
             }
         }
         if (_hardwareSummary is not null) _hardwareSummary.Text = $"CPU: {host.CpuName}  ·  {host.PhysicalCores} cores / {host.LogicalProcessors} logical processors  ·  GPU: {host.GpuName}";
-        if (_sidebarGpu is not null)
+        if (_sidebarInfoDrake is not null && !_sidebarInfoDrake.IsDisposed)
         {
-            var cuda = CudaDriverProbe.Inspect();
-            _sidebarGpu.Text = cuda.Available ? $"{cuda.Name}\nDriver {cuda.DriverVersion}  ·  CC {cuda.ComputeCapability}" : $"{host.GpuName}\nDriver {host.DriverVersion}  ·  CUDA unavailable";
-            _sidebarGpu.ForeColor = cuda.Available ? Good : MutedText;
+            var drakeSpec = DrakeHardwareInfo.Read(host);
+            var text = DrakeHardwareInfo.FormatInfoDrakeText(drakeSpec);
+            if (_sidebarInfoDrake.Text != text)
+            {
+                _sidebarInfoDrake.Text = text;
+                _sidebarInfoDrake.ForeColor = PrimaryText;
+                _toolTip.SetToolTip(_sidebarInfoDrake, text);
+            }
         }
         if (_cudaStatus is not null)
         {
@@ -2252,9 +2257,9 @@ public sealed class MainForm : Form
     {
         var (propsCard, propsBody) = AddCard(
             stack,
-            "server.properties",
-            "Editor completo e categorizzato di tutte le proprietà MC 26.4 di server.properties (salvataggio atomico, preserva escaping Java come minecraft\\:normal).",
-            520);
+            "IMPOSTAZIONI AVANZATE",
+            "Editor completo e categorizzato di tutte le proprietà MC 26.4 di server.properties con descrizione in italiano (salvataggio atomico, preserva escaping Java come minecraft\\:normal).",
+            560);
         propsCard.AccentBarColor = Accent;
 
         var toolbar = new BufferedFlowLayoutPanel
@@ -2280,7 +2285,7 @@ public sealed class MainForm : Form
         };
         _propsCategoryBox.SelectedIndexChanged += (_, _) => RenderSelectedPropertiesCategory();
 
-        var savePropsBtn = MakeButton("Salva server.properties", Accent);
+        var savePropsBtn = MakeButton("Salva impostazioni", Accent);
         savePropsBtn.Margin = new Padding(0, 2, 8, 0);
         savePropsBtn.Click += (_, _) => SaveServerPropertiesEditor();
 
@@ -2302,7 +2307,7 @@ public sealed class MainForm : Form
         _propsListPanel = new BufferedPanel
         {
             Width = 930,
-            Height = 368,
+            Height = 408,
             BackColor = SurfaceRaised,
             AutoScroll = true,
             Padding = new Padding(10, 8, 10, 8),
@@ -2428,19 +2433,34 @@ public sealed class MainForm : Form
         var row = new TableLayoutPanel
         {
             Width = 882,
-            Height = 32,
-            ColumnCount = 2,
+            Height = 46,
+            ColumnCount = 3,
             RowCount = 1,
             BackColor = SurfaceRaised,
-            Margin = new Padding(0, 1, 0, 1),
-            Padding = Padding.Empty
+            Margin = Padding.Empty,
+            Padding = new Padding(2, 4, 2, 5)
         };
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 310));
+        row.Paint += (_, e) =>
+        {
+            using var pen = new Pen(OalgoTheme.Rule, 1f);
+            e.Graphics.DrawLine(pen, 0, row.Height - 1, row.Width, row.Height - 1);
+        };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 280));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var keyLabel = MakeLabel(def.Key, 9f, FontStyle.Regular, PrimaryText);
-        keyLabel.Margin = new Padding(2, 6, 8, 0);
+        var keyLabel = new Label
+        {
+            Text = def.Key,
+            Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
+            ForeColor = PrimaryText,
+            BackColor = Color.Transparent,
+            AutoSize = false,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Margin = new Padding(2, 0, 8, 0)
+        };
         row.Controls.Add(keyLabel, 0, 0);
 
         var currentVal = _propsDraft.TryGetValue(def.Key, out var live) ? live : def.DefaultValue;
@@ -2453,7 +2473,7 @@ public sealed class MainForm : Form
                 _propsDirty = true;
                 if (_propsStatusLabel is not null)
                 {
-                    _propsStatusLabel.Text = "Modifiche non salvate — premi 'Salva server.properties'.";
+                    _propsStatusLabel.Text = "Modifiche non salvate — premi 'Salva impostazioni'.";
                     _propsStatusLabel.ForeColor = Warning;
                 }
             }
@@ -2471,7 +2491,8 @@ public sealed class MainForm : Form
                     ForeColor = PrimaryText,
                     BackColor = SurfaceRaised,
                     Font = new Font("Segoe UI", 9f),
-                    Margin = new Padding(0, 5, 0, 0)
+                    Anchor = AnchorStyles.Left,
+                    Margin = new Padding(0, 7, 0, 0)
                 };
                 chk.CheckedChanged += (_, _) =>
                 {
@@ -2487,12 +2508,13 @@ public sealed class MainForm : Form
                 var cmb = new ComboBox
                 {
                     DropDownStyle = ComboBoxStyle.DropDownList,
-                    Width = 220,
+                    Width = 240,
                     BackColor = Surface,
                     ForeColor = PrimaryText,
                     FlatStyle = FlatStyle.Flat,
                     Font = new Font("Segoe UI", 9f),
-                    Margin = new Padding(0, 3, 0, 0)
+                    Anchor = AnchorStyles.Left,
+                    Margin = new Padding(0, 5, 0, 0)
                 };
                 foreach (var opt in def.EnumOptions) cmb.Items.Add(opt);
                 var matched = Array.FindIndex(def.EnumOptions, o => o.Equals(currentVal, StringComparison.OrdinalIgnoreCase));
@@ -2521,12 +2543,13 @@ public sealed class MainForm : Form
                     Minimum = def.MinValue,
                     Maximum = def.MaxValue,
                     Value = clamped,
-                    Width = 160,
+                    Width = 170,
                     BackColor = Surface,
                     ForeColor = PrimaryText,
                     BorderStyle = BorderStyle.FixedSingle,
                     Font = new Font("Segoe UI", 9f),
-                    Margin = new Padding(0, 3, 0, 0)
+                    Anchor = AnchorStyles.Left,
+                    Margin = new Padding(0, 5, 0, 0)
                 };
                 num.ValueChanged += (_, _) => MarkDirty(((int)num.Value).ToString());
                 row.Controls.Add(num, 1, 0);
@@ -2534,47 +2557,77 @@ public sealed class MainForm : Form
             }
             case ServerPropertyKind.Secret:
             {
-                var secretPanel = new TableLayoutPanel
+                var secretPanel = new Panel
                 {
-                    Dock = DockStyle.Fill,
-                    ColumnCount = 2,
-                    RowCount = 1,
+                    Size = new Size(270, 28),
                     BackColor = SurfaceRaised,
-                    Margin = Padding.Empty,
+                    Anchor = AnchorStyles.Left,
+                    Margin = new Padding(0, 4, 0, 0),
                     Padding = Padding.Empty
                 };
-                secretPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-                secretPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 84));
                 var tb = MakeTextBox(currentVal);
-                tb.Dock = DockStyle.Fill;
+                tb.Location = new Point(0, 1);
+                tb.Size = new Size(176, 26);
                 tb.BackColor = Surface;
                 tb.UseSystemPasswordChar = true;
-                tb.Margin = new Padding(0, 2, 6, 2);
                 tb.TextChanged += (_, _) => MarkDirty(tb.Text);
-                var revealBtn = MakeButton("Mostra", Surface);
-                revealBtn.Dock = DockStyle.Fill;
-                revealBtn.Margin = new Padding(0, 1, 0, 1);
+
+                var revealBtn = new Button
+                {
+                    Text = "Mostra",
+                    Location = new Point(182, 1),
+                    Size = new Size(88, 26),
+                    FlatStyle = FlatStyle.Flat,
+                    Padding = Padding.Empty,
+                    TextAlign = ContentAlignment.MiddleCenter,
+                    BackColor = Surface,
+                    ForeColor = PrimaryText,
+                    Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                    Cursor = Cursors.Hand,
+                    UseVisualStyleBackColor = false
+                };
+                revealBtn.FlatAppearance.BorderColor = OalgoTheme.EdgeSubtle;
+                revealBtn.FlatAppearance.BorderSize = 1;
                 revealBtn.Click += (_, _) =>
                 {
                     tb.UseSystemPasswordChar = !tb.UseSystemPasswordChar;
                     revealBtn.Text = tb.UseSystemPasswordChar ? "Mostra" : "Nascondi";
                 };
-                secretPanel.Controls.Add(tb, 0, 0);
-                secretPanel.Controls.Add(revealBtn, 1, 0);
+                secretPanel.Controls.Add(tb);
+                secretPanel.Controls.Add(revealBtn);
                 row.Controls.Add(secretPanel, 1, 0);
                 break;
             }
             default:
             {
                 var tb = MakeTextBox(currentVal);
-                tb.Dock = DockStyle.Fill;
+                tb.Size = new Size(264, 26);
                 tb.BackColor = Surface;
-                tb.Margin = new Padding(0, 2, 0, 2);
+                tb.Anchor = AnchorStyles.Left;
+                tb.Margin = new Padding(0, 5, 0, 0);
                 tb.TextChanged += (_, _) => MarkDirty(tb.Text);
                 row.Controls.Add(tb, 1, 0);
                 break;
             }
         }
+
+        var descText = string.IsNullOrWhiteSpace(def.Description)
+            ? ServerPropertiesSchema.ExtraPropertyDescription
+            : def.Description;
+        var descLabel = new Label
+        {
+            Text = descText,
+            Font = new Font("Segoe UI", 8.25f, FontStyle.Regular),
+            ForeColor = MutedText,
+            BackColor = Color.Transparent,
+            AutoSize = false,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Margin = new Padding(8, 0, 4, 0)
+        };
+        _toolTip.SetToolTip(descLabel, descText);
+        _toolTip.SetToolTip(keyLabel, descText);
+        row.Controls.Add(descLabel, 2, 0);
 
         return row;
     }
@@ -2623,44 +2676,25 @@ public sealed class MainForm : Form
         }
     }
 
-    private void UpdateSidebarServerMetrics(bool busy, LiveServerMetrics liveMetrics, ServerResources server, WorldgenIntegrationStatus? integration)
+    private void UpdateSidebarServerMetrics(bool busy, LiveServerMetrics liveMetrics, ServerResources server, HostSnapshot host, WorldgenIntegrationStatus? integration)
     {
         if (_sidebarMetrics is null || _sidebarMetrics.IsDisposed) return;
 
+        var text = DrakeHardwareInfo.FormatSidebarMetricsText(busy, liveMetrics, server, host, integration);
+        _sidebarMetrics.Text = text;
         if (!busy)
         {
-            _sidebarMetrics.Text = "Server offline\nGiocatori: 0 / 20\nCPU — · RAM —";
             _sidebarMetrics.ForeColor = MutedText;
             if (_sidebarMetricsCard is not null) _sidebarMetricsCard.AccentBarColor = MutedText;
             return;
         }
 
-        string line1;
         Color accent = Good;
         if (liveMetrics.Tps is { } tps && liveMetrics.Mspt is { } mspt)
-        {
-            line1 = $"TPS {tps:F1} · {mspt:F1} ms";
             accent = (tps >= 19.0 && mspt < 35.0) ? Good : (tps >= 15.0 && mspt < 50.0) ? Warning : Danger;
-        }
-        else if (integration?.ObservedTps is { } obsTps)
-        {
-            line1 = $"TPS {obsTps}";
-            accent = Good;
-        }
-        else
-        {
-            line1 = "Avvio server…";
+        else if (integration?.ObservedTps is null)
             accent = Warning;
-        }
 
-        var line2 = liveMetrics.Available && liveMetrics.MaxPlayers > 0
-            ? $"Giocatori: {liveMetrics.OnlinePlayers} / {liveMetrics.MaxPlayers}"
-            : "Giocatori: …";
-        var line3 = server.Available
-            ? $"CPU {server.CpuPercent:F0}% · RAM {server.MemoryGb:F1} GB"
-            : "CPU — · RAM —";
-
-        _sidebarMetrics.Text = $"{line1}\n{line2}\n{line3}";
         _sidebarMetrics.ForeColor = PrimaryText;
         if (_sidebarMetricsCard is not null) _sidebarMetricsCard.AccentBarColor = accent;
     }
