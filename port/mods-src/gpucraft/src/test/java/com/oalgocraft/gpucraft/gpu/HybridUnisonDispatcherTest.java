@@ -234,4 +234,18 @@ class HybridUnisonDispatcherTest {
         assertTrue(sawAccumulate[0], "Restored ScopedDensityBuffer must NOT take zero-skip accumulate=false");
         b3.close();
     }
+
+    @Test
+    void v206StreamPoolExpansionAndThresholds() {
+        MockBackend backend = new MockBackend();
+        HybridUnisonDispatcher disp = new HybridUnisonDispatcher(backend);
+        assertEquals(16, disp.streamCount());
+        assertEquals(512, disp.minVolumeCells());
+        assertEquals(4096, disp.minWorkUnits());
+
+        disp.configureNativeVram(24, 512, 1536, 128);
+        assertEquals(24, disp.streamCount(), "Stream pool must support up to 24 concurrent CUDA streams");
+        disp.configureNativeVram(64, 512, 1536, 128);
+        assertEquals(24, disp.streamCount(), "Stream pool must clamp cleanly at 24");
+    }
 }

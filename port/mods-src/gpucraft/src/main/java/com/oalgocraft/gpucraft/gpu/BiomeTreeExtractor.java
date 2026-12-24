@@ -76,7 +76,18 @@ public final class BiomeTreeExtractor {
         }
         try {
             Object rtree = PARAM_LIST_INDEX_FIELD.get(parameterList);
-            if (rtree == null) return Optional.empty();
+            return extractTree(rtree);
+        } catch (IllegalAccessException | RuntimeException ignored) {
+            return Optional.empty();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public static <T> Optional<FlatBiomeTree<T>> extractTree(Object rtree) {
+        if (!READY || rtree == null) {
+            return Optional.empty();
+        }
+        try {
             Object root = RTREE_ROOT_FIELD.get(rtree);
             if (root == null) return Optional.empty();
 
@@ -144,6 +155,11 @@ public final class BiomeTreeExtractor {
     @SuppressWarnings("unchecked")
     public static Optional<FlatBiomeTree<Holder<Biome>>> extractBiomes(Climate.ParameterList<Holder<Biome>> parameterList) {
         return extract(parameterList);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static Optional<FlatBiomeTree<Holder<Biome>>> extractBiomesFromTree(Object rtree) {
+        return extractTree(rtree);
     }
 
     private static Field findField(Class<?> owner, String name) {
