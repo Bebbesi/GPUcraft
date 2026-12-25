@@ -42,6 +42,8 @@ public sealed class ServerProcessService : IDisposable
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 CreateNoWindow = true,
+                // Explicit BOM-less UTF-8: Encoding.UTF8 writes a 3-byte preamble (\uFEFF) before the first command.
+                StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8
             };
