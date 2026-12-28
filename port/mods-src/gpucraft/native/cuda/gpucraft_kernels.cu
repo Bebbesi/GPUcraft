@@ -21,8 +21,8 @@
 namespace {
 
 constexpr unsigned int kBlockSize = 256;
-constexpr int kMaxStreams = 8;
-constexpr int kDefaultStreams = 4;
+constexpr int kMaxStreams = 24;
+constexpr int kDefaultStreams = 16;
 constexpr int kTileLayers = 16;
 
 constexpr uint64_t kDefaultVramBudget = 512ULL * 1024ULL * 1024ULL;
@@ -1650,6 +1650,7 @@ extern "C" int32_t gpucraft_cuda_register_perlin(
     entry->d_perms = static_cast<uint8_t*>(d_blob);
 
     cudaError_t err = cudaMemcpy(entry->d_perms, perm, 256, cudaMemcpyHostToDevice);
+    if (err == cudaSuccess) err = cudaStreamSynchronize(nullptr);
     if (err != cudaSuccess) {
         return rt.set_error("registerPerlin cudaMemcpy", err);
     }
@@ -1692,6 +1693,7 @@ extern "C" int32_t gpucraft_cuda_register_smeared_perlin(
     entry->d_perms = static_cast<uint8_t*>(d_blob);
 
     cudaError_t err = cudaMemcpy(entry->d_perms, perm, 256, cudaMemcpyHostToDevice);
+    if (err == cudaSuccess) err = cudaStreamSynchronize(nullptr);
     if (err != cudaSuccess) {
         return rt.set_error("registerSmearedPerlin cudaMemcpy", err);
     }
@@ -1754,6 +1756,7 @@ extern "C" int32_t gpucraft_cuda_register_noise_stack(
     entry->d_amp = reinterpret_cast<float*>(base + off_amp);
 
     cudaError_t err = cudaMemcpy(d_blob, staging.data(), total_bytes, cudaMemcpyHostToDevice);
+    if (err == cudaSuccess) err = cudaStreamSynchronize(nullptr);
     if (err != cudaSuccess) {
         return rt.set_error("registerNoiseStack cudaMemcpy", err);
     }
@@ -1826,6 +1829,7 @@ extern "C" int32_t gpucraft_cuda_register_smeared_noise_stack(
     entry->d_amp = reinterpret_cast<float*>(base + off_amp);
 
     cudaError_t err = cudaMemcpy(d_blob, staging.data(), total_bytes, cudaMemcpyHostToDevice);
+    if (err == cudaSuccess) err = cudaStreamSynchronize(nullptr);
     if (err != cudaSuccess) {
         return rt.set_error("registerSmearedNoiseStack cudaMemcpy", err);
     }
@@ -1882,6 +1886,7 @@ extern "C" int32_t gpucraft_cuda_register_biome_tree(
     entry->d_param_max = reinterpret_cast<int64_t*>(base + off_max);
 
     cudaError_t err = cudaMemcpy(d_blob, staging.data(), total_bytes, cudaMemcpyHostToDevice);
+    if (err == cudaSuccess) err = cudaStreamSynchronize(nullptr);
     if (err != cudaSuccess) {
         return rt.set_error("registerBiomeTree cudaMemcpy", err);
     }

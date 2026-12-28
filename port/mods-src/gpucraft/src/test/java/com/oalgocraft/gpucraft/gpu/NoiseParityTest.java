@@ -338,6 +338,52 @@ class NoiseParityTest {
             net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> got = res.leaves().get(res.indices()[i]);
             assertSame(i < 32 ? h0 : h1, got);
         }
+
+        // Verify 16-layer Overworld BlendedNoise SmearedPerlinStack across both K=1 (<=4096) and K=4 (>4096) kernels
+        Noise smearedStack16 = CudaTerrainEngine.createBlendedSmearedStack16(
+                new XoroshiroRandomSource(0x155L, 0x791L));
+        Optional<NoiseDescriptor> maybeDesc = NoiseDescriptor.Extractor.extract(smearedStack16);
+        assertTrue(maybeDesc.isPresent());
+        NoiseDescriptor.SmearedPerlinStack desc = assertInstanceOf(NoiseDescriptor.SmearedPerlinStack.class, maybeDesc.get());
+        assertEquals(16, desc.layerCount());
+
+        int handle = CudaNative.registerSmearedNoiseStack(
+                desc.layerCount(), desc.permsFlat(),
+                desc.offsetXs(), desc.offsetYs(), desc.offsetZs(),
+                desc.fudgeYScales(), desc.frequencies(), desc.layerAmplitudes());
+        assertTrue(handle > 0, "registerSmearedNoiseStack must succeed");
+        try {
+            DensityVolume[] vols = {
+                    new DensityVolume(5, 97, 5, 144, -64, -800, 4, 4, 4),   // 2425 cells -> K1 kernel
+                    new DensityVolume(5, 193, 5, 144, -64, -800, 4, 2, 4)   // 4825 cells -> K4 kernel
+            };
+            double xzMul = 684.412 * 0.25;
+            double yMul = 684.412 * 0.125;
+            for (DensityVolume vol : vols) {
+                int cells = vol.size();
+                for (boolean acc : new boolean[]{false, true}) {
+                    DensityBuffer mcBuf = DensityBuffer.createUnpooled(cells);
+                    mcBuf.fill(acc ? 0.375F : 0.0F);
+                    smearedStack16.addToVolume(mcBuf, vol, xzMul, yMul, 1.0F);
+
+                    float[] gpuOut = new float[cells];
+                    if (acc) java.util.Arrays.fill(gpuOut, 0.375F);
+                    int rc = CudaNative.evalHandleVolume(
+                            handle,
+                            vol.minBlockX(), vol.minBlockY(), vol.minBlockZ(),
+                            vol.stepBlockX(), vol.stepBlockY(), vol.stepBlockZ(),
+                            vol.sizeX(), vol.sizeY(), vol.sizeZ(),
+                            xzMul, yMul, 1.0F, gpuOut, acc, false, 5000);
+                    assertEquals(CudaNative.OK, rc);
+                    assertBitExact(mcBuf.asArrayUnsafe(), gpuOut, cells);
+                }
+            }
+        } finally {
+            CudaNative.evictHandle(handle);
+        }
+
+        assertTrue(engine.statusLine().startsWith("GPUCraft v" + com.oalgocraft.gpucraft.GpuCraft.VERSION + " "),
+                "statusLine must report current mod version: " + engine.statusLine());
     }
 
     private static void assertBitExact(float[] expected, float[] actual, int length) {

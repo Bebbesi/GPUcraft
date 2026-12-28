@@ -1,6 +1,7 @@
 package com.oalgocraft.gpucraft.mixin;
 
 import com.oalgocraft.gpucraft.GpuCraft;
+import com.oalgocraft.gpucraft.gpu.BiomeCompatBridge;
 import com.oalgocraft.gpucraft.gpu.DensityBufferAccess;
 import com.oalgocraft.gpucraft.gpu.HybridUnisonDispatcher;
 import net.minecraft.core.Holder;
@@ -39,7 +40,9 @@ public abstract class MultiNoiseBiomeSourceMixin {
             return;
         }
         Climate.ParameterList<Holder<Biome>> params = this.parameters();
-        if (params == null || params.getClass() != Climate.ParameterList.class) {
+        BiomeCompatBridge.TreeSelection selection = BiomeCompatBridge.resolveTreeForChunk(
+                params, minQuartX, minQuartZ, sizeX, sizeZ);
+        if (selection == null) {
             return;
         }
 
@@ -74,24 +77,62 @@ public abstract class MultiNoiseBiomeSourceMixin {
         float[] depth = depthBuf instanceof DensityBufferAccess a ? a.gpucraft$rawValues() : depthBuf.asArrayUnsafe();
         float[] weird = weirdBuf instanceof DensityBufferAccess a ? a.gpucraft$rawValues() : weirdBuf.asArrayUnsafe();
 
-        HybridUnisonDispatcher.BiomeBatchResult res = disp.tryResolveBiomes(
-                this.parameters(), temp, hum, cont, eros, depth, weird, count);
+        HybridUnisonDispatcher.BiomeBatchResult res = selection.customRTree() != null
+                ? disp.tryResolveBiomesFromTree(selection.customRTree(), temp, hum, cont, eros, depth, weird, count)
+                : disp.tryResolveBiomes(selection.standardList(), temp, hum, cont, eros, depth, weird, count);
+
+        MultiNoiseBiomeSource self = (MultiNoiseBiomeSource) (Object) this;
+        BiomeCompatBridge.BiolithPlacementHandle biolith = BiomeCompatBridge.resolveBiolithPlacement(self);
 
         if (res != null) {
             java.util.List<Holder<Biome>> leaves = res.leaves();
             int[] indices = res.indices();
-            cir.setReturnValue((qx, qy, qz) -> {
-                int idx = volume.indexUnchecked(qx - minQuartX, qy - minQuartY, qz - minQuartZ);
-                return leaves.get(indices[idx]);
-            });
+            boolean checkDeferred = selection.checkDeferredPlaceholder();
+            if (!checkDeferred && biolith == null) {
+                // Fast path: non-Overworld/Nether dimensions (zero post-processing overhead)
+                cir.setReturnValue((qx, qy, qz) -> {
+                    int idx = volume.indexUnchecked(qx - minQuartX, qy - minQuartY, qz - minQuartZ);
+                    return leaves.get(indices[idx]);
+                });
+            } else {
+                // Bit-exact TerraBlender DEFERRED_PLACEHOLDER + Biolith replacement/sub-biome path
+                final NoiseBiomeResolver[] lazyFallback = new NoiseBiomeResolver[1];
+                cir.setReturnValue((qx, qy, qz) -> {
+                    int idx = volume.indexUnchecked(qx - minQuartX, qy - minQuartY, qz - minQuartZ);
+                    Holder<Biome> biome = leaves.get(indices[idx]);
+                    if (checkDeferred && BiomeCompatBridge.isDeferredPlaceholder(biome)) {
+                        NoiseBiomeResolver fb = lazyFallback[0];
+                        if (fb == null) {
+                            fb = self.createResolver(sampler);
+                            lazyFallback[0] = fb;
+                        }
+                        return fb.getNoiseBiome(qx, qy, qz);
+                    }
+                    if (biolith != null) {
+                        Holder<Biome> applied = BiomeCompatBridge.applyBiolithOrNullForSubBiome(biolith, qx, qy, qz, biome);
+                        if (applied != null) {
+                            return applied;
+                        }
+                        NoiseBiomeResolver fb = lazyFallback[0];
+                        if (fb == null) {
+                            fb = self.createResolver(sampler);
+                            lazyFallback[0] = fb;
+                        }
+                        return fb.getNoiseBiome(qx, qy, qz);
+                    }
+                    return biome;
+                });
+            }
             return;
         }
 
-        // GPU busy / fallback: reuse the 6 already-sampled climate DensityBuffers on CPU (zero wasted work!)
-        cir.setReturnValue((qx, qy, qz) -> {
-            int idx = volume.indexUnchecked(qx - minQuartX, qy - minQuartY, qz - minQuartZ);
-            return this.getNoiseBiome(Climate.target(
-                    temp[idx], hum[idx], cont[idx], eros[idx], depth[idx], weird[idx]));
-        });
+        // GPU busy / fallback: only use fast CPU reuse when no TerraBlender/Biolith post-processing applies
+        if (selection.customRTree() == null && biolith == null) {
+            cir.setReturnValue((qx, qy, qz) -> {
+                int idx = volume.indexUnchecked(qx - minQuartX, qy - minQuartY, qz - minQuartZ);
+                return this.getNoiseBiome(Climate.target(
+                        temp[idx], hum[idx], cont[idx], eros[idx], depth[idx], weird[idx]));
+            });
+        }
     }
 }

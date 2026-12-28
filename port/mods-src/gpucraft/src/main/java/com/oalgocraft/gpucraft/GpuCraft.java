@@ -20,6 +20,7 @@ import org.slf4j.Logger;
 @Mod(GpuCraft.MOD_ID)
 public final class GpuCraft {
     public static final String MOD_ID = "gpucraft";
+    public static final String VERSION = "2.0.6";
     public static final Logger LOG = LogUtils.getLogger();
 
     public static final RegionBitmapIndex REGION_INDEX = new RegionBitmapIndex();
@@ -41,6 +42,6 @@ public final class GpuCraft {
         NeoForge.EVENT_BUS.addListener(PregenEvents::onServerTickPost);
         NeoForge.EVENT_BUS.addListener(PregenEvents::onServerStopping);
         NeoForge.EVENT_BUS.addListener(PregenEvents::onServerStopped);
-        LOG.info("GPUCraft v2.0.5 initialized (Mode 1 Hybrid CPU+GPU Unison + Mode 2 Passive Pre-Gen + Live Telemetry); native MC chunk pipeline remains authoritative.");
+        LOG.info("GPUCraft v{} initialized (Mode 1 Hybrid CPU+GPU Unison + Mode 2 Passive Pre-Gen + Live Telemetry); native MC chunk pipeline remains authoritative.", VERSION);
     }
 }
